@@ -56,15 +56,21 @@ def _run(*args, cwd):
 
 
 def _store(tmp):
+    from sofa.storage import Store
     repo = Path(tmp)
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    issues = repo / ".sofa" / "issues"
-    issues.mkdir(parents=True)
-    (issues / "sofa-a.md").write_text(
-        "---\nid: sofa-a\ntitle: A\ntype: chore\nschema: 1\ncreated: 2026-01-01T00:00:00Z\n---\n\nbody\n",
-        encoding="utf-8")
-    (issues / "sofa-a.state.json").write_text('{"status": "open"}', encoding="utf-8")
+    (repo / ".sofa" / "issues").mkdir(parents=True)
+    # Seed through the Store API so the fixture carries the full state schema a
+    # real build_queue reads; a hand-written master/state pair is only good for
+    # the bare-id fallback and raises KeyError on the table path.
+    Store(repo).create(title="A", description="body", issue_type="task",
+                        labels=[], metadata={})
     return repo
+
+
+def _task_id(repo):
+    from sofa.storage import Store
+    return Store(repo).records()[0]["id"]
 
 
 def _issues_bytes(repo):
@@ -77,6 +83,8 @@ def _run_stubbed(tmp, *args, cwd):
     hook = Path(tmp) / "_workflow_stub"
     hook.mkdir(exist_ok=True)
     (hook / "sitecustomize.py").write_text(
+        "import warnings\n"
+        "warnings.filterwarnings('ignore', message='.*found in sys.modules.*')\n"
         "from sofa import controller\n"
         'controller.workflow = lambda name, repo: {"triage": {}, "implement": {}}\n',
         encoding="utf-8")
@@ -114,12 +122,13 @@ class ListTableTests(unittest.TestCase):
     def test_fallback_lists_bare_ids_read_only_with_a_stderr_note(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = _store(tmp)
+            task_id = _task_id(repo)
             before = _issues_bytes(repo)
             probe = _run("list", str(repo), cwd=repo)
             self.assertEqual(probe.returncode, 0, probe.stderr)
             self.assertEqual(before, _issues_bytes(repo), "sofa list must not write to the store")
             self.assertIn(NOTE, probe.stderr)
-            self.assertIn("sofa-a", probe.stdout)
+            self.assertIn(task_id, probe.stdout)
             self.assertNotIn(HEADER, probe.stdout)
 
     def test_table_path_reads_the_store_without_writing(self):
@@ -230,14 +239,14 @@ class ListTableTests(unittest.TestCase):
         # fails the same assertions here.
         with tempfile.TemporaryDirectory() as tmp:
             repo = _store(tmp)
-            _run("list", str(repo), cwd=repo)  # prime store construction
+            task_id = _task_id(repo)
             explicit = _run("list", str(repo), cwd=repo)
             self.assertEqual(explicit.returncode, 0, explicit.stderr)
-            self.assertIn("sofa-a", explicit.stdout)
+            self.assertIn(task_id, explicit.stdout)
             self.assertNotIn("Traceback", explicit.stderr)
             self.assertIn(NOTE, explicit.stderr)
             defaulted = _run("list", cwd=repo)
             self.assertEqual(defaulted.returncode, 0, defaulted.stderr)
-            self.assertIn("sofa-a", defaulted.stdout)
+            self.assertIn(task_id, defaulted.stdout)
             self.assertNotIn("Traceback", defaulted.stderr)
             self.assertIn(NOTE, defaulted.stderr)
