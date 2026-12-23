@@ -34,6 +34,8 @@ class ProcessGuidanceTests(unittest.TestCase):
         self.assertIn("recording the revision its check was pinned to", contract)
         self.assertIn("the pin is recorded with the criterion but not yet enforced by run_criteria", contract)
         self.assertIn("which still runs the check in the candidate tree", contract)
+        skill = self._norm("config/skills/process/define-done/SKILL.md")
+        self.assertIn("the pin is not yet enforced", skill)
 
     def test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment(self):
         """The revision-pin caveat rides the SKILL front matter as a YAML comment, not skill metadata."""
