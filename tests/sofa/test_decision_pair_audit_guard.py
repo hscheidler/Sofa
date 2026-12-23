@@ -74,4 +74,15 @@ class DecisionPairAuditBoundaryTests(unittest.TestCase):
 
         issues = self.inspect()
 
-        self.assertEqual(issues, [[waiter, DISAGREEMENT]])
+        self.assertEqual(len(issues), 1)
+        issue_id, message = issues[0]
+        self.assertEqual(issue_id, waiter)
+        self.assertTrue(message.startswith(DISAGREEMENT), message)
+        for expected in (
+                f"waiter={waiter}",
+                f"decision={gate}",
+                f"gate={gate}",
+                "decision.state=waiting",
+                "gate.status=closed",
+                "next_step=human-gate"):
+            self.assertIn(expected, message)
