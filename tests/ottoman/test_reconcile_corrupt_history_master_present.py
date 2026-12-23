@@ -6,6 +6,7 @@ over, and nothing may be written to the damaged bytes. history() itself keeps ra
 guard lives in reconcile only (criterion C6).
 """
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -105,6 +106,59 @@ class ReconcileCorruptHistoryMasterPresent(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.tracker.history(issue["id"])
         self.assertEqual(history_path.read_bytes(), before)
+
+    def test_existing_reconcile_contracts_stay_green_after_the_history_guard(self):
+        # C5: adding the unreadable-history guard must not change reconcile()'s existing
+        # contract: it returns list[str], adopts a pair with no history, parks duplicates,
+        # state-id mismatches and orphan state, and keeps the master-hash drift wording.
+        damaged = self.tracker.create(title="damaged")
+        (self.tracker.issues / f"{damaged['id']}.state.json").unlink()
+        damaged_history = self.tracker.history_dir / f"{damaged['id']}.jsonl"
+        damaged_history.write_text("{not json\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(all(isinstance(problem, str) for problem in problems), problems)
+        self.assertTrue(
+            any("unreadable history" in problem and damaged["id"] in problem for problem in problems),
+            problems)
+
+        ready = self.tracker.create(title="ready")
+        (self.tracker.history_dir / f"{ready['id']}.jsonl").unlink()
+        self.tracker.reconcile()
+        self.assertIn("imported", [row["event"] for row in self.tracker.history(ready["id"])])
+
+        duplicate = self.tracker.create(title="duplicate")
+        duplicate_master = self.tracker.issues / "sofa-c5-duplicate.md"
+        duplicate_master.write_bytes((self.tracker.issues / f"{duplicate['id']}.md").read_bytes())
+        (self.tracker.issues / "sofa-c5-duplicate.state.json").write_text(
+            json.dumps({"schema": 1, "id": duplicate["id"], "rev": 1, "status": "open"}) + "\n",
+            encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertTrue(any("sofa-c5-duplicate.md" in problem for problem in problems), problems)
+        self.assertIn("sofa:needs-inspection", self.tracker.get(duplicate["id"])["labels"])
+
+        mismatch = self.tracker.create(title="mismatch")
+        mismatch_state = self.tracker.issues / f"{mismatch['id']}.state.json"
+        state = json.loads(mismatch_state.read_text(encoding="utf-8"))
+        state["id"] = "sofa-other"
+        mismatch_state.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertTrue(any("state id mismatch" in problem for problem in problems), problems)
+        self.assertIn("sofa:needs-inspection", self.tracker.get(mismatch["id"])["labels"])
+
+        orphan = self.tracker.create(title="orphan")
+        (self.tracker.issues / f"{orphan['id']}.md").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(any("state without a master" in problem for problem in problems), problems)
+
+        tampered = self.tracker.create(title="tampered", body="b")
+        master = self.tracker.issues / f"{tampered['id']}.md"
+        master.write_text(master.read_text(encoding="utf-8") + "foreign edit\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertIn(
+            f"master hash mismatch for {tampered['id']}: {master.name} sha256 differs from the "
+            "recorded master_sha256",
+            problems)
 
     def test_the_touched_files_stay_lint_and_type_clean(self):
         # C7: the configured lint and types checks must still exit 0 on the candidate. The
