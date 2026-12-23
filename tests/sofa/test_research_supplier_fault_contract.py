@@ -11,9 +11,11 @@ tests/sofa/test_research_issue_detail.py pins read_issue's answer for these
 faults; these tests pin the supplier seam.
 """
 
+import json
 import tempfile
 import unittest
 
+from sofa.research import read_issue as read_issue_reader
 from sofa.runner import issue_detail_suppliers
 
 
@@ -38,6 +40,26 @@ class SupplierLedgerFaultContract(unittest.TestCase):
                                            "run-1")
         with self.assertRaisesRegex(RuntimeError, "ledger unavailable"):
             suppliers["steps"]()
+
+    def test_ledger_fault_on_steps_is_reported_as_issue_read_failed(self):
+        class Store:
+            def issue(self, issue_id):
+                return {"id": issue_id, "title": "t", "status": "open",
+                        "labels": [], "type": "task", "links": []}
+
+            def gates_for(self, issue_id):
+                return []
+
+        item = {"id": "sofa-1",
+                "metadata": {"sofa": {"step_runs": [{"run": "run-1"}]}}}
+        suppliers = issue_detail_suppliers(Store(), FaultingLedger(), item,
+                                           "run-1")
+        answer, then_answer = read_issue_reader(
+            suppliers, {"name": "read_issue",
+                         "arguments": json.dumps({"id": "sofa-1",
+                                                   "then_answer": True})})
+        self.assertEqual(answer, {"error": "issue read failed"})
+        self.assertTrue(then_answer)
 
     def test_healthy_ledger_still_serves_recorded_run_with_step_and_state(self):
         class Ledger:
