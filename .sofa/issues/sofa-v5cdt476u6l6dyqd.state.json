@@ -1,21 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-v5cdt476u6l6dyqd",
-  "rev": 5,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "76be90881252928b8ab59b43",
-    "expires": 1798061561.251736
+    "token": "5d01aa0f94943abc0fd72324",
+    "expires": 1798061809.7898445
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T20:32:41Z",
+  "updated": "2026-12-23T20:41:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,11 +70,94 @@
       "disposition": "assessed",
       "evidence": "Verified in checkout at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. In src/sofa/quality.py, `_pid_alive` (around line 182) rejects non-`int` types with `type(pid) is not int`, returns False when `os.name != \"posix\"`, and maps only `os.kill(pid, 0)` outcomes: `ProcessLookupError`->False, `PermissionError`->True, other `OSError`->False. `active_scan_status` (around line 197) loads `.sofa/quality/scan-status.json` via `_read_json`, returning None on `QualityError` or when `_pid_alive(value.get(\"pid\"))` is false; `scan_project` (around line 1466) writes only `{\"schema\",\"pid\",\"started_at\",\"updated_at\",\"revision\",\"message\"}` via `report`, and `finish_status` deletes only when the stored pid equals `os.getpid()`; no owner/start token or lock exists. Existing tests in tests/sofa/test_quality.py (`QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting`, `test_active_scan_status_ignores_dead_process_records`, `test_controller_status_reports_an_active_command_line_quality_scan`) cover liveness only via pid 99999999 and `os.getpid()`; no test covers recycled/foreign pid, malformed JSON vs dead pid, or int subclass. I ran a Python probe against `sofa.quality`: `_pid_alive(Pid(os.getpid()))` with an int subclass returned False; a malformed status JSON and a dead pid both made `active_scan_status` return None (indistinguishable); a status file with `{\"pid\": 1}` returned `{'pid': 1}` as active (foreign PID accepted, since `PermissionError` is treated as alive or pid 1 is alive). These confirm the reporter's observations. Not verified: behavior on a real PID-recycling race and non-POSIX platforms; no test run of the full unittest suite (only the targeted probe). The item requires behavior change (identity-bound liveness, distinguishable dead/unknown, consistent invalid-pid rejection), so it is a `defect`, not a behavior-preserving `refactoring`.",
       "step_runs": [
-        "3f167c6b1e54462ba9ffcf144a496d7d"
+        "3f167c6b1e54462ba9ffcf144a496d7d",
+        "7974d5e79ed444aabd0c7d2fa06b320c",
+        "7e40df0384464353a7018168deb8adb9"
       ],
-      "last_step_run": "ef3df452f0ea44db894485916c1e7c37",
+      "last_step_run": "3732562d40f049788e80447f8f1f26bb",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-2ls6kh4cwsjqpv26 shares files (_pid_alive, active_scan_status) and tri-state liveness ask, but root problem differs: that item targets error-channel conflation (corrupt status file vs idle, non-POSIX, PermissionError) and its fix (typed error/warning for malformed records) does not resolve PID recycling; this item targets identity-bound liveness via owner token/lock so a recycled PID cannot mark a stale record live. Other candidates (sofa-t2jtpudwahagd7mg module split; sofa-vm4ds4rtfnopgnwv memory bounds; sofa-hawiyi5boo323rr7 doc inventory; sofa-ikud7nbudxozcr7k revision_of) unrelated. Code at src/sofa/quality.py:_pid_alive shows `os.kill(pid, 0)` only; active_scan_status compares nothing but pid; scan_project status dict has no owner token. Related to sofa-2ls6kh4cwsjqpv26, not duplicate.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-7mtbdda5ofwoqduh",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-ikud7nbudxozcr7k",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-vm4ds4rtfnopgnwv",
+          "sofa-voc5btisxq2fp2p4",
+          "sofa-w2rahmcjiwvzj3zr"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:_pid_alive, active_scan_status",
+          "sensor": "Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes.",
+          "expected": "Liveness is tied to the recorded scan's identity (process start time/boot id or held lock) and dead/unknown are distinguishable; invalid pid types are rejected consistently.",
+          "observed": "A recycled PID makes a stale record look live; liveness is a platform-dependent bool that cannot represent alive/dead/unknown.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "_pid_alive(pid) uses os.kill(pid, 0) alone. A stale scan-status record from a crashed scan becomes 'active' again if the OS recycles its PID. The API also returns False for non-POSIX and int subclasses, and treats PermissionError as alive while other OSError as dead; active_scan_status conflates unreadable JSON with no live scan. This is a TOCTOU/liveness false-positive and a misuse-prone interface."
+        }
+      },
+      "assessment": {
+        "basis": "Work class: defect. Confirmed at repository revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/quality.py `_pid_alive` uses `type(pid) is not int or pid <= 0 or os.name != \"posix\"` then `os.kill(pid, 0)`, mapping ProcessLookupError->False, PermissionError->True, other OSError->False. src/sofa/quality.py `active_scan_status` returns None both on `_read_json` QualityError and when `_pid_alive(value.get(\"pid\"))` is false, and otherwise returns any dict with a live PID. src/sofa/quality.py `scan_project` writes only `{\"schema\", \"pid\", \"started_at\", \"updated_at\", \"revision\", \"message\"}`; no owner/process-start token or lock exists, and `finish_status` compares only `current.get(\"pid\") == os.getpid()`. Consumers src/sofa/controller.py `status()` and module status only assign the returned record to the `quality_scan` display field. tests/sofa/test_quality.py covers only dead PID 99999999 and `os.getpid()`; `test_controller_status_reports_an_active_command_line_quality_scan` writes a pid-only record and expects it active. Direct probe against `sofa.quality`: malformed JSON -> None; dead pid -> None (indistinguishable); `{\"pid\": 1, \"message\": \"foreign\"}` -> returned as active; int subclass of `os.getpid()` -> `_pid_alive` False while plain int True; str/bool -> False; mocked PermissionError -> True; mocked other OSError -> False; mocked ProcessLookupError -> False. Severity minor: impact degraded (status/diagnostics only, no data corruption or blocked primary workflow) and likelihood rare (PID recycling); matches minor criteria \"diagnostics defects\" and \"a real defect that a workaround covers, with rare occurrence and localized blast radius\". Rejected major: no primary use case broken and no multi-caller blast radius; only display status is affected. Rejected critical: no data loss/corruption and no blocked required change. Rejected refactoring: expected behavior changes (identity-bound liveness, distinct dead/unknown, consistent invalid-pid rejection), which is not behavior-preserving. Rejected work class other: model-executed code behavior is affected. Change risk medium: one component (src/sofa/quality.py), several functions and tests in tests/sofa/test_quality.py; internal behavior correction with working tests that need extending for owner tokens; `active_scan_status` signature can stay dict|None. Rejected high: no public function signature change; status record is transient local state, not a persistent b-tree or layered boundary. Cost m: one component, tests extended, no API signature change; rejected s because more than three touchpoints and test cases must be added. Priority low: limited impact on a secondary diagnostics path with a workaround (inspect/remove status record, next scan rewrites it); rejected normal because no workflow is blocked; rejected unknown because evidence supports a rating. Related to sofa-2ls6kh4cwsjqpv26 (same functions but distinct root problem: error-channel conflation; fix for that does not address PID identity) and previously recorded duplicate source sofa-iiyy53i5ygksuvuz.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the commit that changes src/sofa/quality.py and tests/sofa/test_quality.py; status records are transient files rewritten on each scan, so no data migration or restore is needed. Residual effect: a stale status record created by the new code may contain extra token keys, which the old code ignores because it only reads pid, message and other existing keys.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Status reporting for a running quality scan becomes trustworthy: a stale scan-status record from a crashed scan no longer appears live when its PID is reused, and malformed/dead/unknown liveness is distinguishable instead of collapsing to no scan."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Liveness is tied to the recorded scan's identity (process start time/boot id or held lock) and dead/unknown are distinguishable; invalid pid types are rejected consistently.\",\"location\":\"src/sofa/quality.py:_pid_alive, active_scan_status\",\"observed\":\"A recycled PID makes a stale record look live; liveness is a platform-dependent bool that cannot represent alive/dead/unknown.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_pid_alive(pid) uses os.kill(pid, 0) alone. A stale scan-status record from a crashed scan becomes 'active' again if the OS recycles its PID. The API also returns False for non-POSIX and int subclasses, and treats PermissionError as alive while other OSError as dead; active_scan_status conflates unreadable JSON with no live scan. This is a TOCTOU/liveness false-positive and a misuse-prone interface.\",\"sensor\":\"Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes.",
+          "expected": "Liveness is tied to the recorded scan's identity (process start time/boot id or held lock) and dead/unknown are distinguishable; invalid pid types are rejected consistently. (observed: A recycled PID makes a stale record look live; liveness is a platform-dependent bool that cannot represent alive/dead/unknown.)",
+          "artifact": "Unit"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Bind scan liveness to a process identity, not a reusable PID",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component quality \u00b7 class level\nLocation: src/sofa/quality.py:_pid_alive, active_scan_status\nObserved: A recycled PID makes a stale record look live; liveness is a platform-dependent bool that cannot represent alive/dead/unknown.\nExpected: Liveness is tied to the recorded scan's identity (process start time/boot id or held lock) and dead/unknown are distinguishable; invalid pid types are rejected consistently.\nEvidence: _pid_alive starts with `if type(pid) is not int or pid <= 0 or os.name != \"posix\": return False`, then `os.kill(pid, 0)`, mapping ProcessLookupError to False, PermissionError to True and other OSError to False. active_scan_status returns None both when _read_json raises QualityError and when _pid_alive(value.get(\"pid\")) is false.\nSuggested change: Record a scan owner token (e.g., Linux /proc/<pid>/stat start time or a lockfile held by the scanner) and compare it in active_scan_status; make _pid_alive return an enum/optional and use isinstance(pid, int); optionally hold flock on the status file while scanning.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_pid_alive(pid) uses os.kill(pid, 0) alone. A stale scan-status record from a crashed scan becomes 'active' again if the OS recycles its PID. The API also returns False for non-POSIX and int subclasses, and treats PermissionError as alive while other OSError as dead; active_scan_status conflates unreadable JSON with no live scan. This is a TOCTOU/liveness false-positive and a misuse-prone interface.\nFinding key: quality-pid-liveness-reuse\n\nPinned intake evidence: {\"expected\":\"Liveness is tied to the recorded scan's identity (process start time/boot id or held lock) and dead/unknown are distinguishable; invalid pid types are rejected consistently.\",\"location\":\"src/sofa/quality.py:_pid_alive, active_scan_status\",\"observed\":\"A recycled PID makes a stale record look live; liveness is a platform-dependent bool that cannot represent alive/dead/unknown.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_pid_alive(pid) uses os.kill(pid, 0) alone. A stale scan-status record from a crashed scan becomes 'active' again if the OS recycles its PID. The API also returns False for non-POSIX and int subclasses, and treats PermissionError as alive while other OSError as dead; active_scan_status conflates unreadable JSON with no live scan. This is a TOCTOU/liveness false-positive and a misuse-prone interface.\",\"sensor\":\"Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-cd48156820ba2fd160bacb12a0ca4943"
+      ]
     }
   },
   "master_sha256": "f6f454c0439a2da1e848040ef3167370ad21f6f60d92abe03da779eb049db966"

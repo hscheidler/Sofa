@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "sofa-cd48156820ba2fd160bacb12a0ca4943",
+  "rev": 32,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3f55006e95163fa1cad7bd1c",
+    "expires": 1798063392.9317214
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-cd48156820ba2fd160bacb12a0ca4943",
+    "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.worktree:15"
+  ],
+  "updated": "2026-12-23T21:03:20Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "3732562d40f049788e80447f8f1f26bb",
+      "parent": "sofa-v5cdt476u6l6dyqd",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Work class: defect. Confirmed at repository revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/quality.py `_pid_alive` uses `type(pid) is not int or pid <= 0 or os.name != \"posix\"` then `os.kill(pid, 0)`, mapping ProcessLookupError->False, PermissionError->True, other OSError->False. src/sofa/quality.py `active_scan_status` returns None both on `_read_json` QualityError and when `_pid_alive(value.get(\"pid\"))` is false, and otherwise returns any dict with a live PID. src/sofa/quality.py `scan_project` writes only `{\"schema\", \"pid\", \"started_at\", \"updated_at\", \"revision\", \"message\"}`; no owner/process-start token or lock exists, and `finish_status` compares only `current.get(\"pid\") == os.getpid()`. Consumers src/sofa/controller.py `status()` and module status only assign the returned record to the `quality_scan` display field. tests/sofa/test_quality.py covers only dead PID 99999999 and `os.getpid()`; `test_controller_status_reports_an_active_command_line_quality_scan` writes a pid-only record and expects it active. Direct probe against `sofa.quality`: malformed JSON -> None; dead pid -> None (indistinguishable); `{\"pid\": 1, \"message\": \"foreign\"}` -> returned as active; int subclass of `os.getpid()` -> `_pid_alive` False while plain int True; str/bool -> False; mocked PermissionError -> True; mocked other OSError -> False; mocked ProcessLookupError -> False. Severity minor: impact degraded (status/diagnostics only, no data corruption or blocked primary workflow) and likelihood rare (PID recycling); matches minor criteria \"diagnostics defects\" and \"a real defect that a workaround covers, with rare occurrence and localized blast radius\". Rejected major: no primary use case broken and no multi-caller blast radius; only display status is affected. Rejected critical: no data loss/corruption and no blocked required change. Rejected refactoring: expected behavior changes (identity-bound liveness, distinct dead/unknown, consistent invalid-pid rejection), which is not behavior-preserving. Rejected work class other: model-executed code behavior is affected. Change risk medium: one component (src/sofa/quality.py), several functions and tests in tests/sofa/test_quality.py; internal behavior correction with working tests that need extending for owner tokens; `active_scan_status` signature can stay dict|None. Rejected high: no public function signature change; status record is transient local state, not a persistent b-tree or layered boundary. Cost m: one component, tests extended, no API signature change; rejected s because more than three touchpoints and test cases must be added. Priority low: limited impact on a secondary diagnostics path with a workaround (inspect/remove status record, next scan rewrites it); rejected normal because no workflow is blocked; rejected unknown because evidence supports a rating. Related to sofa-2ls6kh4cwsjqpv26 (same functions but distinct root problem: error-channel conflation; fix for that does not address PID identity) and previously recorded duplicate source sofa-iiyy53i5ygksuvuz.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the commit that changes src/sofa/quality.py and tests/sofa/test_quality.py; status records are transient files rewritten on each scan, so no data migration or restore is needed. Residual effect: a stale status record created by the new code may contain extra token keys, which the old code ignores because it only reads pid, message and other existing keys.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Status reporting for a running quality scan becomes trustworthy: a stale scan-status record from a crashed scan no longer appears live when its PID is reused, and malformed/dead/unknown liveness is distinguishable instead of collapsing to no scan."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes.",
+          "expected": "Liveness is tied to the recorded scan's identity (process start time/boot id or held lock) and dead/unknown are distinguishable; invalid pid types are rejected consistently. (observed: A recycled PID makes a stale record look live; liveness is a platform-dependent bool that cannot represent alive/dead/unknown.)",
+          "artifact": "Unit"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-v5cdt476u6l6dyqd",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/quality.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "3732562d40f049788e80447f8f1f26bb",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes. -> Liveness is tied to the recorded scan's identity (process start time/boot id or held lock) and dead/unknown are distinguishable; invalid pid types are rejected consistently. (observed: A recycled PID makes a stale record look live; liveness is a platform-dependent bool that cannot represent alive/dead/unknown.)",
+  "master_sha256": "5360232626fb0cb7a41c05d69e795e6419dba561d98823e24dd36e00e1cfb1e0",
+  "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 6; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 7; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 8; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 9; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 10; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 11; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 12; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 13; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 14; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 15; no retry charged"
+}
