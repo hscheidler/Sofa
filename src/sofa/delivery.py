@@ -790,10 +790,14 @@ class Delivery:
                  all(output.get(k) == v for k, v in json.loads(r["output"]).items()), "unbound verification receipt")
         for key, phase in (("precheck", "check-build"), ("merge_check", "merge")):
             check = d[key]
-            stored = check_evidence(check)
-            need(checks_pass(check, head, phase) and inventory(d["baseline"]) <= inventory(check) and
-                 stored.manifest == check,
-                 "missing or stale runner check evidence")
+            reason = "missing or stale runner check evidence"
+            ready = checks_pass(check, head, phase) and inventory(d["baseline"]) <= inventory(check)
+            need(ready, reason)
+            try:
+                stored = check_evidence(check)
+            except (OSError, ValueError) as exc:
+                raise Refused(reason) from exc
+            need(stored.manifest == check, reason)
         if d["review"]["approval_required"]:
             gate = m.get("decision", {})
             need(gate.get("id") == d.get("approval_gate") and gate.get("revision") == head and
