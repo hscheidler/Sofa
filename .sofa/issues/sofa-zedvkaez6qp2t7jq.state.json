@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-zedvkaez6qp2t7jq",
-  "rev": 17,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 29,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "9662949ff164da485ea363d6",
-    "expires": 1798154499.5136843
+    "token": "41ac5183253872924796364e",
+    "expires": 1798155744.9181862
   },
   "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-define-done"
+    "sofa:deferred:enhancement.plan-tasks:3"
   ],
-  "updated": "2026-12-24T22:21:39Z",
+  "updated": "2026-12-24T22:44:00Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,11 +73,13 @@
         "e680931cf8324c89bfb8e0584c2fef4e",
         "aec3f6e57315469fa051ebb631d9229a",
         "a4418ea1dc694fe588719f40776aee4d",
-        "0bf9813fc41a4d539ac62e776bf21935"
+        "0bf9813fc41a4d539ac62e776bf21935",
+        "e33c82ed20cd481d9ca4d1451600d021",
+        "654e07788de7452ca23a60f72357a511"
       ],
-      "last_step_run": "c38db7f8ee204183b44d58eebd6ef82d",
+      "last_step_run": "7d604051d1924ae1ae2c7bc1793f1b8c",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "define-done",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Item asks write-time pin JSON shape validation plus centralized state predicates. Candidate sofa-fnbefjmdixdsz6c2 covers only state-literal vocabulary. Candidate sofa-wo3xfopd7qfnaazg is bounded parsing of attacker-influenced ledger data (length/type bounds, typed pin, decoder reuse), also matching decode sites; differs from the item's `json_extract(pin,'$.classifier_slot')` SQL safety concern. Source at src/diwan/__init__.py:CONCURRENCY_INDEXES shows `json_extract(pin,'$.classifier_slot')` in unique index statements, `Ledger.admit` inserts pin via parameterized `encode(pin)`, and repeated `state NOT IN ('done','failed','cancelled')` literals. No single candidate is same root problem and same fix scope; linking it as duplicate would orphan either the json_extract index safety work or the state vocabulary refactor.",
@@ -112,7 +113,7 @@
         "in_scope": true,
         "reason": "Ledger owns pin storage and SQL schema. Item changes behaviour this project owns: pin JSON write validation and state predicate helpers in src/diwan/__init__.py. Not a defect only; refactoring request in scope."
       },
-      "design": "Referee decision: duplicate of sofa-wo3xfopd7qfnaazg, but the finding is only partially covered \u2014 the state-literal half duplicates sofa-fnbefjmdixdsz6c2. Two candidates, both needed.\n\nEvidence for duplication:\n- sofa-wo3xfopd7qfnaazg expected: \"One typed pin record with length and type validation at admission, capped receipt payloads at settle, and a single decoder reused by admit/settle/retire/prior_runs.\" That is exactly this item's \"Validate pin JSON on insert/update\".\n- Its evidence names the same sites: decode_prior_runs json.loads(row[\"pin\"]), and ~12 ad-hoc pin.get/pin[...] plus json_extract(pin,...) sites.\n- sofa-fnbefjmdixdsz6c2 title: \"Run/request state vocabulary is re-encoded as SQL literals across many methods\". This item's second half asks parameterized central state helpers instead of repeated literals; same root, same fix.\n- Dedupe history (`classification_referee_evidence`) already flagged overlap; the distinction it drew was \"json_extract index safety\" vs \"decode sites\", but json_extract(pin,...) is listed in sofa-wo3xfopd7qfnaazg's own evidence, so the boundary does not hold.\n- New, non-duplicated detail: the unique index active_model on json_extract(pin,'$.classifier_slot') at src/diwan/__init__.py:77-78 makes malformed pin fail at INSERT time. Fix belongs to the same write-time pin validation in sofa-wo3xfopd7qfnaazg; record it there as a constraint on the validator, not a new item.\n- Security framing overstates risk: pin is a Python dict from a trusted waiter passed to encode() (sort_keys, allow_nan=False); no external JSON reaches SQL. State strings are code literals, not bound input. Parameterization concern does not create an injection surface.\n\nRecommended handling: link this item as duplicate of sofa-wo3xfopd7qfnaazg; add a cross-reference to sofa-fnbefjmdixdsz6c2 for the state-predicate half. Note for original: validator must reject a pin whose classifier_slot is missing/None/non-string and must not raise sqlite3.OperationalError from the unique index.",
+      "design": "Extended metadata.sofa.design; verdict unchanged. Decision: duplicate of sofa-wo3xfopd7qfnaazg. Pin validation and active_model constraint belong there. State literals cross-reference sofa-fnbefjmdixdsz6c2. No code change here. Rejected unique: both halves have owning originals. Rejected sofa-fnbefjmdixdsz6c2 as sole original: it lacks pin validation. Merge sensor: invalid pin insertion must not leak sqlite3.OperationalError. Boundaries: originals stay open; no schema or API change; existing admission behavior stays pinned. Risk medium; pre-implementation acceptance tests disabled. No tests added.",
       "assessment": {
         "basis": "Referee decision: duplicate of sofa-wo3xfopd7qfnaazg; state-predicate half duplicates sofa-fnbefjmdixdsz6c2.\n- sofa-wo3xfopd7qfnaazg title/body: 'One typed pin record with length and type validation at admission ... single decoder reused by admit/settle/retire/prior_runs'. Names ~12 pin.get/pin[...]/json_extract(pin,...) sites. That covers 'Validate pin JSON on insert/update'.\n- sofa-fnbefjmdixdsz6c2 title: 'Run/request state vocabulary is re-encoded as SQL literals across many methods'. Evidence lists the same CONCURRENCY_INDEXES, Ledger.admit, Ledger.resume, clear_unreconciled_pause `state NOT IN ('done','failed','cancelled')` literals. That covers 'shared parameterized state helpers'.\n- Source at src/diwan/__init__.py:CONCURRENCY_INDEXES: 'active_model ON runs(json_extract(pin,'$.classifier_slot')) WHERE state NOT IN (...) AND json_extract(pin,...) IS NOT NULL'. sole INSERT path Ledger.admit uses bound encode(pin) (src/diwan/__init__.py:249-252); no UPDATE of pin found. So malformed pin fails at INSERT through the index, not via injection.\n- Sole-write path and index failure mode are a constraint on sofa-wo3xfopd7qfnaazg's validator: require present classifier_slot of type str (or None) and never surface sqlite3.OperationalError. No new file or behavior beyond that item.\n- Referee prior note already said json_extract sites are listed in sofa-wo3xfopd7qfnaazg; that boundary holds.\n- No untrusted input: pin is a Python dict from trusted waiter; encode uses sort_keys, allow_nan=False. State literals are code constants, so no injection surface; parameterization concern is not a security defect.\n- Rejected: keep unique because sofa-wo3xfopd7qfnaazg emphasizes decode bounds. Rejected: state-literal work as separate. Both fixes live in the two candidate originals.\n- Rejected work_class enhancement. Original is refactoring: behavior-preserving restructuring of validation and state vocabulary, no new user-facing capability. Existing test test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs pins valid classifier-slot admission; invalid pin JSON has no direct coverage.\n- Severity minor: no observed current defect. Impact prospective-benefit, occurrence hypothetical; no documented failure today. Not critical/major because trusted dict + allow_nan=False and no bad writer found.\n- Risk medium: several methods in one component (src/diwan/__init__.py), internal behavior, existing ledger tests pin admission/concurrency; no public API or wire contract in the change itself. Rollback reverts source files; no persisted schema change except index already present.\n- Cost m: one component, validator helper plus centralized constants across several methods, tests extended not rewritten.\n- Priority low: duplicate has no current blocked caller; two originals already cover remediation. Duplicate record needs only a link plus constraint note, below median item cost 0.022342 USD / 17 requests, but not parked as not-worth-it because original items carry the work.\n- Measurement: runner median-cost floor value_threshold 0.022342 USD, 17.0 requests, 1484 items.",
         "change_risk": "medium",
@@ -131,8 +132,78 @@
         "severity": "minor",
         "source_trust": "reported-only",
         "value": "Referee verdict: duplicate, not independent work. Write-time pin validation and the json_extract index constraint fold into sofa-wo3xfopd7qfnaazg. Central state predicates fold into sofa-fnbefjmdixdsz6c2. Item adds one constraint note, no separate change."
-      }
+      },
+      "done_criteria": [
+        {
+          "artifact": ".sofa/issues/sofa-zedvkaez6qp2t7jq.state.json metadata.sofa.duplicate_of; issue link duplicates",
+          "check": "Inspect tracker record and links.",
+          "expected": "sofa-zedvkaez6qp2t7jq closed. duplicate_of names sofa-wo3xfopd7qfnaazg. duplicates link exists.",
+          "id": "duplicate-link",
+          "kind": "checklist"
+        },
+        {
+          "artifact": ".sofa/issues/sofa-wo3xfopd7qfnaazg.md duplicate_sources.sofa-zedvkaez6qp2t7jq; src/diwan/__init__.py CONCURRENCY_INDEXES.active_model",
+          "check": "Read original merged evidence.",
+          "expected": "active_model constraint recorded. Invalid-pin sensor preserved. OperationalError leak forbidden. Original remains open.",
+          "id": "pin-sensor-merged",
+          "kind": "checklist"
+        },
+        {
+          "artifact": ".sofa/issues/sofa-zedvkaez6qp2t7jq.md evidence and links; .sofa/issues/sofa-fnbefjmdixdsz6c2.md state vocabulary section",
+          "check": "Inspect state-refactor cross-reference.",
+          "expected": "State-literal half names sofa-fnbefjmdixdsz6c2. No duplicate implementation item created.",
+          "id": "state-half-crossref",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa; tests/ test_*.py",
+          "check": "ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"",
+          "expected": "Exit 0. Ruff and mypy clean. Full unfiltered suite, zero failures. No new diagnostic.",
+          "id": "project-checks",
+          "kind": "executable"
+        }
+      ],
+      "research_carry": "- `git grep -n \"CONCURRENCY_INDEXES\\|json_extract(pin\\|state NOT IN\\|encode(pin)\\|def admit\\|def resume\" -- src/diwan/__init__.py | head -40; git grep -n \"classifier_slot\\|invalid pin\\|NOT IN ('done\" -- tests | head -20` -> src/diwan/__init__.py:75:CONCURRENCY_INDEXES = ( src/diwan/__init__.py:76: \"CREATE UNIQUE INDEX IF NOT EXISTS active_item ON runs(item) WHERE state NOT IN ('done','failed','cancelled')\", src/diwan/__init__.py:77: \"CREATE UNIQUE INDEX IF NOT EXISTS active_model ON runs(json_extract(pin,'$.classifier_slot')) \" src/diwan/__init__.py:78: \"WHERE state NOT IN ('done','failed','cancelled') AND json_extra",
+      "plan": [
+        {
+          "criteria": [
+            "duplicate-link",
+            "pin-sensor-merged",
+            "state-half-crossref"
+          ],
+          "depends_on": [],
+          "description": "Mark sofa-zedvkaez6qp2t7jq duplicate of sofa-wo3xfopd7qfnaazg. Add duplicate link and constraint note. Cross-reference state half to sofa-fnbefjmdixdsz6c2. No source edit.",
+          "key": "dedupe-record",
+          "title": "Record duplicate verdict and merged constraints",
+          "touchpoints": [
+            ".sofa/issues/sofa-zedvkaez6qp2t7jq.state.json",
+            "sofa-wo3xfopd7qfnaazg",
+            "sofa-fnbefjmdixdsz6c2"
+          ]
+        },
+        {
+          "criteria": [
+            "project-checks"
+          ],
+          "depends_on": [
+            "dedupe-record"
+          ],
+          "description": "Run ruff, mypy and full unfiltered unittest suite. No new diagnostic. No failures.",
+          "key": "project-checks",
+          "title": "Run full project checks",
+          "touchpoints": [
+            "config/process/process.sofa.yaml",
+            "src/diwan/__init__.py",
+            "tests/"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0ceb77887550ba1cb77e13609228b30e",
+        "sofa-a60e2586a9abb73d14da5d34225f8e25"
+      ]
     }
   },
-  "master_sha256": "9865b794e10d0df1e01a764de2a3e50ac4e2f8f725a4524ca37dd8a311ba8a99"
+  "master_sha256": "9865b794e10d0df1e01a764de2a3e50ac4e2f8f725a4524ca37dd8a311ba8a99",
+  "notes": "Planning paused: ValueError: expected list: plan tasks; deferred 1; no retry charged\nPlanning paused: ValueError: expected list: plan tasks; deferred 2; no retry charged\nPlanning paused: ValueError: expected list: plan tasks; deferred 3; no retry charged"
 }

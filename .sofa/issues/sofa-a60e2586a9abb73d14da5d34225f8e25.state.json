@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "sofa-a60e2586a9abb73d14da5d34225f8e25",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-a60e2586a9abb73d14da5d34225f8e25",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-24T22:44:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "7d604051d1924ae1ae2c7bc1793f1b8c",
+      "parent": "sofa-zedvkaez6qp2t7jq",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Referee decision: duplicate of sofa-wo3xfopd7qfnaazg; state-predicate half duplicates sofa-fnbefjmdixdsz6c2.\n- sofa-wo3xfopd7qfnaazg title/body: 'One typed pin record with length and type validation at admission ... single decoder reused by admit/settle/retire/prior_runs'. Names ~12 pin.get/pin[...]/json_extract(pin,...) sites. That covers 'Validate pin JSON on insert/update'.\n- sofa-fnbefjmdixdsz6c2 title: 'Run/request state vocabulary is re-encoded as SQL literals across many methods'. Evidence lists the same CONCURRENCY_INDEXES, Ledger.admit, Ledger.resume, clear_unreconciled_pause `state NOT IN ('done','failed','cancelled')` literals. That covers 'shared parameterized state helpers'.\n- Source at src/diwan/__init__.py:CONCURRENCY_INDEXES: 'active_model ON runs(json_extract(pin,'$.classifier_slot')) WHERE state NOT IN (...) AND json_extract(pin,...) IS NOT NULL'. sole INSERT path Ledger.admit uses bound encode(pin) (src/diwan/__init__.py:249-252); no UPDATE of pin found. So malformed pin fails at INSERT through the index, not via injection.\n- Sole-write path and index failure mode are a constraint on sofa-wo3xfopd7qfnaazg's validator: require present classifier_slot of type str (or None) and never surface sqlite3.OperationalError. No new file or behavior beyond that item.\n- Referee prior note already said json_extract sites are listed in sofa-wo3xfopd7qfnaazg; that boundary holds.\n- No untrusted input: pin is a Python dict from trusted waiter; encode uses sort_keys, allow_nan=False. State literals are code constants, so no injection surface; parameterization concern is not a security defect.\n- Rejected: keep unique because sofa-wo3xfopd7qfnaazg emphasizes decode bounds. Rejected: state-literal work as separate. Both fixes live in the two candidate originals.\n- Rejected work_class enhancement. Original is refactoring: behavior-preserving restructuring of validation and state vocabulary, no new user-facing capability. Existing test test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs pins valid classifier-slot admission; invalid pin JSON has no direct coverage.\n- Severity minor: no observed current defect. Impact prospective-benefit, occurrence hypothetical; no documented failure today. Not critical/major because trusted dict + allow_nan=False and no bad writer found.\n- Risk medium: several methods in one component (src/diwan/__init__.py), internal behavior, existing ledger tests pin admission/concurrency; no public API or wire contract in the change itself. Rollback reverts source files; no persisted schema change except index already present.\n- Cost m: one component, validator helper plus centralized constants across several methods, tests extended not rewritten.\n- Priority low: duplicate has no current blocked caller; two originals already cover remediation. Duplicate record needs only a link plus constraint note, below median item cost 0.022342 USD / 17 requests, but not parked as not-worth-it because original items carry the work.\n- Measurement: runner median-cost floor value_threshold 0.022342 USD, 17.0 requests, 1484 items.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "prospective-benefit",
+        "likelihood": "once",
+        "measurement": "value_threshold: ledger-median-completed-item, median_cost_usd 0.022342, median_requests 17.0, median_runs 5.0, sample_items 1484, window_seconds 2592000",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "No change to roll back. This is a classification-only referee verdict; it creates no edit. If the duplicate link misleads, revert it to pending dedupe and record the classifier-slot constraint on sofa-wo3xfopd7qfnaazg.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Referee verdict: duplicate, not independent work. Write-time pin validation and the json_extract index constraint fold into sofa-wo3xfopd7qfnaazg. Central state predicates fold into sofa-fnbefjmdixdsz6c2. Item adds one constraint note, no separate change."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa; tests/ test_*.py",
+          "check": "ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"",
+          "expected": "Exit 0. Ruff and mypy clean. Full unfiltered suite, zero failures. No new diagnostic.",
+          "id": "project-checks",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-zedvkaez6qp2t7jq",
+          "parent-child"
+        ],
+        [
+          "sofa-0ceb77887550ba1cb77e13609228b30e",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "config/process/process.sofa.yaml",
+        "src/diwan/__init__.py",
+        "tests/"
+      ],
+      "next_step": "worktree",
+      "released_by": "7d604051d1924ae1ae2c7bc1793f1b8c",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\" -> Exit 0. Ruff and mypy clean. Full unfiltered suite, zero failures. No new diagnostic.",
+  "master_sha256": "5028330779ff4e479dc674e21a61f7653ffba74f5055b3d2057f6979dfee970d"
+}
