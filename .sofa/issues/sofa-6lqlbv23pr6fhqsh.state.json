@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-6lqlbv23pr6fhqsh",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:36:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3f4a2578b263b42c1ac7c7436f0a30ed5e7ba8f4da61e761465f9e69f490d1bf"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause / clear_reconciled_pause / retire_local_attempt",
+        "finding_key": "pause-clear-policy-encoded-three-times"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause / clear_reconciled_pause / retire_local_attempt",
+        "finding_key": "pause-clear-policy-encoded-three-times",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Pause-clear policy is written three times, once as inline SQL inside a run-retirement method.",
+        "expected": "One pause-clear helper parameterised by the boot-vs-now difference (active-run check), reused by pause reconciliation and run retirement.",
+        "evidence": "Duplicated-code and duplicate-abstraction observations (high confidence) plus the third copy as an inline raw-SQL predicate inside retire_local_attempt: `UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(...) AND NOT EXISTS(...)`.",
+        "sensor": "`python -m unittest tests.sofa.test_ledger_wedge_sweep` and `grep -n \"unreconciled provider request\" src/diwan/__init__.py` \u2014 the literal should appear in one place plus a named constant.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause / clear_reconciled_pause / retire_local_attempt",
+        "expected": "One pause-clear helper parameterised by the boot-vs-now difference (active-run check), reused by pause reconciliation and run retirement.",
+        "observed": "Pause-clear policy is written three times, once as inline SQL inside a run-retirement method.",
+        "command": "`python -m unittest tests.sofa.test_ledger_wedge_sweep` and `grep -n \"unreconciled provider request\" src/diwan/__init__.py` \u2014 the literal should appear in one place plus a named constant.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "clear_unreconciled_pause, clear_reconciled_pause and an inline predicate inside retire_local_attempt each re-encode the same policy: read pool.paused, refuse if equal to the literal 'unreconciled provider request', refuse if any request is still pending, then clear pause/reset_at and write a resume event. The triple encoding means a policy change (e.g. what counts as pending) must be edited in three places and a missed edit silently diverges. Extract one internal `_clear_pause(require_idle_runs=False, ...)` used by all three call sites."
+      }
+    }
+  },
+  "master_sha256": "8bea55fdb69f0ad844c28318a777a5adc4ed1374aad1954e620f6468e868c43b"
+}

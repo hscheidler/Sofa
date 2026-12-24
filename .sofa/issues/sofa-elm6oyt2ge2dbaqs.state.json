@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-elm6oyt2ge2dbaqs",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:40:24Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2871c7a0876f70b34b7fdc6a6bdba45b83fe5bcf80106f160d192b4d2bfd8a44"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.transaction",
+        "finding_key": "ledger-raw-transaction-bypasses-policy"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.transaction",
+        "finding_key": "ledger-raw-transaction-bypasses-policy",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A caller holding a `Ledger` or the file path can mint settled spend, retire runs, or alter the pool with no check on the caller's actor, the run's ownership, or the receipt's consistency; the only enforcement lives in whichever wrapper method a cooperative caller chose.",
+        "expected": "Writes that affect money or run ownership should be reachable only through Ledger methods that enforce the metering/ownership policy, or through an explicitly documented privileged seam; reporting should use a read-only connection that rejects writes and decodes pins through shared helpers.",
+        "evidence": "`Ledger.transaction()` is used by tests/diwan/test_ledger_prior_runs.py:_run and tests/diwan/test_ledger_reported_cost.py:row to execute INSERT/SELECT directly against `runs` and `requests`. Existing smell observations record that sofa/delivery.py, sofa/decisions.py, sofa/backup.py, sofa/runner.py and sofa/improvements.py issue raw SQL against the same tables, including writes during a ledger transaction (`sofa/backup.py:_sweep` creates `raw_copies` inside it). One of those direct writes also sets `state='done'` or 'settled' without going through admit/settle.",
+        "sensor": "Add a test that opens the ledger via the reporting/read-only path and asserts a write raises `sqlite3.OperationalError`; audit direct `INSERT/UPDATE` on `runs`, `requests`, `pool` outside `diwan` with `grep -rn \"INSERT INTO requests\\|UPDATE runs\\|UPDATE pool\" src/`.",
+        "suggested_change": "Split the ledger API into (a) policy methods that own all writes with actor/ownership checks, (b) a `read_only()` connection used by report/dashboard that sets `PRAGMA query_only=ON` and exposes typed row access, and (c) a private `_transaction()` seam used only by ledger methods and tests, with a guard that rejects writes from callers not holding an admission/settlement context.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "src/sofa/report.py",
+          "src/sofa/dashboard.py",
+          "tests/diwan/test_ledger_prior_runs.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.transaction",
+        "expected": "Writes that affect money or run ownership should be reachable only through Ledger methods that enforce the metering/ownership policy, or through an explicitly documented privileged seam; reporting should use a read-only connection that rejects writes and decodes pins through shared helpers.",
+        "observed": "A caller holding a `Ledger` or the file path can mint settled spend, retire runs, or alter the pool with no check on the caller's actor, the run's ownership, or the receipt's consistency; the only enforcement lives in whichever wrapper method a cooperative caller chose.",
+        "command": "Add a test that opens the ledger via the reporting/read-only path and asserts a write raises `sqlite3.OperationalError`; audit direct `INSERT/UPDATE` on `runs`, `requests`, `pool` outside `diwan` with `grep -rn \"INSERT INTO requests\\|UPDATE runs\\|UPDATE pool\" src/`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The component's security-relevant access control rests on Ledger methods, but the public `transaction()` context manager hands every caller a raw SQLite connection. Other modules already use it to write runs, requests and pool state directly (for example tests and sofa.report/dashboard rely on the ledger file alone). That means the authorization policy in `admit`/`settle`/`set_budget` is advisory: any caller with the ledger path can insert a settled request at cost 0, mark a run done, or clear a pause without passing the budget, receipt or ownership checks. The report readers are read-only, but the ledger object itself has no read-only or scoped fa\u00e7ade for reporting, so report consumers are forced to re-implement schema probing and state literals."
+      }
+    }
+  },
+  "master_sha256": "f43acc86a46b5d389f7f39e444e788fbc827a22e34b9d9d3935109e4067824c8"
+}
