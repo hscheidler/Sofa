@@ -1579,6 +1579,12 @@ class _RecoveryLedgerStub:
     def clear_unreconciled_pause(self):
         return False
 
+    def paused_reason(self):
+        return None
+
+    def resume(self, operator=None):
+        return None
+
 
 class _RecoveryStoreStub:
     """The issue-store stand-in launch's orphaned-claim sweep reads: no claims."""
