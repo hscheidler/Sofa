@@ -2248,8 +2248,9 @@ class Controller:
         if remediate_at is not None and time.monotonic() >= remediate_at:
             self.remediate_at = time.monotonic() + REMEDIATE_INTERVAL_SECONDS
             try:
-                from .remediation import triage_parked
+                from .remediation import triage_held, triage_parked
                 actions = triage_parked(_store(self.repo), self.repo, limit=REMEDIATE_BATCH)
+                actions += triage_held(_store(self.repo), self.repo, limit=REMEDIATE_BATCH)
                 if actions:
                     activity("remediation.triaged", actions=actions)
             except Exception as exc:  # noqa: BLE001 - a parked sweep fault must never stop dispatching
