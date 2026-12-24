@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-mamxbnk5wd3nwpqj",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:20:49Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d6211fb6e7b43d113bf61fd5eb85324b889c5f611b6079bee9817be89d7350ad"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes",
+        "finding_key": "corrupt-ledger-sensitive-equality"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes",
+        "finding_key": "corrupt-ledger-sensitive-equality",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Exact equality on SQLite's error text and a hand-crafted corrupt header.",
+        "expected": "Assert the exception type (sqlite3.DatabaseError) and read-only behavior; do not depend on the exact message string beyond a coarse marker.",
+        "evidence": "`self.assertEqual(str(raised.exception), \"file is not a database\")` in two tests; module docstring records the header probe was build-specific ('Probe-confirmed on this build').",
+        "sensor": "tests/sofa/test_report_corrupt_ledger.py under a different SQLite build / `python -c 'import sqlite3; print(sqlite3.sqlite_version)'`",
+        "suggested_change": "Replace the `assertEqual(str(exc), ...)` with a type assertion (already present) and a loose check such as `'database' in str(exc).lower()`, or drop the message check in favour of the bytes-unchanged assertion.",
+        "affected_paths": [
+          "tests/sofa/test_report_corrupt_ledger.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes",
+        "expected": "Assert the exception type (sqlite3.DatabaseError) and read-only behavior; do not depend on the exact message string beyond a coarse marker.",
+        "observed": "Exact equality on SQLite's error text and a hand-crafted corrupt header.",
+        "command": "tests/sofa/test_report_corrupt_ledger.py under a different SQLite build / `python -c 'import sqlite3; print(sqlite3.sqlite_version)'`",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The corrupt-ledger guards assert `str(raised.exception) == \"file is not a database\"` for both `report._ledger` and `report.recent_runs`, and the fixture is a hand-crafted header (`b\"SQLite format 3\\x00\" + b\"\\xff\"*84`) whose parse failure message depends on the SQLite build. That pins an implementation detail rather than the contract (the read raises `sqlite3.DatabaseError` and leaves the bytes unchanged). Asserting type plus a substring/behavior keeps the same guarantee and stops the test from breaking on a different SQLite version."
+      }
+    }
+  },
+  "master_sha256": "8f8cb0f31ca9ca206dbcf105e96fdab8978a297186afd816ee4b97f6b27a7961"
+}

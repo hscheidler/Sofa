@@ -35,7 +35,7 @@ def bindings():
 class ConfigTests(unittest.TestCase):
     def test_registered_models_must_be_distinct_installed_openrouter_aliases(self):
         from sofa.project_config import project_models
-        free = "z-ai/glm-5.3-flash"
+        free = "subquadratic/subq-savant-1.5"
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo/".sofa").mkdir()
@@ -45,7 +45,7 @@ class ConfigTests(unittest.TestCase):
             for invalid in ([free, free], ["not-registered:free"], {"api_key": "invalid"}):
                 with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "distinct aliases"):
                     project_models(repo, {**config, "providers": {"openrouter": invalid}})
-            paid = "deepseek/deepseek-v4.1-flash-1017"
+            paid = "deepseek/deepseek-v4.1-flash-1214"
             for selection in ([paid], [free, free], ["not-registered:free"]):
                 with self.subTest(selection=selection), self.assertRaisesRegex(ValueError, "classifier"):
                     project_models(repo, {**config, "providers": {"openrouter": [free, paid]},
@@ -53,8 +53,8 @@ class ConfigTests(unittest.TestCase):
 
     def test_verifier_must_be_a_registered_distinct_openrouter_alias(self):
         from sofa.project_config import project_models
-        paid = "deepseek/deepseek-v4.1-flash-1017"
-        verifier = "z-ai/glm-5.3-flash"
+        paid = "deepseek/deepseek-v4.1-flash-1214"
+        verifier = "subquadratic/subq-savant-1.5"
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo/".sofa").mkdir()

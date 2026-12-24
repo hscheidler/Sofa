@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "id": "sofa-nar4kawcwipppmue",
+  "rev": 17,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
+  ],
+  "updated": "2026-12-23T03:21:52Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "700974a408c7fcd815e6e1535d96b00ed3be00a28c86c23183bbc692e0fca656"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:source_bodies",
+        "finding_key": "delivery-source-memory-bound"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:source_bodies",
+        "finding_key": "delivery-source-memory-bound",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Full file bodies for all touched source paths are decoded without a size limit.",
+        "expected": "Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker.",
+        "evidence": "Recorded smell: the blob-read recipe is repeated in source_bodies, commit_edits, the _advance context['sources'] comprehension, and the head_lines closure; _advance builds context['base_sources'] = source_bodies(tree, d['base'], touched_src). promote.py defines CONFLICT_SOURCE_CHAR_LIMIT = 24000 for conflict excerpts, but no equivalent bound is visible for review packet sources.",
+        "sensor": "tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.",
+        "suggested_change": "Add a SOURCE_CHAR_LIMIT and aggregate cap in source_bodies, return truncated text with a marker, and skip binary blobs. Add a guard test.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_sources.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:source_bodies",
+        "expected": "Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker.",
+        "observed": "Full file bodies for all touched source paths are decoded without a size limit.",
+        "command": "tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "source_bodies/files_at load complete blob contents for every diff-touched src path and its base revision into memory and into the model context. No per-file or total byte cap is visible, unlike the merge-conflict path which has CONFLICT_SOURCE_CHAR_LIMIT. A task touching a large or generated file can exhaust memory or crowd out the prompt."
+      },
+      "research_carry": " src/sofa/delivery.py; echo ====COMMIT_EDITS====; grep -n \"cat-file\\|def commit_edits\\|def head_lines\\|source_bodies\" src/sofa/delivery.py` -> for entry in git(tree, \"ls-tree\", \"-rz\", revision).split(\"\\0\"): if entry: info, path = entry.split(\"\\t\", 1) mode, _, blob = info.split() result[path] = [mode, blob] return result SOURCE_CHAR_LIMIT = 200_000 def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT): \"\"\"Pinned-revision bodies for the review packet, never a worktree read. The reviewer must see the base text of every diff-t\n- `cat tests/sofa/test_delivery_sources.py; echo ====IMPLEMENT====; sed -n 1920,1995p src/sofa/implement.py; echo ====TESTS_DELIVERY====; grep -n \"def test\" tests/sofa/test_delivery.py | head -30; echo ====GIT====; sed -n 15,35p src/sofa/candidate_checks.py` -> \"\"\"Regression guard for review-packet sources (criterion C5). A review packet must carry, for every diff-touched src path, the source at head and the base-revision text, resolved from the pinned revisions via sofa.delivery.files_at plus ``git cat-file blob`` -- never by reading a checked-out worktree. This suite pins that retrieval pair so a broken revision walk or blob lookup fails here instead o\n- `grep -rn \"source_bodies\\|base_sources\\|context\\[.sources.\\]\\|SOURCE_CHAR_LIMIT\" src tests | head -40; echo ====; sed -n 263,300p src/sofa/delivery.py; echo ====PROMOTE====; sed -n 1250,1300p src/sofa/promote.py; echo ====CLIMITS====; grep -rn \"200_000\\|CHAR_LIMIT\\|MAX_.*LEN\\|truncat\" src/sofa/*.py | head -40` -> src/sofa/promote.py:78:CONFLICT_SOURCE_CHAR_LIMIT = 24000 src/sofa/promote.py:1258: limit=CONFLICT_SOURCE_CHAR_LIMIT): src/sofa/delivery.py:148:SOURCE_CHAR_LIMIT = 200_000 src/sofa/delivery.py:151:def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT): src/sofa/delivery.py:841: context[\"sources\"] = {p: git(tree, \"cat-file\", \"blob\", blobs[p][1]) for p in src/sofa/delivery.py:845: cont\n- `python -m pytest tests/sofa/test_delivery_sources.py -q 2>&1 | tail -15; echo ====; grep -rn \"context\\[.sources.\\]\\|context\\[.base_sources.\\]\\|base_sources\" src/sofa/*.py | head -30` -> /home/vscode/devtools/lib/sofa/venvs/runtime/bin/python: No module named pytest ==== src/sofa/delivery.py:841: context[\"sources\"] = {p: git(tree, \"cat-file\", \"blob\", blobs[p][1]) for p in src/sofa/delivery.py:845: context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src) src/sofa/delivery.py:878: context[\"sources\"][path] = git(tree, \"cat-file\", \"blob\", blobs[path][1])\n- `cd /source && python -m unittest tests.sofa.test_delivery_sources -v 2>&1 | tail -12; echo ====CTX_USE====; grep -rn \"base_sources\\|\\\"sources\\\"\\|'sources'\\|base_sources\" src/sofa/*.py | grep -v test | head -30; echo ====MODEL====; grep -n \"def model\\|context\" src/sofa/delivery.py | sed -n 1,60p` -> ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ **kwargs).stdout ^^^^^^^^^ File \"/usr/lib/python3.13/subprocess.py\", line 577, in run raise CalledProcessError(retcode, process.args, output=stdout, stderr=stderr) subprocess.CalledProcessError: Command '['git', '-C', '/tmp/tmpnvqrl1_3', 'init', '-q']' returned non-zero exit status 1. --------------------------------------------------------\n- `cd /source && grep -rn \"source_bodies\\|SOURCE_CHAR_LIMIT\\|CONFLICT_SOURCE_CHAR_LIMIT\" docs 2>/dev/null | head -20; echo ====; git log --oneline -5 -- src/sofa/delivery.py; echo ====; git log --oneline -5; echo ====; grep -rn \"def sources\\|sources\" src/sofa/implement.py | head -25` -> ==== 1047570 Clarify prompt guidance and treat line references as hints 1707d4d Document editless acknowledgements and scope expansion exceptions e854cc4 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-519260651c5285c28c0e5742c87acb47 067674d chore: Delivery accept verifies record head and contradicted pass edb8410 Upgrade merge resolver with source context, whole-file edits, histor\n- `cd /source && sed -n 925,975p src/sofa/implement.py; echo ====MODEL====; sed -n 596,650p src/sofa/delivery.py; echo ====TESTS_IMPL====; sed -n 1,135p tests/sofa/test_implement_sources.py` -> if not isinstance(out.get(\"evidence\"), str) or not out[\"evidence\"].strip(): raise ValueError(\"evidence must be nonempty text\") if not isinstance(out.get(\"findings\"), list): raise ValueError(\"findings must be an array\") def _validate_edit_preimages(edits, sources): \"\"\"Reject an edit whose exact preimage cannot match the supplied source before ending the model session.\"\"\" if not isinstance(sources, \n- `cd /source && TMPDIR=/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-2d04d605e3fd497ca6d430ee126349e4-0/sofa-opencode-v2/tmp/opencode python -m unittest tests.sofa.test_delivery_sources -v 2>&1 | tail -15; echo ====; sed -n 1370,1410p src/sofa/delivery.py` -> ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ File \"/usr/lib/python3.13/subprocess.py\", line 472, in check_output return run(*popenargs, stdout=PIPE, timeout=timeout, check=True, ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ **kwargs).stdout ^^^^^^^^^ File \"/usr/lib/python3.13/subprocess.py\", line 577, in run raise CalledProcessError(retcode, process.args, output=stdout, std\n- `cd /source && D=/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-2d04d605e3fd497ca6d430ee126349e4-0/sofa-opencode-v2/tmp/opencode && TMPDIR=$D python -m unittest tests.sofa.test_delivery_sources -v 2>&1 | tail -20; echo ====; D2=$D/gittest; rm -rf $D2; mkdir -p $D2 && git -C $D2 init -q; echo gitinit=$?; rm -rf $D2` -> File \"/source/tests/sofa/test_delivery_sources.py\", line 30, in repository git(\"init\", \"-q\") ~~~^^^^^^^^^^^^^^ File \"/source/tests/sofa/test_delivery_sources.py\", line 28, in git return subprocess.check_output([\"git\", \"-C\", str(root), *args]).decode() ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ File \"/usr/lib/python3.13/subprocess.py\", line 472, in check_output return run(*popenargs, ",
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 (/source checkout, git log HEAD=f80fa52; git diff f80fa52 HEAD is empty). Item metadata says class refactoring; kind quality-review, finding key delivery-source-memory-bound.\n\nWhat holds:\n- src/sofa/delivery.py defines SOURCE_CHAR_LIMIT = 200_000 and source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT). Docstring: 'Paths absent from the revision, non-text modes and bodies over ``limit`` characters are skipped, never truncated: a missing key is visible to the reader, a clipped body is not.' The limit rejects a body only after subprocess.check_output([... 'cat-file','blob',entry[1]]).decode() has loaded and decoded the whole blob, so the read itself is unbounded.\n- No aggregate/total cap: source_bodies loops over sorted(set(paths)) with only the per-file len(body) <= limit test; the loop has no running budget.\n- No binary skip: blob bytes go straight to .decode() with no encoding guard or try/except; a non-UTF8 blob raises UnicodeDecodeError instead of being skipped.\n- No truncation/omission marker: over-limit paths are silently absent from the returned dict.\n- The repeated blob-read recipe is real: delivery.py:151 source_bodies, commit_edits (data = subprocess.check_output(['git','-C',tree,'cat-file','blob',blob]).decode()), _advance context['sources'] comprehension at line 841 (`git(tree, \"cat-file\", \"blob\", blobs[p][1])`), _advance protect-tests at line 878, and head_lines closure at line 944.\n- Head-side sources at line 841 have no limit at all: git() in src/sofa/candidate_checks.py:23 returns subprocess.check_output(...).decode().rstrip(\"\\n\"), so each touched/guarded touchpoint blob is loaded whole (only trailing newline stripped). Same for line 878.\n- context['base_sources'] = source_bodies(tree, d[\"base\"], touched_src) at line 845; touched_src is all diff-named src/ paths, so the set is unbounded across files.\n- Contrast: src/sofa/promote.py:78 CONFLICT_SOURCE_CHAR_LIMIT = 24000 used by _content_excerpts; src/sofa/implement.py Worker.sources slices cited text to 200_000 chars (tests/sofa/test_implement_sources.py:71 asserts len == 200_000); src/sofa/diff.py:15 DIFF_CHAR_LIMIT = 200_000. Project requirement docs/design/requirements.md:20: 'Model context is limited, and the system actively keeps it small.'\n- tests/sofa/test_delivery_sources.py covers only pinned-revision retrieval (base/head body, absent path, nested path, and an inspect.getsource check that _advance calls source_bodies); it has no large-file, binary, aggregate-cap or marker case.\n\nSo the item's suggestion that no limit exists is stale (per-file 200_000 does exist), but the core smell stands: per-file cap only, full-blob read before the cap, no aggregate cap, no binary handling, no marker, and the head-side context['sources'] path is entirely uncapped.\n\nDesign is settleable by repository evidence: existing docstring explicitly rejects truncation in favour of skipping, so the hardening should keep skip semantics (and add an explicit marker for skipped paths) rather than silently truncate; existing 200_000 constant and implement.py's 40-path/200_000 bound give the established budget scale. No operator decision is needed.\n\nMissing check: tests were not run; only source and test files were inspected (read-only sandbox).",
+      "step_runs": [
+        "71430285ae144c6bbe0f0a35e1f700f9",
+        "1d1d4a2ee91542b6bb5bf77438431725",
+        "f7816fc9e0c0415ba19a4e05fd0ba04e"
+      ],
+      "last_step_run": "38180e8fc8cb47a5ae520dc142d9fea0",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "source_bodies (src/sofa/delivery.py:151) reads whole blob via check_output then .decode(), per-file SOURCE_CHAR_LIMIT=200_000 only (:148), no aggregate cap, no binary guard, no marker. Head-side context['sources'] uncapped.\nClosest candidates rejected:\n- sofa-phvjmx43d6wvt5j3: only strict .decode() UnicodeDecodeError skip; per-file cap, aggregate cap, marker absent from that item.\n- sofa-hkqxxfwutvpd6ehc: helper extraction for code shape only.\n- sofa-nddd7s33732lpfc7: subprocess count/memoization only.\n- sofa-1ae982b495813e598aea348bbf54d256: report missing paths, not size bounds.\n- sofa-rlgsumslhxtx5iuz: context recomputation, not body bound.\n- sofa-poi4qgpjzbpvbfoz: promote.py refusal HTTP body, different component/fix.\nNo open/closed candidate caps source_bodies memory or size.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-3myw6zsxzpgq56zp",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-dwi2yr6u3txttttt",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-ifzgd2mpm6hpw6nb",
+          "sofa-lwtm6dwnclv5zfeb",
+          "sofa-nddd7s33732lpfc7",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-poi4qgpjzbpvbfoz",
+          "sofa-rfxyvlcsb6upreha",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-sqrhs4zoeobqpfab"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:source_bodies",
+          "sensor": "tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.",
+          "expected": "Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker.",
+          "observed": "Full file bodies for all touched source paths are decoded without a size limit.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "source_bodies/files_at load complete blob contents for every diff-touched src path and its base revision into memory and into the model context. No per-file or total byte cap is visible, unlike the merge-conflict path which has CONFLICT_SOURCE_CHAR_LIMIT. A task touching a large or generated file can exhaust memory or crowd out the prompt."
+        }
+      },
+      "assessment": {
+        "basis": "Item: sofa-nar4kawcwipppmue, work_class refactoring, finding_key delivery-source-memory-bound, daily review-security-memory-concurrency, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Supplied observation: full bodies for touched source paths decoded without size limit; expected per-file and total limits, binary skip, clear marker. Verified in /source at HEAD=f80fa52: src/sofa/delivery.py:148 SOURCE_CHAR_LIMIT=200_000; delivery.py:151-170 source_bodies decodes full blob before len(body) <= limit; docstring says skipped, never truncated; no aggregate cap, no binary handling, no marker. delivery.py:841 context['sources'] uses git(tree,'cat-file','blob',...) uncapped; delivery.py:845 context['base_sources'] = source_bodies(tree, d['base'], touched_src). delivery.py:878 protect-tests and delivery.py:944 head_lines also use uncapped git blob reads. tests/sofa/test_delivery_sources.py:44-77 has only pinned-revision retrieval and inspect.getsource assertions. Comparison constants: src/sofa/promote.py:78 CONFLICT_SOURCE_CHAR_LIMIT=24000; src/sofa/diff.py:15 DIFF_CHAR_LIMIT=200_000. Severity minor: indirect criteria evidence shows localized component issue with workaround (small text src files), rare occurrence; no repeated defects or blocked changes evidenced for major. Likelihood rare because touched src blobs are normally small UTF-8 text; large/binary touched src files are exceptional. Rejected higher priority high because no primary workflow broken or repeated defect evidence; rejected low/backlog because latent unbounded reads affect core packet assembly and are not speculative. Rejected not-worth-it because benefit is real hardening of a supported workflow at m cost; runner value_threshold median_cost_usd=0.043806 is an overhead-floor reference, not evidence the change is below it. Missing check: tests not run; sandbox lacks pytest and `git init -q` via test harness returned exit 1. No numeric statistical threshold named this item; quality review named it by code inspection.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of changes to src/sofa/delivery.py and tests/sofa/test_delivery_sources.py; no persisted format or migration.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: src/sofa/delivery.py:source_bodies applies per-file SOURCE_CHAR_LIMIT=200_000 (delivery.py:148) only after subprocess.check_output(['git','-C',tree,'cat-file','blob',entry[1]]).decode() loads and decodes whole blob; no aggregate cap, no binary guard, no marker. _advance context['sources'] (delivery.py:841), protect-tests source load (delivery.py:878) and head_lines (delivery.py:944) use unbounded git tree/blob reads. A reader must inspect all five sites to know bounds differ.\n\nmakes later work cheaper: one shared bounded helper would replace 5 blob-read sites in src/sofa/delivery.py (source_bodies, commit_edits, _advance context['sources'], protect-tests loop, head_lines) and add tests in tests/sofa/test_delivery_sources.py. Later edits to review/implement packet assembly avoid re-finding every uncapped path; fewer build-verify and review rounds on future changes.\n\nhow much development this carries: component delivery, packet assembly path Delivery._advance at src/sofa/delivery.py:832-879. source_bodies called at delivery.py:845 for all diff-touched src paths; tests import source_bodies in tests/sofa/test_delivery_sources.py:16. Number of external callers not measured in this attempt: unknown.\n\nconfusion cost: moderate to high. Repeated blob-read recipe with inconsistent limits (promote.py:78 CONFLICT_SOURCE_CHAR_LIMIT=24000, delivery.py:148 SOURCE_CHAR_LIMIT=200_000, diff.py:15 DIFF_CHAR_LIMIT=200_000) lets a future edit assume all source reads are bounded; head-side reads are not. No defect count measured for this component.\n\nspread: smell already spread to 5 sites in one file; future packet code may copy the unbounded pattern. Central helper lowers copy probability. Exact copy count outside delivery.py unknown.\n\nfix risk: behavior change for large/binary blobs and head-side source keys, with thin tests. tests/sofa/test_delivery_sources.py covers base/head retrieval, absent path, nested path, and inspect.getsource check for context['base_sources']; no large-file, binary, aggregate cap, marker or head-side cap test. Risk is high mainly because existing tests do not pin new bounds."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker.\",\"location\":\"src/sofa/delivery.py:source_bodies\",\"observed\":\"Full file bodies for all touched source paths are decoded without a size limit.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"source_bodies/files_at load complete blob contents for every diff-touched src path and its base revision into memory and into the model context. No per-file or total byte cap is visible, unlike the merge-conflict path which has CONFLICT_SOURCE_CHAR_LIMIT. A task touching a large or generated file can exhaust memory or crowd out the prompt.\",\"sensor\":\"tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.",
+          "expected": "Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker. (observed: Full file bodies for all touched source paths are decoded without a size limit.)",
+          "artifact": "tests/sofa/test_delivery_sources.py:"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Bound review-packet source bodies before loading them into memory",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component delivery \u00b7 class level\nLocation: src/sofa/delivery.py:source_bodies\nObserved: Full file bodies for all touched source paths are decoded without a size limit.\nExpected: Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker.\nEvidence: Recorded smell: the blob-read recipe is repeated in source_bodies, commit_edits, the _advance context['sources'] comprehension, and the head_lines closure; _advance builds context['base_sources'] = source_bodies(tree, d['base'], touched_src). promote.py defines CONFLICT_SOURCE_CHAR_LIMIT = 24000 for conflict excerpts, but no equivalent bound is visible for review packet sources.\nSuggested change: Add a SOURCE_CHAR_LIMIT and aggregate cap in source_bodies, return truncated text with a marker, and skip binary blobs. Add a guard test.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_sources.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nsource_bodies/files_at load complete blob contents for every diff-touched src path and its base revision into memory and into the model context. No per-file or total byte cap is visible, unlike the merge-conflict path which has CONFLICT_SOURCE_CHAR_LIMIT. A task touching a large or generated file can exhaust memory or crowd out the prompt.\nFinding key: delivery-source-memory-bound\n\nPinned intake evidence: {\"expected\":\"Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker.\",\"location\":\"src/sofa/delivery.py:source_bodies\",\"observed\":\"Full file bodies for all touched source paths are decoded without a size limit.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"source_bodies/files_at load complete blob contents for every diff-touched src path and its base revision into memory and into the model context. No per-file or total byte cap is visible, unlike the merge-conflict path which has CONFLICT_SOURCE_CHAR_LIMIT. A task touching a large or generated file can exhaust memory or crowd out the prompt.\",\"sensor\":\"tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0bba1be18dd56db08bff43f3a82b8bf0"
+      ]
+    }
+  },
+  "master_sha256": "7562e232479ea38e5413e799ba553e2c5c506b699065196aa5eb9ce88537cc19",
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
+}

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-xryzhxfw4mtkmjmc",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:34:46Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d4b1d0b5f1f20c72096fe46790b23ed17a499e166b9846c98dd0c517d79e7d2c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "settle-invalid-operand-error-contract"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "settle-invalid-operand-error-contract",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "settle raises bare ValueError from define `units` for bad reported_cost alongside Refused for policy conflicts, and tests do not assert whether the pending request/subsequent state is left intact after the ValueError.",
+        "expected": "All settlement-input refusals surface through one declared error contract (or documented subclass), the pending request keeps its reservation after any refusal, and the refusal path is asserted for state consistency.",
+        "evidence": "tests/diwan/test_ledger_reported_cost.py:test_settle_refuses_invalid_reported_cost asserts `with self.assertRaises(ValueError)` while the adjacent conflicting-replay case asserts `Refused`; the same method raises plain `Refused` for state conflicts and `ValueError` for malformed operands.",
+        "sensor": "tests/diwan/test_ledger_reported_cost.py::ReportedCostTests.test_settle_refuses_invalid_reported_cost plus a new assertion that the request row remains state='pending' after ValueError.",
+        "suggested_change": "Route reported_cost validation through a typed Refused (or a dedicated InvalidUsage(Refused)) and add a test that after each refusal the request is still pending and can be settled with valid operands.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_reported_cost.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "expected": "All settlement-input refusals surface through one declared error contract (or documented subclass), the pending request keeps its reservation after any refusal, and the refusal path is asserted for state consistency.",
+        "observed": "settle raises bare ValueError from define `units` for bad reported_cost alongside Refused for policy conflicts, and tests do not assert whether the pending request/subsequent state is left intact after the ValueError.",
+        "command": "tests/diwan/test_ledger_reported_cost.py::ReportedCostTests.test_settle_refuses_invalid_reported_cost plus a new assertion that the request row remains state='pending' after ValueError.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The ledger is supposed to keep an uncertain request's reservation when settlement fails. `settle` validates `reported_cost` with `units()`, which raises `ValueError` for negative/NaN/True. Tests treat ValueError as expected. But callers see an undifferentiated ValueError instead of a `Refused` contract, and the pending reservation state is not documented/verified; a caller cannot distinguish bad input from a transient failure. Standardize the failure contract and verify the request stays pending."
+      }
+    }
+  },
+  "master_sha256": "c78ae2b20e46359d57ff34294685efb8e1b9f45feb70ce65c0e0bda9a320ebea"
+}

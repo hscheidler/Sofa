@@ -1,17 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-c6f865f138ac87811289fc13db3a9052",
-  "rev": 5,
-  "status": "open",
+  "rev": 20,
+  "status": "closed",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-c6f865f138ac87811289fc13db3a9052",
-    "sofa:q-operations"
+    "sofa:deferred:operations-planning.classify:1"
   ],
-  "updated": "2026-12-17T02:21:30Z",
-  "closed": null,
+  "updated": "2026-12-23T23:33:55Z",
+  "closed": {
+    "at": "2026-12-23T23:33:55Z",
+    "reason": "Grouped into sofa-403b0b6499618bc2847cbfa6cfe4de79: Shared seam src/sofa/storage.py:_shape. Both tasks change closed_at shaping and tests/sofa/test_storage.py. Current _shape passes closed_at flat via shaped.get('closed_at', ...). Current task adds strict aware-UTC parser and pins cross-API contract; sofa-c6f865f138ac87811289fc13db3a9052 emits invalid-closed_at activity at same _shape field. One implementation satisfies both: parse and report in shared helper. Rejected sofa-e791b55df08f8c1e3f02b20ad4feb525 as write-boundary Store.update validation with refusal, different seam and contract; sofa-9268032e4421731049dedee89f5e71a1 isolated to src/sofa/planning.py dedupe reader; sofa-47cf0b17c9ccf2f451cb41e708e34ee9 scoped to ottoman schema/store audit, different component."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -20,7 +23,7 @@
       "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/storage.py:35-38 prefers existing flat closed_at with no format check (read). src/ottoman/store.py:29 MASTER_KEYS excludes closed_at; store.py:192-199 writes it verbatim. No in-repo caller writes it, so likelihood rare.",
+        "basis": "Operations diagnostic task. src/sofa/storage.py _shape presents flat closed_at with no format check; no import of activity in storage.py. src/sofa/activity.py activity(event, **fields) prints JSON line to stderr. src/ottoman/store.py MASTER_KEYS excludes closed_at; update writes state[key]=value verbatim (lines ~192-199); _now() writes '%Y-%m-%dT%H:%M:%SZ'. Supplied reproduction test tests/sofa/test_planning_malformed_closed_at.py shows planning.py step_context predicate raises ValueError on malformed closed_at. In-repo writer produces valid format, so malformed row needs foreign writer or manual state edit: likelihood rare. Existing ShapeTests in tests/sofa/test_storage.py pin _shape closed_at behavior. Rejected work_class defect: product is a new diagnostic, not restoring existing behavior. Rejected priority normal: narrow, rare diagnostic with S cost; instructions call for low/backlog on narrow, rare gaps.",
         "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
@@ -28,17 +31,18 @@
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the guarded parse and activity call in _shape; shape output unchanged, no stored data touched.",
+        "rollback": ": [\"Revert import of activity and guarded parse/activity call in src/sofa/storage.py _shape.\", \"Returned shape unchanged; no stored data modified; no migration needed.\", \"Residual effect: already-emitted stderr activity lines remain in captured logs only.\"]",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Names the bad record and its origin once, at the seam every consumer crosses."
+        "value": "Names bad record, raw closed_at and storage._shape seam for every consumer; avoids bare planning.py ValueError traceback.",
+        "measurement": ": null"
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_storage.py",
@@ -61,12 +65,61 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/storage.py",
+        "tests/sofa/test_storage.py"
+      ],
+      "next_step": "define-done",
       "released_by": "a824675ff6ce46e99e363d1b185d2375",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+        "entry_sha256": "396ae1498bb378c62b4c580b1084eefada6091904af3d8304e9886039229c0df"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Search: 4 queries (closed_at_invalid storage _shape; malformed closed_at; storage._shape closed_at storage seam; Pin closed_at format storage seam contract); 7-8 hits each.\nSame seam but conflicting fix: sofa-403b0b6499618bc2847cbfa6cfe4de79 also targets src/sofa/storage.py _shape, but demands aware UTC ISO output, parses every non-None closed_at, and pins create/issue/list/update/close contract. This item demands raw closed_at unchanged, no value repair, parse gated on status == 'closed' so open rows pay nothing. Outputs and cost profile conflict; one change cannot satisfy both.\nRejected sofa-9268032e4421731049dedee89f5e71a1: scoped to src/sofa/planning.py dedupe pool predicate only.\nRejected sofa-e791b55df08f8c1e3f02b20ad4feb525: would reject/normalize at Store.update, opposite of permissive update requirement.\nRejected sofa-47cf0b17c9ccf2f451cb41e708e34ee9: tracker schema and history audit, not read-seam warning.\nOther hits unrelated: decisions deadlines, trusted-record digests, reconcile claims, durable writes.\nSource confirms src/sofa/storage.py _shape (~35-38) has no closed_at parse, and src/sofa/planning.py step_context (~227) parses only closed rows for dedupe.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+          "sofa-ec569359a539453642f313c79caf26e8"
+        ]
+      },
+      "step_runs": [
+        "184e813653b9422a913f7a2dc7c98785",
+        "509224c19886433e873788844b9dbe06",
+        "54527c4bc40f436b91e6ce23fac4f549"
+      ],
+      "last_step_run": "99c5f3fc49bd4f34ae12095d31e03c98",
+      "grouping": {
+        "evidence": "Current task edits src/sofa/storage.py _shape (path:31-38): guarded parse of present flat closed_at when status=='closed', emit activity(\"issue.closed_at_invalid\", issue, closed_at, path=\"storage._shape\"), return record unchanged. Candidate sofa-403b0b6499618bc2847cbfa6cfe4de79 hits same _shape but conflicting contract: aware UTC ISO output, parse every non-None closed_at (not gated on status), pins create/issue/list/update/close in tests/sofa/test_storage_closed_at_shape_contract.py; __shape output and cost profile conflict, one change cannot satisfy both (dedupe record agrees). Rejected sofa-e791b55df08f8c1e3f02b20ad4feb525: validates/refuses at Store.update (storage.py write boundary, new test file), opposite of permissive update requirement. Rejected sofa-47cf0b17c9ccf2f451cb41e708e34ee9: tracker schema plus ottoman store history audit; different component. Rejected sofa-3019036ddcc36165dab7b6a2f20ef9ac: report.py digest audit; only shares storage.py file path, not seam. Rejected sofa-6b1e15, sofa-3655ea8, sofa-f01cc7f, sofa-ac53dca, sofa-cabdc03, sofa-98f74ab, sofa-67bcbbc: ottoman/store.py or project_config, unrelated. Rejected sofa-722c4e1: promote.py location probe. No other candidate edits src/sofa/storage.py _shape with a compatible contract, so group is just this task.",
+        "members": [],
+        "run": "40c7ed4e138f4cae9805833cecf3141f"
+      },
+      "research_carry": "- `ls && sed -n '1,220p' src/sofa/storage.py && echo '---PLANNING---' && sed -n '190,260p' src/sofa/planning.py && echo '---TESTS---' && ls tests/sofa/ | head -50 && git log --oneline -5` -> README.md config docs pyproject.toml requirements.txt src tests \"\"\"The sofa store seam. The sofa layer talks to ``ottoman.Tracker`` through this adapter, which keeps the operation shapes the workflow code uses (queues as labels, ``metadata.sofa``, ready/gate helpers). It replaces the removed external tracker client and the ``native(...)`` escape hatch; every call is a typed ``Tracker`` operation n\n- `grep -rn \"def activity\\|\\\"activity\\\"\\|event=\" src/sofa/*.py | head -40; echo '---'; grep -rn \"activity(\" src/sofa/ | head -20; echo '---OTTOMAN---'; sed -n '20,45p;130,150p;185,205p' src/ottoman/store.py; echo '---TESTS storage---'; grep -n \"class ShapeTests\\|closed_at\\|_shape\" tests/sofa/test_storage.py | head -40` -> src/sofa/activity.py:19: return json.dumps(dict(time=datetime.now(timezone.utc).isoformat(), event=event, **fields), src/sofa/activity.py:23:def activity(event, **fields): src/sofa/delivery.py:340: run = old[0] if old else self.ledger.admit([dict(pin, delivery_key=key, recovery_event=op.id if op else None)]) src/sofa/experiment.py:264: active_event=dict(ev) if (ev := self.ledger.active_event(db)) \n- `sed -n '1,60p' src/sofa/activity.py; echo '---OTTO close---'; grep -n \"closed\\|closed_at\" src/ottoman/store.py | head -40; echo '---TESTS---'; sed -n '1,70p' tests/sofa/test_storage.py; echo '---pyproject---'; cat pyproject.toml | head -40` -> \"\"\"Private project activity and per-attempt conversation logs.\"\"\" import hashlib import json import os import platform import re import sqlite3 import stat import subprocess import sys import tempfile from datetime import datetime, timezone from importlib import metadata from pathlib import Path def line(event, fields): return json.dumps(dict(time=datetime.now(timezone.utc).isoformat(), event=even\n- `grep -rn \"scope_changes_cost\\|performance_only\\|retrospective\" docs config src/sofa | head -40; echo '---'; grep -rn \"storage import\\|from sofa.activity\\|import activity\" src/sofa/storage.py src/sofa/activity.py src/sofa/*.py | head -20; echo '---git status'; git status --short` -> docs/reference/reading-list.md:98:10. Steve Yegge, [The Shape of Things to Come](https://yegge.ai/essays/the-shape-of-things-to-come/), August 2026. His own account of why Gas Town failed and why he stopped building reusable harnesses. This is the closest thing to a retrospective. docs/reference/reading-list.md:205:| Retrospectives (Common Activities, 2a) | Agents are badly overconfident about the",
+      "disposition": "assessed",
+      "grouped_into": "sofa-403b0b6499618bc2847cbfa6cfe4de79"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_storage -v (new case: Store.update(set={'closed_at':'not-a-timestamp','status':'closed'}) then store.issue(id)) -> No exception from issue()/list(); one activity line event=issue.closed_at_invalid with issue id and raw 'not-a-timestamp'; returned closed_at unchanged.\nSame module: closed_at '2000-01-01T00:00:00Z' and a closed row from Store.close() -> No issue.closed_at_invalid line for either; existing ShapeTests still pass.",
-  "master_sha256": "d5925c2aa7143fe9db3f5703d1a64fc5118f65370adeb77db12221917194a582"
+  "master_sha256": "20c2af558b8b49630c4fed842b157efbbf03eae94ed185899590ec2738da14b4",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

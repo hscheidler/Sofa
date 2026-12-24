@@ -10,14 +10,14 @@ Parking stops a loop safely, but most parked work is machine-remediable rather t
   independent referee (`implement.referee`) for root-cause analysis and an explicit allow/retry/park decision.
 
 The sweep only transitions tasks, never blindly resets a correction counter: the referee owns that decision and
-its own round cap keeps automation bounded. Tasks the referee already parked (reason starts "referee:") or whose
-referee rounds are exhausted are left for the operator.
+the repeated-question (no-progression) cap keeps automation bounded. Tasks the referee already parked (reason
+starts "referee:") or whose next question repeats an earlier one are left for the operator.
 """
 from __future__ import annotations
 
 import re
 
-from .implement import REFEREE_LIMIT
+from .implement import REFEREE_HISTORY, referee_question, referee_question_repeats
 from .planning import cursor_labels
 
 FAILED = "sofa:q-failed-work"
@@ -99,10 +99,6 @@ def triage_parked(store, repo, *, limit=5, now=None):
             _requeue(store, item, m, item.get("labels") or [], "merge")
             taken.append({"issue": item["id"], "action": "merge", "cause": "fresh main base"})
             continue
-        rounds = int(impl.get("referee_rounds") or 0)
-        if rounds >= REFEREE_LIMIT:
-            rem.setdefault("needs_operator", True)
-            continue
         protected_only = bool(re.search(r"guard test\(s\) .*? are protected", reason))
         request = {
             "kind": "protected_test_exception" if protected_only else "correction_limit",
@@ -110,9 +106,48 @@ def triage_parked(store, repo, *, limit=5, now=None):
             "resume": _resume_for(reason),
             "paths": _protected_paths(reason),
         }
+        question = referee_question(request)
+        asked = list(impl.get("referee_questions") or [])
+        if referee_question_repeats(asked, question):
+            rem.setdefault("needs_operator", True)
+            continue
+        rounds = int(impl.get("referee_rounds") or 0)
         impl["referee_rounds"] = rounds + 1
+        impl["referee_questions"] = [*asked, question][-REFEREE_HISTORY:]
         impl["referee_request"] = dict(request, round=rounds + 1)
         _requeue(store, item, m, item.get("labels") or [], "referee")
         taken.append({"issue": item["id"], "action": "referee",
                       "kind": request["kind"], "resume": request["resume"]})
     return taken
+
+def triage_held(store, repo, *, limit=5):
+    """Release stale inspection holds once and clear closed-item hold labels.
+
+    A held item carries ``sofa:needs-inspection`` plus the exhausted ``sofa:retry:*`` counter that
+    caused it.  Clearing the hold and its retry counters gives the item a fresh attempt under the
+    current code/config; the marker prevents an automatic loop if the failure is still real.
+    Closed items never remain in the controller's alarm list once their stale hold label is gone.
+    """
+    actions = []
+    for item in store.list(status="open"):
+        labels = set(item.get("labels") or [])
+        if "sofa:needs-inspection" not in labels or len(actions) >= limit:
+            continue
+        m = (item.get("metadata") or {}).get("sofa") or {}
+        rem = m.setdefault("remediation", {})
+        if rem.get("held_release"):
+            continue
+        release = {"issue": item["id"], "cause": "stale inspection hold released",
+                   "at": item.get("updated")}
+        rem["held_release"] = release
+        remove = ["sofa:needs-inspection", *[l for l in labels if l.startswith("sofa:retry:")]]
+        store.update(item["id"], metadata={"sofa": m}, remove=sorted(set(remove)),
+                     set={"assignee": None, "status": "open"})
+        actions.append({"issue": item["id"], "action": "release-hold"})
+    for item in store.list(status="closed"):
+        labels = set(item.get("labels") or [])
+        if "sofa:needs-inspection" in labels and len(actions) < limit:
+            store.update(item["id"], remove=["sofa:needs-inspection"])
+            actions.append({"issue": item["id"], "action": "clear-closed-hold"})
+    return actions
+

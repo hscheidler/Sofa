@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "sofa-amknjjn5hnlxhfzf",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T06:37:54Z",
+  "closed": {
+    "at": "2026-12-24T06:37:54Z",
+    "reason": "Duplicate of sofa-wcvo4j467xkb2t6m: Same root split request. Current item asks split Ledger into schema/migration, admission policy, model-availability and report reader. sofa-wcvo4j467xkb2t6m asks same split: schema, admission/policy, run/request lifecycle, reporting. sofa-ecz6776lv5m5ufgw also same schema/admission/store/reporter split. sofa-ttdk2hyszt2am44y same schema/migrations/policy/metering/reporting in 621-line file. Closest original: sofa-wcvo4j467xkb2t6m. Verified src/diwan/__init__.py at HEAD f80fa52 has one `Ledger` with create/init DDL + ALTERs, connection/transaction, admit, lifecycle, exhaust/hold, and module `report`/CLI."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "986eb01cc4cf93e8f7c72fac9b718838747811c5bf9631773633d4c76e633bfe"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-large-class-split"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-large-class-split",
+        "impact": "high",
+        "effort": "xl",
+        "confidence": "high",
+        "observed": "One module/class mixes schema migration, connection pooling, admission policy, provider model bookkeeping, failure classification and a reporting CLI; there is no boundary a caller or a change can be scoped to.",
+        "expected": "Each responsibility has a named owner and a narrow interface: storage/schema+migration, admission and budget policy, run/request lifecycle, model-availability records, and the read-only report reader. Callers depend on only the collaborator they need.",
+        "evidence": "Smells recorded: 'large class' (single class holding ~39 methods in a 621-nonblank-line module: create, __init__ DDL+ALTERs+index creation, connection, transaction, close, __del__, pause/resume/clear_*, admit, get/cancel/abandon/defer_local_attempt/retire_local_attempt/complete/published, begin_request/not_sent/settle/usage, hold/unhold/holds/check_holds, correction, exhaust_model/exhausted_until/hold_model/held_models/requests_since, reserved_with_pending/unsettled_reservations/remaining, plus `report`/`main` CLI); 'multifaceted abstraction' \u2014 '`correction` and `settle` have no data or collaborator overlap yet sit on one type'; 'divergent change' \u2014 storage layout changes (create()), legacy migration (__init__: DROP INDEX slot + three ALTERs), and failure-text policy (retire_local_attempt) all force edits in the same class.",
+        "sensor": "Structural check on src/diwan/__init__.py (or its split modules): no single class defines DDL/migration plus admission plus provider-policy constants plus report readers; existing tests tests/diwan/test_ledger_*.py and tests/sofa/test_report_*.py must pass against the extracted collaborators.",
+        "suggested_change": "Extract (a) a schema/migration module owning CREATE TABLE, PRAGMA probes and the ALTER/index list, (b) an admission/budget policy module owning classifier_pin/project_flat_rate_pin, step-name sets, provider rules and 'unreconciled provider request', (c) a model-availability store for exhaust/hold pairs, (d) a read-only report reader module, leaving Ledger as the connection + run/request lifecycle fa\u00e7ade delegating to them.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_set_budget.py",
+          "tests/diwan/test_ledger_prior_runs.py",
+          "tests/sofa/test_report_ledger_shape.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger",
+        "expected": "Each responsibility has a named owner and a narrow interface: storage/schema+migration, admission and budget policy, run/request lifecycle, model-availability records, and the read-only report reader. Callers depend on only the collaborator they need.",
+        "observed": "One module/class mixes schema migration, connection pooling, admission policy, provider model bookkeeping, failure classification and a reporting CLI; there is no boundary a caller or a change can be scoped to.",
+        "command": "Structural check on src/diwan/__init__.py (or its split modules): no single class defines DDL/migration plus admission plus provider-policy constants plus report readers; existing tests tests/diwan/test_ledger_*.py and tests/sofa/test_report_*.py must pass against the extracted collaborators.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "src/diwan/__init__.py is one 621-nonblank-line module and one ~39-method `Ledger` class that owns schema DDL and online migration, thread-local connection/WAL lifecycle, pool pause control, admission/budget policy (including provider/workflow constants), run lifecycle, request metering, holds, model-exhaustion bookkeeping, correction caps and a read-only report path with its own argparse CLI. The same type is the entry point for unrelated clients (operator pause, provider metering, recovery inventory, reporting). Any change for one reason edits this class and every caller binds to raw row dicts; change to any single concern is risky because nothing is isolated."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (/source HEAD matches item). src/diwan/__init__.py is 694 lines: one `class Ledger` with ~39 methods holding DDL (CREATE TABLE pool/runs/requests/corrections/events plus CONCURRENCY_INDEXES in `create`), online migration (`__init__`: `PRAGMA journal_mode=WAL`, `CREATE TABLE IF NOT EXISTS holds`, `DROP INDEX IF EXISTS slot`, three `ALTER TABLE runs ADD COLUMN`, index creation), thread-local connection/transaction (`connection`, `transaction`), admission/policy helpers and constants (`classifier_pin`, `project_flat_rate_pin` at module top; `admit`, `defer_local_attempt`, `retire_local_attempt`), run/request lifecycle, holds, model-exhaustion bookkeeping (`exhaust_model`, `exhausted_until`, `hold_model`, `held_models`, `requests_since`), correction caps, and a read-only `report(path, run=None)` plus an `argparse` CLI under `if __name__ == \"__main__\"`. Callers confirmed broad: src/sofa/controller.py imports Ledger, MODEL_UNAVAILABLE, project_flat_rate_pin; src/sofa/runner.py imports HardLimit, Refused, encode, identity, zero_rate; src/sofa/backup.py, experiment.py, implement.py, recovery.py, project_planner.py, chufu.py import Ledger; src/sofa/gateway.py imports classifier_pin, zero_rate. The request is explicitly a structural extraction preserving behavior (no behavior change), matching work_class `refactoring`. The item's classification and scope are clear from source; ratings (severity/cost/priority) belong to assessment. Note: two cited test paths in the item metadata are stale/nonexistent in this checkout: tests/diwan/test_ledger_set_budget.py and tests/diwan/test_ledger_prior_runs.py are absent; present are tests/diwan/test_ledger_max_input_units.py, tests/sofa/test_ledger_wedge_sweep.py and the tests/sofa/test_report_*.py suite (including test_report_ledger_shape.py). Tests were read/located, not run.",
+      "step_runs": [
+        "4c53d080f4244063b033f3a4d9dc587c",
+        "720285f36d46427b8a5e309f44e8f7b3"
+      ],
+      "last_step_run": "7382305ec412424daf9940b9b4842449",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root split request. Current item asks split Ledger into schema/migration, admission policy, model-availability and report reader. sofa-wcvo4j467xkb2t6m asks same split: schema, admission/policy, run/request lifecycle, reporting. sofa-ecz6776lv5m5ufgw also same schema/admission/store/reporter split. sofa-ttdk2hyszt2am44y same schema/migrations/policy/metering/reporting in 621-line file. Closest original: sofa-wcvo4j467xkb2t6m. Verified src/diwan/__init__.py at HEAD f80fa52 has one `Ledger` with create/init DDL + ALTERs, connection/transaction, admit, lifecycle, exhaust/hold, and module `report`/CLI.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-etoynknchh6tjkwc",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-fnbefjmdixdsz6c2",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-i5ux3vtdg4zd55ga",
+          "sofa-lg5ogzuo4qa2b3wd",
+          "sofa-nar4kawcwipppmue",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-pzugitcg6cfc5hrp",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-tk3wyyutx56dlez7",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-vn254d6dqlqomxbb",
+          "sofa-wcvo4j467xkb2t6m",
+          "sofa-wniapek42e3pxpgg"
+        ]
+      },
+      "duplicate_of": "sofa-wcvo4j467xkb2t6m"
+    }
+  },
+  "master_sha256": "e0413bf39026299de784a491b8dba91b68bb05fc277d4d4231b72124aa3d48aa"
+}

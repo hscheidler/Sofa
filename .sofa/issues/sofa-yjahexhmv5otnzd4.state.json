@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-yjahexhmv5otnzd4",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:15:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3e1fe73a140fa752f2ec39a6e6e029356384b0fbad92784beb78ce11f52a4549"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report",
+        "finding_key": "ledger-spend-query-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report",
+        "finding_key": "ledger-spend-query-duplication",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Three independent copies can disagree about what period spend means.",
+        "expected": "A single named spend query/predicate is used by every caller.",
+        "evidence": "Repeated SQL: `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` (recorded in smell observations for admit, remaining, report); relevant tests: tests/diwan/test_ledger_set_budget.py, tests/diwan/test_ledger_reported_cost.py.",
+        "sensor": "Add a mutation changing the spend query (for example excluding interrupted requests); verify admit, remaining and report fail together, and run tests/diwan/test_ledger_set_budget.py and test_ledger_reported_cost.py.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_set_budget.py",
+          "tests/diwan/test_ledger_reported_cost.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report",
+        "expected": "A single named spend query/predicate is used by every caller.",
+        "observed": "Three independent copies can disagree about what period spend means.",
+        "command": "Add a mutation changing the spend query (for example excluding interrupted requests); verify admit, remaining and report fail together, and run tests/diwan/test_ledger_set_budget.py and test_ledger_reported_cost.py.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The period-spend definition is duplicated as SQL in three places, and the surrounding per-method queries are also duplicated. Extract one ledger-owned query helper for spend and budget checks so changes to which requests count (for example interrupted or unsettled requests) cannot diverge between admission gate, displayed headroom, and reporting."
+      }
+    }
+  },
+  "master_sha256": "c30f7b018cca3cc1832b9cf406404483835f630d687d569a8fa25dd8cf324dc7"
+}

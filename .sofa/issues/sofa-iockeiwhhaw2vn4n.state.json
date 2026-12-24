@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "id": "sofa-iockeiwhhaw2vn4n",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T16:31:04Z",
+  "closed": {
+    "at": "2026-12-23T16:31:04Z",
+    "reason": "Duplicate of sofa-z7z5av7dmzaciwet: Candidate sofa-z7z5av7dmzaciwet same root problem, same component, same location. Both describe bridge()'s shared string-keyed mutable state dict in gateway.py with three writers: state={'used':False,'charged':False,'error':None}; Handler.do_POST sets state['used'] and state['error']; _completion sets state['charged']=True; bridge finally re-raises state['error']. Both expected the dict replaced by an owned state object (BridgeTurn/RequestState) with explicit phase fields including charged/used/failed/error, and both note Handler exposes undeclared self.response_started. Source confirms mechanism in src/sofa/gateway.py:bridge, Handler.do_POST, _completion. One fix (replace dict with state object) resolves both. Other candidates rejected: sofa-5h3rycazlflewkrh (SSE write synchronization between heartbeat/request threads, different root cause and fix, related), sofa-jic4zlwglirz53im (undersocumented entry contracts, doc work, different fix), sofa-wlqigdohbczpyhdo (split _completion into stages, refactoring readability), sofa-sfwjctutw4na4sku (token accounting consistency), sofa-ootxffpj3ymukbzl (CredentialsExpired fallback permission), sofa-prx5lx6ij4vgjirt (in-memory reported_costs durability), sofa-z5gkk7nlcuhfdkmq (ledger re-query per round), sofa-cbomak2jsqnegu2z (delivery cancel race), sofa-d7pc657wzucpvpw6 (unbounded HTTP read), sofa-omocqzidhhbnm44r (json_body ambiguity), sofa-v4okefxhfilyraqp (gateway_admin atomic write), sofa-fs7qpeyakk7all3t (module split). Search coverage: 8 search_issues queries over dedupe pool window 2592000s, open plus closed; deterministic keyword searches on bridge state dict error propagation, BridgeTurn, finding key, 'turn refused', _completion settle, response_started partial charge, bridge turn state. Unknowns: no test run needed for dedupe decision."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "6def9d10fda72092fd058d57f8bb1dfbd623cbd42c0d65dd4b6d914761e01588"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:bridge",
+        "finding_key": "bridge-state-dict-error-propagation"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:bridge",
+        "finding_key": "bridge-state-dict-error-propagation",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The propagated failure carries no indication of partial work: whether a request was booked/charged cannot be read from the exception or from the 400 fallback, and two writers mutate the same dict without an invariant.",
+        "expected": "A single per-request outcome object owned by the bridge records phase (used/charged/settled/error) and failure propagates with enough context for the caller to know whether work was charged; the 400 fallback is only emitted after reconciling that outcome.",
+        "evidence": "Recorded gateway structure: `state = {'used': False, 'charged': False, 'error': None}`; Handler.do_POST sets `state['used'] = True` and `state['error'] = exc`; `_completion` writes `state['charged'] = True`; bridge's finally reads state['error'] and re-raises it; Handler additionally exposes an undeclared self.response_started. (bridge/_completion bodies were truncated in the supplied excerpt; evidence is the recorded gateway observation.)",
+        "sensor": "Test _completion raising after ledger.begin_request/settlement and assert the bridge's propagated error or HTTP body states that the request was booked/charged; run the bridge tests under tests.sofa.test_gateway_context or a new tests/sofa/test_gateway_bridge.py.",
+        "suggested_change": "Replace the state dict with a small RequestState class (attributes used, charged, error, response_started) passed explicitly; in do_POST, reconcile charged/settled before selecting the error response; make bridge's finally re-raise a structured exception that includes the charge state.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge",
+        "expected": "A single per-request outcome object owned by the bridge records phase (used/charged/settled/error) and failure propagates with enough context for the caller to know whether work was charged; the 400 fallback is only emitted after reconciling that outcome.",
+        "observed": "The propagated failure carries no indication of partial work: whether a request was booked/charged cannot be read from the exception or from the 400 fallback, and two writers mutate the same dict without an invariant.",
+        "command": "Test _completion raising after ledger.begin_request/settlement and assert the bridge's propagated error or HTTP body states that the request was booked/charged; run the bridge tests under tests.sofa.test_gateway_context or a new tests/sofa/test_gateway_bridge.py.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Per-request lifecycle state is a bare dict shared across bridge(), Handler.do_POST and _completion, and the failure channel is state['error']. do_POST captures an exception into state['error'] and answers with a 400 fallback, while _completion may set state['charged'] = True; the bridge context manager then re-raises state['error'] after the server thread joins without cross-checking the charged/booking flags. A failure after a booking or charge is therefore reported the same as one before it, and a client-visible 400 can hide that the ledger already holds or settled a request. Nothing constrains which scope writes which key."
+      },
+      "disposition": "assessed",
+      "evidence": "Item asks whether a failure after booking/charge is distinguishable from a pre-charge refusal. Own inspection of /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (src/sofa/gateway.py) confirms the reported mechanism: bridge() line 713 creates `state = {\"used\": False, \"charged\": False, \"error\": None}`; _completion() sets `state[\"charged\"] = True` immediately after `ledger.settle(request, receipt, actual, tin, tout)` (gateway.py:647-649); Handler.do_POST sets `state[\"used\"] = True` (gateway.py:747), catches every exception into `state[\"error\"] = exc` and emits a bare `self.send_error(400, \"turn refused\")` whenever `not self.response_started` (gateway.py:809-815), never consulting `state[\"charged\"]`; bridge's finally only does `if state[\"error\"] is not None: raise state[\"error\"]` (gateway.py:831-832), re-raising an exception carrying no charge or phase context. Handler.response_started is an instance attribute set in do_POST (gateway.py:738) and start_response (gateway.py:730), not declared on the class/init, matching the item's note. Existing consumers depend on the dict shape: src/sofa/runner.py:1111 and src/sofa/delivery.py:648 read `turn[\"charged\"]`; tests/sofa/test_runner.py (test_invalid_classification_is_metered_even_if_schema_ignored, test_local_bridge_preserves_harness_length_and_meters_actual_reply) unpack `(url, turn)` and assert `turn[\"charged\"]`, and test_disconnect_does_not_retry_writes_or_mask_provider_reset asserts the bridge re-raises the original exception object and logs `bridge.error`. Existing bridge tests (tests/sofa/test_runner.py:1780-2065) cover charged success and pre-settlement failures but no case where _completion fails after settle; tests/sofa/test_gateway_context.py only exercises _completion with a plain `{}` state and no bridge/Handler path, so the gap the item's sensor names is real. This is an observed-behavior defect in error reporting (partial charge hidden behind an indistinguishable 400/exception), not merely internal restructuring; the suggested RequestState is one possible fix but the required behavior is charge context on propagation and reconciled 400 selection. Remains unknown: exact HTTP/exception shape expected by the client beyond the item's wording, and whether changing the exception type breaks the existing `assertIs` identity contract in test_disconnect_does_not_retry_writes_or_mask_provider_reset (tests were read, not run).",
+      "step_runs": [
+        "b95fa62b3eea40bf8c236e9e54511d8d",
+        "4661755a91554a45b0acb37b21d59a8c"
+      ],
+      "last_step_run": "ead412cc150d45ffaa271929d0380533",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-z7z5av7dmzaciwet same root problem, same component, same location. Both describe bridge()'s shared string-keyed mutable state dict in gateway.py with three writers: state={'used':False,'charged':False,'error':None}; Handler.do_POST sets state['used'] and state['error']; _completion sets state['charged']=True; bridge finally re-raises state['error']. Both expected the dict replaced by an owned state object (BridgeTurn/RequestState) with explicit phase fields including charged/used/failed/error, and both note Handler exposes undeclared self.response_started. Source confirms mechanism in src/sofa/gateway.py:bridge, Handler.do_POST, _completion. One fix (replace dict with state object) resolves both. Other candidates rejected: sofa-5h3rycazlflewkrh (SSE write synchronization between heartbeat/request threads, different root cause and fix, related), sofa-jic4zlwglirz53im (undersocumented entry contracts, doc work, different fix), sofa-wlqigdohbczpyhdo (split _completion into stages, refactoring readability), sofa-sfwjctutw4na4sku (token accounting consistency), sofa-ootxffpj3ymukbzl (CredentialsExpired fallback permission), sofa-prx5lx6ij4vgjirt (in-memory reported_costs durability), sofa-z5gkk7nlcuhfdkmq (ledger re-query per round), sofa-cbomak2jsqnegu2z (delivery cancel race), sofa-d7pc657wzucpvpw6 (unbounded HTTP read), sofa-omocqzidhhbnm44r (json_body ambiguity), sofa-v4okefxhfilyraqp (gateway_admin atomic write), sofa-fs7qpeyakk7all3t (module split). Search coverage: 8 search_issues queries over dedupe pool window 2592000s, open plus closed; deterministic keyword searches on bridge state dict error propagation, BridgeTurn, finding key, 'turn refused', _completion settle, response_started partial charge, bridge turn state. Unknowns: no test run needed for dedupe decision.",
+        "compared": [
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-3a46e8baff50c0e026e714a0ac35c562",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-7lkhdivjdcpm4kwc",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-f4ua4pbnn6gcv5a5",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-ikud7nbudxozcr7k",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-jic4zlwglirz53im",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-tgjyxmw7lr5im6ui",
+          "sofa-tzlhype2uz5aclx4",
+          "sofa-v4okefxhfilyraqp",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-z7z5av7dmzaciwet"
+        ]
+      },
+      "duplicate_of": "sofa-z7z5av7dmzaciwet"
+    }
+  },
+  "master_sha256": "df1faa6cce12c6935cd1bd8c1be72c2743bedc714a2e72155e8ab9719c7b6c46"
+}

@@ -103,6 +103,16 @@ def install(source, prefix, gateway=False):
 
     for src, destination in package_files(source):
         put(src, lib / destination)
+    # Keep the shipped installer importable from an installed libexec too: deploy.install() resolves
+    # this top-level module at update time, and an old installed prefix may not have it yet.
+    put(Path(__file__).resolve(), lib / "install.py")
+    # Static dashboard assets (vendored Chart.js, local CSS and JS) live beside the module so
+    # the loopback server serves them without any CDN or release-time network fetch.
+    assets = source / "src" / "sofa" / "assets"
+    if assets.is_dir():
+        for src in sorted(assets.iterdir()):
+            if src.is_file() and not src.name.startswith("."):
+                put(src, lib / "sofa" / "assets" / src.name)
     # The isolated /usr/bin/python3 launcher does not inherit the installer's venv.
     # Vendor the installed pure-Python reader and its license, not a relocatable virtualenv.
     yaml_files = []
@@ -150,7 +160,10 @@ def install(source, prefix, gateway=False):
     if registry.is_file():
         put(registry, share / "config" / "models/models.yaml")
     put(source / "config" / "gateway" / "strata.yaml", share / "config" / "gateway/strata.yaml")
-    put(Path(__file__).resolve().parent / "sofa", prefix / "bin/sofa", 0o755, lf=True)
+    launcher = source / "src" / "install" / "sofa"
+    if not launcher.is_file():
+        launcher = Path(__file__).resolve().parent / "sofa"
+    put(launcher, prefix / "bin/sofa", 0o755, lf=True)
     if gateway:
         install_gateway(prefix)
     # Written last: a self-deploy compares this marker with the wanted revision

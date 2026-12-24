@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-tnyzy7iqn23zuqcy",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:31:15Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "55863fe2c3dcdc7491244947a0f3520cd2a3cf13c0e2e4a7a6bfee639be2f70b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report",
+        "finding_key": "ledger-period-spend-duplicated"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report",
+        "finding_key": "ledger-period-spend-duplicated",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Three identical copies of one SQL aggregate define spend for admission, headroom and reporting.",
+        "expected": "One named spend query function used by all three callers so the definition has a single owner.",
+        "evidence": "The same period-spend SQL fragment `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` is repeated in admit, remaining, and report.",
+        "sensor": "grep -n \"COALESCE(SUM(cost)\" src/diwan/__init__.py should return one site after extraction",
+        "suggested_change": "Add a module-level or Ledger-level `_period_spend(db, period)` helper and call it from admit, remaining and report.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report",
+        "expected": "One named spend query function used by all three callers so the definition has a single owner.",
+        "observed": "Three identical copies of one SQL aggregate define spend for admission, headroom and reporting.",
+        "command": "grep -n \"COALESCE(SUM(cost)\" src/diwan/__init__.py should return one site after extraction",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The same period-spend definition `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears in three places serving different callers (hard-limit comparison, reported headroom, and report pool spend). Any change to what counts as period spend must be repeated at all three sites and can drift. Extract it into a single query helper."
+      }
+    }
+  },
+  "master_sha256": "9cef198c3206166bad73674200e6bdbc1d2a8249133f492f9bdd8a4c0f4e03b8"
+}

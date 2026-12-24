@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-om6mouzokbz74par",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:37:13Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "ef64c98695fae89bf8051065730becf32805b4cb556061b33481a35b2c1aaa79"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:report",
+        "finding_key": "schema-probe-repeated-per-report"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:report",
+        "finding_key": "schema-probe-repeated-per-report",
+        "impact": "low",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Schema introspection (sqlite_master lookups plus PRAGMA table_info) runs inline inside report() on every report build with no consolidation.",
+        "expected": "A single, named schema-capability helper (optionally memoised per ledger path/schema version) used by report and recent_runs, so repeated report/dashboard polls do not repeat identical introspection queries.",
+        "evidence": "Architecture observation: report() probes sqlite_master for 'deliveries', 'holds', 'recovery_ops' and runs `columns = {row[\"name\"] for row in db.execute(\"PRAGMA table_info(runs)\")}` before building its column projection; the report tests (test_report_ledger_shape.py, test_report_ledger_column_contract.py) exercise these probe paths repeatedly.",
+        "sensor": "Instrument `sqlite3.Connection.execute` in a test that calls report.build twice on the same ledger and assert the probe query count does not double; plus `python -m unittest tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_column_contract`.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:report",
+        "expected": "A single, named schema-capability helper (optionally memoised per ledger path/schema version) used by report and recent_runs, so repeated report/dashboard polls do not repeat identical introspection queries.",
+        "observed": "Schema introspection (sqlite_master lookups plus PRAGMA table_info) runs inline inside report() on every report build with no consolidation.",
+        "command": "Instrument `sqlite3.Connection.execute` in a test that calls report.build twice on the same ledger and assert the probe query count does not double; plus `python -m unittest tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_column_contract`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "report() and _ledger probe sqlite_master and PRAGMA table_info on every call, and recent_runs/tableless paths issue extra probes. On a corrupt ledger each probe raises and is caught per call, and the read-only report path re-opens the connection every time. Confirm the probe cost with a measurement (number of queries per report build) and consolidate the schema capability probe into one cached-per-path check in the ledger, so a dashboard/report poll does not repeat identical introspection queries."
+      }
+    }
+  },
+  "master_sha256": "6ad4a14f58e0624daa1baf21ff15c5aeab6f0fca426527c42ef42b4778a4c212"
+}

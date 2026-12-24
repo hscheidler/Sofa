@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-etoynknchh6tjkwc",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:40:46Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c88246ed801f856c9ca61e8ed97a1f539a1a157f0e36ec3c5973f00c1b6e683c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "ledger-foreign-table-coupling"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "ledger-foreign-table-coupling",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "`admit` does `UPDATE recovery_ops SET progress=? WHERE id=?` while `recovery_ops` only exists when another component created it; `report()` interprets deliveries/check_attempts columns directly.",
+        "expected": "The ledger touches only tables it owns; foreign state is supplied through an explicit interface or a separate reporting reader that declares the dependency.",
+        "evidence": "The ledger queries tables it never creates: active_event and admit read recovery_ops, and report() probes sqlite_master for 'deliveries', 'holds', 'recovery_ops' and joins check_attempts and json_extract(pin,'$.delivery_key'). Ledger.create creates none of recovery_ops, deliveries, check_attempts, so the ledger's correctness depends on schema owned by another component without a declared interface.",
+        "sensor": "grep -n \"recovery_ops\\|deliveries\\|check_attempts\" src/diwan/__init__.py and the diwan test suite",
+        "suggested_change": "Give recovery/delivery a narrow accessor that the ledger calls instead of raw SQL, and move the cross-subsystem reporting queries out of the ledger module.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "expected": "The ledger touches only tables it owns; foreign state is supplied through an explicit interface or a separate reporting reader that declares the dependency.",
+        "observed": "`admit` does `UPDATE recovery_ops SET progress=? WHERE id=?` while `recovery_ops` only exists when another component created it; `report()` interprets deliveries/check_attempts columns directly.",
+        "command": "grep -n \"recovery_ops\\|deliveries\\|check_attempts\" src/diwan/__init__.py and the diwan test suite",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Correctness of the ledger depends on schema owned by other components with no declared interface: `admit` and `active_event` read/update `recovery_ops` (guarded only by a sqlite_master probe), and `report()` probes and joins `deliveries`, `holds`, `check_attempts`, and `json_extract(pin,'$.delivery_key')`. A reader of the ledger cannot know the invariants of those columns, and a schema change in recovery/delivery silently breaks admission or reporting. Move those reads behind owner-provided interfaces (or into the reporting module) rather than reaching into foreign tables."
+      },
+      "duplicate_sources": {
+        "sofa-pzugitcg6cfc5hrp": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.admit / Ledger.settle / Ledger.active_event / report\nObserved: Conditional presence checks plus unconditional UPDATE/SELECT against foreign tables; recovery state gates admission while admission mutates recovery progress, with no owned interface or migration order.\nExpected: The ledger either owns these tables (creating/migrating them in Ledger.create/__init__) or calls a declared collaborator API; no raw SQL against another component's tables and no split ownership of the ledger file.\nEvidence: Smells recorded: 'broken modularization' \u2014 active_event and admit read recovery_ops, report() probes sqlite_master for 'deliveries', 'holds', 'recovery_ops' and joins check_attempts and json_extract(pin,'$.delivery_key'), none of which Ledger.create creates; 'inappropriate intimacy' \u2014 recovery_ops exists only conditionally (`SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_ops'` in active_event and report), yet admit and settle do `UPDATE recovery_ops SET progress=? WHERE id=?`; 'feature envy' on report() reconstructing recovery/check/delivery projections from raw SQL; additionally src/sofa/backup.py:_sweep executes `CREATE TABLE IF NOT EXISTS raw_copies(...)` inside the ledger transaction.\nSuggested change: Move recovery_ops/deliveries/check_attempts/raw_copies DDL into the ledger's schema owner (or into those components' own ledger-attached migrations invoked explicitly at create/open), replace the sqlite_master probes with an explicit table-presence flag recorded at open, and have admit/settle/report call typed accessors rather than raw UPDATE/SELECT.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Unit test: construct a ledger via Ledger.create only, then admit/settle/active_event/report must not crash or no-op on foreign tables; a grep check that no `sqlite_master` table probe guards a write path.\nAffected paths: src/diwan/__init__.py, src/sofa/backup.py, tests/diwan/test_ledger_prior_runs.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe ledger writes and reads tables it never creates (`recovery_ops`, `deliveries`, `check_attempts`) and probes `sqlite_master` to see whether they exist. Admission and settlement mutate recovery progress conditionally, so the ledger's correctness depends on schema owned by another component with no declared interface; a schema change there breaks or silently no-ops admission.\nFinding key: ledger-foreign-schema-contract"
+      }
+    }
+  },
+  "master_sha256": "c0d9039b403bf71293568f79936162aef01275131f763499a0378f7eb93fa001"
+}

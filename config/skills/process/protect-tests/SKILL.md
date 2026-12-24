@@ -61,6 +61,18 @@ need no declaration.
    implementation reverted to base and at head (an optional exact mutation
    is only a fast path).
 
+   When repairing a guard, fix its mechanics from the current head tree, not
+   from stale metadata: use the current collected test names and counts, and
+   if an exact mutation preimage is not unique in the current file, omit
+   `mutation` and rely on `wrong_change` with the deterministic differential
+   proof. A guard case must be collected by the configured project test
+   command; put a new guard in a new test file when no existing permitted test
+   file is safe to extend, and declare `scope_expansion` before editing an
+   existing protected test. Do not repeat an identical failing guard state or
+   send a stale preimage, count or unregistered case name to another step;
+   repair it directly from the supplied head evidence. Do not ask the
+   referee or operator for a mechanical path, count, selector or preimage fix.
+
 6. Add a guard for every unprotected touchpoint, and for every promised
    boundary the current set does not pin. Each guard must fail for the wrong
    change you named when the runner reverts the implementation, so the guard

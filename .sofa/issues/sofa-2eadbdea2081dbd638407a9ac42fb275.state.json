@@ -1,22 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-2eadbdea2081dbd638407a9ac42fb275",
-  "rev": 21,
+  "rev": 29,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "ce44701c00d49a2158cc9bb1",
-    "expires": 1797733975.3552306
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-2eadbdea2081dbd638407a9ac42fb275",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-20T01:41:55Z",
+  "updated": "2026-12-23T01:58:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -99,16 +95,17 @@
       "touchpoints": [
         "src/sofa/delivery.py Delivery.accept",
         "tests/sofa/test_delivery_records.py AcceptBehaviour",
-        "tests/sofa/test_delivery_records.py"
+        "tests/sofa/test_delivery_records.py",
+        "src/sofa/delivery.py"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "5635f90c3904439aa5118f428a75c62b",
       "approval_required": false,
       "impl": {
         "base": "5688d0f2c46f3a7a89328c82274123ce3d9f8384",
         "branch": "sofa/task-sofa-2eadbdea2081dbd638407a9ac42fb275",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-2eadbdea2081dbd638407a9ac42fb275",
-        "head": "1af57bffb487006a0f7269e4d9058e73249cddbd",
+        "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -247,25 +244,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_non_mapping_criterion_records_container_is_refused_by_name (tests.sofa.test_delivery_records.AcceptBehaviour.test_non_mapping_criterion_records_container_is_refused_by_name)",
-                "AttributeError: 'list' object has no attribute 'get'",
-                "FAILED (errors=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 2347,
-                "passed": 2346,
-                "failed": 1
+                "passed": 2347
               },
-              "failures": [
-                "test_non_mapping_criterion_records_container_is_refused_by_name"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -303,7 +292,8 @@
           "passed": true
         },
         "guard_repair_seen": [
-          "ec419e58d2e19ffff60682f65da06298b733d115332de986f57e77ee95d8edbe"
+          "ec419e58d2e19ffff60682f65da06298b733d115332de986f57e77ee95d8edbe",
+          "a14d14161dc77851f7171b7e6d397b50fb377b0ba77dba15d398c49e3ffabc16"
         ],
         "scope_expansions": [
           {
@@ -312,6 +302,13 @@
             "step": "protect-tests",
             "head": "5688d0f2c46f3a7a89328c82274123ce3d9f8384",
             "at": "2026-12-20T01:32:55Z"
+          },
+          {
+            "path": "src/sofa/delivery.py",
+            "reason": "C1 requires adding the Mapping guard in Delivery.accept. The touchpoint names symbol-qualified 'src/sofa/delivery.py Delivery.accept', but the runner's whole-path edit check refuses the file unless the full path is declared; no other production file changes.",
+            "step": "implement",
+            "head": "1af57bffb487006a0f7269e4d9058e73249cddbd",
+            "at": "2026-12-23T00:55:53Z"
           }
         ],
         "guard_pending": "unit-tests: ERROR: test_non_mapping_criterion_records_container_is_refused_by_name (tests.sofa.test_delivery_records.AcceptBehaviour.test_non_mapping_criterion_records_container_is_refused_by_name) | AttributeError: 'list' object has no attribute 'get' | FAILED (errors=1)",
@@ -2668,7 +2665,7 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "1af57bffb487006a0f7269e4d9058e73249cddbd",
+        "test_inventory_revision": "acd785d635812ebf813c516d25770cc29d9e31a8",
         "guards": [
           {
             "criterion": "C1",
@@ -2712,7 +2709,119 @@
             "wrong_change": "Tightening the new guard to reject falsy containers too (e.g. need(records and isinstance(records, Mapping), ...)), so an absent or None criterion_records refuses with 'criterion records are not a mapping' instead of the existing 'missing independent verification...' head-need message.",
             "evidence": "Case added by this step, reusing _accept with criterion_records=None. Green at protection base and at head; red under the named wrong change. Pins the description's falsy-container invariant, which no supplied case pins."
           }
-        ]
+        ],
+        "corrections": 1,
+        "last_correction": "guard proof failed: C2 (AcceptWiring.test_mismatched_record_head_refuses, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 4 more line(s)",
+        "implement_head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+        "criterion_records": {
+          "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+          "records": {
+            "C1": {
+              "id": "C1",
+              "command": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour` after adding a case to tests/sofa/test_delivery_records.py AcceptBehaviour, reusing its `_accept(exit_code)` fixture with `criterion_records=[\"corrupt\"]` (truthy non-dict container): assert the raised exception is diwan Refused whose message names criterion records (e.g. contains 'criterion records are not a mapping') and is not AttributeError.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C2": {
+              "id": "C2",
+              "command": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records` (whole file: AcceptWiring, AcceptBehaviour, verify-done cases).",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C3": {
+              "id": "C3",
+              "command": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptWiring.test_receipt_equality_stays_model_field_only` and `...AcceptBehaviour.test_valid_candidate_with_bound_all_pass_records_is_accepted`.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C5": {
+              "id": "C5",
+              "command": "Run the project checks from config/process/process.sofa.yaml project_checks.sofa: `python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_proof_carry": {
+          "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+          "digest": "7f1049348288987d58f91510b12161d0a81e01dca7f6e3563cd8050d48ee8b40",
+          "proofs": [
+            {
+              "criterion": "C1",
+              "case": "AcceptBehaviour.test_non_mapping_criterion_records_container_is_refused_by_name",
+              "path": null,
+              "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 1af57bffb487"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "C1",
+            "case": "AcceptBehaviour.test_non_mapping_criterion_records_container_is_refused_by_name",
+            "path": null,
+            "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 1af57bffb487"
+          },
+          {
+            "criterion": "C2",
+            "case": "AcceptWiring.test_mismatched_record_head_refuses",
+            "path": null,
+            "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "C3",
+            "case": "AcceptWiring.test_receipt_equality_stays_model_field_only",
+            "path": null,
+            "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "C5",
+            "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": null,
+            "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "C6",
+            "case": "VerifyDoneWiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality",
+            "path": null,
+            "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "C7",
+            "case": "AcceptBehaviour.test_none_criterion_records_still_refuse_via_the_existing_head_comparison",
+            "path": null,
+            "head": "acd785d635812ebf813c516d25770cc29d9e31a8",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          }
+        ],
+        "guard_rejections": []
       },
       "remediation": {
         "actions": [

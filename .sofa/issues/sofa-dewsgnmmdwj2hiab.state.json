@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "id": "sofa-dewsgnmmdwj2hiab",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T21:37:44Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "84dca84542281c154f3d1cc4bc787c3e5ceed3530bf06b0c01ea665a02cc2347"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality_scan.py:17",
+        "finding_key": "quality-scan-sys-path-import"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality_scan.py:17",
+        "finding_key": "quality-scan-sys-path-import",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Module import mutates global interpreter state; the path entry persists and is not restored.",
+        "expected": "Importing the module has no global side effects; path adjustment is limited to script execution or replaced by package installation/runpy.",
+        "evidence": "Top-level code after imports: `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` executes on import, before def main.",
+        "sensor": "Add a test that snapshots sys.path, imports sofa.quality_scan, and asserts no permanent entry was added; or run `python -I -c 'import sofa.quality_scan; print(sys.path[0])'`.",
+        "suggested_change": "Move the path insert under `if __name__ == \"__main__\":` or set it only when __package__ is absent; prefer invoking via installed package or python -m with explicit PYTHONPATH.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:17",
+        "expected": "Importing the module has no global side effects; path adjustment is limited to script execution or replaced by package installation/runpy.",
+        "observed": "Module import mutates global interpreter state; the path entry persists and is not restored.",
+        "command": "Add a test that snapshots sys.path, imports sofa.quality_scan, and asserts no permanent entry was added; or run `python -I -c 'import sofa.quality_scan; print(sys.path[0])'`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "quality_scan.py executes sys.path.insert(0, ...) at module import. Any importer (tests, controller, another worker) gets a process-global import-path mutation, which can shadow installed packages and creates order-dependent shared state. The isolated-mode entry point only needs this when run as a script."
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/quality_scan.py executes top-level `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` at line 17, before `def main`. Comment says isolated mode `-I` needs src on sys.path. Launch sites are script invocations: src/sofa/project_planner.py quality_scan_command returns `[sys.executable, \"-I\", str(Path(__file__).with_name(\"quality_scan.py\")), ...]`. Only need is when run as script, so moving insertion under `if __name__ == \"__main__\"` (or equivalent) preserves behavior while removing import-time global mutation. Class is refactoring: internal structure/quality change preserving CLI behavior. Not defect because reported behavior is an import side effect rather than a wrong user-facing result; rejected alternative defect. Missing check: no runtime test executed here beyond source inspection; suggested sensor is import with `sys.path` snapshot.",
+      "step_runs": [
+        "7fdd87bc19184b8b979043cd16481e42",
+        "20bbebcdf7f44eb9adc66ec9c9b560b8",
+        "9796496616dc4db1b66eea92e410813d"
+      ],
+      "last_step_run": "db6a4df1c66f4f53bf18069624f41472",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "src/sofa/quality_scan.py: top-level `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` at :17, no restoration anywhere in file; test tree has sys.path.insert only in tests and installer. Closest candidate sofa-7mtbdda5ofwoqduh is one sentence inside a CLI-parsing refactor (`Observed: ... importing the module mutates global interpreter state`; expected/suggested change only 'isolate sys.path bootstrap in an entry-point helper'), not a standalone item on import-time path mutation; its fix (argparse) does not resolve this, and this fix (move insert under __main__) does not resolve its argv ambiguity or duplicated usage string. Other candidates rejected on different root problem: sofa-w2rahmcjiwvzj3zr (exit code on partial scan failures), sofa-etbikv5dnvklgl3b (quality.py module docstring), sofa-lhh4dlwjftggnpmp (implement.py import-time profile load), sofa-f4ua4pbnn6gcv5a5 (test global mutation). No other match for finding key quality-scan-sys-path-import.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-7mtbdda5ofwoqduh",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-f4ua4pbnn6gcv5a5",
+          "sofa-jic4zlwglirz53im",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-lhh4dlwjftggnpmp",
+          "sofa-qxczhli3oii6hjzl",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-uoat5ymsf5tzvqe5",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-xb2in3rchjnu6t42",
+          "sofa-xugtqqxffznnb2ya"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality_scan.py:17",
+          "sensor": "Add a test that snapshots sys.path, imports sofa.quality_scan, and asserts no permanent entry was added; or run `python -I -c 'import sofa.quality_scan; print(sys.path[0])'`.",
+          "expected": "Importing the module has no global side effects; path adjustment is limited to script execution or replaced by package installation/runpy.",
+          "observed": "Module import mutates global interpreter state; the path entry persists and is not restored.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "quality_scan.py executes sys.path.insert(0, ...) at module import. Any importer (tests, controller, another worker) gets a process-global import-path mutation, which can shadow installed packages and creates order-dependent shared state. The isolated-mode entry point only needs this when run as a script."
+        }
+      },
+      "assessment": {
+        "basis": "Evidence read from /source: src/sofa/quality_scan.py top-level `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` before `def main`; docstring says controller launches with `python -I`; `main` only handles --scan and --review; src/sofa/project_planner.py:57-64 builds `[sys.executable, \"-I\", str(Path(__file__).with_name(\"quality_scan.py\")), ...]`; grep over src and tests found no module importer of quality_scan, only command-string checks at tests/sofa/test_quality.py:514. Severity matched trivial indirect criterion: isolated mechanical cleanup, one file, no observed downstream effect. Priority judged low: limited impact and no identified current caller on the import path, but cheaper to fix now than to leave an unguarded global side effect; rejected normal priority because there is no blocked workflow or current maintenance need, and rejected backlog because the fix and sensor are concrete and cheap. Risk judged high because no existing test pins quality_scan import or main behavior (only the launcher command list is checked), so the behavior-preservation guard is thin/missing; rollback itself is readily reversible. No statistic threshold fired: quality_review finding key quality-scan-sys-path-import; heatmap component score 31.74 and coverage 0.3889 are context only, period ending 2026-12-20T02:57:34Z at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933; no duplication/cycle/kill-rate threshold named this item. Suggested sensor not yet run: snapshot sys.path before and after importing sofa.quality_scan, or run `python -I -c 'import sofa.quality_scan; print(sys.path[0])'`.",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "runner observation: value_threshold $0.027422 median_cost_usd / 18 median_requests / 7 median_runs from 1312 sample items; this item has no benchmark measurement",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: revert the one-line move of sys.path.insert in src/sofa/quality_scan.py and remove the added regression test; previous working state is the script-mode path bootstrap. No data migration, persisted state, or consumer contract is affected. Recovery evidence: source inspection shows the insert is the only global mutation and the module has no other import-time side effects. Limit: no runtime test was executed in this step; behavior preservation rests on source inspection and the existing script-launch command in src/sofa/project_planner.py.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: slight gain. src/sofa/quality_scan.py currently mutates process-global sys.path on import (`sys.path.insert(0, str(Path(__file__).resolve().parents[1]))`); a reader importing it must reason about global interpreter state it did not ask for. Number: one top-level mutation, no restoration. How much later work is cheaper: small. Only path bootstrap is affected; the only known launcher is src/sofa/project_planner.py `quality_scan_command()` / `quality_scan_review_command()`, which invoke `python -I quality_scan.py` as a script, so moving the insert under `if __name__ == \"__main__\":` preserves existing entry behavior and removes the import side effect. Project development weight: very low. Grep found no importer of quality_scan in src or tests; the only references are the launcher command strings and tests that check those strings (tests/sofa/test_quality.py:514). Confusion cost: moderate latent issue, low realized probability. Any future importer would silently gain this checkout's src on sys.path and could shadow installed packages, but no current importer exists. Spread: low. It is a one-off subprocess entry script, not a shared library pattern. Fix risk: low. One-line move plus a small regression test; no API, format, or CLI behavior change. Basis for not lower than assessed: the change is concrete, small, and testable; it removes a real process-global mutation. Basis for low priority rather than normal: the component has no current repo callers on the import path, no observed defect, and no measurement of harm; the work is an optional local cleanup."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Importing the module has no global side effects; path adjustment is limited to script execution or replaced by package installation/runpy.\",\"location\":\"src/sofa/quality_scan.py:17\",\"observed\":\"Module import mutates global interpreter state; the path entry persists and is not restored.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"quality_scan.py executes sys.path.insert(0, ...) at module import. Any importer (tests, controller, another worker) gets a process-global import-path mutation, which can shadow installed packages and creates order-dependent shared state. The isolated-mode entry point only needs this when run as a script.\",\"sensor\":\"Add a test that snapshots sys.path, imports sofa.quality_scan, and asserts no permanent entry was added; or run `python -I -c 'import sofa.quality_scan; print(sys.path[0])'`.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a test that snapshots sys.path, imports sofa.quality_scan, and asserts no permanent entry was added; or run `python -I -c 'import sofa.quality_scan; print(sys.path[0])'`.",
+          "expected": "Importing the module has no global side effects; path adjustment is limited to script execution or replaced by package installation/runpy. (observed: Module import mutates global interpreter state; the path entry persists and is not restored.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Do not mutate sys.path at import time in quality_scan",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component quality \u00b7 class level\nLocation: src/sofa/quality_scan.py:17\nObserved: Module import mutates global interpreter state; the path entry persists and is not restored.\nExpected: Importing the module has no global side effects; path adjustment is limited to script execution or replaced by package installation/runpy.\nEvidence: Top-level code after imports: `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` executes on import, before def main.\nSuggested change: Move the path insert under `if __name__ == \"__main__\":` or set it only when __package__ is absent; prefer invoking via installed package or python -m with explicit PYTHONPATH.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a test that snapshots sys.path, imports sofa.quality_scan, and asserts no permanent entry was added; or run `python -I -c 'import sofa.quality_scan; print(sys.path[0])'`.\nAffected paths: src/sofa/quality_scan.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nquality_scan.py executes sys.path.insert(0, ...) at module import. Any importer (tests, controller, another worker) gets a process-global import-path mutation, which can shadow installed packages and creates order-dependent shared state. The isolated-mode entry point only needs this when run as a script.\nFinding key: quality-scan-sys-path-import\n\nPinned intake evidence: {\"expected\":\"Importing the module has no global side effects; path adjustment is limited to script execution or replaced by package installation/runpy.\",\"location\":\"src/sofa/quality_scan.py:17\",\"observed\":\"Module import mutates global interpreter state; the path entry persists and is not restored.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"quality_scan.py executes sys.path.insert(0, ...) at module import. Any importer (tests, controller, another worker) gets a process-global import-path mutation, which can shadow installed packages and creates order-dependent shared state. The isolated-mode entry point only needs this when run as a script.\",\"sensor\":\"Add a test that snapshots sys.path, imports sofa.quality_scan, and asserts no permanent entry was added; or run `python -I -c 'import sofa.quality_scan; print(sys.path[0])'`.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality_scan.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-b0534bf71e1c227b88463b14a0a6911e"
+      ]
+    }
+  },
+  "master_sha256": "21b0593c6c7cb941b7bcb71b44e6cba6d1913123177f80f6b34ea480141ded94"
+}

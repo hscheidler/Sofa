@@ -10,6 +10,7 @@ import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 
+from diwan import Refused
 from ottoman import IssueError, Tracker
 
 StoreError = IssueError
@@ -214,6 +215,24 @@ def _shape(record):
     return shaped
 
 
+def _closed_at(value):
+    """Refuse a closed_at the readers could not parse, before it reaches the tracker.
+
+    The dedupe pool projection (planning._fresh_closed) and the tracker search both parse this field
+    defensively, and a stored unparseable value is still wrong data: the write boundary names it here
+    instead of coercing it, so no caller has to guess whether a None, naive or malformed stamp means
+    "open" or "closed". A valid aware stamp is returned unchanged and persisted verbatim.
+    """
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            parsed = None
+        if parsed is not None and parsed.tzinfo is not None:
+            return value
+    raise Refused(f"closed_at must be an ISO-8601 timestamp with a timezone, got {value!r}")
+
+
 class Store:
     """A ``Tracker`` presented in the shape the sofa workflow code expects."""
 
@@ -252,6 +271,14 @@ class Store:
         return _shape(record)
 
     def update(self, item, *, metadata=None, add=(), remove=(), guard=None, set=None, priority=None):
+        # The write boundary, checked before the tracker writes: a closed_at the readers could not parse raises
+        # diwan.Refused naming the field and repr(value), is never coerced, and leaves the stored value
+        # untouched. Unconditional, because the criteria name this path and nothing else: a valid aware stamp
+        # passes _closed_at unchanged and is persisted verbatim, so an import or restore of a valid record needs
+        # no exemption here, and a recorded corruption already on disk stays readable through the tolerant
+        # readers (planning._fresh_closed, the tracker search) instead of being written back through this seam.
+        if set and "closed_at" in set:
+            _closed_at(set["closed_at"])
         if priority is not None:
             set = {**(set or {}), "priority": priority}
         result = _shape(self.tracker.update(item, set=set, add_labels=list(add), remove_labels=list(remove),
@@ -267,6 +294,10 @@ class Store:
                 data["sofa"]["source"] = {**source, "entry_sha256": digest}
                 result = _shape(self.tracker.update(item, metadata=data))
         return result
+
+    def reopen(self, item, actor=None):
+        """Reopen a closed item through the tracker's own transition event."""
+        return _shape(self.tracker.reopen(item, actor))
 
     def close(self, item, reason=None):
         # Unwind a waiting decision first, so a closed waiter never leaves its native gate open. The unwind does
@@ -313,6 +344,14 @@ class Store:
         """Claim the first ready row from preloaded records, in the same order as `_ready`."""
         rows = self.ready_from(records, labels=labels, exclude=exclude, type=type)
         return self._claim_first(actor, self._order(rows, step, records), priority)
+
+    def ready_ordered(self, records, *, labels=(), exclude=(), type=None, step=None):
+        """The ready rows for one selector, in the order `claim_ready_from` would claim them.
+
+        A list that answers "what would run next" must not disagree with the claim after `_order` changes,
+        so it sorts with the claim key here instead of keeping a second copy of the key in the caller.
+        """
+        return self._order(self.ready_from(records, labels=labels, exclude=exclude, type=type), step, records)
 
     def claim_next(self, actor, queue):
         return self._claim_first(actor, self._ready(labels=["sofa:q-" + queue]), None)

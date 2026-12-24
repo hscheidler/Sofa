@@ -17,8 +17,8 @@ REGISTRY = (
     pathlib.Path(__file__).resolve().parents[2]
     / "config" / "models" / "models.yaml"
 )
-DEEPSEEK_ID = "deepseek/deepseek-v4.1-flash-1017"
-STRATA_ID = "strata"
+DEEPSEEK_ID = "deepseek/deepseek-v4.1-flash-1214"
+STRATA_ID = "subquadratic/subq-savant-1.5"
 ERROR_NEEDLE = "config/models/models.yaml"
 
 
@@ -36,7 +36,7 @@ class ProvidersTests(unittest.TestCase):
         self.assertEqual(table["openrouter"]["kind"], "hosted")
 
     def test_local_ids_lists_local_models_in_registry_order(self):
-        self.assertEqual(model_pools.local_ids(load_doc()), [STRATA_ID])
+        self.assertEqual(model_pools.local_ids(load_doc()), [])
 
     def test_upstream_maps_every_declared_model(self):
         doc = load_doc()
@@ -49,17 +49,11 @@ class ProvidersTests(unittest.TestCase):
 
 
 class ResolveDefaultsTests(unittest.TestCase):
-    def test_a_local_default_reports_unpinned_values_as_none(self):
+    def test_the_default_is_the_first_declared_model_and_unpinned_fields_stay_none(self):
         record = model_pools.resolve(load_doc(), "classification")
         self.assertEqual(record["model"], STRATA_ID)
-        for key in (
-            "base",
-            "key_ref",
-            "input_rate",
-            "output_rate",
-            "max_price",
-            "context_tokens",
-        ):
+        self.assertEqual(record["upstream"], STRATA_ID)
+        for key in ("max_price", "context_tokens"):
             self.assertTrue(
                 record[key] is None, f"{key} unpinned, got {record[key]!r}"
             )
@@ -78,9 +72,9 @@ class LitellmCatalogTests(unittest.TestCase):
         self.assertEqual(params["api_base"], "https://openrouter.ai/api/v1")
         self.assertEqual(params["api_key"], "os.environ/OPENROUTER_API_KEY")
 
-    def test_local_binding_omits_endpoint_and_key(self):
+    def test_binding_without_endpoint_or_key_omits_them(self):
         params = model_pools.litellm_catalog(
-            model_pools.resolve(load_doc(), "classification")
+            {"model": STRATA_ID, "upstream": STRATA_ID}
         )["litellm_params"]
         self.assertNotIn("api_base", params)
         self.assertNotIn("api_key", params)

@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "id": "sofa-lfl3ije36ay3itdx",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T06:42:47Z",
+  "closed": {
+    "at": "2026-12-24T06:42:47Z",
+    "reason": "Duplicate of sofa-25efs7pmius4lh55: Same root work in same component: model pin format once, typed owner in ledger. Sofa-25efs7pmius4lh55 asks typed/validated pin representation owning field set, decoding and invariants, all ledger methods consuming it; sites match classifier_pin/project_flat_rate_pin/Ledger.begin_request/settle. Sofa item src/diwan/__init__.py still has bare dicts and json.loads at begin_request (src/diwan/__init__.py:468,472,487), settle (:532), retire_local_attempt (:399,:410). Sofa-5jqxs2otg4qy5j5b also overlaps but narrower (one accessor helpers); Sofa-7ef3xyd2yl6ze466 same family, keep separate. One Pin type plus Ledger accessor fixes all."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "83e976227cdda7eb3a7c3b8ff6acd435e1dbd7cb6420fb8f13386336bc7d4de7"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:classifier_pin / project_flat_rate_pin / Ledger.accept/settle/begin_request",
+        "finding_key": "ledger-typed-pin"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:classifier_pin / project_flat_rate_pin / Ledger.accept/settle/begin_request",
+        "finding_key": "ledger-typed-pin",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "medium",
+        "observed": "No type owns the pin field set or its invariants; each method navigates connection -> cursor -> row -> JSON text -> dict and re-validates keys, so a key typo defaults instead of failing and pin-format edits must be repeated at every site.",
+        "expected": "One typed representation (e.g. a `Pin`/`StepPin` dataclass with `from_row`, `routes`, `classifier_slot`, `reserve_usd`, `tokens`, `iterations`, `step_log`, `allowance`, `delivery_key`) validated on construction, plus row accessors on Ledger that return decoded records.",
+        "evidence": "Smells recorded: 'primitive obsession' \u2014 each site revalidates ad hoc: `pin.get(\"routes\", [])`, `pin.get(\"classifier_slot\")`, `pin.get(\"claim_actor\") == PROJECT_ACTOR`, `pin.get(\"process\") == \"internal-intake\"`, `pin.get(\"step\") == \"separate-defects\"`, `pin[\"reserve_usd\"]`, `pin[k] for k in (\"tokens\",\"iterations\")`, `pin.get(\"allowance\", 0)`, `pin.get(\"recovery_event\")`, `stored.get(\"step_log\")`, `json_extract(pin,'$.classifier_slot')`, `json_extract(pin,'$.delivery_key')`; 'message chain' \u2014 `json.loads(db.execute(\"SELECT pin FROM runs WHERE id=?\", ...).fetchone()[0])` in settle and `json.loads(r[\"pin\"])[\"routes\"]`/`json.loads(r[\"pin\"]).get(\"allowance\", 0)` in begin_request, admit, defer_local_attempt and retire_local_attempt (two sites); 'deficient encapsulation' \u2014 get/usage/reserved_with_pending return raw row dicts including the encoded pin string.",
+        "sensor": "Unit test that round-trips a pin through admit/begin_request/settle using the typed accessor and asserts an unknown key or wrong type raises rather than defaulting; grep check that `json.loads(row[\"pin\"])` and `json_extract(pin` appear only inside the pin module/schema DDL.",
+        "suggested_change": "Add a `Pin` value type with explicit fields, `decode()`/`encode()` helpers and predicate methods (is_classifier, is_flat_rate, owned_by_project); make Ledger.get/usage/reserved_with_pending return records with a decoded `pin` field; keep json_extract use confined to the schema DDL that requires it.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_max_input_units.py",
+          "tests/sofa/test_ledger_wedge_sweep.py",
+          "tests/diwan/test_ledger_reported_cost.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:classifier_pin / project_flat_rate_pin / Ledger.accept/settle/begin_request",
+        "expected": "One typed representation (e.g. a `Pin`/`StepPin` dataclass with `from_row`, `routes`, `classifier_slot`, `reserve_usd`, `tokens`, `iterations`, `step_log`, `allowance`, `delivery_key`) validated on construction, plus row accessors on Ledger that return decoded records.",
+        "observed": "No type owns the pin field set or its invariants; each method navigates connection -> cursor -> row -> JSON text -> dict and re-validates keys, so a key typo defaults instead of failing and pin-format edits must be repeated at every site.",
+        "command": "Unit test that round-trips a pin through admit/begin_request/settle using the typed accessor and asserts an unknown key or wrong type raises rather than defaulting; grep check that `json.loads(row[\"pin\"])` and `json_extract(pin` appear only inside the pin module/schema DDL.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The 'pin' is a bare dict whose magic keys are probed with `.get(...)` at ~10 sites and parsed with `json.loads`/`json_extract` at ~7 sites, each revalidating written uniqueness and routes (json_extract(pin,'$.classifier_slot') in CONCURRENCY_INDEXES, json_extract(pin,'$.delivery_key') in report, `pin['routes']`, `pin['allowance']`, `pin.get('step_log')`, `pin.get('claim_actor') == PROJECT_ACTOR`). Misspelled or unknown keys silently default, and storage-format changes leak to every caller."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52: src/diwan/__init__.py has no pin type; pins are bare dicts throughout. classifier_pin (line 51) and project_flat_rate_pin (line 62) probe pin.get(\"routes\", []), pin.get(\"classifier_slot\"), pin.get(\"claim_actor\") == PROJECT_ACTOR, pin.get(\"process\") == \"internal-intake\", pin.get(\"step\") == \"separate-defects\". Ledger.admit (line 230-254) does json.loads(row[0]) over \"SELECT pin FROM runs\", checks pin[\"reserve_usd\"], '\"classifier_slot\" in pin', pin[k] for (\"tokens\",\"iterations\"), pin.get(\"recovery_event\"), and writes encode({**pin, \"session\": ...}). defer_local_attempt (line 365-367) is project_flat_rate_pin(json.loads(row[\"pin\"])). retire_local_attempt (line 395-418) parses json.loads(row[\"pin\"]) twice, reads stored.get(\"step_log\"), and checks json.loads(q[\"route\"]) not in pin[\"routes\"]. begin_request (line 468-487) parses json.loads(r[\"pin\"]) three times for routes, allowance (default 0), and classifier_pin. settle (line 532) does json.loads(db.execute(\"SELECT pin FROM runs WHERE id=?\", ...).fetchone()[0]) and reads pin.get(\"recovery_event\"). Ledger.get (line 261) returns dict(row) with the raw pin string; usage (line 609) and reserved_with_pending (line 613) return raw row dicts; report (line 674, 680) uses json_extract(later.pin,'$.delivery_key') and json.loads(attempt[\"pin\"]). CONCURRENCY_INDEXES (line 77-78) uses json_extract(pin,'$.classifier_slot'). Callers outside the ledger also decode pins: src/sofa/gateway.py:551, src/sofa/controller.py:760, src/sofa/runner.py:581/666/701/888, src/sofa/project_planner.py:554, src/sofa/delivery.py:629/748, src/sofa/decisions.py:769, plus SQL json_extract in src/sofa/delivery.py:608-610, src/sofa/experiment.py:257-260, src/sofa/recovery.py:392, src/sofa/decisions.py:757. Tests rely on raw pin strings and permissive decode: tests/sofa/test_reserved_with_pending_reader.py:38 asserts json.loads(rows[0][\"pin\"])[\"item\"]; tests/sofa/test_ledger_wedge_sweep.py:259-269 writes a malformed pin (item/family as list/dict) and expects the sweep to tolerate it; tests/sofa/test_delivery_pin_actor.py:80-82 asserts delivery_key computed over a pin dict; tests/diwan/test_ledger_max_input_units.py:32 builds pin as a dict; the work item's tests/diwan/test_ledger_reported_cost.py does not exist at this revision. Occupied classifier_slot uniqueness is enforced only in SQL by active_model index, and the allowed pin key set is not written down anywhere in the repo (docs grep shows no claim_actor/classifier_slot/delivery_key contract). Suggested change is internal structure only, preserving stored pin JSON and observable behavior, which matches refactoring; the request is explicit and the suggested check (round-trip admit/begin_request/settle plus grep confinement) is runnable.",
+      "step_runs": [
+        "c6094e7146a44240bfe6950883c859fe",
+        "7b771d1a11124515a0a5f814c2fcee9f"
+      ],
+      "last_step_run": "c623545495d94ac0a85a8ea2649a4828",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root work in same component: model pin format once, typed owner in ledger. Sofa-25efs7pmius4lh55 asks typed/validated pin representation owning field set, decoding and invariants, all ledger methods consuming it; sites match classifier_pin/project_flat_rate_pin/Ledger.begin_request/settle. Sofa item src/diwan/__init__.py still has bare dicts and json.loads at begin_request (src/diwan/__init__.py:468,472,487), settle (:532), retire_local_attempt (:399,:410). Sofa-5jqxs2otg4qy5j5b also overlaps but narrower (one accessor helpers); Sofa-7ef3xyd2yl6ze466 same family, keep separate. One Pin type plus Ledger accessor fixes all.",
+        "compared": [
+          "sofa-25efs7pmius4lh55",
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-5jqxs2otg4qy5j5b",
+          "sofa-7ef3xyd2yl6ze466",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-vrbcms2qsmy5csdr",
+          "sofa-vubs66eqlzd3nbf2",
+          "sofa-z5gkk7nlcuhfdkmq"
+        ]
+      },
+      "duplicate_of": "sofa-25efs7pmius4lh55"
+    }
+  },
+  "master_sha256": "a8726bf5dfeb7f7693262644c0073f8f9fffe34563032633a7af9a4376c4d315"
+}

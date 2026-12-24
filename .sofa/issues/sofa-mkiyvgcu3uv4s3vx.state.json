@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-mkiyvgcu3uv4s3vx",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:15:43Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "738031a6a935fd0d8dddb9aa195966cd903cb7c710aed27cb2cbbf9dd8b11729"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.admit / settle / active_event / recover_ops ...",
+        "finding_key": "ledger-state-transition-owner"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.admit / settle / active_event / recover_ops ...",
+        "finding_key": "ledger-state-transition-owner",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "medium",
+        "observed": "State handling is distributed and recovery table ownership is undeclared, leaving crash-recovery correctness coupled to SQL string copies.",
+        "expected": "A central state-transition table or methods own valid transitions and recovery persistence, with explicit schema ownership.",
+        "evidence": "Smell observations show state literals in CONCURRENCY_INDEXES, admit, resume, cancel, begin_request, complete, published, abandon, and recovery_ops conditionally created/checked before updates; tests exercise interrupted state and pauses (tests/diwan/test_ledger_max_output_units.py, tests/sofa/test_ledger_wedge_sweep.py).",
+        "sensor": "Add a transition matrix test (e.g. reserved -> pending -> settled/interrupted/failed) and crash/restart-model tests; run tests/diwan/test_ledger_max_output_units.py and tests/sofa/test_ledger_wedge_sweep.py.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/sofa/test_ledger_wedge_sweep.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit / settle / active_event / recover_ops ...",
+        "expected": "A central state-transition table or methods own valid transitions and recovery persistence, with explicit schema ownership.",
+        "observed": "State handling is distributed and recovery table ownership is undeclared, leaving crash-recovery correctness coupled to SQL string copies.",
+        "command": "Add a transition matrix test (e.g. reserved -> pending -> settled/interrupted/failed) and crash/restart-model tests; run tests/diwan/test_ledger_max_output_units.py and tests/sofa/test_ledger_wedge_sweep.py.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Run/request lifecycle states and interruption paths are encoded as raw literals in several methods, and settle/admit mutate recovery_ops that may not exist. Introduce explicit transition helpers and make writes to recovery state conditional on a declared schema, so crash recovery has one matrix and no operation can fail or corrupt progress based on unrelated tables."
+      }
+    }
+  },
+  "master_sha256": "d6896616eed5fd9cbb74b5f25e107054012c355fd3eaaa404ab57a280457ca50"
+}

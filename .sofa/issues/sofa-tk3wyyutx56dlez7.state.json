@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-tk3wyyutx56dlez7",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:33:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2d38508ca1c2c390b3c652075ad36de3023f2bce363933767abde37d4a83fe8c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report",
+        "finding_key": "ledger-column-layout-triplicated"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report",
+        "finding_key": "ledger-column-layout-triplicated",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Migration, creation and reporting each hard-code their own copy of the runs columns; the `self.local` comment references non-existent `_connection`.",
+        "expected": "One declarative column/migration table drives creation, migration and report projection, with accurate comments.",
+        "evidence": "The runs table layout is encoded in three separate places: the CREATE TABLE runs(...) string in create(), the migration loop `for column, kind in ((\"error\",\"TEXT\"),(\"error_class\",\"TEXT\"),(\"progress\",\"INTEGER\"))` in __init__, and report()'s `columns = {row[\"name\"] for row in db.execute(\"PRAGMA table_info(runs)\")}` plus `detail += [name if name in columns else \"NULL AS \" + name for name in (\"error\",\"error_class\")]`.",
+        "sensor": "tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table and tests/sofa/test_runner.py:LedgerMigrationReportTests",
+        "suggested_change": "Define a single table/column declaration (name, type, migration order) and generate CREATE TABLE, ALTER loops and report's NULL-fill projection from it; fix the stale `_connection` comment.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report",
+        "expected": "One declarative column/migration table drives creation, migration and report projection, with accurate comments.",
+        "observed": "Migration, creation and reporting each hard-code their own copy of the runs columns; the `self.local` comment references non-existent `_connection`.",
+        "command": "tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table and tests/sofa/test_runner.py:LedgerMigrationReportTests",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The `runs` column set is defined in `create()`'s CREATE TABLE, again in `__init__`'s migration tuple (`error`, `error_class`, `progress`, plus the `requests.reported_cost` ALTER), and again in `report()`'s `PRAGMA table_info` projection. Adding or renaming a column requires coordinated edits in all three sites, and the migration code carries a stale comment (`see _connection/transaction` when the methods are `connection`/`transaction`). Centralize the column list and its migration steps so schema knowledge has one owner."
+      }
+    }
+  },
+  "master_sha256": "d5e1fdd460a9c4a96ba291127bb29ef1d04fb76b0b2726b612df1b45e9dbb0f9"
+}

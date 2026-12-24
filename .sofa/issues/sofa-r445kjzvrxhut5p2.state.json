@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-r445kjzvrxhut5p2",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:21:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f387aa4255b8a56154574565b5df6ded26fb04fea9c3bb6487146a7009f141fc"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report / Ledger.clear_unreconciled_pause",
+        "finding_key": "period-spend-and-pause-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report / Ledger.clear_unreconciled_pause",
+        "finding_key": "period-spend-and-pause-duplication",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Three copies of the spend definition and three copies of the pause-clearing rule; a semantic change must be repeated verbatim at each.",
+        "expected": "One named helper/constant per definition ('period spend', 'unreconciled pause token', 'pause clears when nothing pending'), reused by every consumer path including the promotion.",
+        "evidence": "`SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears in `admit`, in `remaining`, and in `report` (pool[\"spent\"]). The literal `'unreconciled provider request'` is written and compared in `cancel`, `clear_unreconciled_pause`, `clear_reconciled_pause` and an inline predicate in `retire_local_attempt`. `clear_unreconciled_pause` and `clear_reconciled_pause` are near-identical bodies differing by one active-run guard.",
+        "sensor": "tests/diwan/test_ledger_set_budget.py and tests/sofa/test_ledger_wedge_sweep.py; add a unit test that changes the spend rule once and asserts admit, remaining and report agree.",
+        "suggested_change": "Extract `_period_spend(db, period)` and `_pause_is_reconciled(...)` plus module constants for the pause token; have `admit`, `remaining`, `report` and `retire_local_attempt` call them, and merge the two `clear_*_pause` variants into one method parameterised by the active-run guard.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report / Ledger.clear_unreconciled_pause",
+        "expected": "One named helper/constant per definition ('period spend', 'unreconciled pause token', 'pause clears when nothing pending'), reused by every consumer path including the promotion.",
+        "observed": "Three copies of the spend definition and three copies of the pause-clearing rule; a semantic change must be repeated verbatim at each.",
+        "command": "tests/diwan/test_ledger_set_budget.py and tests/sofa/test_ledger_wedge_sweep.py; add a unit test that changes the spend rule once and asserts admit, remaining and report agree.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The same period-spend definition and the same pause-state token are written out at multiple sites that serve different consumer tasks. Any change to what counts as period spend, or to the pause vocabulary, requires coordinated edits and will silently diverge one consumer's answer from another's."
+      }
+    }
+  },
+  "master_sha256": "9058630fe632ecf1ce6efec530bb6fedfee5d991e58d14341079991baa55ec24"
+}

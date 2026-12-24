@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-ttdk2hyszt2am44y",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:29:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "88a36970d00400057a3e0812555632386224911086fc78d685d4ec75c2fbc01d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-single-module-multi-responsibility"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-single-module-multi-responsibility",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "A single class of ~39 methods covers schema creation and migration, connection lifecycle, pause control, admission, run lifecycle, request metering, holds, correction caps, model budget records, and reporting.",
+        "expected": "Storage/schema, admission policy, metering, and reporting live in separate modules with a narrow public facade, so each concern can be read and changed independently.",
+        "evidence": "One 621-line module carries schema DDL in `Ledger.create` (CREATE TABLE pool/runs/requests/corrections/events plus CONCURRENCY_INDEXES), online migrations in `__init__` (DROP INDEX slot, ALTER TABLE ADD COLUMN error/error_class/progress with duplicate-column tolerance), thread-local connection/transaction management (connection/transaction/close), budget and admission policy (admit, project_flat_rate_pin, classifier_pin), request lifecycle (begin_request/settle/complete/published), model-budget event records (exhaust_model/held_models), and a separate read-only reporting path with its own argparse CLI (report/main).",
+        "sensor": "python -c \"import inspect, diwan; print(len(inspect.getsource(diwan).splitlines()))\" plus the diwan test suite (tests/diwan/) to confirm the split preserves behaviour",
+        "suggested_change": "Extract schema/DDL + migrations into a storage module, isolate admission/budget policy (INDEPENDENT, classifier_pin, project_flat_rate_pin) into a policy module, keep request metering in its own unit, and move `report`/`main` to a read-only reporting module; keep `diwan` as a thin facade.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger",
+        "expected": "Storage/schema, admission policy, metering, and reporting live in separate modules with a narrow public facade, so each concern can be read and changed independently.",
+        "observed": "A single class of ~39 methods covers schema creation and migration, connection lifecycle, pause control, admission, run lifecycle, request metering, holds, correction caps, model budget records, and reporting.",
+        "command": "python -c \"import inspect, diwan; print(len(inspect.getsource(diwan).splitlines()))\" plus the diwan test suite (tests/diwan/) to confirm the split preserves behaviour",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "src/diwan/__init__.py holds unrelated responsibilities: DDL and online migrations in `Ledger.create`/`__init__`, thread-local connection/WAL management, admission and budget policy (`admit`, `project_flat_rate_pin`, `classifier_pin`), request lifecycle (`begin_request`, `settle`, `complete`), model-availability records (`exhaust_model`, `hold_model`), correction caps, and a separate argparse reporting CLI (`report`/`main`). Readers tracing one operation must scan the whole module, and a change to any one concern edits the same class. Split storage/schema, admission policy, request metering and reporting into separate modules and re-export a narrow facade from `diwan`."
+      }
+    }
+  },
+  "master_sha256": "17cd4edab6da81ceae28baefa7965ca54a093b845df5520c23f5730ebf84a2ff"
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-h7ixy56vuiuu33lp",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:17:12Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c58d5ea199c5107a4ca742a52ce87ca32839f28e8b72e9769db45ebd031134de"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.unsettled_reservations",
+        "finding_key": "ledger-duplicate-reservation-reader"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.unsettled_reservations",
+        "finding_key": "ledger-duplicate-reservation-reader",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Two public methods with identical behavior and identical undocumented selection rule.",
+        "expected": "One canonical read method for 'reserved run with a pending request'; any legacy alias explicitly marked deprecated and delegating.",
+        "evidence": "Observed: `def unsettled_reservations(self): return self.reserved_with_pending()`; docstring states 'One reader under the older name: ``reserved_with_pending`` is the same read-only query'. Both names are public on the only class in the module.",
+        "sensor": "grep -n 'def unsettled_reservations\\|def reserved_with_pending' src/diwan/__init__.py plus tests/sofa/test_reserved_with_pending_reader.py",
+        "suggested_change": "Delete `unsettled_reservations` (or convert it to a one-line deprecated alias with a docstring saying which name is canonical), and update the remaining callers to `reserved_with_pending`.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.unsettled_reservations",
+        "expected": "One canonical read method for 'reserved run with a pending request'; any legacy alias explicitly marked deprecated and delegating.",
+        "observed": "Two public methods with identical behavior and identical undocumented selection rule.",
+        "command": "grep -n 'def unsettled_reservations\\|def reserved_with_pending' src/diwan/__init__.py plus tests/sofa/test_reserved_with_pending_reader.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`Ledger.unsettled_reservations` is a pure pass-through to `Ledger.reserved_with_pending`, and the docstring documents them as the same read-only query. Two public names for one concept force every caller to pick one and forbid changing either without mirroring; the extra name is pure contract surface. Keep one method, and if the older name must survive, make it a thin deprecated alias documented as such (or delete it once callers are enumerated) rather than a peer of equal standing."
+      }
+    }
+  },
+  "master_sha256": "0d087556c174050622798672dc171f2b9fe54e1789544354cde7dea99ca56a63"
+}

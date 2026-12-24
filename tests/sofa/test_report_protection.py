@@ -19,9 +19,8 @@ from sofa import project_config, report
 # keyed by model_name. `strata` is served by an `openrouter/` route too (the classification route was moved off the
 # operator's local qwen host), so it maps to `openrouter` like the others.
 EXPECTED_PROVIDERS = {
-    'deepseek/deepseek-v4.1-flash-1017': 'openrouter',
-    'z-ai/glm-5.3-flash': 'openrouter',
-    'strata': 'openrouter',
+    'deepseek/deepseek-v4.1-flash-1214': 'openrouter',
+    'subquadratic/subq-savant-1.5': 'openrouter',
 }
 
 # Unreadable catalog: the duplicate top-level key makes profile.load_yaml raise,
@@ -104,8 +103,8 @@ class UpstreamProviderTests(unittest.TestCase):
 
 class ProviderRewriteTests(unittest.TestCase):
     ROWS = [
-        ('{"provider":"recorded-gw","model":"deepseek/deepseek-v4.1-flash-1017"}', 1, 2, 4.0),
-        ('{"provider":"recorded-gw","model":"strata"}', 1, 1, 2.0),
+        ('{"provider":"recorded-gw","model":"deepseek/deepseek-v4.1-flash-1214"}', 1, 2, 4.0),
+        ('{"provider":"recorded-gw","model":"subquadratic/subq-savant-1.5"}', 1, 1, 2.0),
         ('{"provider":"recorded-gw","model":"totally/unknown-model"}', 0, 0, 1.0),
     ]
 
@@ -116,14 +115,14 @@ class ProviderRewriteTests(unittest.TestCase):
 
     def test_build_rewrites_known_alias_provider_to_openrouter(self):
         cost = self._build()['ledger']['cost']
-        self.assertEqual(cost[0], {'provider': 'openrouter', 'model': 'deepseek/deepseek-v4.1-flash-1017',
+        self.assertEqual(cost[0], {'provider': 'openrouter', 'model': 'deepseek/deepseek-v4.1-flash-1214',
                                    'requests': 1, 'tokens': 3, 'pico_usd': 4.0})
 
     def test_build_keeps_recorded_provider_for_unknown_alias(self):
         cost = self._build()['ledger']['cost']
         by_model = {row['model']: row['provider'] for row in cost}
-        # `strata` is now an `openrouter/` route, so its recorded provider is rewritten to `openrouter`...
-        self.assertEqual(by_model['strata'], 'openrouter')
+        # A canonical installed route's recorded provider is rewritten to `openrouter`...
+        self.assertEqual(by_model['subquadratic/subq-savant-1.5'], 'openrouter')
         # ...whereas an alias the catalogue does not know keeps whatever the run recorded.
         self.assertEqual(by_model['totally/unknown-model'], 'recorded-gw')
 

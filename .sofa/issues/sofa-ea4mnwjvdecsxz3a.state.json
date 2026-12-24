@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "sofa-ea4mnwjvdecsxz3a",
+  "rev": 9,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T17:36:28Z",
+  "closed": {
+    "at": "2026-12-23T17:36:28Z",
+    "reason": "Duplicate of sofa-qxczhli3oii6hjzl: Same method tests/sofa/test_quality.py ReviewHookupTests.test_daily_review_distributes_lowest_quality_component_first (line 336; item's class hint QualitySchedulingTests is stale). Both identify conditional final assertion `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")` at line 355-356. Both expected: explicit status assertion plus unconditional component assertion. Same suggested fix; one fix resolves both."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b7321a3c0ff958b9784d6e1d4a296f67492e97901e1f6f3c3bc17b37fbe8a3af"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "quality",
+        "level": "component",
+        "location": "tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first",
+        "finding_key": "daily-review-conditional-assertion"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first",
+        "finding_key": "daily-review-conditional-assertion",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The test's key distribution property is conditional on the behavior it is supposed to guarantee; incomplete status bypasses it.",
+        "expected": "The test asserts the expected completion status explicitly, then asserts distribution unconditionally; or intentionally tests an incomplete branch with an explicit failure/expected exception.",
+        "evidence": "Smell observation: final distribution check is inside `if done['status'] == 'completed': self.assertEqual(done['task']['component'], 'beta')`; no fail assertion in the non-completed branch.",
+        "sensor": "python -m unittest tests.sofa.test_quality.QualitySchedulingTests.test_daily_review_distributes_lowest_quality_component_first; mutate status to incomplete and confirm the test now fails at the status assertion.",
+        "suggested_change": "Assert `done['status'] == 'completed'` before the task checks (or split a separate incomplete-status test), then assert `done['task']['component'] == 'beta'` unconditionally.",
+        "affected_paths": [
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first",
+        "expected": "The test asserts the expected completion status explicitly, then asserts distribution unconditionally; or intentionally tests an incomplete branch with an explicit failure/expected exception.",
+        "observed": "The test's key distribution property is conditional on the behavior it is supposed to guarantee; incomplete status bypasses it.",
+        "command": "python -m unittest tests.sofa.test_quality.QualitySchedulingTests.test_daily_review_distributes_lowest_quality_component_first; mutate status to incomplete and confirm the test now fails at the status assertion.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "test_daily_review_distributes_lowest_quality_component_first wraps the final distribution assertion in `if done['status'] == 'completed': self.assertEqual(done['task']['component'], 'beta')`. When status is not completed the beta assertion is skipped and the test can still pass, so a regression that leaves daily review incomplete would not fail the test intended to verify lowest-quality-first distribution."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified tests/sofa/test_quality.py `ReviewHookupTests.test_daily_review_distributes_lowest_quality_component_first`: final check is `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")`; no assertion in the non-completed branch. src/sofa/quality.py `run_daily_review` returns status \"completed\" at the end of a task (return line with `\"status\": \"completed\", \"task\": task`) or status \"complete\" with task None when the queue is exhausted (`tasks = review_tasks(snapshot)`; `next((item for item in tasks if item[\"key\"] not in completed), None)`). `AREA_REVIEW_PERSPECTIVES` has 14 entries; `review_tasks` yields 28 tasks (alpha then beta, `scored.sort(key=lambda c: (float(c[\"score\"]), str(c.get(\"id\") or \"\")))`). The test runs 1+14=15 alpha/beta[0] calls then a 16th call that lands on beta's second perspective, so the 16th return is status \"completed\" and the assertion is reachable, but it is only checked conditionally. Mutation check run by me: monkeypatching the 16th `quality.run_daily_review` call to return {\"status\": \"incomplete\", \"task\": None} and running the test through unittest gave 16 calls, 0 failures, 0 errors, wasSuccessful True. Unmodified test also passes (OK, 0.064s) when run with GIT_DIR/GIT_WORK_TREE unset and GIT_CONFIG_GLOBAL=/dev/null. The item names class QualitySchedulingTests, but the method lives in ReviewHookupTests (line 336); that is a stale class hint, not a scope question. Suggested fix (assert done[\"status\"] == \"completed\" then assert component unconditionally) is sound because the 16th task is beta and status can only be \"complete\" after all 28 tasks. This is refactoring (test-code quality, no product behavior change), not a defect in product behavior and not a model-instruction artifact.",
+      "step_runs": [
+        "11dea8e5b63e4a91b3f0fa6fad554b26",
+        "f63c1e19b252420ab36d70a235387166"
+      ],
+      "last_step_run": "92042547681345fba3ef28d65ced47e7",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-4e6kjgdeifgnbfm2": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component quality \u00b7 component level\nLocation: tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first\nObserved: A non-completed daily review avoids the component-selection assertion entirely and the test passes.\nExpected: The test asserts that the daily review completed, then asserts that the selected component is the expected lowest-quality component.\nEvidence: The final distribution check is inside `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")`; when status is anything else the beta assertion is not executed.\nSuggested change: Replace the conditional with an unconditional `assertEqual(done[\"status\"], \"completed\")` followed by the component assertion, or explicitly assert the failure state in a separate branch.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Change the fixture or result to a non-completed status and verify the test fails; run the test in tests/sofa/test_quality.py.\nAffected paths: tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe test that verifies the daily review picks the lowest-quality component only checks the chosen component when `done[\"status\"] == \"completed\"`. If the review does not complete, the selection assertion is skipped and the test can still pass, so a regression in completion or distribution behavior goes undetected.\nFinding key: daily-review-conditional-assertion"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same method tests/sofa/test_quality.py ReviewHookupTests.test_daily_review_distributes_lowest_quality_component_first (line 336; item's class hint QualitySchedulingTests is stale). Both identify conditional final assertion `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")` at line 355-356. Both expected: explicit status assertion plus unconditional component assertion. Same suggested fix; one fix resolves both.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-c2syapaalam3r53s",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-jtubtq6x6ehzbiqj",
+          "sofa-pildrkfnv3llhamx",
+          "sofa-qxczhli3oii6hjzl",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-uib7r4mghn2goyix",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-xugtqqxffznnb2ya",
+          "sofa-yqk67vgpnz34owrc",
+          "sofa-yxssa57nt7axqomw"
+        ]
+      },
+      "duplicate_of": "sofa-qxczhli3oii6hjzl"
+    }
+  },
+  "master_sha256": "7a9d1c9c24bafda7dbb1b4a7687f85ea470c6707d9092c3f891edb024baeb0ff"
+}

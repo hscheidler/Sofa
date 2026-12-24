@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "sofa-258180854179a3d257be50a629b48043",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-258180854179a3d257be50a629b48043",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T20:29:59Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "bfe60fd707114ea19b1b0f8521109975",
+      "parent": "sofa-jtubtq6x6ehzbiqj",
+      "base": "e652c1c9ea0c075b1c2fa1d6a1fdd0d5977b77fd",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Work class: enhancement. Item asks for a new card; repository confirms no card and no route. Verified: src/sofa/dashboard.py _render_completed_tab (line ~1969) renders charts, Completed Work title card, level toggle, outcome chips, filter form, pager only; grep for quality/report in dashboard.py finds only unrelated uses (metric card 'Code review', experiment quality, parser labels). src/sofa/quality.py:37 defines HTML_REPORT_FILE = 'report.html' under QUALITY_DIR = 'quality'; quality.py:1522 writes it; .sofa/quality/report.html exists (63046 bytes, checked via ls). src/sofa/dashboard_m3.py _quality_summary (line 361+) reads only .sofa/quality/review-state.json and returns completed/last_component/last_at/last_status/filed/reused/leads, no report_html key, and returns {} when review-state.json is absent. src/sofa/dashboard.py _DashboardHandler.do_GET (line ~2757) serves /assets/* allowlist, /api/agent/*, /experiments, /settings, TAB_PATHS, /api/snapshot, /api/items, TRANSCRIPT_PREFIX; no quality report route. TAB_PATHS (line 69) maps /completed to 'completed'. Tests: tests/sofa/test_dashboard_m3.py covers _snapshot projection (test_build_extras_projects_metrics_settings_budget_and_quality, line 289), M3HtmlTests.test_completed_settings_and_experiments_pages_render_m3_panels (line 365), AssetAndAgentHttpTests (line 392), feedback/completed tests at lines 732/1039/1116; no quality report card or route test exists. Rejected reading: defect. No existing behavior deviates from a contract; the report is documented in README.md:43-44 and docs/design/process-definition.md:729-733, but no contract says it must appear in Completed Work. Hence enhancement. Rejected reading: other/no action. Request names a concrete repository artifact and change. Severity: not-applicable, impact prospective-benefit, likelihood not-applicable. The item is a new capability, not a defect; no customer workflow is blocked/degraded and the report remains reachable via file path or README link. (If graded as a gap it would be minor: localized, workaround exists, rare); rejected because there is no observed defective behavior. Change risk: high. Criteria applied: new externally observable HTTP route on the loopback dashboard is a new served contract; change touches two source modules (dashboard.py, dashboard_m3.py) plus tests; existing tests do not pin the new card/route behavior ('existing test coverage around the change is thin or missing'). Not extreme: no layer-boundary change, no new dependency, no persistent on-disk format change (only reads existing report.html). Reversibility: readily-reversible. Patch is additive: new report_html boolean computed from Path(repo)/'.sofa'/quality.QUALITY_DIR/quality.HTML_REPORT_FILE .is_file(); new helper called from _render_completed_tab; new GET branch in do_GET. No data written, no migration, existing files unchanged; revert restores prior state. Cost band: m (one component: dashboard; >3 touchpoints: dashboard_m3._quality_summary, dashboard._render_completed_tab + new _render_quality_report_card helper, do_GET route, _known_read/route constant, tests in test_dashboard_m3.py; tests extended not rewritten; no incompatible API change). Not s because >3 touchpoints and tests must be added; not l because only one component and no test rewrite. Priority: low. Impact: convenience for operator, workaround exists, little cost of delay -> low per priority boundary ('localized optional improvements with little cost of delay'); rejected normal because no primary workflow is broken or blocked and documented benefit is discoverability only. Effort: cost band m, moderate. Risk: high (new route and untested new surface), lowers priority. Balance supports low, not backlog, because an identified operator beneficiary and existing generated artifact exist. Performance-only override not applicable. Design notes: work item's design (from metadata) proposes adding report_html key and a safe served route; note current _quality_summary early-returns {} when review-state.json is missing, so report_html must be computed before the state guard for the card to appear when only report.html exists. Decision between link-to-served-route vs embedding summary is an internal design choice, not clarification-needed.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "runner observation value_threshold: median_completed_cost_usd=0.031954, median_requests=18.0, median_runs=8.0 over sample_items=1216; window_seconds=2592000",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the commit: output is additive only. `_render_quality_report_card` call removed from `src/sofa/dashboard.py:_render_completed_tab`; new GET branch and any `_known_read` entry removed from `_DashboardHandler.do_GET`; `report_html` key removed from `src/sofa/dashboard_m3.py:_quality_summary`. No writes, migrations, or state changes: `quality.py` writes `.sofa/quality/report.html` independently (`_atomic_write` at src/sofa/quality.py:1522) and `_quality_summary` only checks `.is_file()`. Existing consumers and dashboard snapshot keys unchanged; reverting restores prior rendering and 404 for any new path.",
+        "scope_changes_cost": true,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Discoverability convenience: operator reaches existing .sofa/quality/report.html from Completed Work; workaround already exists (open file directly, README link)."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/dashboard.py::_render_completed_tab",
+          "check": "Run a unittest-style check against src/sofa/dashboard.py::_render_completed_tab (or dashboard._html for tab completed): snapshot with quality {'report_html': True} renders card text 'Code Quality Heatmap' and a link whose href is the new served route; snapshot with quality absent or report_html False renders no such card. Also GET /completed from dashboard.make_server returns 200 HTML containing the card and link when report_html is true.",
+          "expected": "Check exits 0 with zero failures: card appears only when report exists, includes the served-route link, and is placed after charts and before the Completed Work title card.",
+          "id": "C2-completed-tab-card",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard_m3.py::ProjectionTests (existing quality projection), M3HtmlTests, AssetAndAgentHttpTests",
+          "check": "Run `python -m unittest tests.sofa.test_dashboard_m3` and the full suite `python -m unittest discover -s tests -p 'test_*.py'`.",
+          "expected": "Commands exit 0; full unfiltered suite passes with zero failures and zero errors; no new diagnostic from `ruff check .`.",
+          "id": "C4-existing-dashboard-regressions",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard_m3.py",
+          "check": "In implementation, add new acceptance tests in a protected test file rather than editing existing assertions in tests/sofa/test_dashboard_m3.py; review step confirms any edit to existing protected tests was declared in scope_expansion with preserved assertion strength.",
+          "expected": "Existing test expectations unchanged; new tests cover C1-C5; review reports no unauthorized protected-test edits.",
+          "id": "C6-protected-test-handling",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-jtubtq6x6ehzbiqj",
+          "parent-child"
+        ],
+        [
+          "sofa-cda57b8d4f1e70452e7dfb3e211b99a1",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/dashboard.py::_render_completed_tab",
+        "src/sofa/dashboard.py::_render_charts",
+        "src/sofa/quality.py::QUALITY_DIR",
+        "src/sofa/quality.py::HTML_REPORT_FILE",
+        "tests/sofa/test_dashboard_m3.py::M3HtmlTests"
+      ],
+      "next_step": "referee",
+      "released_by": "bfe60fd707114ea19b1b0f8521109975",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for render code quality heatmap card? rollback: revert the commit: output is additive only. `_render_quality_report_card` call removed from `src/sofa/dashboard.py:_render_completed_tab`; new get branch and any `_known_read` entry removed from `_dashboardhandler.do_get`; `report_html` key removed from `src/sofa/dashboard_m3.py:_quality_summary`. no writes, migrations, or state changes: `quality.py` writes `.sofa/quality/report.html` independently (`_atomic_write` at src/sofa/quality.py:1522) and `_quality_summary` only checks `.is_file()`. existing consumers and dashboard snapshot keys unchanged; reverting restores prior rendering and 404 for any new path."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Render Code Quality Heatmap card? Rollback: Revert the commit: output is additive only. `_render_quality_report_card` call removed from `src/sofa/dashboard.py:_render_completed_tab`; new GET branch and any `_known_read` entry removed from `_DashboardHandler.do_GET`; `report_html` key removed from `src/sofa/dashboard_m3.py:_quality_summary`. No writes, migrations, or state changes: `quality.py` writes `.sofa/quality/report.html` independently (`_atomic_write` at src/sofa/quality.py:1522) and `_quality_summary` only checks `.is_file()`. Existing consumers and dashboard snapshot keys unchanged; reverting restores prior rendering and 404 for any new path.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "Run a unittest-style check against src/sofa/dashboard.py::_render_completed_tab (or dashboard._html for tab completed): snapshot with quality {'report_html': True} renders card text 'Code Quality Heatmap' and a link whose href is the new served route; snapshot with quality absent or report_html False renders no such card. Also GET /completed from dashboard.make_server returns 200 HTML containing the card and link when report_html is true. -> Check exits 0 with zero failures: card appears only when report exists, includes the served-route link, and is placed after charts and before the Completed Work title card.\nRun `python -m unittest tests.sofa.test_dashboard_m3` and the full suite `python -m unittest discover -s tests -p 'test_*.py'`. -> Commands exit 0; full unfiltered suite passes with zero failures and zero errors; no new diagnostic from `ruff check .`.\nIn implementation, add new acceptance tests in a protected test file rather than editing existing assertions in tests/sofa/test_dashboard_m3.py; review step confirms any edit to existing protected tests was declared in scope_expansion with preserved assertion strength. -> Existing test expectations unchanged; new tests cover C1-C5; review reports no unauthorized protected-test edits.",
+  "master_sha256": "4fef46af13974329eb12461aa696767792e1a1bcf9067b1ee6a022e53f8e5c71"
+}

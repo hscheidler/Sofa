@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-ulaet3oozyswwvai",
+  "rev": 4,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7e80236d0ebf157df0ad4f11",
+    "expires": 1798098146.8027894
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-24T06:42:26Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d3bdc361b4745a4d3e2001a241a2afa4e823b315ddd596b5e520abf8233b8e8c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause / Ledger.clear_reconciled_pause / Ledger.retire_local_attempt / Ledger.exhaust_model / Ledger.hold_model",
+        "finding_key": "ledger-duplicate-pause-and-model-events"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause / Ledger.clear_reconciled_pause / Ledger.retire_local_attempt / Ledger.exhaust_model / Ledger.hold_model",
+        "finding_key": "ledger-duplicate-pause-and-model-events",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Three encodings of 'a pause is reconciled once nothing is pending' and two copies of 'latest unexpired model event', plus two public names for one reservation reader.",
+        "expected": "One `_clear_reconciled_pause(require_idle: bool, period=None, reason=...)` implementation used by all three sites; one model-event helper parameterised by event kind; retire `unsettled_reservations` (or keep it as a deprecated alias with a single call site).",
+        "evidence": "Smells recorded: 'duplicated code' \u2014 clear_unreconciled_pause and clear_reconciled_pause both query `paused == 'unreconciled provider request'`, return False when any request is pending, update `pool SET paused=NULL,reset_at=NULL` and write a `resume` event, differing only by an active-run check ('Unlike the boot variant, this does not require the pool to be idle' \u2014 a parameter, not a separate abstraction); 'duplicate abstraction' \u2014 retire_local_attempt re-encodes the rule inline: `UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(SELECT period FROM runs WHERE id=?) AND NOT EXISTS(SELECT 1 FROM requests q JOIN runs r ON r.id=q.run WHERE q.state='pending' AND r.report IS NOT NULL)`; 'duplicate abstraction' \u2014 exhaust_model/exhausted_until and hold_model/held_models write/read single encoded events with the identical predicate `at >= datetime(?, 'unixepoch', '-2 days') ORDER BY rowid DESC`, differing only in event kind and reset/until naming; also 'Middle Man' \u2014 `unsettled_reservations` is `return self.reserved_with_pending()` (two public names, one query, docstring admits it).",
+        "sensor": "Grep/ast check that the unpause UPDATE and the `-2 days` model-event predicate each appear once; run tests/sofa/test_ledger_wedge_sweep.py and tests/diwan/test_ledger_set_budget.py to confirm pause/recovery behaviour is unchanged after consolidation.",
+        "suggested_change": "Collapse the two clear_*_pause methods plus the inline retire_local_attempt UPDATE into one parameterised helper; extract `_latest_model_event(kind, model)` shared by exhausted_until and held_models; delete unsettled_reservations and update its one reader.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/sofa/test_ledger_wedge_sweep.py",
+          "tests/diwan/test_ledger_set_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause / Ledger.clear_reconciled_pause / Ledger.retire_local_attempt / Ledger.exhaust_model / Ledger.hold_model",
+        "expected": "One `_clear_reconciled_pause(require_idle: bool, period=None, reason=...)` implementation used by all three sites; one model-event helper parameterised by event kind; retire `unsettled_reservations` (or keep it as a deprecated alias with a single call site).",
+        "observed": "Three encodings of 'a pause is reconciled once nothing is pending' and two copies of 'latest unexpired model event', plus two public names for one reservation reader.",
+        "command": "Grep/ast check that the unpause UPDATE and the `-2 days` model-event predicate each appear once; run tests/sofa/test_ledger_wedge_sweep.py and tests/diwan/test_ledger_set_budget.py to confirm pause/recovery behaviour is unchanged after consolidation.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Pause-clearing policy exists in three places (clear_unreconciled_pause, clear_reconciled_pause, and an inline UPDATE inside retire_local_attempt) and the model-exhaustion/hold record pair is two copies of the same 'latest unexpired model event' query. Both encode one rule several ways, so a fix or window change must be repeated and can diverge."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (equals item revision). src/diwan/__init__.py Ledger.clear_unreconciled_pause (line 273) and Ledger.clear_reconciled_pause (line 294) both: check `paused != \"unreconciled provider request\"`, return False on `SELECT 1 FROM requests WHERE state='pending'`, run `UPDATE pool SET paused=NULL,reset_at=NULL`, call self.event(db,\"resume\",...); differing only in active-run check (`SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')`) and event text. Ledger.retire_local_attempt (line 371, inline UPDATE near line 444) repeats the unpause rule: `UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(SELECT period FROM runs WHERE id=?) AND NOT EXISTS(SELECT 1 FROM requests q JOIN runs r ON r.id=q.run WHERE q.state='pending' AND r.report IS NOT NULL)`; note this variant differs semantically (per-period, ignores pending requests of report-set runs, writes no resume event), so consolidation must parameterise these differences rather than assume equivalence. Ledger.exhausted_until (line 564) and Ledger.held_models (line 586) both query `WHERE kind=? AND at >= datetime(?, 'unixepoch', '-2 days') ORDER BY rowid DESC`, parse detail JSON, filter by model and expiry; exhaust_model (559) and hold_model (576) differ only by event kind and reset_at/until key. Ledger.unsettled_reservations (line 624) is `return self.reserved_with_pending()`; callers verified: src/sofa/controller.py:1661 `for run in ledger.unsettled_reservations()`, plus test doubles defining unsettled_reservations in tests/sofa/test_controller_ledger_gate.py:24 (not reserved_with_pending); tests reference reserved_with_pending in tests/sofa/test_reserved_with_pending_reader.py. Cited test paths: tests/sofa/test_ledger_wedge_sweep.py exists; tests/diwan/test_ledger_set_budget.py does NOT exist at this revision (only tests/diwan/test_ledger_max_input_units.py), so the item's sensor list is stale and actual tests are tests/sofa/test_runner.py, test_controller_ledger_gate.py, test_reserved_with_pending_reader.py, test_controller_slot.py, test_controller_alarm.py. Behaviour-preserving internal consolidation: refactoring. All code facts inspected; no human scope question. Tests not run, only read.",
+      "step_runs": [
+        "134fb3453eb74f138d8b64b0abbf09ac"
+      ],
+      "last_step_run": "229ff51c6b24435bbe7a44a72b0326d1",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "b8618a4d385e50c29fdb77a6baac30f9ed9a3dd4623ed8014da5f9ffd6007397"
+}

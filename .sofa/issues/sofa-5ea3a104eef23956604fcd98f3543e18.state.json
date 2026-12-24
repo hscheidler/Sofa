@@ -1,17 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-5ea3a104eef23956604fcd98f3543e18",
-  "rev": 5,
-  "status": "open",
+  "rev": 19,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-5ea3a104eef23956604fcd98f3543e18",
-    "sofa:q-operations"
+    "sofa:deferred:operations-planning.classify:1"
   ],
-  "updated": "2026-12-17T02:21:03Z",
-  "closed": null,
+  "updated": "2026-12-23T04:02:20Z",
+  "closed": {
+    "at": "2026-12-23T04:02:20Z",
+    "reason": "Grouped into sofa-3eba9514107a469c7a367435bcaf6714: Shared decision/gate unwind area. recovery.inspect generic message at src/sofa/recovery.py:284-290 audits pair; new boot reconcile beside reconcile_cursors (src/sofa/controller.py:277) must close stale pair and emit activity. Member adds close_decision beside open_decision (src/sofa/decisions.py:17), resolves native gate via Store.resolve_gate (src/sofa/storage.py:190), clears sofa:waiting, emits activity. One unwind helper serves writer paths and boot repair; both edit tests/sofa/test_decision_unwind.py. report.py-only count and decisions.tick fault-isolation tasks excluded: different code area."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -20,7 +23,7 @@
       "base": "72493183a237c96c33af9bb8222bd977e60a481f",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/decisions.py:17 open_decision has no inverse; src/sofa/decisions.py:99-103 only decide() resolves gate; src/sofa/storage.py:98 close() has no teardown; src/sofa/promote.py:449-452 close_item removes cursor labels only; src/sofa/promote.py:435 sets next_step=human-gate; persisted by src/sofa/planning.py:685, src/sofa/delivery.py:421. src/sofa/recovery.py:288 expects gate open iff state==waiting.",
+        "basis": "Indirect diagnostic value: stale decision/native-gate pairs go undetected; recovery.py only audits 'decision and native gate disagree' and report.py counts sofa:waiting labels. Regular: any close or next_step advance off human-gate without decide() leaves stale pair. Minor: recovery/cleanup, no corruption, workaround via decide(). No measured performance claim, value above value_threshold median ($0.041857).",
         "change_risk": "medium",
         "cost_band": "m",
         "disposition": "assessed",
@@ -31,14 +34,15 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the new function and its call sites; no on-disk format change, decisions[] entries keep their existing shape.",
+        "rollback": "Revert close_decision and its call sites; decisions[] entries keep existing shape, no on-disk format change.",
         "scope_changes_cost": false,
         "severity": "minor",
-        "source_trust": "confirmed-in-code",
-        "value": "Removes the one-way decision/gate state machine so no caller has to remember to unwind it."
+        "source_trust": "not-applicable",
+        "value": "Adds decision/gate teardown: close_decision beside open_decision, wired into close and next_step-off-human-gate paths, and repairs missing test setup.",
+        "measurement": "Work item says instrumentation exists, so index 0 is the existing behavior measurement; none is supplied by the runner besides the value threshold."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_decision_unwind.py",
@@ -61,12 +65,60 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/decisions.py",
+        "src/sofa/storage.py",
+        "src/sofa/promote.py",
+        "src/sofa/planning.py",
+        "src/sofa/delivery.py",
+        "tests/sofa/test_decision_unwind.py",
+        "tests/sofa/test_decisions.py"
+      ],
+      "next_step": "define-done",
       "released_by": "67a53537767e470aabd1fb34451d4f9c",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "72493183a237c96c33af9bb8222bd977e60a481f",
+        "entry_sha256": "f4257813893b8b12d0cf7e4d4f5fd9400f63beb0c72af14f66cf8c0da32478b6"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-3eba9514107a469c7a367435bcaf6714 proposes boot-time reconcile that repairs stale waiter/gate pairs and enriches recovery audit text (src/sofa/recovery.py:284-290, src/sofa/controller.py:277). This item instead asks for a proactive close_decision inverse beside open_decision (src/sofa/decisions.py:17), wired into store.close (src/sofa/storage.py:98), promote.close_item (src/sofa/promote.py:449), and every human-gate unwind path (planning.py, decisions.py, delivery.py), plus repairing missing test tests/sofa/test_decision_unwind.py. One fix does not resolve both: boot reconcile heals after drift, this item prevents drift at each writer and fixes the test setup. Other candidates (sofa-d4a20354, sofa-08c4b0ef, sofa-aee3723e, sofa-9e7ac83e, sofa-e5bbed17) concern gate metadata/reporting or ref-checker questions, not gate teardown. grep src tests finds no close_decision yet; human-gate writers remain at src/sofa/planning.py:674,684, src/sofa/decisions.py:49, src/sofa/delivery.py:420. Search method: two search_issues queries over 30-day pool, 16 candidate hits total.",
+        "compared": [
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-e5bbed172728136af27c3d7e7e00b26c"
+        ]
+      },
+      "step_runs": [
+        "e20f33c74d274288ac1de1a7dd9ba0e7",
+        "87a5bdd182eb418f8cdd446341c5e7a8",
+        "74fb9abf7f9044fd8292110dada44be7"
+      ],
+      "last_step_run": "ae1001842b114c8a993bfad5bd963b00",
+      "grouping": {
+        "evidence": "No candidate shares the close/unwind writer path. sofa-3eba9514107a469c7a367435bcaf6714 repairs stale pairs at boot in recovery.py/controller.py; current task prevents drift at open_decision's inverse and its close/next_step callers. Other decisions.py candidates add metadata, cause counts, deadline parsing or tick reporting, not gate teardown. Shared concept is lifecycle invariant only; implementation surfaces differ.",
+        "members": [],
+        "run": "3e4cf1d45c4346cba019d5cd9ba7ea50"
+      },
+      "research_carry": "- `cd /source && ls -la && git log --oneline -3 && git status --short | head` -> total 60 drwx------ 7 1000 1000 4096 Dec 23 03:39 . drwxr-xr-x 9 1000 1000 240 Dec 23 03:39 .. -rw------- 1 1000 1000 344 Dec 23 03:39 .gitattributes -rw------- 1 1000 1000 177 Dec 23 03:39 .gitignore drwx------ 3 1000 1000 4096 Dec 23 03:39 .sofa -rw------- 1 1000 1000 17764 Dec 23 03:39 README.md drwx------ 8 1000 1000 4096 Dec 23 03:39 config drwx------ 5 1000 1000 4096 Dec 23 03:39 docs -rw---\n- `cd /source && find . -path ./node_modules -prune -o -name '*.py' -print | grep -E 'sofa/(decisions|storage|promote|planning|delivery|recovery|controller|report)\\.py|test_(decision_unwind|decisions)\\.py'` -> ./tests/sofa/test_decisions.py ./src/sofa/report.py ./src/sofa/planning.py ./src/sofa/storage.py ./src/sofa/promote.py ./src/sofa/controller.py ./src/sofa/recovery.py ./src/sofa/delivery.py ./src/sofa/decisions.py",
+      "disposition": "assessed",
+      "grouped_into": "sofa-3eba9514107a469c7a367435bcaf6714"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind -> test_closing_gated_waiter_supersedes_pair passes: after store.close on a gated waiter, sofa:waiting is absent, decision.state != 'waiting', and the native gate status is 'closed'; the recorded activity names both the waiter id and the gate id\nPYTHONPATH=src python -m unittest tests.sofa.test_decisions -> existing decide/open/replay tests still pass; the new next_step-off-human-gate test shows the same terminal decision and closed gate when an item is advanced by planning or delivery rather than by close",
-  "master_sha256": "0f88324eeaca634f85c29724483370bca9c3ec30ace203577cd887e14797896f"
+  "master_sha256": "e71f90f5c855811e5bf68e7b81080814bca8095820a4734449215eabe8e8407c",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

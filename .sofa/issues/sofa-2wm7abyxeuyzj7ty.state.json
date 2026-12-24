@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "sofa-2wm7abyxeuyzj7ty",
+  "rev": 16,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T04:22:15Z",
+  "closed": {
+    "at": "2026-12-24T03:45:14Z",
+    "reason": "Duplicate of sofa-z2yptk6qzfs5q7nx: Same root problem, same component, one fix resolves both. Item sofa-2wm7abyxeuyzj7ty: check-build failed on identical txt: src/sofa/dashboard_m3.py:524 union-attr, src/sofa/dashboard.py:3025 assignment, :3028 call-arg; correction_limit 3 reached; resume implement. Candidate sofa-z2yptk6qzfs5q7nx: identical repeated question text, identical three mypy diagnostics, same kind correction_limit, same resume cursor implement, task sofa-66b7214f874ec5881e74fb02ee37420e. Both concern check-build charging correction rounds for pre-existing red main diagnostics; fix in src/sofa/implement.py check-build / correct applies to both. In /source src/sofa/dashboard_m3.py:524 `for item in raw_items` (raw_items guarded else []) and dashboard.py:3025 `parameters = ()` vs `ValuesView[Parameter]`, :3028 `self._build(timezone_name)` are still present in current HEAD 7cc90fde; implement.py:2499-2535 check-build still unconditionally calls self.correct on failed report; correct() still checks only `n > limit` then request_referee. Searches: 2 issue queries (6+8 hits) and 1 repeat-loop query; 3 process-review items total, two for identical mypy failure signature; third sofa-smybvjhlnr65i44x rejected (different failure: guard_repair_stalled unit-test errors in worker git/force-push tests, different component)."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "7cc90fde147c7ae1b19d048fc01a0be0fc22e379",
+        "entry_sha256": "a949e6261bbad23bf3e06a4fec8d50497a19ad36a7275226b4414fe3c886b66d"
+      },
+      "origin": {
+        "kind": "process-review",
+        "task": "sofa-b4c185eebe62745b3920e399559d6d07"
+      },
+      "process_review": {
+        "task": "sofa-b4c185eebe62745b3920e399559d6d07",
+        "title": "Gate regression and full suite",
+        "question": "correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: item \"none\" of \"any | list[any] | none\" has no attribute \"__iter__\" (not iterable) [union-attr] | src/sofa/dashboard.py:3025: error: incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"valuesview[parameter]\") [assignment] | src/sofa/dashboard.py:3028: error: too many arguments [call-arg]",
+        "reason": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]",
+        "resume": "implement"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Root cause chain for the repeated correction_limit referee loop (item sofa-2wm7abyxeuyzj7ty, task sofa-b4c185eebe62745b3920e399559d6d07):\n\n1. The three reported mypy errors are pre-existing on main, not introduced by the task branch. Commits 6b661566 (\"Render dashboard chart dates in the browser timezone\") and 38755493 (\"Make inspection alarm description actionable\") modified src/sofa/dashboard.py and src/sofa/dashboard_m3.py; `git merge-base --is-ancestor` confirms both are in merge parent 7cce6271 (main), while neither is in task commit 1f29545f. I reproduced the exact failures with `python -m mypy --cache-dir=/dev/null src/sofa src/ottoman src/diwan`: src/sofa/dashboard_m3.py:524 union-attr on `for item in raw_items` (raw_items typed `Any | list[Any] | None` from `check.get(\"items\") if isinstance(..., Sequence) else []`), src/sofa/dashboard.py:3025 and 3048 assignment (`parameters = ()` vs `ValuesView[Parameter]`), src/sofa/dashboard.py:3028 and 3051 too-many-arguments. One extra error (dashboard.py:3048/3051) exists beyond the reported three.\n\n2. The process has no shared-breakage handling in check-build. src/sofa/implement.py:2499 `check-build` branch runs `self.run_checks(tree)` and on `not report[\"passed\"]` always calls `self.correct(task, m, \"check-build failed: \" + self.diagnostics(report), nxt=\"implement\")` (or repair_guard), charging a correction round regardless of whether the failure existed at baseline. `integrate_main_before_checks` (implement.py:2588) merges origin/main in, so main's mypy errors become the task's failure text.\n\n3. Repeated identical failure does not escalate early. `Worker.correct` (implement.py:3258) only checks `n > limit` (correction_limit default 3) and then calls `request_referee` with the same correction_limit question; the referee SKILL.md (config/skills/process/referee/SKILL.md step 2) explicitly tells the referee to send shared repository breakage back with a retry merging main instead of parking, and step 3 only escalates to process review when the same question returns after a referee decision. The referee history is compared by difflib similarity >= REFEREE_SIMILARITY=0.9 (`referee_question_repeats`, implement.py:382-399), so a retry on the unchanged main push produced the same question again and hit process review after three cycles.\n\n4. Why the loop cannot self-heal: the implement model edits only, and check-build's `integrate_main_before_checks` pulls main again; the mypy errors live in files not in the task's touchpoints (tests/sofa/test_delivery.py is the task diff per `git show --stat HEAD`), and the project rules say no test, guard or mypy select list may be narrowed to silence diagnostics (pyproject.toml:9-27, tests/sofa/test_mypy_config_guard.py, config/process/process.sofa.yaml:649). So neither the task implementer nor a referee retry can clear them; check-build will always fail on those pre-existing diagnostics until main is fixed.\n\nThe mechanism to fix is in the Sofa process implementation (src/sofa/implement.py check-build / correct, config/skills/process/referee/SKILL.md): check-build must compare its mypy/ruff/unit diagnostics against the recorded base baseline (`impl[\"baseline\"]`, set at protect-tests, implement.py:2477) and attribute failures that already exist at base as shared repository breakage (e.g., route to a fix on main / park with that diagnosis) instead of charging correction rounds and refereeing the same pre-existing failure repeatedly. This is a concrete behavior defect (observed loop vs expected progression), so class `defect`; evidence is complete, so disposition `assessed`.\n\nUncertain: the stored run ledger was not inspected to confirm the exact referee retries' text; the mechanism is established from code and the item metadata's repeated question.",
+      "step_runs": [
+        "c4265ff6aba448b39ace02662d1518f5",
+        "f094c8996764497a98e21e746d1b2f92"
+      ],
+      "last_step_run": "30beb4e4125c40dc9a2eebe40279b7ff",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component, one fix resolves both. Item sofa-2wm7abyxeuyzj7ty: check-build failed on identical txt: src/sofa/dashboard_m3.py:524 union-attr, src/sofa/dashboard.py:3025 assignment, :3028 call-arg; correction_limit 3 reached; resume implement. Candidate sofa-z2yptk6qzfs5q7nx: identical repeated question text, identical three mypy diagnostics, same kind correction_limit, same resume cursor implement, task sofa-66b7214f874ec5881e74fb02ee37420e. Both concern check-build charging correction rounds for pre-existing red main diagnostics; fix in src/sofa/implement.py check-build / correct applies to both. In /source src/sofa/dashboard_m3.py:524 `for item in raw_items` (raw_items guarded else []) and dashboard.py:3025 `parameters = ()` vs `ValuesView[Parameter]`, :3028 `self._build(timezone_name)` are still present in current HEAD 7cc90fde; implement.py:2499-2535 check-build still unconditionally calls self.correct on failed report; correct() still checks only `n > limit` then request_referee. Searches: 2 issue queries (6+8 hits) and 1 repeat-loop query; 3 process-review items total, two for identical mypy failure signature; third sofa-smybvjhlnr65i44x rejected (different failure: guard_repair_stalled unit-test errors in worker git/force-push tests, different component).",
+        "compared": [
+          "sofa-186cfd0d30590074e59e6832342cf6c3",
+          "sofa-2xsdg4orugader5w",
+          "sofa-37feefe547fd868da15d6f5b016c7c12",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-4wtrq7katbadttn2",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-ahfky3lf4jh4j3s7",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-emoucutn4i3cjtfa",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-lhh4dlwjftggnpmp",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-smybvjhlnr65i44x",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-yq6iprrd77agmloc",
+          "sofa-z2yptk6qzfs5q7nx",
+          "sofa-z46om5mufww6tuns",
+          "sofa-zv5v5jjcaoxzdwhp"
+        ]
+      },
+      "duplicate_of": "sofa-ar6wnms5pqeybvmh"
+    }
+  },
+  "master_sha256": "1534702281ca30b28866ad00344c1d8b2521bd34ca34952e445296ecb0cc887e"
+}

@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "id": "sofa-rcl6jzyy6wylcohz",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T06:28:04Z",
+  "closed": {
+    "at": "2026-12-24T06:28:04Z",
+    "reason": "Duplicate of sofa-y72igrtwzk446tut: Same work item. Item: ledger writes/reads foreign tables, admit/settle unconditional `UPDATE recovery_ops`, wants unified existence guard or declared interface. Candidate sofa-y72igrtwzk446tut: exact same component/location (`src/diwan/__init__.py` active_event/admit/settle/report), same observed (`Ledger.create` only pool/runs/requests/corrections/events; inconsistent sqlite_master probes), same expected (owned/created tables or declared interface with uniform absence handling), same sensor (exercise active_event/admit/settle/report on Ledger.create schema, no missing-table error). One fix (centralize optional-table guard + ownership decision) resolves both. Other candidates checked: sofa-pzugitcg6cfc5hrp same root plus extra raw_copies/backup scope and migration order; sofa-jcvetxhayyimnzjd broader consumer rewrite (decisions/delivery/runner/report callers); sofa-f3c7koydm3r7bfvm documentation-only; sofa-wniapek42e3pxpgg / sofa-mkiyvgcu3uv4s3vx / sofa-6hai2dwzmqphkdtz / sofa-wcvo4j467xkb2t6m / sofa-f545mk3o7kinpbex broader ledger splits, docs, state machine; sofa-qkknji6lah4vxph3 and sofa-kg6l5hs62e2o5ilo are delivery-side component items; sofa-nhqsntj2qrmjdbrp test-coverage-only. Source confirms at HEAD: create DDL has no recovery_ops (src/diwan/__init__.py:92-100), active_event probes sqlite_master (line 167), admit (line 254) and settle (line 534) run `UPDATE recovery_ops SET progress=? WHERE id=?` unguarded, report probes deliveries/holds/recovery_ops (lines 659-668) then selects check_attempts and json_extract(pin,'$.delivery_key') inside that branch. Candidate IDs all open in pool window."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "ec95227e01520ae281842ee5e2f362012c3db6dbe7ea1dab8a8742acd438b9f5"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "ledger-foreign-schema-writes"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "ledger-foreign-schema-writes",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The ledger writes/reads tables owned by other components; the write path (`admit`, `settle`) lacks the existence probe the read path uses.",
+        "expected": "Either the ledger owns and creates every table it writes, or cross-component writes go through a declared interface with a consistent existence guard so a ledger-only database never fails in admit/settle.",
+        "evidence": "`Ledger.create` builds only pool/runs/requests/corrections/events (plus CONCURRENCY_INDEXES). `active_event` and `report` gate on `sqlite_master` for `recovery_ops`, but `admit` and `settle` run `UPDATE recovery_ops SET progress=? WHERE id=?` without that gate; `report()` selects from `deliveries`, `holds`, `recovery_ops` and `check_attempts` after only probing for their presence.",
+        "sensor": "Run `Ledger.create(path, ...)` then `admit(...)`/`begin_request`/`settle` with a progress-bearing request (as tests/diwan/test_ledger_max_output_units.py does) on a schema lacking recovery_ops; assert no OperationalError.",
+        "suggested_change": "Centralize optional-table access (exists-probe + conditional UPDATE/SELECT) in one helper used by active_event/admit/settle/report, or inject the recovery_ops writer so the ledger does not hard-code another component's table.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_max_output_units.py",
+          "tests/sofa/test_report_foreign_ledger_gate.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "expected": "Either the ledger owns and creates every table it writes, or cross-component writes go through a declared interface with a consistent existence guard so a ledger-only database never fails in admit/settle.",
+        "observed": "The ledger writes/reads tables owned by other components; the write path (`admit`, `settle`) lacks the existence probe the read path uses.",
+        "command": "Run `Ledger.create(path, ...)` then `admit(...)`/`begin_request`/`settle` with a progress-bearing request (as tests/diwan/test_ledger_max_output_units.py does) on a schema lacking recovery_ops; assert no OperationalError.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`Ledger.active_event`, `Ledger.admit` and `report()` read or write tables that `Ledger.create` never creates: `recovery_ops` is only touched after a conditional `SELECT 1 FROM sqlite_master ... name='recovery_ops'` probe in `active_event` and `report`, yet `admit` and `settle` execute `UPDATE recovery_ops SET progress=? WHERE id=?` unconditionally; `report()` additionally probes for `deliveries`, `holds`, `recovery_ops` and joins `check_attempts` and `json_extract(pin,'$.delivery_key')`. The ledger's correctness therefore depends on another component's schema with no declared interface, so a request admitted on a ledger where recovery_ops is absent (e.g. a freshly `Ledger.create`d file, as in tests/diwan/*) risks an OperationalError from `admit`. Guard the optional-table writes behind the same existence check the reads use, or move those writes behind an explicit injected interface owned by the recovery component."
+      },
+      "disposition": "assessed",
+      "evidence": "src/diwan/__init__.py::Ledger.create (line 84) creates only pool, runs, requests, corrections, events; no recovery_ops/deliveries/check_attempts.\nsrc/diwan/__init__.py::Ledger.active_event (line 166) gates on \"SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_ops'\" before querying recovery_ops.\nsrc/diwan/__init__.py::Ledger.admit (line 253-254): `if pin.get(\"recovery_event\"): db.execute(\"UPDATE recovery_ops SET progress=? WHERE id=?\", ...)` with no existence probe.\nsrc/diwan/__init__.py::Ledger.settle (line 533-534): same unconditional `UPDATE recovery_ops SET progress=? WHERE id=?` when pin has recovery_event.\nsrc/diwan/__init__.py::report (lines 659-678): probes sqlite_master for deliveries, holds, recovery_ops before selecting them; selects check_attempts and json_extract(later.pin,'$.delivery_key') inside the recovery_ops branch.\nsrc/sofa/recovery.py::Recovery.__init__ (line ~184-194) creates recovery_ops, recovery_edits, check_attempts via CREATE TABLE IF NOT EXISTS; only Recovery sets recovery_event in pins (src/sofa/recovery.py line 355 pins recovery_event=op[\"id\"]).\nTests present: tests/diwan/test_ledger_max_input_units.py exercises Ledger.create+admit+begin_request+settle without recovery_event; tests/sofa/test_report_foreign_ledger_gate.py only tests report on a runs-only ledger. No test covers admit/settle with recovery_event on a ledger lacking recovery_ops.\nRuntime reproduction attempted: `Ledger.create` in this sandbox raised `sqlite3.OperationalError: disk I/O error` at src/diwan/__init__.py:182 `db.execute(\"PRAGMA synchronous=NORMAL\")` before reaching admit; sandbox SQLite I/O limitation, so the sensor command could not execute here. Code inspection alone confirms the unguarded UPDATE path. Under the production contract, recovery_ops is created by Recovery.__init__ whenever Recovery is instantiated, so a recovery_event pin normally implies the table exists; therefore the issue is a structural/consistency refactor rather than an observed contract violation for valid flows.",
+      "step_runs": [
+        "a678f68cce794ba0b9066d1ce9c51149",
+        "fbcf27909b344e2197323252d35ea857"
+      ],
+      "last_step_run": "0f76b1882ceb4113bf4fa26ecdd6b46e",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same work item. Item: ledger writes/reads foreign tables, admit/settle unconditional `UPDATE recovery_ops`, wants unified existence guard or declared interface. Candidate sofa-y72igrtwzk446tut: exact same component/location (`src/diwan/__init__.py` active_event/admit/settle/report), same observed (`Ledger.create` only pool/runs/requests/corrections/events; inconsistent sqlite_master probes), same expected (owned/created tables or declared interface with uniform absence handling), same sensor (exercise active_event/admit/settle/report on Ledger.create schema, no missing-table error). One fix (centralize optional-table guard + ownership decision) resolves both. Other candidates checked: sofa-pzugitcg6cfc5hrp same root plus extra raw_copies/backup scope and migration order; sofa-jcvetxhayyimnzjd broader consumer rewrite (decisions/delivery/runner/report callers); sofa-f3c7koydm3r7bfvm documentation-only; sofa-wniapek42e3pxpgg / sofa-mkiyvgcu3uv4s3vx / sofa-6hai2dwzmqphkdtz / sofa-wcvo4j467xkb2t6m / sofa-f545mk3o7kinpbex broader ledger splits, docs, state machine; sofa-qkknji6lah4vxph3 and sofa-kg6l5hs62e2o5ilo are delivery-side component items; sofa-nhqsntj2qrmjdbrp test-coverage-only. Source confirms at HEAD: create DDL has no recovery_ops (src/diwan/__init__.py:92-100), active_event probes sqlite_master (line 167), admit (line 254) and settle (line 534) run `UPDATE recovery_ops SET progress=? WHERE id=?` unguarded, report probes deliveries/holds/recovery_ops (lines 659-668) then selects check_attempts and json_extract(pin,'$.delivery_key') inside that branch. Candidate IDs all open in pool window.",
+        "compared": [
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-auonacxh7ajveprx",
+          "sofa-f3c7koydm3r7bfvm",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-mkiyvgcu3uv4s3vx",
+          "sofa-nhqsntj2qrmjdbrp",
+          "sofa-pzugitcg6cfc5hrp",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-wcvo4j467xkb2t6m",
+          "sofa-wniapek42e3pxpgg",
+          "sofa-y72igrtwzk446tut"
+        ]
+      },
+      "duplicate_of": "sofa-y72igrtwzk446tut"
+    }
+  },
+  "master_sha256": "017316e169541a4a155d8f7ad7cb81f37972b326e3bc8e6dcb2e339975e95a23"
+}

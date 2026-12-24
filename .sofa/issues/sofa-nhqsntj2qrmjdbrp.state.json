@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-nhqsntj2qrmjdbrp",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:26:26Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "614f26e908e88d13625bcb2059e070b42a5562197aae40d39f4679fafe144005"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "ledger-admit-refusal-evidence-gap"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "ledger-admit-refusal-evidence-gap",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "admit's failure branches (HardLimit, pause write, 'model-budget-exhausted' event, recovery_ops progress update) are unexercised by any in-scope test; only happy-path admission is asserted.",
+        "expected": "Each high-impact refusal in admit has a test asserting the raised exception type and the observable side effects (no run row, pool.paused value, events rows, unique-index rejection of a second active run for the same item/classifier slot).",
+        "evidence": "The in-scope diwan tests only call admit successfully (tests/diwan/test_ledger_max_input_units.py:reserve, test_ledger_max_output_units.py:booked_request, test_ledger_prior_runs.py, test_ledger_set_budget.py, test_ledger_reported_cost.py). No test asserts HardLimit('budget-exhausted; work remains queued'), the classifier-slot single-active check, or the CONCURRENCY_INDEXES active_item/active_model unique-index violations.",
+        "sensor": "unittest tests/diwan/test_ledger_admit_refusals.py.",
+        "suggested_change": "Add a test module that, for one active run per item and per classifier slot, asserts the second admit raises and that pool.paused/events record the exhaustion; include a budget-bound test (hard limit exceeded) asserting HardLimit and the persisted pause.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "expected": "Each high-impact refusal in admit has a test asserting the raised exception type and the observable side effects (no run row, pool.paused value, events rows, unique-index rejection of a second active run for the same item/classifier slot).",
+        "observed": "admit's failure branches (HardLimit, pause write, 'model-budget-exhausted' event, recovery_ops progress update) are unexercised by any in-scope test; only happy-path admission is asserted.",
+        "command": "unittest tests/diwan/test_ledger_admit_refusals.py.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Ledger.admit is the single most consequential method in the component (hold checks, pause/recovery arbitration, active-run conflict, classifier-slot validation, hard/soft budget, exhaustion pause), yet no test in scope exercises its refusal paths or pause/event side effects except indirectly through WedgeSweep. Without assertions on the side effects (row not inserted, pause written, event emitted), a mutation in admit's guard chain would pass the whole ledger suite."
+      }
+    }
+  },
+  "master_sha256": "9cd1a1d5c64f08318e2656c07a09e9759698afdaafc836a3b8229e8a437568f7"
+}

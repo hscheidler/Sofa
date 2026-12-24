@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "id": "sofa-vbyuhflcam4mjma5",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T06:28:56Z",
+  "closed": {
+    "at": "2026-12-24T06:28:56Z",
+    "reason": "Duplicate of sofa-5rhl7vy7ca3hapjs: Searched dedupe pool (8 matches each query) for 'Split Ledger.admit validation budget persistence helpers' and 'ledger-admit-long-function'. Closest is sofa-5rhl7vy7ca3hapjs: same file/symbol src/diwan/__init__.py:Ledger.admit, same root problem (monolithic admission procedure hard to test per rule), same fix (_validate_candidate, _budget_for, _insert_run, _note_soft_limit). Source check: admit (src/diwan/__init__.py:214) is one body inside `with self.transaction() as db:` covering holds, pause, recovery, active-run, slot, budget, insert, progress, soft-limit and exhaustion pause; no helper names exist in src or tests. Candidate adds retire_local_attempt; that is extra scope on the same item, not a different defect. Rejected: sofa-nhqsntj2qrmjdbrp (test-coverage only, no refactor), sofa-wcvo4j467xkb2t6m / sofa-amknjjn5hnlxhfzf (whole-Ledger split, wider unit boundary), sofa-r445kjzvrxhut5p2 / sofa-pkqbd34nlvqoij2d (spend query dedupe, not admit structure), sofa-pzugitcg6cfc5hrp (foreign-table schema)."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "bb1830fede10db75e1a2ce2e0d93066a37eaf92b50033de9faf12a3452e723d5"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "ledger-admit-long-function"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "ledger-admit-long-function",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "One method owns all admission policy and persistence, making its branches hard to exercise individually and easy to regress when any one rule changes.",
+        "expected": "Admission is a short orchestrator calling named validation/budget/persistence helpers, each unit-testable, with the transaction scoped to persistence.",
+        "evidence": "A single method handles hold checks, pause/recovery arbitration, active-run conflict checks, classifier-slot validation, token/iteration validation, hard/soft budget calculation, run insertion, recovery progress update, soft-limit event, and exhaustion pause, with control flow nesting transaction -> checks -> candidate loop -> conditionals -> insert/update.",
+        "sensor": "Coverage report over Ledger.admit showing branch coverage of the nested conditionals; add unit tests for the extracted validation/budget helpers directly instead of only through admit.",
+        "suggested_change": "Split admit into private helpers: `_validate_candidate`, `_compute_budget`, `_insert_run`, `_apply_recovery_progress`, `_emit_soft_limit`; have admit thread a single transaction through them.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_max_input_units.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "expected": "Admission is a short orchestrator calling named validation/budget/persistence helpers, each unit-testable, with the transaction scoped to persistence.",
+        "observed": "One method owns all admission policy and persistence, making its branches hard to exercise individually and easy to regress when any one rule changes.",
+        "command": "Coverage report over Ledger.admit showing branch coverage of the nested conditionals; add unit tests for the extracted validation/budget helpers directly instead of only through admit.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`Ledger.admit` is one long, deeply nested method that performs hold checks, pause/recovery arbitration, active-run conflict checks, classifier-slot validation, token/iteration validation, hard/soft budget calculation, run insertion, recovery-progress update, soft-limit event emission and exhaustion pause, nested inside a single transaction. Because all of it lives in one body, the individual invariants (e.g. reservation bound, budget ceiling, classifier slot uniqueness) cannot be tested or reasoned about in isolation, and tests/diwan/test_ledger_max_input_units.py has to drive the whole path to reach the bound. Extract small helpers (`_validate_candidate`, `_budget_for`, `_insert_run`, `_note_soft_limit`) with the transaction opened only around the persistence step."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52, src/diwan/__init__.py: `Ledger.admit(self, candidates)` (line 214) is one 47-line body inside `with self.transaction() as db:` (line 219). It mixes, in one method: `self.check_holds(db)` (220), pool-pause check (221-222), `self.active_event(db)` recovery ownership filtering (223-226), active-run query (227-228), spent query (229-230), the candidate loop with classifier-slot validation (237-238), active-item conflict (239-240), slot-occupation conflict (241-242), token/iteration type checks (243-244), hard-budget `continue` (245-246), run insertion with session/trace UUIDs (247-252), recovery progress UPDATE `recovery_ops SET progress=?` (253-254), soft-limit event (255-256), return, and exhaustion `self._pause(db, \"budget-exhausted\", None)` (258) followed by `raise HardLimit` outside the transaction (259). No private helpers `_validate_candidate`, `_compute_budget`/`_budget_for`, `_insert_run`, `_apply_recovery_progress`, `_emit_soft_limit`, `_note_soft_limit` exist anywhere in src or tests (grep returned zero matches); only `check_holds`, `active_event`, `_pause`, `event` exist. The only test module named in Affected paths, tests/diwan/test_ledger_max_input_units.py (66 lines, 3 tests), exercises admission only through full `self.ledger.admit([pin])` in `reserve()`; admission branches are actually covered mainly by tests/sofa/test_runner.py (118 test functions; e.g. soft-limit event check at line 549, classification slot errors at 606 and 612, budget/pause/resume around 545-666). This confirms the reported behavior: admission policy and persistence are coupled in one method, individual invariants are reachable only through full `admit` calls, and splitting into named helpers with the transaction scoped to persistence is a pure internal restructuring that preserves observable admission behavior, refused messages, event kinds and DB schema. Hence class `refactoring`; the request is clear, no operator scope decision is needed, and the change and tests are fully determinable from source, so disposition `assessed`. Not run: no test execution or coverage run was performed, only source and test reading; the coverage claim is the reporter's sensor, not independently measured here.",
+      "step_runs": [
+        "7f49d5f25c304ced82f57345c8d92b52",
+        "123bd6f2429b418cb1557cd6ded5421d"
+      ],
+      "last_step_run": "7d28621bc964473dafdf5895999e1cce",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Searched dedupe pool (8 matches each query) for 'Split Ledger.admit validation budget persistence helpers' and 'ledger-admit-long-function'. Closest is sofa-5rhl7vy7ca3hapjs: same file/symbol src/diwan/__init__.py:Ledger.admit, same root problem (monolithic admission procedure hard to test per rule), same fix (_validate_candidate, _budget_for, _insert_run, _note_soft_limit). Source check: admit (src/diwan/__init__.py:214) is one body inside `with self.transaction() as db:` covering holds, pause, recovery, active-run, slot, budget, insert, progress, soft-limit and exhaustion pause; no helper names exist in src or tests. Candidate adds retire_local_attempt; that is extra scope on the same item, not a different defect. Rejected: sofa-nhqsntj2qrmjdbrp (test-coverage only, no refactor), sofa-wcvo4j467xkb2t6m / sofa-amknjjn5hnlxhfzf (whole-Ledger split, wider unit boundary), sofa-r445kjzvrxhut5p2 / sofa-pkqbd34nlvqoij2d (spend query dedupe, not admit structure), sofa-pzugitcg6cfc5hrp (foreign-table schema).",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-5rhl7vy7ca3hapjs",
+          "sofa-6nc633ly4lzzibej",
+          "sofa-amknjjn5hnlxhfzf",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-gi2qradecz3dmace",
+          "sofa-lg5ogzuo4qa2b3wd",
+          "sofa-lyeg3qih2nowkfeb",
+          "sofa-mkiyvgcu3uv4s3vx",
+          "sofa-nhqsntj2qrmjdbrp",
+          "sofa-pkqbd34nlvqoij2d",
+          "sofa-pzugitcg6cfc5hrp",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-rcl6jzyy6wylcohz",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-vn254d6dqlqomxbb",
+          "sofa-wcvo4j467xkb2t6m",
+          "sofa-wniapek42e3pxpgg",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-y72igrtwzk446tut",
+          "sofa-yjahexhmv5otnzd4",
+          "sofa-ywliiobku3tsqgaz"
+        ]
+      },
+      "duplicate_of": "sofa-5rhl7vy7ca3hapjs"
+    }
+  },
+  "master_sha256": "011d36231f657bf10a51ece8987adf32efe1f1e4c5b8428de458bf9b89d519b7"
+}

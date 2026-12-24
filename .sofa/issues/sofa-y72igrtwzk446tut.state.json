@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-y72igrtwzk446tut",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:28:04Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a8db37cb3879dbc912435b2d438e8177c98b48dd1c2c205ade44c9af127df65f"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / Ledger.settle / report",
+        "finding_key": "ledger-foreign-tables"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / Ledger.settle / report",
+        "finding_key": "ledger-foreign-tables",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Ledger methods issue SQL against tables absent from its own schema with inconsistent presence checks.",
+        "expected": "All tables the ledger reads or writes are either owned and created by it or reached through an explicit interface whose absence is handled uniformly.",
+        "evidence": "active_event and admit query/update `recovery_ops`; report probes sqlite_master for 'deliveries', 'holds', 'recovery_ops' and joins check_attempts; Ledger.create creates only pool, runs, requests, corrections and events.",
+        "sensor": "Test opening a ledger created by Ledger.create and exercising active_event/admit/settle/report; assert no missing-table error and that every optional-table access goes through the same presence guard.",
+        "suggested_change": "Inventory every table referenced in diwan/__init__.py, decide ownership per table, add missing DDL or a declared interface module, and route optional-table reads through one helper.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / Ledger.settle / report",
+        "expected": "All tables the ledger reads or writes are either owned and created by it or reached through an explicit interface whose absence is handled uniformly.",
+        "observed": "Ledger methods issue SQL against tables absent from its own schema with inconsistent presence checks.",
+        "command": "Test opening a ledger created by Ledger.create and exercising active_event/admit/settle/report; assert no missing-table error and that every optional-table access goes through the same presence guard.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The ledger reads and writes recovery_ops, deliveries, holds and check_attempts, and probes for them in sqlite_master, but Ledger.create creates none of them. Its correctness therefore depends on schema owned by another component with no declared interface; on a ledger without recovery_ops, admit's `UPDATE recovery_ops ...` can fail or silently do nothing depending on the guard. Either create the tables here, declare their owning module and interface, or guard every access consistently."
+      },
+      "duplicate_sources": {
+        "sofa-rcl6jzyy6wylcohz": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report\nObserved: The ledger writes/reads tables owned by other components; the write path (`admit`, `settle`) lacks the existence probe the read path uses.\nExpected: Either the ledger owns and creates every table it writes, or cross-component writes go through a declared interface with a consistent existence guard so a ledger-only database never fails in admit/settle.\nEvidence: `Ledger.create` builds only pool/runs/requests/corrections/events (plus CONCURRENCY_INDEXES). `active_event` and `report` gate on `sqlite_master` for `recovery_ops`, but `admit` and `settle` run `UPDATE recovery_ops SET progress=? WHERE id=?` without that gate; `report()` selects from `deliveries`, `holds`, `recovery_ops` and `check_attempts` after only probing for their presence.\nSuggested change: Centralize optional-table access (exists-probe + conditional UPDATE/SELECT) in one helper used by active_event/admit/settle/report, or inject the recovery_ops writer so the ledger does not hard-code another component's table.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run `Ledger.create(path, ...)` then `admit(...)`/`begin_request`/`settle` with a progress-bearing request (as tests/diwan/test_ledger_max_output_units.py does) on a schema lacking recovery_ops; assert no OperationalError.\nAffected paths: src/diwan/__init__.py, tests/diwan/test_ledger_max_output_units.py, tests/sofa/test_report_foreign_ledger_gate.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`Ledger.active_event`, `Ledger.admit` and `report()` read or write tables that `Ledger.create` never creates: `recovery_ops` is only touched after a conditional `SELECT 1 FROM sqlite_master ... name='recovery_ops'` probe in `active_event` and `report`, yet `admit` and `settle` execute `UPDATE recovery_ops SET progress=? WHERE id=?` unconditionally; `report()` additionally probes for `deliveries`, `holds`, `recovery_ops` and joins `check_attempts` and `json_extract(pin,'$.delivery_key')`. The ledger's correctness therefore depends on another component's schema with no declared interface, so a request admitted on a ledger where recovery_ops is absent (e.g. a freshly `Ledger.create`d file, as in tests/diwan/*) risks an OperationalError from `admit`. Guard the optional-table writes behind the same existence check the reads use, or move those writes behind an explicit injected interface owned by the recovery component.\nFinding key: ledger-foreign-schema-writes"
+      }
+    }
+  },
+  "master_sha256": "e9233fb396fc5eaa5b424195eb42ba329cea86e735fbef18c4d3cf20a181318e"
+}

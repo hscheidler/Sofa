@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "sofa-nm7cz44luympytlc",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-20T04:24:47Z",
+  "closed": {
+    "at": "2026-12-20T04:24:47Z",
+    "reason": "Duplicate of sofa-usvkxqkbfj6en7ny: Same site src/sofa/runner.py:_tree_checked_output. Both describe inspect.signature probing of planning.checked_output to decide forwarding `tree=`. Verified shim at src/sofa/runner.py:402-419: `parameters = dict(inspect.signature(checked).parameters)`, `forwards = \"tree\" in parameters or any(parameter.kind is inspect.Parameter.VAR_KEYWORD ...)`. Verified callee src/sofa/planning.py:660 `def checked_output(pin, item, output, ctx, *, tree=None)` declares keyword-only `tree`, so item's 'unpinned interface' premise is stale at f80fa52; the real remaining ask in both items is the same: delete the probe, pin one call shape. Same component (runner), same symbol, one fix resolves both."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "36b95b54c5c1d77e6d5f1dd2cf42b0f42f3e7ee46898397bfaa970b10454bc92"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:_tree_checked_output",
+        "finding_key": "runner-tree-introspection"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:_tree_checked_output",
+        "finding_key": "runner-tree-introspection",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "A forwarding shim exists solely to paper over an unverified callee signature; the failure mode is a non-retryable TypeError.",
+        "expected": "`planning.checked_output` accepts `tree=` as part of its declared interface, so `validate_step` calls it directly with one shape.",
+        "evidence": "`parameters = dict(inspect.signature(checked).parameters)` ... `forwards = \"tree\" in parameters or any(parameter.kind is inspect.Parameter.VAR_KEYWORD ...)`; docstring: 'planning.checked_output ... whether it declares `tree` is not established here: an undeclared keyword raises TypeError'.",
+        "sensor": "Unit test calling `_tree_checked_output` with a callee that does not declare `tree` and asserting it either fails fast or is never reached; long-term, a signature assertion `inspect.signature(planning.checked_output)` contains `tree`.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "src/sofa/planning.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:_tree_checked_output",
+        "expected": "`planning.checked_output` accepts `tree=` as part of its declared interface, so `validate_step` calls it directly with one shape.",
+        "observed": "A forwarding shim exists solely to paper over an unverified callee signature; the failure mode is a non-retryable TypeError.",
+        "command": "Unit test calling `_tree_checked_output` with a callee that does not declare `tree` and asserting it either fails fast or is never reached; long-term, a signature assertion `inspect.signature(planning.checked_output)` contains `tree`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Instead of a fixed contract, `_tree_checked_output` inspects `checked_output`'s parameters and forwards `tree=` only if it is declared; its own docstring says the callee's keyword support 'is not established here'. An undeclared keyword raises `TypeError`, which the corrective loop does not re-ask as `ValueError`, so a future signature change turns every research planning step into a hard failure. Pin the interface (or make the call shape explicit) instead of probing it."
+      },
+      "disposition": "assessed",
+      "evidence": "Checked at revision f80fa52. Shim real: src/sofa/runner.py:_tree_checked_output builds `parameters = dict(inspect.signature(checked).parameters)`, sets `forwards = \"tree\" in parameters or any(parameter.kind is inspect.Parameter.VAR_KEYWORD ...)`, then calls `checked(pin, item, value, context, tree=tree)` or the four-arg form. Its docstring states planning.checked_output is 'outside this change's permitted files, so whether it declares `tree` is not established here'. Item's claim that the interface is unpinned is already false at this revision: src/sofa/planning.py:660 `def checked_output(pin, item, output, ctx, *, tree=None)` declares keyword-only `tree`, docstring 'A gated step naming a base revision without one refuses'. So no wrong behavior today; ask is to drop probing and pin one call shape. Behavior-preserving structure change = refactoring, not defect: current call path already succeeds against real callee. Caller compatibility real, not hypothetical: validate_step keeps `tree=None` default (src/sofa/runner.py:449) and tests patch `sofa.planning.checked_output` with `permissive` doubles (tests/sofa/test_runner.py ~3127, ~3164, ~3205, ~3235) plus a side_effect AssertionError double at ~1389; tests/sofa/test_runner.py:1529 `test_checked_output_keeps_one_call_site_inside_validate_step` asserts `text.count(\"_tree_checked_output(checked_output\") == 1`, so deleting the shim touches that guard too. Reporter's TypeError-failure scenario is my inference target, not an observed failure: I ran nothing. Unknown: whether those permissive patch doubles accept `tree=`; if they do not, the direct call breaks tests and the refactor must update them. Not read the test bodies past the patch lines.",
+      "step_runs": [
+        "3325a464e5c54b529aee9d016221c06b",
+        "dc057ec1b9164b5484c3d64c2331c6df"
+      ],
+      "last_step_run": "95465800c2534883aac9a19c14555bd7",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same site src/sofa/runner.py:_tree_checked_output. Both describe inspect.signature probing of planning.checked_output to decide forwarding `tree=`. Verified shim at src/sofa/runner.py:402-419: `parameters = dict(inspect.signature(checked).parameters)`, `forwards = \"tree\" in parameters or any(parameter.kind is inspect.Parameter.VAR_KEYWORD ...)`. Verified callee src/sofa/planning.py:660 `def checked_output(pin, item, output, ctx, *, tree=None)` declares keyword-only `tree`, so item's 'unpinned interface' premise is stale at f80fa52; the real remaining ask in both items is the same: delete the probe, pin one call shape. Same component (runner), same symbol, one fix resolves both.",
+        "compared": [
+          "sofa-22cvg2ywib5j5gbh",
+          "sofa-325q3k45dnc37cr4",
+          "sofa-3xpdvjf3mkb5ewqj",
+          "sofa-75wh2z2upnf6yjbh",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-glwtyy4efk2rfg7h",
+          "sofa-mmei4pwrxkir22ea",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-of3lo5omvmayn434",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-wzcslhimgsahdwlh",
+          "sofa-xgduwp66dfxbj64r",
+          "sofa-yvns7sapbpjzy435",
+          "sofa-z2srvacy4ffd4lol"
+        ]
+      },
+      "duplicate_of": "sofa-usvkxqkbfj6en7ny"
+    }
+  },
+  "master_sha256": "606536a4775f0d5b499309c9b65152db64a71b9637b7f946e2d0e9a5911163e3"
+}
