@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-z2yptk6qzfs5q7nx",
-  "rev": 1,
-  "status": "open",
+  "rev": 19,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:2"
   ],
-  "updated": "2026-12-24T03:37:28Z",
-  "closed": null,
+  "updated": "2026-12-24T04:22:15Z",
+  "closed": {
+    "at": "2026-12-24T04:01:43Z",
+    "reason": "Duplicate of sofa-l6mrhnkwfhoankcy: src/sofa/implement.py defines escalate_process_review producing identical template title 'Process review: repeated referee loop for ' + task_id, description 'A task returned to the referee with essentially the same question... Review why this loop occurred and fix the process so it cannot repeat.', and metadata process_review. Six open candidates share this template and same three mypy errors (dashboard_m3.py:524 union-attr, dashboard.py:3025 assignment, dashboard.py:3028 call-arg) with same correction_limit|implement question: sofa-l6mrhnkwfhoankcy (limit 2), sofa-6xdk3mjhattxnzve (limit 3), sofa-rtuncgrwpkrjloov, sofa-drbeltk6zafgkxxv, sofa-ar6wnms5pqeybvmh (all limit 4). Current item sofa-z2yptk6qzfs5q7nx (limit 3, task sofa-66b7214f874ec5881e74fb02ee37420e) reports only a different source task. Same process defect, one fix resolves all; differing origin task is incidental context, not different work. Earliest limit (2) item chosen as original: sofa-l6mrhnkwfhoankcy."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -29,8 +33,42 @@
         "question": "correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: item \"none\" of \"any | list[any] | none\" has no attribute \"__iter__\" (not iterable) [union-attr] | src/sofa/dashboard.py:3025: error: incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"valuesview[parameter]\") [assignment] | src/sofa/dashboard.py:3028: error: too many arguments [call-arg]",
         "reason": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]",
         "resume": "implement"
-      }
+      },
+      "duplicate_sources": {
+        "sofa-2wm7abyxeuyzj7ty": "A task returned to the referee with essentially the same question after its previous decision, so the loop did not progress.\n\nTask: sofa-b4c185eebe62745b3920e399559d6d07 \u2014 Gate regression and full suite\nResume cursor: implement\nRepeated question: correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: item \"none\" of \"any | list[any] | none\" has no attribute \"__iter__\" (not iterable) [union-attr] | src/sofa/dashboard.py:3025: error: incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"valuesview[parameter]\") [assignment] | src/sofa/dashboard.py:3028: error: too many arguments [call-arg]\nLast failure: Correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]\n\nReview why this loop occurred and fix the process so it cannot repeat. Do not make a decision on the original task."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Item is a process-review task filed by src/sofa/implement.py:escalate_process_review (description template lines around 2776: 'A task returned to the referee with essentially the same question after its previous decision, so the loop did not progress... Review why this loop occurred and fix the process so it cannot repeat. Do not make a decision on the original task.'). It reports a process failure: task sofa-66b7214f874ec5881e74fb02ee37420e hit correction limit 3 on check-build 'types' (mypy) and re-entered the referee loop with the same correction_limit|implement question instead of progressing/escalating. Source evidence: src/sofa/implement.py:correct (limit check, `if n > limit`, calls request_referee then escalate_process_review), referee_question (normalizes 'kind | resume | reason'), referee_question_repeats (difflib SequenceMatcher ratio >= REFEREE_SIMILARITY), request_referee (returns False on repeat), escalate_process_review (creates process-review item with label sofa:q-internal-issues and park_reason 'process review requested: repeated referee question'). Existing test tests/sofa/test_referee.py CorrectionRoutingTests.test_same_referee_question_twice_escalates_process_review_instead_of_task_gate encodes the expected behavior, and test_near_identical_referee_question_counts_as_no_progression covers near-identical reasons; the reported real run still looped, so behavior differs from that contract. The repeated check-build failure cited is in files outside the task's guard-path scope: src/sofa/dashboard.py SnapshotProvider.__call__ (line 3023 assign `parameters = inspect.signature(self._build).parameters.values()`, line 3025 `parameters = ()`, line 3028 `self._build(timezone_name)`) introduced by commit 6b661566 'Render dashboard chart dates in the browser timezone', and src/sofa/dashboard_m3.py `_runtime_alarm_rows` line 523-524 (`raw_items = check.get(\"items\") if isinstance(...) else []` then `for item in raw_items`) introduced by commit 38755493 'Make inspection alarm description actionable'. config/process/process.sofa.yaml project_checks.sofa commands: lint `python -m ruff check .`, types `python -m mypy src/sofa src/ottoman src/diwan`, unit-tests full unfiltered suite; baseline [lint, types]. pyproject.toml [tool.mypy] files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"], python_version 3.10. So whole-project mypy failures on unrelated main files deterministically fail every correction round with the same reason text, which feeds the repeated referee question. Not verified by execution: mypy 1.20.2 in this sandbox crashes with INTERNAL ERROR (first OSError read-only .mypy_cache, then INTERNAL ERROR with --cache-dir); git show HEAD:.sofa/issues/sofa-66b7214f874ec5881e74fb02ee37420e.* and the history jsonl fail with 'fatal: bad object' (store files deleted in checkout), so the exact per-round correction reasons and referee history for the original task were not readable. Remaining question for implementer: whether repeat detection missed because reason text drifted between rounds or because no guard prevents baseline-main mypy errors from consuming correction budget; both are code facts to determine from source/tests, not operator decisions.",
+      "step_runs": [
+        "db3913d9417c46208117f46f0c6ea973",
+        "66512a6b0a7e41988715fc5727cb56fb"
+      ],
+      "last_step_run": "7d9ff48d4c694b15a315a4904e7819cd",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "research_carry": "- `search_issues` -> \n- `grep -n \"escalate_process_review\\|referee_question_repeats\\|def correct\\|REFEREE_SIMILARITY\\|process review\" src/sofa/implement.py | head -60; echo ---; sed -n '2700,2860p' src/sofa/implement.py` -> 106:REFEREE_SIMILARITY = 0.9 390:def referee_question_repeats(asked, question): 396: if difflib.SequenceMatcher(None, prior, question).ratio() >= REFEREE_SIMILARITY: 2740: def escalate_process_review(self, task, m, *, question, reason, resume): 2800: m[\"park_reason\"] = \"process review requested: repeated referee question: \" + detail[\"reason\"][:700] 2814: if referee_question_repeats(asked, question\n- `search_issues` -> \n- `search_issues` -> \n- `sed -n '90,120p' src/sofa/implement.py; sed -n '360,410p' src/sofa/implement.py; sed -n '3250,3290p' src/sofa/implement.py; echo ---TESTS---; grep -n \"referee_question\\|process_review\\|escalate\" tests/sofa/test_referee.py | head -50` -> profile = _profile() graph = _graph_steps(process_name) missing = [step for step in graph if step not in profile[\"steps\"]] need(not missing, \"process \" + process_name + \" declares undefined step(s): \" + \", \".join(missing)) untyped = [step for step in graph if \"mechanism\" not in profile[\"steps\"][step]] need(not untyped, \"process \" + process_name + \" declares step(s) with no mechanism: \" + \", \".join\n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `cd /source && sed -n '2740,2800p' src/sofa/implement.py && grep -n \"def escalate_process_review\\|def referee_question_repeats\\|def request_referee\\|REFEREE_SIMILARITY\" src/sofa/implement.py` -> def escalate_process_review(self, task, m, *, question, reason, resume): \"\"\"File a process-review item for a repeated loop and signal the task should park. Returning None lets the caller park the task through the normal projection, so no second human-gate decision is asked about the task itself. \"\"\" task_id = str(task.get(\"id\") or \"\") detail = { \"task\": task_id, \"title\": str(task.get(\"title\") or \"\n- `cd /source && sed -n '380,410p' src/sofa/implement.py && git log --oneline -3 -- src/sofa/implement.py` -> def referee_question(request): \"\"\"Normalized text of one referee question, used for the no-progression repeat check.\"\"\" kind = str(request.get(\"kind\") or \"\").strip().lower() resume = str(request.get(\"resume\") or \"\").strip().lower() reason = \" \".join(str(request.get(\"reason\") or \"\").split()).lower() return f\"{kind} | {resume} | {reason}\" def referee_question_repeats(asked, question): \"\"\"Whether a n",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/sofa/implement.py defines escalate_process_review producing identical template title 'Process review: repeated referee loop for ' + task_id, description 'A task returned to the referee with essentially the same question... Review why this loop occurred and fix the process so it cannot repeat.', and metadata process_review. Six open candidates share this template and same three mypy errors (dashboard_m3.py:524 union-attr, dashboard.py:3025 assignment, dashboard.py:3028 call-arg) with same correction_limit|implement question: sofa-l6mrhnkwfhoankcy (limit 2), sofa-6xdk3mjhattxnzve (limit 3), sofa-rtuncgrwpkrjloov, sofa-drbeltk6zafgkxxv, sofa-ar6wnms5pqeybvmh (all limit 4). Current item sofa-z2yptk6qzfs5q7nx (limit 3, task sofa-66b7214f874ec5881e74fb02ee37420e) reports only a different source task. Same process defect, one fix resolves all; differing origin task is incidental context, not different work. Earliest limit (2) item chosen as original: sofa-l6mrhnkwfhoankcy.",
+        "compared": [
+          "sofa-4wtrq7katbadttn2",
+          "sofa-4xsxjtudtk3whko2",
+          "sofa-6xdk3mjhattxnzve",
+          "sofa-ar6wnms5pqeybvmh",
+          "sofa-drbeltk6zafgkxxv",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-l6mrhnkwfhoankcy",
+          "sofa-rtuncgrwpkrjloov",
+          "sofa-smybvjhlnr65i44x",
+          "sofa-yq6iprrd77agmloc",
+          "sofa-zv5v5jjcaoxzdwhp"
+        ]
+      },
+      "duplicate_of": "sofa-ar6wnms5pqeybvmh"
     }
   },
-  "master_sha256": "651110be8c79c2a11f65cdc5cfec6ffa0edc864ee6aa6f2495353a50513a9f82"
+  "master_sha256": "e24413892ad92b9389e6c5523ccc7ee7c840b20a6c09398ee699b6353df732fd",
+  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: ValueError: cited symbol not defined: implement.py:escalate_process_review; deferred 2; no retry charged"
 }
