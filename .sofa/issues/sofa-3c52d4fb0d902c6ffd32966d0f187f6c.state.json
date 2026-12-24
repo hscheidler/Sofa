@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-3c52d4fb0d902c6ffd32966d0f187f6c",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-3c52d4fb0d902c6ffd32966d0f187f6c",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-24T06:50:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "d5b0b3fa68524891959c2616c3201fd0",
+      "parent": "sofa-ulaet3oozyswwvai",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Verified at /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, equal to item revision. Read src/diwan/__init__.py Ledger.clear_unreconciled_pause, Ledger.clear_reconciled_pause, Ledger.retire_local_attempt, Ledger.exhaust_model, Ledger.exhausted_until, Ledger.hold_model, Ledger.held_models, Ledger.reserved_with_pending, Ledger.unsettled_reservations. Grep confirmed callers in src/sofa/controller.py and test doubles in tests/sofa/test_controller_ledger_gate.py and tests/sofa/test_controller_alarm.py. tests/sofa/test_reserved_with_pending_reader.py pins reserved_with_pending, not unsettled_reservations. tests/sofa/test_runner.py pins clear_reconciled_pause, exhausted_until and exhaust_model. tests/sofa/test_failure_classifier.py pins retire_local_attempt pause clearing with pending peers. tests/sofa/test_controller_slot.py pins held_models. tests/sofa/test_ledger_wedge_sweep.py exists. tests/diwan/test_ledger_set_budget.py is absent. Ran `python -m unittest tests.sofa.test_controller_ledger_gate`: 7 tests OK. Ran broader unittest selection with default temp dir: sqlite3.OperationalError 'disk I/O error' on 4 tests; not a code failure, environment sandbox limitation. Rejected alternative: treating retire_local_attempt's UPDATE as exactly equivalent to clear_reconciled_pause. Evidence shows it is not: it is period-scoped, ignores pending requests of report-set runs, and writes no resume event. Consolidation must parameterize these differences or preserve behavior. Rejected boundary alternative: treating removal of unsettled_reservations as a public API break. It is an internal Ledger helper with one production caller, and the item explicitly allows keeping it as a deprecated alias, so work stays refactoring.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "unknown",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the consolidation commit in /source; all changes are in src/diwan/__init__.py plus caller/test updates in src/sofa/controller.py and tests. No persistent format, schema, wire protocol, or stored data changes; SQLite tables and event kinds stay the same. Affected consumers are src/sofa/controller.py ledger_gate/reconcile_orphaned_reservations/model-budget paths and tests using fake Ledger objects. Recovery evidence: previous file state is fully in Git at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933; re-running tests/sofa/test_runner.py, test_failure_classifier.py, test_controller_ledger_gate.py, test_controller_slot.py, test_ledger_wedge_sweep.py and test_reserved_with_pending_reader.py verifies behavior. Residual effects: if consolidated code changes event detail or reason text, existing ledger rows and activity logs keep old text; preserve existing reason strings and event kinds to avoid residual behavior differences. If unsettled_reservations is deleted rather than kept as alias, revert must restore the method for any external test double.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local_reasoning: Moderate improvement. src/diwan/__init__.py holds three pause-clearing encodings and two model-event queries. clear_unreconciled_pause and clear_reconciled_pause run the same paused-state guard, the same `SELECT 1 FROM requests WHERE state='pending'` guard, the same `UPDATE pool SET paused=NULL,reset_at=NULL`, and a `resume` event. They differ only in the active-run check and the event text. retire_local_attempt repeats a per-period, report-set variant inline. exhaust_model/exhausted_until and hold_model/held_models repeat `WHERE kind=? AND at >= datetime(?, 'unixepoch', '-2 days') ORDER BY rowid DESC`. A reader must inspect all five sites to know the rule. makes_later_work_cheaper: Moderate improvement. A pause-policy or event-window change currently needs edits in src/diwan/__init__.py clear_unreconciled_pause, clear_reconciled_pause, retire_local_attempt, exhaust_model, exhausted_until, hold_model, and held_models. Recent commits 2c37b7f, 2599ae3, c533385/fe2bed1 touched this pause/reconciliation area repeatedly. project_development_carried: Moderate. Ledger is on every admission, request, pause, resume, retirement, and model-exhaustion path. Model-event callers are src/sofa/controller.py lines 1313, 1402, and 1414. Pause callers are src/sofa/controller.py lines 1636, 1692, and 2568. Reservation reader caller is src/sofa/controller.py:1661. The component is central. confusion_cost: Moderate. Three encodings of 'a pause is reconciled once nothing is pending' differ subtly. retire_local_attempt ignores pending requests whose runs have r.report IS NOT NULL, while clear_reconciled_pause refuses on any pending request. A future edit to one can silently diverge. spread: Moderate. The inline SQL pattern in retire_local_attempt and the model-event predicate in exhausted_until/held_models are easy to copy into new publish/resume code. fix_risk: Moderate. Changes are internal and behavior-preserving, but touch pause/reconciliation and model availability. Existing tests pin many paths: tests/sofa/test_runner.py has clear_reconciled_pause and model-exhaustion tests; tests/sofa/test_failure_classifier.py has pause-clearing retirement cases; tests/sofa/test_controller_ledger_gate.py and tests/sofa/test_ledger_wedge_sweep.py exercise the controller path. The cited tests/diwan/test_ledger_set_budget.py does not exist. The tests do not pin the exact resume/interrupted event text across all three pause sites. Overall: real maintainability gain, not blocking, no evidenced repeated defect."
+      },
+      "pool": "chufu",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Grep/ast check that the unpause UPDATE and the `-2 days` model-event predicate each appear once; run tests/sofa/test_ledger_wedge_sweep.py and tests/diwan/test_ledger_set_budget.py to confirm pause/recovery behaviour is unchanged after consolidation.",
+          "expected": "One `_clear_reconciled_pause(require_idle: bool, period=None, reason=...)` implementation used by all three sites; one model-event helper parameterised by event kind; retire `unsettled_reservations` (or keep it as a deprecated alias with a single call site). (observed: Three encodings of 'a pause is reconciled once nothing is pending' and two copies of 'latest unexpired model event', plus two public names for one reservation reader.)",
+          "artifact": "Grep/ast"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ulaet3oozyswwvai",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/diwan/__init__.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "d5b0b3fa68524891959c2616c3201fd0",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Grep/ast check that the unpause UPDATE and the `-2 days` model-event predicate each appear once; run tests/sofa/test_ledger_wedge_sweep.py and tests/diwan/test_ledger_set_budget.py to confirm pause/recovery behaviour is unchanged after consolidation. -> One `_clear_reconciled_pause(require_idle: bool, period=None, reason=...)` implementation used by all three sites; one model-event helper parameterised by event kind; retire `unsettled_reservations` (or keep it as a deprecated alias with a single call site). (observed: Three encodings of 'a pause is reconciled once nothing is pending' and two copies of 'latest unexpired model event', plus two public names for one reservation reader.)",
+  "master_sha256": "71c8058f59dc04380de2059516cc98e849a40ba5a12ef37f0943248cc1268012"
+}

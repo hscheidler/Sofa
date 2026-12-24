@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-25efs7pmius4lh55",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "590c4ba478e8563b5d23ad56",
+    "expires": 1798100247.759352
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:42:47Z",
+  "updated": "2026-12-24T07:18:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-lfl3ije36ay3itdx": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:classifier_pin / project_flat_rate_pin / Ledger.accept/settle/begin_request\nObserved: No type owns the pin field set or its invariants; each method navigates connection -> cursor -> row -> JSON text -> dict and re-validates keys, so a key typo defaults instead of failing and pin-format edits must be repeated at every site.\nExpected: One typed representation (e.g. a `Pin`/`StepPin` dataclass with `from_row`, `routes`, `classifier_slot`, `reserve_usd`, `tokens`, `iterations`, `step_log`, `allowance`, `delivery_key`) validated on construction, plus row accessors on Ledger that return decoded records.\nEvidence: Smells recorded: 'primitive obsession' \u2014 each site revalidates ad hoc: `pin.get(\"routes\", [])`, `pin.get(\"classifier_slot\")`, `pin.get(\"claim_actor\") == PROJECT_ACTOR`, `pin.get(\"process\") == \"internal-intake\"`, `pin.get(\"step\") == \"separate-defects\"`, `pin[\"reserve_usd\"]`, `pin[k] for k in (\"tokens\",\"iterations\")`, `pin.get(\"allowance\", 0)`, `pin.get(\"recovery_event\")`, `stored.get(\"step_log\")`, `json_extract(pin,'$.classifier_slot')`, `json_extract(pin,'$.delivery_key')`; 'message chain' \u2014 `json.loads(db.execute(\"SELECT pin FROM runs WHERE id=?\", ...).fetchone()[0])` in settle and `json.loads(r[\"pin\"])[\"routes\"]`/`json.loads(r[\"pin\"]).get(\"allowance\", 0)` in begin_request, admit, defer_local_attempt and retire_local_attempt (two sites); 'deficient encapsulation' \u2014 get/usage/reserved_with_pending return raw row dicts including the encoded pin string.\nSuggested change: Add a `Pin` value type with explicit fields, `decode()`/`encode()` helpers and predicate methods (is_classifier, is_flat_rate, owned_by_project); make Ledger.get/usage/reserved_with_pending return records with a decoded `pin` field; keep json_extract use confined to the schema DDL that requires it.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: medium\nCheck/sensor: Unit test that round-trips a pin through admit/begin_request/settle using the typed accessor and asserts an unknown key or wrong type raises rather than defaulting; grep check that `json.loads(row[\"pin\"])` and `json_extract(pin` appear only inside the pin module/schema DDL.\nAffected paths: src/diwan/__init__.py, tests/diwan/test_ledger_max_input_units.py, tests/sofa/test_ledger_wedge_sweep.py, tests/diwan/test_ledger_reported_cost.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe 'pin' is a bare dict whose magic keys are probed with `.get(...)` at ~10 sites and parsed with `json.loads`/`json_extract` at ~7 sites, each revalidating written uniqueness and routes (json_extract(pin,'$.classifier_slot') in CONCURRENCY_INDEXES, json_extract(pin,'$.delivery_key') in report, `pin['routes']`, `pin['allowance']`, `pin.get('step_log')`, `pin.get('claim_actor') == PROJECT_ACTOR`). Misspelled or unknown keys silently default, and storage-format changes leak to every caller.\nFinding key: ledger-typed-pin"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Observed direct ad-hoc dict pin access across src/diwan/__init__.py \u2014 classifier_pin/project_flat_rate_pin use pin.get(\"routes\", []), pin.get(\"classifier_slot\"), pin.get(\"claim_actor\"), pin.get(\"process\"), pin.get(\"step\"); admit indexes pin[\"reserve_usd\"], iterates (\"tokens\",\"iterations\"), and checks \"classifier_slot\" in pin; begin_request/retire_local_attempt use json.loads(r[\"pin\"]) and pin[\"routes\"]/allowance; defer_local_attempt and retire_local_attempt decode pin via json.loads(row[\"pin\"]); report decodes attempt[\"pin\"]. Schema CONCURRENCY_INDEXES uses json_extract(pin,'$.classifier_slot') and report SQL uses json_extract(later.pin,'$.delivery_key'). Existing consumers assume dict pydantic: tests/sofa/test_delivery_pin_actor.py calls project_flat_rate_pin(candidate) with a dict and existing tests construct raw pin dicts (tests/diwan/test_ledger_max_input_units.py reserve()). Refactoring preserves external behavior while centralizing field validation/decoding; no scope ambiguity.",
+      "step_runs": [
+        "39d264663a0b4a6f8eed7424ee070613"
+      ],
+      "last_step_run": "25713e015688485382cb9d7c296aff7d",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "545359fb5bb6b9e45ae2e54a638e07a900510b8903035f39f06ddb75b6c4bbdf"
