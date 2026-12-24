@@ -552,3 +552,37 @@ class TokenEstimateSeamTests(unittest.TestCase):
     # Criterion c2-gateway-books-tokens lives on GatewayContextContractTests as
     # test_begin_request_books_the_token_estimate_not_raw_bytes: one class per guarded contract, one case
     # per criterion, no duplicate of the same assertions in a second class.
+
+
+class GatewayClientInterfaceGuardTests(unittest.TestCase):
+    """Criterion c1: keep the real client interface visible to _completion tests."""
+
+    def test_completion_timeout_reaches_a_strict_real_signature_fake(self):
+        class StrictLiteLLMSignatureFake:
+            """Match LiteLLM.infer without an options escape hatch."""
+
+            def __init__(self, script):
+                self.script = list(script)
+                self.calls = []
+
+            def infer(self, request, route, messages, max_output):
+                self.calls.append({"request": request, "messages": messages,
+                                   "max_output": max_output})
+                return "receipt-" + request, route, 11, 7, [self.script.pop(0)]
+
+        ledger = LedgerStub(2)
+        gateway = StrictLiteLLMSignatureFake([tool_round("c1"), final_round()])
+        events = []
+        options = {"timeout": 30}
+        route = {"provider": "strata", "context_tokens": 10 ** 9,
+                 "input_usd_per_token": 1.0, "output_usd_per_token": 1.0,
+                 "options": options}
+        source = {"options": options}
+        # A permissive double returns normally and fails this case. The strict
+        # collaborator must expose the unsupported timeout kwarg instead.
+        with self.assertRaisesRegex(TypeError, "unexpected keyword argument 'timeout'"):
+            _completion(ledger, "run-1", route, gateway,
+                        [{"role": "user", "content": "grade this work item"}], 256,
+                        tempfile.mkdtemp(), recorder(events), source,
+                        time.monotonic() + 600.0)
+        self.assertEqual([], gateway.calls)
