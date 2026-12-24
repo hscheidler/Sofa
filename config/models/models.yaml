@@ -26,17 +26,6 @@ providers:
     key_ref: env:OPENROUTER_API_KEY
 
 models:
-  subquadratic/subq-savant-1.5:
-    provider: openrouter
-    upstream: subquadratic/subq-savant-1.5
-    # OpenRouter list price per token (USD / 1M: $0.05 input, $0.25 output).
-    input_rate: 5.0e-08
-    output_rate: 2.5e-07
-    max_price: null
-    # equals the installed catalog's litellm_params.max_parallel_requests for
-    # this model_name; tests/sofa/test_concurrency_limit_single_source.py pins it
-    max_parallel_requests: 8
-    context_tokens: null
   deepseek/deepseek-v4.1-flash-1214:
     provider: openrouter
     upstream: deepseek/deepseek-v4.1-flash-1214
@@ -46,21 +35,26 @@ models:
     max_price: null
     max_parallel_requests: 8
     context_tokens: null
+  mistralai/mistral-5-flash:
+    provider: openrouter
+    upstream: mistralai/mistral-5-flash
+    # OpenRouter list price per token (USD / 1M: $0.084 input, $0.24 output).
+    input_rate: 8.4e-08
+    output_rate: 2.4e-07
+    max_price: null
+    max_parallel_requests: 8
+    context_tokens: null
 
 # The first member is the pool default.
 pools:
   classification:
-    - subquadratic/subq-savant-1.5
     - deepseek/deepseek-v4.1-flash-1214
   decision:
-    - subquadratic/subq-savant-1.5
     - deepseek/deepseek-v4.1-flash-1214
   implementation:
     - deepseek/deepseek-v4.1-flash-1214
-    - subquadratic/subq-savant-1.5
   verification:
-    - subquadratic/subq-savant-1.5
-    - deepseek/deepseek-v4.1-flash-1214
+    - mistralai/mistral-5-flash
 
 # Operator-tool pools. They are outside `pools` because the four workflow-role pools are pinned
 # as the project workflow contract; model_pools.pools() and resolve() expose both alongside them.

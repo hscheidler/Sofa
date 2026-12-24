@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "id": "sofa-lyeg3qih2nowkfeb",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T21:58:15Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b2ba6cf1bac1babc7f49bbd23ec88e70f08308d6b603df951d02a554bb08458b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:INDEPENDENT / PROJECT_ACTOR / classifier_pin / project_flat_rate_pin / Ledger.retire_local_attempt",
+        "finding_key": "ledger-policy-out-of-storage"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:INDEPENDENT / PROJECT_ACTOR / classifier_pin / project_flat_rate_pin / Ledger.retire_local_attempt",
+        "finding_key": "ledger-policy-out-of-storage",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "medium",
+        "observed": "Storage module hard-codes orchestration policy and failure-text ordering, and hides its upward edge with a local import; the ledger cannot be tested or reused without the sofa policy modules.",
+        "expected": "A policy module owns step-name sets, actor identity, provider/zero-rate classification and failure-text classification; the ledger accepts those rules as parameters or imports them from a lower-level shared module, with no function-local imports to hide a cycle.",
+        "evidence": "Smells recorded: 'insufficient modularization' \u2014 step names ('define-done','protect-tests','verify-done','verify-quality','adversarial-review'), the 'sofa-project-controller' actor, 'strata'/'openrouter' provider rules and ':free' suffix checks, and pin JSON shape assumptions live in the ledger rather than with the policy owner; 'unstable dependency' \u2014 function-local `from sofa.failure import classify, clean, read_worker_error` inside retire_local_attempt, whose own comment says the deferred lookup 'keeps the failure contract out of the ledger's import graph'; 'feature envy' \u2014 retire_local_attempt opens the pin's step_log transcript and applies the ordering rule 'caller's explicit error, else worker's last error line, else row error, else interrupted' and manufactures error_class values rather than calling the failure module.",
+        "sensor": "Test that importing diwan does not import sofa and that admit/retire behaviour can be exercised with an injected policy/failure classifier (replace sofa.failure in tests/sofa/test_ledger_wedge_sweep.py without monkeypatching inside a ledger method).",
+        "suggested_change": "Move INDEPENDENT/PROJECT_ACTOR/provider-rule predicates into a policy module (or pass the classifier predicate into admit), and move the transcript-ordering/error-classification logic into sofa.failure, leaving retire_local_attempt to call one injected function.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "src/sofa/failure.py",
+          "tests/sofa/test_ledger_wedge_sweep.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:INDEPENDENT / PROJECT_ACTOR / classifier_pin / project_flat_rate_pin / Ledger.retire_local_attempt",
+        "expected": "A policy module owns step-name sets, actor identity, provider/zero-rate classification and failure-text classification; the ledger accepts those rules as parameters or imports them from a lower-level shared module, with no function-local imports to hide a cycle.",
+        "observed": "Storage module hard-codes orchestration policy and failure-text ordering, and hides its upward edge with a local import; the ledger cannot be tested or reused without the sofa policy modules.",
+        "command": "Test that importing diwan does not import sofa and that admit/retire behaviour can be exercised with an injected policy/failure classifier (replace sofa.failure in tests/sofa/test_ledger_wedge_sweep.py without monkeypatching inside a ledger method).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Step names, the project-controller actor, provider rules and ':free' model-suffix checks are embedded in the ledger module, and retire_local_attempt defers an import of sofa.failure to hide an upward dependency. A policy change (a new step, provider rule or failure classification) therefore edits the storage layer and the ledger depends on policy owners both statically and lazily."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at src/diwan/__init__.py: module defines INDEPENDENT = {\"define-done\",\"protect-tests\",\"verify-done\",\"verify-quality\",\"adversarial-review\"}, PROJECT_ACTOR = \"sofa-project-controller\", classifier_pin (hard-codes pin.get(\"process\")==\"internal-intake\", step \"separate-defects\", provider \"strata\"/\"openrouter\" plus model.endswith(\":free\")), and project_flat_rate_pin (strata/zero_rate flattening), all inside the storage module. Ledger.retire_local_attempt contains the function-local `from sofa.failure import classify, clean, read_worker_error` with a comment saying the deferred lookup 'keeps the failure contract out of the ledger's import graph', and reproduces the evidence-order rule (explicit or transcript or row error, else 'interrupted') and sets error_class='interrupted' itself. src/sofa/failure.py provides clean/classify/read_worker_error, imports only stdlib (json, os, re, typing), so no cycle exists. src/sofa modules import these diwan symbols (controller.py, gateway.py, delivery.py, promote.py, implement.py), so a cycle-free lower-level shared policy module is feasible. tests/sofa/test_ledger_wedge_sweep.py imports `from diwan import Ledger, PROJECT_ACTOR, Refused` and `from sofa import controller`, `from sofa.controller import Controller`, `from sofa.storage import Store`, so the ledger is only exercised through sofa. Work is internal structure change without behavior change: refactoring. The request is clear and fully verifiable from source; no human decision needed. Not directly executed: the proposed sensor test (importing diwan must not import sofa) was not run; only source inspection was done.",
+      "step_runs": [
+        "bbbab6a0dc0c4e59b44f04a23492daab",
+        "76d6f952b0fc4d6582509c174244874f",
+        "05f44ac612cd4c41b7983792410d94b0"
+      ],
+      "last_step_run": "18fac888acba46dfb448f67ba57eb12e",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate covers same policy-out-of-storage work. sofa-md5g3dyutfwdcgxp: only failure-text classification in retire_local_attempt, omits INDEPENDENT/PROJECT_ACTOR/classifier_pin/project_flat_rate_pin. sofa-eyhlrb644dlivfta: only local sofa.failure import/untrusted text. sofa-b3d4rmvt6q2s2lr2: method length/readability. sofa-ecz6776lv5m5ufgw/ttdk2hyszt2am44y/wniapek42e3pxpgg/wcvo4j467xkb2t6m: broad 'split ledger' refactors, not policy constants. sofa-5rhl7vy7ca3hapjs: admit/retire decomposition. sofa-5jqxs2otg4qy5j5b: typed pin accessor. sofa-jukh2vun5kr5qbu7: actor authorization security. sofa-qkknji6lah4vxph3: delivery SQL. Source confirms constants at src/diwan/__init__.py:42-43 and classifier_pin/project_flat_rate_pin at :51/:62; local import at :385.",
+        "compared": [
+          "sofa-363v4ufknlkosn4p",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-5jqxs2otg4qy5j5b",
+          "sofa-5rhl7vy7ca3hapjs",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-eyhlrb644dlivfta",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-md5g3dyutfwdcgxp",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-wcvo4j467xkb2t6m",
+          "sofa-wniapek42e3pxpgg",
+          "sofa-xb2in3rchjnu6t42",
+          "sofa-zpxatlnpx6n57rel"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:INDEPENDENT / PROJECT_ACTOR / classifier_pin / project_flat_rate_pin / Ledger.retire_local_attempt",
+          "sensor": "Test that importing diwan does not import sofa and that admit/retire behaviour can be exercised with an injected policy/failure classifier (replace sofa.failure in tests/sofa/test_ledger_wedge_sweep.py without monkeypatching inside a ledger method).",
+          "expected": "A policy module owns step-name sets, actor identity, provider/zero-rate classification and failure-text classification; the ledger accepts those rules as parameters or imports them from a lower-level shared module, with no function-local imports to hide a cycle.",
+          "observed": "Storage module hard-codes orchestration policy and failure-text ordering, and hides its upward edge with a local import; the ledger cannot be tested or reused without the sofa policy modules.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Step names, the project-controller actor, provider rules and ':free' model-suffix checks are embedded in the ledger module, and retire_local_attempt defers an import of sofa.failure to hide an upward dependency. A policy change (a new step, provider rule or failure classification) therefore edits the storage layer and the ledger depends on policy owners both statically and lazily."
+        }
+      },
+      "assessment": {
+        "basis": "src/diwan/__init__.py defines INDEPENDENT = {'define-done','protect-tests','verify-done','verify-quality','adversarial-review'}, PROJECT_ACTOR = 'sofa-project-controller', MODEL_UNAVAILABLE, zero_rate, classifier_pin, project_flat_rate_pin (strata/openrouter/:free rules); Ledger.retire_local_attempt has function-local `from sofa.failure import classify, clean, read_worker_error` at line 385 with comment saying deferred lookup keeps failure contract out of import graph; src/sofa/failure.py (315 lines) imports only stdlib json/os/re/typing, so no cycle; grep shows no sofa.failure imports in failure modules and 7 uses of PROJECT_ACTOR/INDEPENDENT/classifier_pin in src/sofa; 23 src files and 61 test files import diwan (25 and 90 statements); tests/sofa/test_ledger_wedge_sweep.py has 14 tests and only exercises ledger through sofa.controller/storage, so no direct diwan-only tests; PYTHONPATH=/source/src python3 -c 'import diwan' succeeded with zero sofa modules loaded (printed 'sofa loaded after import diwan: []'), and diwan attrs include INDEPENDENT, PROJECT_ACTOR, MODEL_UNAVAILABLE, zero_rate, classifier_pin, project_flat_rate_pin; unittest run of tests.sofa.test_failure_classifier could not run due sqlite3.OperationalError: disk I/O error in sandbox (21/22 errors), so runtime test coverage is unverified; no threshold statistic named this item (quality review, component score 33.77 provisional, coverage 1.0), so no threshold firing recorded; priority normal by refactoring class default and useful maintenance cleanup, below high because no primary workflow blocked and below backlog because concrete current coupling exists; risk medium because several files/one component with internal-only behavior change and existing tests pin behavior indirectly, rollback is revert of source files (readily reversible, no data migration); cost m because one component, tests extended not rewritten, no API change (estimated: src/diwan/__init__.py, new policy module or src/sofa/failure.py, tests/sofa/test_ledger_wedge_sweep.py); final scope/implementation design belongs to plan step.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "ledger-median-completed-item: median_cost_usd 0.02575, median_requests 18.0, median_runs 6.0, sample_items 1376; estimated work is small-to-medium refactor across 2-3 files and tests, expected benefit is maintenance clarity rather than speed.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the refactoring commit(s) touching src/diwan/__init__.py, the new policy module, src/sofa/failure.py and tests/sofa/test_ledger_wedge_sweep.py; no persistent data or on-disk ledger format changes, so `git revert <commit>` restores prior behavior; no migration, restore or coordination required; consumer modules keep importing same public symbols from diwan unless moved, so a coordinated import update may be needed if module split moves symbols (mitigated by keeping re-exports in diwan). Recovery evidence: git history shows single commit d8e90a7 introduced these constants/import; no runtime state affected.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Medium: hard-coded step names, actor, provider rules and local sofa.failure import in src/diwan/__init__.py raise confusion and coupling cost; component score 33.77, 23 src files and 61 test files import diwan; no customer-visible behavior changes; work is structural cleanup with no broken workflow."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A policy module owns step-name sets, actor identity, provider/zero-rate classification and failure-text classification; the ledger accepts those rules as parameters or imports them from a lower-level shared module, with no function-local imports to hide a cycle.\",\"location\":\"src/diwan/__init__.py:INDEPENDENT / PROJECT_ACTOR / classifier_pin / project_flat_rate_pin / Ledger.retire_local_attempt\",\"observed\":\"Storage module hard-codes orchestration policy and failure-text ordering, and hides its upward edge with a local import; the ledger cannot be tested or reused without the sofa policy modules.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Step names, the project-controller actor, provider rules and ':free' model-suffix checks are embedded in the ledger module, and retire_local_attempt defers an import of sofa.failure to hide an upward dependency. A policy change (a new step, provider rule or failure classification) therefore edits the storage layer and the ledger depends on policy owners both statically and lazily.\",\"sensor\":\"Test that importing diwan does not import sofa and that admit/retire behaviour can be exercised with an injected policy/failure classifier (replace sofa.failure in tests/sofa/test_ledger_wedge_sweep.py without monkeypatching inside a ledger method).\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Test that importing diwan does not import sofa and that admit/retire behaviour can be exercised with an injected policy/failure classifier (replace sofa.failure in tests/sofa/test_ledger_wedge_sweep.py without monkeypatching inside a ledger method).",
+          "expected": "A policy module owns step-name sets, actor identity, provider/zero-rate classification and failure-text classification; the ledger accepts those rules as parameters or imports them from a lower-level shared module, with no function-local imports to hide a cycle. (observed: Storage module hard-codes orchestration policy and failure-text ordering, and hides its upward edge with a local import; the ledger cannot be tested or reused without the sofa policy modules.)",
+          "artifact": "Test"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Move provider/workflow policy constants out of the storage module",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:INDEPENDENT / PROJECT_ACTOR / classifier_pin / project_flat_rate_pin / Ledger.retire_local_attempt\nObserved: Storage module hard-codes orchestration policy and failure-text ordering, and hides its upward edge with a local import; the ledger cannot be tested or reused without the sofa policy modules.\nExpected: A policy module owns step-name sets, actor identity, provider/zero-rate classification and failure-text classification; the ledger accepts those rules as parameters or imports them from a lower-level shared module, with no function-local imports to hide a cycle.\nEvidence: Smells recorded: 'insufficient modularization' \u2014 step names ('define-done','protect-tests','verify-done','verify-quality','adversarial-review'), the 'sofa-project-controller' actor, 'strata'/'openrouter' provider rules and ':free' suffix checks, and pin JSON shape assumptions live in the ledger rather than with the policy owner; 'unstable dependency' \u2014 function-local `from sofa.failure import classify, clean, read_worker_error` inside retire_local_attempt, whose own comment says the deferred lookup 'keeps the failure contract out of the ledger's import graph'; 'feature envy' \u2014 retire_local_attempt opens the pin's step_log transcript and applies the ordering rule 'caller's explicit error, else worker's last error line, else row error, else interrupted' and manufactures error_class values rather than calling the failure module.\nSuggested change: Move INDEPENDENT/PROJECT_ACTOR/provider-rule predicates into a policy module (or pass the classifier predicate into admit), and move the transcript-ordering/error-classification logic into sofa.failure, leaving retire_local_attempt to call one injected function.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: medium\nCheck/sensor: Test that importing diwan does not import sofa and that admit/retire behaviour can be exercised with an injected policy/failure classifier (replace sofa.failure in tests/sofa/test_ledger_wedge_sweep.py without monkeypatching inside a ledger method).\nAffected paths: src/diwan/__init__.py, src/sofa/failure.py, tests/sofa/test_ledger_wedge_sweep.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nStep names, the project-controller actor, provider rules and ':free' model-suffix checks are embedded in the ledger module, and retire_local_attempt defers an import of sofa.failure to hide an upward dependency. A policy change (a new step, provider rule or failure classification) therefore edits the storage layer and the ledger depends on policy owners both statically and lazily.\nFinding key: ledger-policy-out-of-storage\n\nPinned intake evidence: {\"expected\":\"A policy module owns step-name sets, actor identity, provider/zero-rate classification and failure-text classification; the ledger accepts those rules as parameters or imports them from a lower-level shared module, with no function-local imports to hide a cycle.\",\"location\":\"src/diwan/__init__.py:INDEPENDENT / PROJECT_ACTOR / classifier_pin / project_flat_rate_pin / Ledger.retire_local_attempt\",\"observed\":\"Storage module hard-codes orchestration policy and failure-text ordering, and hides its upward edge with a local import; the ledger cannot be tested or reused without the sofa policy modules.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Step names, the project-controller actor, provider rules and ':free' model-suffix checks are embedded in the ledger module, and retire_local_attempt defers an import of sofa.failure to hide an upward dependency. A policy change (a new step, provider rule or failure classification) therefore edits the storage layer and the ledger depends on policy owners both statically and lazily.\",\"sensor\":\"Test that importing diwan does not import sofa and that admit/retire behaviour can be exercised with an injected policy/failure classifier (replace sofa.failure in tests/sofa/test_ledger_wedge_sweep.py without monkeypatching inside a ledger method).\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-ce0f39a3b580de775e3e42db20fff612"
+      ],
+      "duplicate_sources": {
+        "sofa-eyhlrb644dlivfta": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component ledger \u00b7 function level\nLocation: src/diwan/__init__.py:Ledger.retire_local_attempt\nObserved: The ledger imports external failure handling during a state transition and processes transcript data.\nExpected: Explicit, stable dependency or interface for failure classification with defined handling of untrusted text.\nEvidence: Smell: function-local `from sofa.failure import classify, clean, read_worker_error` inside a ledger method, with comment that it keeps the failure contract out of the ledger's import graph.\nSuggested change: Move classification behind an injected collaborator or documented interface and validate/truncate untrusted transcript text at that boundary.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run existing wedge sweep tests plus a test patching sofa.failure to raise and asserting controlled behavior.\nAffected paths: src/diwan/__init__.py, src/sofa/failure.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nFunction-local import from sofa.failure means untrusted worker error/transcript text is classified using a boundary not declared in ledger dependencies, and any import failure surfaces at runtime during retirement.\nFinding key: ledger-local-sofa-failure-import",
+        "sofa-md5g3dyutfwdcgxp": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.retire_local_attempt\nObserved: Ledger owns failure classification policy and depends on a higher layer through a deferred import.\nExpected: Ledger accepts prepared error metadata and owns only persistence; failure classification lives in one failure-policy module.\nEvidence: Function-local `from sofa.failure import classify, clean, read_worker_error`; the method reads the pin's step_log transcript, applies the ordering rule 'caller error, else worker last error line, else row error, else interrupted', manufactures error_class values and trims text to MAX_ERROR_CHARS.\nSuggested change: Extract transcript reading and classification to the caller (controller/runner) or sofa.failure, change retire_local_attempt to take pre-classified error and error_class, and remove the local import.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Source check that diwan has no import of sofa; tests for failure classification moved to the failure module and retirement tests pass caller-supplied error/error_class.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nretire_local_attempt performs a function-local import of sofa.failure and re-implements error ordering and classification policy over another component's data. The ledger is a low-level storage component; reaching upward into sofa at call time hides a dependency and adds a second owner for failure policy. Move transcript reading and classification to the caller or a failure module and pass already-cleaned error/error_class values into retirement.\nFinding key: ledger-failure-policy-leak"
+      }
+    }
+  },
+  "master_sha256": "063bd90090b154c2ed5187a9e7450ef7dbd69e6e46d0132ec58cb65c062c5bd8"
+}

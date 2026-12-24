@@ -1,23 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-e524306954749bea791d98c02b34497e",
-  "rev": 66,
+  "rev": 156,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7f1dc98beee7db9426522793",
-    "expires": 1798086736.9707274
+    "token": "f3d66f2df7902b13dd880018",
+    "expires": 1798158543.0358288
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e524306954749bea791d98c02b34497e",
-    "sofa:next-define-done",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:deferred:operations-planning.define-done:14"
+    "sofa:planning-rerun:operations-planning.define-done:1",
+    "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.implement:5",
+    "sofa:next-protect-tests",
+    "sofa:deferred:implement.protect-tests:2"
   ],
-  "updated": "2026-12-24T03:34:08Z",
+  "updated": "2026-12-24T23:40:00Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -46,77 +47,77 @@
         "measurement": "null"
       },
       "pool": "chufu",
-      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
       "done_criteria": [
         {
-          "artifact": "src/sofa/project_config.py:initialize_config ledger block `if not db.exists():`; test function test_refuses_ledger_without_operator_binding in the reproduce-step module test_project_config_pair_guard (checked out only by the reproduction sensor, absent in the base tree)",
-          "check": "Run the reproduce-step sensor `PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard -v`, test function test_refuses_ledger_without_operator_binding: create ledger via `Ledger.create(db, 1, 1)`, leave the binding file absent, patch `sofa.project_config.prompt` with valid answers, call `initialize_config(repo, \"sofa\")`.",
-          "expected": "Exit 0; the whole module passes; the asserted ValueError text contains `ledger exists but operator binding is missing`; no binding file and no project config written. Currently red on head 4a05826 (runner reproduction: fails test_refuses_ledger_without_operator_binding).",
+          "artifact": "src/sofa/project_config.py:initialize_config ledger block; reproduction sensor test_refuses_ledger_without_operator_binding",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard -v",
+          "expected": "Exit 0 after fix; module zero failures. Original interrupted-init rerun sensor executes initialize_config. Refusal contains `ledger exists but operator binding is missing; restore it before running`; ledger bytes unchanged; no binding or project config written.",
           "id": "c1",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/project_config.py:initialize_config guard `if not db.exists():` branch raising the opposite-direction refusal",
-          "check": "In the same module, call `initialize_config` with the binding file present and the ledger absent under patched prompts, asserting the raised text.",
-          "expected": "Exit 0; ValueError text is exactly the unchanged `operator binding exists but ledger is missing; restore it before running`; no ledger created.",
+          "artifact": "src/sofa/project_config.py:initialize_config opposite-direction refusal branch",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses -v",
+          "expected": "Exit 0 after fix. Opposite-direction ValueError text remains exactly `operator binding exists but ledger is missing; restore it before running`; no ledger created.",
           "id": "c2",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_profile.py initialize_config scenario importing `initialize_config, load_workflow`; src/sofa/project_config.py:initialize_config `Ledger.create(db, 1, 1)`",
-          "check": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_profile -v`, the initialize_config scenario at tests/sofa/test_profile.py::test_* that drives DEFAULT_IMPLEMENTER/DEFAULT_VERIFIER answers and inspects the written workflow.",
-          "expected": "Exit 0; scenario green as before the change; normal fresh init still creates the ledger at 1/1 and writes both config files.",
+          "artifact": "tests/sofa/test_profile.py:ProfileTests.test_sofa_workflow_is_selectable_by_init",
+          "check": "LOGNAME=operator PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_sofa_workflow_is_selectable_by_init -v",
+          "expected": "Exit 0 before and after change. Fresh init still creates ledger at 1/1 and writes both config files; written workflow remains selectable.",
           "id": "c3",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/project_config.py:initialize_config, the two trailing `write_json` calls after the ledger block",
-          "check": "In the c1 scenario, assert before the raise that ledger bytes are unchanged (read before/after) and that the prompt list stays empty for the refusal path that pre-dates prompts, or that no write_json target exists after the raise.",
-          "expected": "Exit 0; ledger bytes identical; no binding file, no project config file created; refusal precedes both `write_json` calls.",
+          "artifact": "src/sofa/project_config.py:initialize_config trailing write_json calls",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding -v",
+          "expected": "Exit 0 after fix. Ledger bytes identical before and after refusal; neither trailing write_json target exists; refusal precedes both writes.",
           "id": "c4",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/project_config.py:initialize_config early non-file binding check after `private.mkdir`; added test module for sofa-5dea24fa05036a4cba304ab250df6f88",
-          "check": "Grouped task sofa-5dea24fa05036a4cba304ab250df6f88: in its test module create the binding path as a directory with the ledger present, patch prompts so a prompt call would be recorded, call `initialize_config(repo, \"chufu\")`.",
-          "expected": "Exit 0; ValueError names the binding path and the words `not a file`; prompt list empty; ledger bytes unchanged; no project config written.",
+          "artifact": "src/sofa/project_config.py:initialize_config early non-file binding check after private.mkdir",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_operator_json_directory_binding -v",
+          "expected": "Exit 0 after grouped fix. Ledger present plus directory binding refuses before any prompt; message names binding path and `not a file`; ledger bytes unchanged; project config absent.",
           "id": "c5",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/project_config.py:initialize_config non-file binding check; ledgers are only sized after a valid binding",
-          "check": "Grouped task sofa-5dea24fa05036a4cba304ab250df6f88: same project without the ledger, binding path a directory; call `initialize_config(repo, \"chufu\")`.",
-          "expected": "Exit 0; refusal names the binding path and `not a file`; `ledger_path(repo)` does not exist after the call; prompt list empty.",
+          "artifact": "src/sofa/project_config.py:initialize_config non-file binding check before Ledger.create",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_operator_json_directory_binding -v",
+          "expected": "Exit 0 after grouped fix. No ledger plus directory binding refuses before prompts; message names binding path and `not a file`; ledger path remains absent; no pool sized.",
           "id": "c6",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/project_config.py:initialize_config binding-presence predicate used at the reuse return, the no-ledger refusal and the new mirror refusal; source-text guard test for sofa-a59178204be1330f1f5491ba02ef54cf",
-          "check": "Grouped task sofa-a59178204be1330f1f5491ba02ef54cf: source-text guard over src/sofa/project_config.py asserting every binding-presence test calls the one predicate helper and none is a hand-rolled `(private/<binding file>).exists()`, in the pattern of tests/sofa/test_chufu_init_budget_guard.py.",
-          "expected": "Exit 0 after the change; guard red on head because the block hand-rolls the presence test; the reuse path, no-ledger refusal and ledger-present refusal all call the helper.",
+          "artifact": "src/sofa/project_config.py:initialize_config binding-presence predicate; tests/sofa/test_chufu_init_budget_guard.py source-text guard pattern",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard.BindingPredicateSourcePin.test_binding_presence_tests_route_through_one_predicate_helper -v",
+          "expected": "Exit 0 after grouped fix. Reuse path, no-ledger refusal and ledger-present refusal all call one predicate helper; no hand-rolled binding exists test remains.",
           "id": "c7",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/project_config.py:initialize_config reuse return using `is_file` before the interview",
-          "check": "Grouped task sofa-a59178204be1330f1f5491ba02ef54cf: behaviour test \u2014 project config with planner declared and the binding path a directory, call `initialize_config(repo, None)`.",
-          "expected": "Exit 0; no reuse return; helper reports no binding, matching the existing `is_file` reuse check; no ledger created.",
+          "artifact": "src/sofa/project_config.py:initialize_config reuse return binding check",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard -v",
+          "expected": "Exit 0 after grouped fix. Declared planner plus directory binding takes no reuse return; helper reports no binding, matching prior is_file semantics; no ledger created.",
           "id": "c8",
           "kind": "executable"
         },
         {
-          "artifact": "pyproject.toml [tool.ruff.lint] select E4,E9,F and [tool.mypy] files; tests/ tree",
-          "check": "Run the configured build checks: `ruff check .`; `mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.",
-          "expected": "All exit 0; full unfiltered suite with zero failures; no new ruff, mypy or unittest diagnostic versus head. Counts are recorded by the runner, not pinned here.",
+          "artifact": "pyproject.toml:[tool.ruff.lint] and [tool.mypy]; config/process/process.sofa.yaml:project_checks.sofa",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All commands exit 0; full unfiltered suite zero failures; no new ruff, mypy or unittest diagnostic versus base. Runner records counts; no absolute count pinned.",
           "id": "c9",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/project_config.py:initialize_config, comment/docstring beside the mirror refusal",
-          "check": "Read the code comment or docstring adjacent to the new guard and confirm it names the recovery: delete the ledger file, then rerun init.",
-          "expected": "Recovery text present beside the guard; pinned message wording left unchanged; operator decision sofa-ewjmq22cebslq35g (refuse, do not resize) followed.",
+          "artifact": "docs/design/requirements.md:Operating limits and operator recovery section",
+          "check": "python -c \"from pathlib import Path; t=Path('docs/design/requirements.md').read_text(encoding='utf-8'); s=t.split('Operating limits and operator recovery:',1)[1].lower(); assert all(w in s for w in ('delete','ledger','rerun','init'))\"",
+          "expected": "Exit 0 after docs change. Recovery section names deleting ledger and rerunning init; required refusal wording remains unchanged; owner refusal decision followed.",
           "id": "c10",
-          "kind": "checklist"
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -127,9 +128,10 @@
       ],
       "touchpoints": [
         "src/sofa/project_config.py",
-        "tests/sofa/test_project_config_pair_guard.py"
+        "tests/sofa/test_project_config_pair_guard.py",
+        "src/sofa/triggers.py"
       ],
-      "next_step": "define-done",
+      "next_step": "protect-tests",
       "released_by": "810852d82cd24e64b4c3a49bbd772b9c",
       "approval_required": false,
       "source": {
@@ -176,9 +178,10 @@
         "eee20c453b594bb3809601d7468a13c4",
         "80d6c1951912442e82ef86f73112e16f",
         "bb3c3b1c6ad04030a6ee823b1c9e2c63",
-        "c7039e412bcb4c72a9778192cb03a999"
+        "c7039e412bcb4c72a9778192cb03a999",
+        "88b633f565e7408c8ab6c8a48362f17c"
       ],
-      "last_step_run": "9f8c835987b14ff7bfe95267a545a917",
+      "last_step_run": "c3a86f975815481db4a5af84a133c5d4",
       "grouped_tasks": [
         {
           "id": "sofa-5dea24fa05036a4cba304ab250df6f88",
@@ -283,104 +286,245 @@
         "run": "e876533a8c354ab1968cd589c43463d4"
       },
       "disposition": "assessed",
-      "design": "Fix: add the mirror refusal inside initialize_config's ledger block (src/sofa/project_config.py, block `if not db.exists():`), not a new function. Shape: after `db = ledger_path(repo)`, branch `elif not (private/\"the binding file\").exists(): raise ValueError(\"ledger exists but operator binding is missing; restore it before running\")` \u2014 refuse, never resize. Guard sits before both end-of-function `write_json` calls, so nothing is written. Comment beside the guard names the recovery: delete the ledger file, then rerun init; the pinned message text carries no remedy because the work item fixes that string. Boundaries unchanged: the opposite-direction refusal text (`operator binding exists but ledger is missing; restore it before running`) verbatim, `Ledger.create(db, 1, 1)` sizing, the reuse return path, and the single caller src/sofa/project.py:227 `initialize_config(repo, args.workflow)`. Grouped tasks land in the same block and unit: sofa-5dea24fa names a binding path that exists but is not a regular file (directory, fifo, dangling link) before prompt and before `Ledger.create`, message contains the offending path and `not a file`; sofa-a59178204 routes all three binding tests (reuse path, no-ledger refusal, ledger-present refusal) through one predicate helper so `.exists()` cannot drift back in, following the source-text-guard pattern of tests/sofa/test_chufu_init_budget_guard.py. Rejected alternative: resize the existing ledger pool to the new answers \u2014 operator decision sofa-ewjmq22cebslq35g is binding and rejects it. Also rejected: documenting the unpaired state as supported, which leaves pool and binding writable from two answered pairs. Risk low per item: one file, local guard, existing refusal text pinned, readily reversible; grouped helper keeps it inside the same function group.",
+      "design": "Extended prior done block. Changed design and criteria fields.\nFix: add mirror refusal inside src/sofa/project_config.py:initialize_config ledger block.\nBranch: ledger exists; binding file absent.\nRaise required ValueError before both write_json calls.\nMessage: `ledger exists but operator binding is missing; restore it before running`.\nRecovery: document delete-ledger-then-rerun-init in docs/design/requirements.md:Operating limits and operator recovery.\nOwner decision sofa-ewjmq22cebslq35g binding: refuse, never resize.\nRejected: resizing existing pool.\nRejected: silent rebind or supported unpaired state.\nGrouped sofa-5dea24fa05036a4cba304ab250df6f88: reject non-file binding after private.mkdir, before prompts and Ledger.create.\nRefusal names offending path and `not a file`.\nNo prompts; unchanged ledger bytes; no pool creation; no project config write.\nGrouped sofa-a59178204be1330f1f5491ba02ef54cf: route reuse return and both ledger refusals through one binding predicate.\nPredicate preserves existing is_file reuse semantics.\nSource-text guard follows tests/sofa/test_chufu_init_budget_guard.py pattern.\nBoundaries: opposite refusal text verbatim.\nLedger.create(db, 1, 1) sizing unchanged.\nReuse return and existing caller unchanged.\nNo new public surface.\nExisting regression guard: tests/sofa/test_profile.py:ProfileTests.test_sofa_workflow_is_selectable_by_init.\nRisk low as classified; acceptance_tests_pre_implementation false.\nNo duplicate defect test; original reproduction sensor retained.\nNo new acceptance tests written this pass.\nTask binding pending plan-and-tasks; c1-c10 are end-state checks.\nNo Ask a Human question; owner decision already recorded.",
       "impl": {
         "base": "f60031ad9720b0ad8f35e1a67bcf81595fa50839",
         "branch": "sofa/task-sofa-e524306954749bea791d98c02b34497e",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-e524306954749bea791d98c02b34497e",
-        "head": "2eb930a17193020b0f5ce69044b3839dbcf83260",
+        "head": "57f6edd388b473c2d8aad31c9de502f2598b730f",
         "candidate_ids": [
+          "sofa-00ff5297c495e86580c62cbbe1b04e08",
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
-          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-02ef278376fec7918d13bd065246095d",
+          "sofa-06534ee9a10e7ab589d000c4981b3b9f",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
-          "sofa-0a36c3daf3a6b7fe6c97e8679f471c9d",
+          "sofa-08f5cfda20ffd88c611e04731829edd4",
+          "sofa-0bba1be18dd56db08bff43f3a82b8bf0",
+          "sofa-0ce266d8e26a52013d51a0656998cb94",
+          "sofa-0ce4b3851202960d88287a9d3231ab4b",
+          "sofa-0d669428c2bc5e4b7e4d00430e34c0f6",
+          "sofa-103ecc34de6eb1873a4975e96147c01c",
+          "sofa-10533cdf6a65a38b780a18e315b8ccde",
+          "sofa-11ba70680ee6f2ff18c0bac34eb26951",
           "sofa-12a6b8fd98f3c7e84f74d22f93b08a5e",
+          "sofa-12eb1ba78884cc46782307550c207fc1",
           "sofa-146d89aa4f33355155040bb5086ecc14",
           "sofa-14b367f24fd72eeec720f39f44c6f8a7",
           "sofa-156e1b5c977d261d78f59f925e7a6495",
           "sofa-17160c4a8dc91187cb462c95da4706cd",
+          "sofa-18fec4202582b3e7ebd3c5d75a8f3243",
+          "sofa-1b5916e60d3a089a0fd235c4a9744759",
           "sofa-1cc26eccb3475a3e83e4c9dfc19b8bcf",
-          "sofa-1f6c8151e37514c2d7494ac4686144da",
+          "sofa-1f0cb02374bd3709313fafdeff8f3e5e",
+          "sofa-1f2e060872bb73db5732509954614d5a",
+          "sofa-201716ec8a33b775a2b8b2565fd0ae5a",
+          "sofa-207adc7332cfc8995eef1506b76bcd1b",
+          "sofa-258180854179a3d257be50a629b48043",
           "sofa-25fbc596c7ecd55b4996b96feae2a0e9",
           "sofa-26ec23f27f852304d0615d943671b7bc",
+          "sofa-28d6d67559f0d95fc1c599f37127ab50",
+          "sofa-29041b8ad407cd3df3f40627b5dbf81f",
           "sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+          "sofa-2d20be9515bcd1f0ac32120008a35a25",
+          "sofa-2d9b0257143792e68bbe1b6a72e89fbe",
           "sofa-2eadbdea2081dbd638407a9ac42fb275",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
           "sofa-3084675eb5836c01c07ad6d2107500b1",
+          "sofa-30f566b367a67a09b6fd03e4f6448ff3",
           "sofa-31bf8634db2b613e4c161ecd0450dd8f",
           "sofa-33acd89b29854ba8ded430064135a0c1",
+          "sofa-34cdd78e2a43b07ba6ff5b0002e64ab1",
+          "sofa-39fc49635db834ad8083863181186afd",
           "sofa-3bbdafaafde4567345e36f1e5cf78437",
+          "sofa-3c52d4fb0d902c6ffd32966d0f187f6c",
           "sofa-3cc98f3922d3f3fa249177a13d6d1fbc",
           "sofa-3d34d20d50760e52fd6820f1904f3877",
+          "sofa-3e261a77dc17c296ea1609ebbf2bbf07",
           "sofa-3f7d6f5eceb09f3407742596c3af10a6",
-          "sofa-3fd024b9a0ce83220468bd5642c9a061",
+          "sofa-412d8350252e5ce276bbbd94fc139b0b",
+          "sofa-423f52aa3be1721cca75c915c5065c80",
+          "sofa-4371fb33fa495fb00b137ab045a80bce",
           "sofa-44699cc5c14dcf58a8dc9b0ec7e88c41",
+          "sofa-44b45ab13ed6b8c3b230294976e02f17",
+          "sofa-44b49baa51f5847998aca57e696bbd61",
+          "sofa-44c7aeef1fb8dc0dfb5f6d0da39b62fe",
+          "sofa-460bb47ef10ec22da12dcb98a8e78aef",
+          "sofa-47e6e5314ea4c18aad135efedd7476d7",
+          "sofa-49708c3d5a33a8c6812bd7e2c1e1880b",
+          "sofa-4b992f98db87f476f60edff750bf4bed",
           "sofa-4c6f1e0e30a8d0c4b666c943844197bf",
+          "sofa-4c7bcb094d48b7f75f9d000495e0ad55",
+          "sofa-4e22a6bc1f00a293d8d60d6693d5bdcc",
           "sofa-4hfm7td35koicl3l",
+          "sofa-4wnsuzw42othxzmd",
+          "sofa-5031af2674cbbe0813f4aaddf7fa9ffc",
           "sofa-511119b5e59c9e8c0e4a4f132a372fb2",
+          "sofa-5115d82f02bd90c76fdcd75d04260487",
           "sofa-527f470ab611e22da804aa0b1a333591",
           "sofa-529067391859c36e8a76c3a824b6a850",
           "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-54918ba3c7d19d5427ec8cd491145ee5",
+          "sofa-54d66km232uxwdc7",
           "sofa-55bad4648940e3ea24bd365e4dcf7554",
           "sofa-55f8455a48c57ee20dd0799e7e0edd60",
           "sofa-582dc502baed0f97c300f03114134bfc",
+          "sofa-595c7ad0a987fb5977bce293be01d171",
           "sofa-5a50425daff6d26d1e1835d71e5ac5ac",
-          "sofa-64a400d39416a23aced1cb00b5dcebeb",
+          "sofa-5c5da46372567cefcbcea0287741fd6c",
+          "sofa-5c72d2061829625e601a9f6312293120",
+          "sofa-5cfac5dac9f431bc836c8ea58f0cef3e",
+          "sofa-637f1ca4e98d7e9164a739dab8d0a705",
+          "sofa-6434cd2f05ed2b01aee015985f183077",
           "sofa-64cd9ba4d9f7a95eb1bf3e1e20fb9413",
           "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-65b9aa3906710993885c6c0a25f4752b",
           "sofa-66s4zyrdyuavd7x7",
           "sofa-67d0792b1a662686acfe3c0b8ed9c0b9",
+          "sofa-6a5d1b372a90537c0313c5a67f9c2c14",
+          "sofa-6b939f70f51a3379c8f65b6bebf5f64e",
+          "sofa-6c83404970ef33277cdf5d44f2320e27",
           "sofa-6ca05cab5d1e2ab34e33732b927c5f46",
+          "sofa-6cafbbc9c3a5f8b417267a99f937c661",
+          "sofa-6cc1d2ada1d287c1c272e98f016be4ea",
+          "sofa-6d681dea171b3da58eb0c4225cb37978",
+          "sofa-6dc410b07bfb255aeead18a79c7f42d4",
           "sofa-6e92e9bbf2f39b67f8cccefa5f609198",
           "sofa-6ee0b1fbb03ef5e3224adb8b51c3f3f1",
+          "sofa-71c9f4290491d4a098a4b407e7b54c85",
           "sofa-7269ac30273e10369b47ba61f42beb15",
-          "sofa-7342fecbcebab08a17ccb089e8717034",
-          "sofa-7cf71189aed0b3a916da0c3075e9272c",
+          "sofa-758762c9c46292eda26cf42e7131536c",
+          "sofa-7692fde85482d96327488f3d100a650b",
+          "sofa-76c47a3d80d13abb19506261f19502a3",
+          "sofa-7aaaf2410ff328a8262a06948ae05c7d",
+          "sofa-7caebdca2048f93ea5bc2875b9cd98fd",
+          "sofa-7d85450f1f88dc438e176759dd8d4d47",
+          "sofa-7eccf0c7f184c1c15bc630739119a30e",
+          "sofa-7eece57ccb2f612010f09bd3f675d1dd",
           "sofa-7efe76cc60b7223e11ab490f99c30e98",
           "sofa-7f1f56bb57a5159dcf96872af266d46b",
           "sofa-8059515b215af5e847d015900bf77996",
+          "sofa-81acdb791626638e4c577ba8605644de",
+          "sofa-824ae5c73bf26b6db733a95738e07d5e",
+          "sofa-84353cd46864f5b1e7536b55087e2862",
+          "sofa-84c103a7b498b5c915991883eef93840",
+          "sofa-8677a4ed989196353bf342311cb3b5cf",
+          "sofa-87971297cda2ec46d45b2e9c504f21ea",
+          "sofa-87d17101756640027e244e9abfaccc82",
+          "sofa-88d7a110d2ee1983d2a98e1f811502ca",
+          "sofa-894c05f1bd26df0a872c59446b1fafdb",
+          "sofa-8a283eafe9a69d55feb56664e56a2f8e",
           "sofa-8aa8e0ed2cd84295d1310093c43f36bf",
           "sofa-8b4b05b31626638364d3f27f08388246",
+          "sofa-8ba7af3abb2a72fb1bfc0dcea7bad60c",
           "sofa-9066cc8726f28cb35a05769a8e653fd6",
+          "sofa-9097d143c631cad1871832c413363771",
+          "sofa-91162da8aab8c3be253b4602145f52c4",
+          "sofa-917faa581bf4859faab9c086dffbc8e5",
+          "sofa-920723001161442af77498baf21057be",
+          "sofa-94a0151d85844f0691de41e36df8176f",
           "sofa-961d6b4ebc8519f315393c6e9538e917",
-          "sofa-9889cad08aaf52a7ff10a758c46e856e",
+          "sofa-986f4c1bfcf5b123c7477afc9596b49b",
+          "sofa-9920bacb0482d2f97032e9a60a73fddd",
           "sofa-9952e593edeadfadd4a26ad4dc7caea7",
           "sofa-99e851a4324a0fb2c26cd2d71c16fe73",
-          "sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
-          "sofa-a008d1622829b869b617b31f3ebc8e14",
+          "sofa-9ac9c3c79b269b98b3c15037e254fdac",
+          "sofa-9b00dad68f25123c7a23a7c9f0c7e4e5",
+          "sofa-9cd4aaec9911754f60e38f3372d5d890",
+          "sofa-9d966a791831cd912fd38ed602ed010b",
+          "sofa-9ec5e7f46f538a4d1465d7b0de3f1f3d",
+          "sofa-9f185b3b625d57f82289d93492d3ff7e",
+          "sofa-a39c78e8daf5430ae272a9101dcec50c",
           "sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
+          "sofa-a3fb451b841f7ace2b00d0af1f151a00",
           "sofa-a4d970d2bfac690ea86ea31485dc0870",
+          "sofa-a5ae036e6106d245b23082906bbb651b",
+          "sofa-a6157f25ff7cf42e5a0feec8db35f0ca",
+          "sofa-a6481e20cd6c4c70ad45fa06865b93db",
+          "sofa-a67e4cd5481b787dba86b7a68254ba21",
+          "sofa-a719d8749b035c6c6110458d59867710",
+          "sofa-ab43afe5f0646c7733b818b322b059ca",
+          "sofa-ac9f0e8c599394159efa9bb4f9c70b43",
+          "sofa-ae1a0fb9bd7ec3dc93b9308cad74e349",
+          "sofa-aff49cc664ef26952b1c54bb745c9419",
+          "sofa-b0534bf71e1c227b88463b14a0a6911e",
+          "sofa-b131a248c9289c101995dba5ddb66cf6",
           "sofa-b3698c0f9ec300d6ea51c6742d04114b",
+          "sofa-b3c0fb7c21a27d3a18802fa4e18baddc",
+          "sofa-b56b034b8406f4bb6704c3911569febf",
+          "sofa-b60bd16cbfae6f314ef73ac3f9dec7df",
           "sofa-b934d03aec19e50b41d3beed9b838575",
+          "sofa-ba09bd068eb96e905c540293191e55cf",
+          "sofa-ba9c5249d23c5eba1aea6a2e697ffb91",
+          "sofa-bb83cd318fed53486d70b5fcab5c0ce3",
+          "sofa-bd4bb33f4222302962ac3fc93b0a9a9d",
           "sofa-bdfc0d3df6162e05d0781a17cf61b87e",
-          "sofa-c064aa6daf01c5b16fd0f52881c0b111",
+          "sofa-be10d4b05490733581df5ac6c89c01a4",
+          "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
+          "sofa-c57e8fa0d4782c32da229c42b8492193",
+          "sofa-c5cbfbbac9f5732de2f36c5287dd0512",
+          "sofa-c69cfa26d7eb3ac78a16fc35b3836687",
+          "sofa-c6f5750605d55165b04c80d7a41a9577",
+          "sofa-c7d383c66a2e9e08326acc8bd93fdd27",
           "sofa-c90bac1efc42e20b3f524d1d4d35d12c",
           "sofa-c9e48054c069f770d81d8b67b37de712",
+          "sofa-cc8d69dc84ec3dc73990294158c9bc6a",
           "sofa-cca1b3cbf40852b555b334c826263426",
           "sofa-cd2d2b929d9bb74e04cf22781de854a4",
-          "sofa-d007bba4266561870d7fe68191d88d7a",
+          "sofa-cd48156820ba2fd160bacb12a0ca4943",
+          "sofa-cda57b8d4f1e70452e7dfb3e211b99a1",
+          "sofa-ce0f39a3b580de775e3e42db20fff612",
+          "sofa-cfbc7e288700b94ec15132c132279843",
           "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
           "sofa-d219d5c090860b3241232f55a1497a25",
           "sofa-d620278c199634e52399abd88fda0041",
+          "sofa-d85588ac61193158ab789c80a746580e",
           "sofa-db1d282a6b558a3e5a663cd0ee988183",
+          "sofa-dba5753cfd7da842753c938094072b20",
+          "sofa-dba7cfe6d13efeb0974ed1836c9e14c1",
+          "sofa-dd6edfcfd02b43298475d73c2d8ae1ea",
           "sofa-dd6f371dab37ca49c0e4f68e851183da",
+          "sofa-dd877781b283ec0e099587efd0a564f3",
+          "sofa-dddc522cfbe617538a528021ced5a9cd",
+          "sofa-ddf0360f1ccf8e00c545893ea58b1823",
+          "sofa-dee3f62774a5d1fa720ff20e3da0dfbc",
           "sofa-dfa6b160a2861d63b97bb9d06eb69d98",
+          "sofa-e0e7b3a9f6498ddb1c2d81a8d9d9d730",
+          "sofa-e1a546204a418a35ebf1d9b76636251c",
           "sofa-e28608143ee0f3f720468426a93ebdcd",
+          "sofa-e3b8544d9fc853afa4ea434c3e735567",
+          "sofa-e803c22895995334bf32162594d01715",
           "sofa-eac48b22227e7f74d349cf267281d755",
           "sofa-ecc24f79156586fb2cc11a36423193d8",
+          "sofa-ed1ac966a5e119fec3fb641955c60bb1",
+          "sofa-ed485678f605692629dea7e169d4006d",
+          "sofa-ed4d58f6f6f8f858b5f0afacf7961013",
           "sofa-f0a7e7481c6074b4182c8335df98ef86",
+          "sofa-f0fa35877f89e01eb2f8233aaf578085",
+          "sofa-f50daf7f44a0d5982987ea4bd5acde0a",
+          "sofa-f59d666d14ca914459843c3f17cff767",
           "sofa-f5a58820af7958c34ea3ef6744b75a07",
+          "sofa-f8ddfb41fd851641a08357dac7f54bac",
+          "sofa-fa1c81cf757f55c90bb5d4b02dfd9cfa",
+          "sofa-fa8043d5eb5a45a63ae970da3ff01d1d",
+          "sofa-fa9ad64c44f993a9cef61fc43c589581",
           "sofa-fb24c73c90fcba9e7b0a898642dcf410",
+          "sofa-fbc5ad2b4b64eecdc6f55fb6e1416f39",
+          "sofa-fbcde8fe4d00f50a209345b760a6ee53",
           "sofa-fbf5c39115bdc36b7e7460fa0fb12165",
+          "sofa-fd6156f1529516128a09b95b2ff6b004",
+          "sofa-ff530aa59aac92142b320f655c26662a",
+          "sofa-ff82e6a9fba1cfffd6b0d6fdfbe51718",
+          "sofa-fff020bb16fd42630a653eb1763167fe",
           "sofa-i2wvnpiur5h7gc2j",
+          "sofa-opgyuni3j4honlku",
           "sofa-pcuxytl6fn4kfsvo",
           "sofa-phvjmx43d6wvt5j3",
           "sofa-r5p7xudlrjadfbzo",
           "sofa-sy6llyqkxqbpvyzz",
-          "sofa-taacsu5w444lndkw"
+          "sofa-taacsu5w444lndkw",
+          "sofa-tkhutgyfeck3etgu"
         ],
-        "related": [
-          "sofa-17160c4a8dc91187cb462c95da4706cd"
-        ],
+        "related": [],
         "last_check": {
           "checks": [
             {
@@ -404,17 +548,106 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_init_defaults_limit_prompts_from_a_matching_prior_binding (tests.sofa.test_profile.ProfileTests.test_init_defaults_limit_prompts_from_a_matching_prior_binding)",
+                "ValueError: config/models/models.yaml does not list subquadratic/subq-savant-1.5 for pools.verification; choose a registered alias and rerun sofa init",
+                "ERROR: test_init_rejects_invalid_budget_limits_and_writes_nothing (tests.sofa.test_profile.ProfileTests.test_init_rejects_invalid_budget_limits_and_writes_nothing) (soft='20', hard='20')",
+                "ValueError: config/models/models.yaml does not list subquadratic/subq-savant-1.5 for pools.verification; choose a registered alias and rerun sofa init",
+                "ERROR: test_init_rerun_accepts_carried_limit_defaults (tests.sofa.test_profile.ProfileTests.test_init_rerun_accepts_carried_limit_defaults)",
+                "ValueError: config/models/models.yaml does not list subquadratic/subq-savant-1.5 for pools.verification; choose a registered alias and rerun sofa init",
+                "ERROR: test_init_rerun_empty_limit_answers_apply_the_carried_defaults (tests.sofa.test_profile.ProfileTests.test_init_rerun_empty_limit_answers_apply_the_carried_defaults)",
+                "ValueError: config/models/models.yaml does not list subquadratic/subq-savant-1.5 for pools.verification; choose a registered alias and rerun sofa init",
+                "ERROR: test_init_rerun_never_resizes_an_existing_ledger_pool (tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool)",
+                "ValueError: config/models/models.yaml does not list subquadratic/subq-savant-1.5 for pools.verification; choose a registered alias and rerun sofa init",
+                "ERROR: test_init_sizes_ledger_from_budget_binding (tests.sofa.test_profile.ProfileTests.test_init_sizes_ledger_from_budget_binding)",
+                "ValueError: config/models/models.yaml does not list subquadratic/subq-savant-1.5 for pools.verification; choose a registered alias and rerun sofa init",
+                "ERROR: test_sofa_workflow_is_selectable_by_init (tests.sofa.test_profile.ProfileTests.test_sofa_workflow_is_selectable_by_init)",
+                "ValueError: config/models/models.yaml does not list subquadratic/subq-savant-1.5 for pools.verification; choose a registered alias and rerun sofa init",
+                "ERROR: test_project_models_validates_daily_requests (tests.sofa.test_runner.AccountingTests.test_project_models_validates_daily_requests)",
+                "ValueError: openrouter models must be distinct aliases from the installed gateway catalog",
+                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+                "AssertionError: 1 != 0 : nter route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
+                "FAIL: test_strata_input_cap_is_pinned (tests.sofa.test_strata_price_pin_guard.StrataRatePinGuardTest.test_strata_input_cap_is_pinned)",
+                "AssertionError: 0.12 != 0.1 : strata routing prompt cap must stay 0.10 USD per million tokens",
+                "FAIL: test_strata_output_cap_is_pinned (tests.sofa.test_strata_price_pin_guard.StrataRatePinGuardTest.test_strata_output_cap_is_pinned)",
+                "AssertionError: 0.33 != 0.3 : strata routing completion cap must stay 0.30 USD per million tokens",
+                "FAILED (failures=10, errors=8, skipped=1)",
+                "FAIL: test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving (tests.sofa.test_controller_concurrency.WipPriorityDispatchTests.test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving)",
+                "AssertionError: 'item-pr' not found in {'item-protect': Worker(info={'step': 'implement.protect-tests', 'issue': 'item-protect', 'started_at': 1798150313.6162107, 'step_log': '/fast/tmpu1o_5jrc/planner.jsonl', 'model': 'subquadratic/subq-savant-1.5', 'mechanism': 'model'}, deadline=433846.729891653, retries=[], process=<MagicMock name='Popen()' id='123572005917696'>)}",
+                "FAIL: test_html_escapes_untrusted_text (tests.sofa.test_dashboard.DashboardTests.test_html_escapes_untrusted_text)",
+                "AssertionError: '&lt;script&gt;title&lt;/script&gt;' not found in '<!DOCTYPE html>\\n<html lang=\"en\">\\n<head>\\n<meta charset=\"utf-8\">\\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\\n<meta name=\"csrf-token\" content=\"EQdz9wwoRq4vXtuOD4kRaq7_0_CCIJHFfKLgk4T7NHs\">\\n<title>Sofa dashboard: chufu</title>\\n<link rel=\"stylesheet\" href=\"/assets/dashboard.css\">\\n</head>\\n<body data-tab=\"status\">\\n<header class=\"app-header\">\\n<div class=\"brand\"><div class=\"brand-mark\">S</div><div><h1>Sofa dashboard: chufu</h1><div class=\"brand-sub\">Lights-out software factory \u00b7 operator console</div></div></div>\\n<nav aria-label=\"Dashboard tabs\" style=\"flex:1 1 460px\">\\n<ul class=\"tabs\">\\n<li><a href=\"/\" aria-current=\"page\">System Status</a></li>\\n<li><a href=\"/inputs\">Inputs</a></li>\\n<li><a href=\"/in-progress\">In Progress</a></li>\\n<li><a href=\"/completed\">Completed Work</a></li>\\n<li><a href=\"/inbox\">Inbox</a></li>\\n<li><a href=\"/experiments\">Experiments</a></li>\\n<li><a href=\"/settings\">Settings</a></li>\\n</ul>\\n</nav>\\n<div class=\"header-tools\">\\n<span class=\"status-chip stopped\">controller status unavailable</span>\\n</div>\\n</header>\\n<div class=\"layout\">\\n<main>\\n<section class=\"metrics-grid\">\\n<div class=\"metric-card \"><div class=\"metric-label\">Components</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">no health data</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Work items</div><div class=\"metric-value\">1</div><div class=\"metric-sub\">all statuses in the store</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">In progress</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 waiting for input</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Runs done</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 failed all time</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Ledger spend</div><div class=\"metric-value\">$0.00</div><div class=\"metric-sub\">metered requests</div></div>\\n<div class=\"metric-card warn\"><div class=\"metric-label\">Remaining budget</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">provider budget not read yet</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Open alarms</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 silenced</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Open PRs</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">no open pull requests</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Throughput</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">done runs per active day</div></div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Controller controls</h2><div class=\"card-sub\">Lifecycle actions for the local controller. Reason is optional.</div></div></div><div class=\"controller-layout\">\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Start / Stop</h3><div class=\"card-sub\">Start launches a stopped controller; Stop drains it gracefully; this dashboard stays running.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"EQdz9wwoRq4vXtuOD4kRaq7_0_CCIJHFfKLgk4T7NHs\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\">\\n<button type=\"submit\" class=\"primary\" name=\"action\" value=\"start\">Start</button>\\n</div>\\n</form>\\n</div></div>\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Update</h3><div class=\"card-sub\">Drains the controller, deploys the latest build, restarts this dashboard, then starts the controller.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"EQdz9wwoRq4vXtuOD4kRaq7_0_CCIJHFfKLgk4T7NHs\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\"><button type=\"submit\" class=\"primary\" name=\"action\" value=\"update\">Update</button><button type=\"submit\" class=\"ghost\" name=\"action\" value=\"restart-dashboard\">Restart dashboard</button></div>\\n</form>\\n</div></div></div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Active steps</h2><div class=\"card-sub\">What is running right now: title, type and step.</div></div></div>\\n<div class=\"empty-state\">No active steps right now.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Recent runs</h2><div class=\"card-sub\">Newest ledger runs with titles instead of internal ids.</div></div></div>\\n<div class=\"empty-state\">No recent run rows recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Alarms</h2><div class=\"card-sub\">Severity, occurrence and silence state from alarm work items.</div></div><span class=\"badge good\">0 open</span></div>\\n<div class=\"empty-state\">No alarm records in the store.</div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Health</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Ledger Summary</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Pull Requests</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Items by Queue</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Item by next step</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n</main>\\n<div class=\"sidebar-column\">\\n<aside id=\"agent-panel\" class=\"agent-panel\" aria-label=\"Sofa Assistant sidebar\">\\n<div class=\"agent-head\"><div class=\"brand-mark\">AI</div><div><h2>Sofa Assistant</h2><div class=\"card-sub\">OpenCode sidebar bridge</div></div><span class=\"agent-status\" id=\"agent-status\"></span><button id=\"agent-reset\" type=\"button\" class=\"small ghost agent-reset\" title=\"Clear this conversation and start a fresh OpenCode session\">New session</button></div>\\n<div id=\"agent-context\" class=\"agent-context\">Syncing page context\u2026</div>\\n<div id=\"agent-messages\" class=\"agent-messages\"><div class=\"agent-empty\">Ask about the current page, findings, budgets or next steps. Sofa Assistant has full project access; control proposals need your confirmation.</div></div>\\n<div id=\"agent-working\" class=\"agent-working\" role=\"status\" aria-live=\"polite\" hidden><span class=\"spinner\" aria-hidden=\"true\"></span><span>Working on your prompt\u2026</span></div>\\n<form id=\"agent-form\" class=\"agent-form\"><textarea id=\"agent-input\" rows=\"2\" placeholder=\"Ask Sofa Assistant\u2026\" aria-describedby=\"agent-working\"></textarea><button id=\"agent-send\" type=\"submit\" class=\"primary agent-send\">Send</button></form>\\n</aside>\\n<section id=\"new-issue-card\" class=\"card new-issue-card\" aria-labelledby=\"new-issue-title\">\\n<div class=\"card-head\"><div><h2 id=\"new-issue-title\">New issue</h2><div class=\"card-sub\">File a trusted internal issue for intake. Duplicate wording attaches to the existing issue.</div></div></div>\\n<form id=\"new-issue-form\" class=\"new-issue-form\" data-new-issue-form method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"EQdz9wwoRq4vXtuOD4kRaq7_0_CCIJHFfKLgk4T7NHs\">\\n<input type=\"hidden\" name=\"action\" value=\"create-issue\">\\n<label><span class=\"field-label\">Title</span><input id=\"new-issue-title-input\" name=\"title\" maxlength=\"255\" required autocomplete=\"off\" placeholder=\"Short issue title\"></label>\\n<label><span class=\"field-label\">Description</span><textarea id=\"new-issue-description\" name=\"description\" rows=\"4\" required placeholder=\"What needs to change, and why?\"></textarea></label>\\n<div class=\"new-issue-actions\"><span class=\"new-issue-status\" data-new-issue-status role=\"status\" aria-live=\"polite\"></span><button id=\"new-issue-send\" type=\"submit\" class=\"primary\">Create issue</button></div>\\n</form></section>\\n</div>\\n</div>\\n<dialog id=\"item-popup\" class=\"item-popup\" aria-labelledby=\"item-popup-title\">\\n<div class=\"item-popup-head\"><div><div class=\"card-sub\" data-item-summary></div><h2 id=\"item-popup-title\" data-item-title>Item details</h2></div><button type=\"button\" class=\"item-popup-close\" data-item-close aria-label=\"Close item details\">\u00d7</button></div>\\n<div class=\"item-popup-body\">\\n<div class=\"item-popup-status\" data-item-status role=\"status\" aria-live=\"polite\"></div>\\n<div class=\"item-popup-grid\" data-item-fields></div>\\n<section><h3>Description</h3><pre data-item-description></pre></section>\\n<section><h3>Previous-step comments</h3><ul data-item-notes></ul></section>\\n<section class=\"item-popup-guidance\"><h3>Guidance and controls</h3>\\n<ul data-item-guidance></ul>\\n<form data-item-guidance-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"guidance\"><input type=\"hidden\" name=\"token\" value=\"EQdz9wwoRq4vXtuOD4kRaq7_0_CCIJHFfKLgk4T7NHs\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Comment or instruction for the next step boundary<textarea name=\"text\" rows=\"3\" required placeholder=\"Add guidance for this item\"></textarea></label><div class=\"item-popup-actions\"><button type=\"submit\" class=\"primary\">Add guidance</button><button type=\"button\" data-item-reopen>Reopen</button></div></form>\\n<form data-item-priority-form class=\"item-popup-inline\" method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"set-priority\"><input type=\"hidden\" name=\"token\" value=\"EQdz9wwoRq4vXtuOD4kRaq7_0_CCIJHFfKLgk4T7NHs\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Priority <select name=\"priority\"><option value=\"0\">0-urgent</option><option value=\"1\">1-high</option><option value=\"2\">2-normal</option><option value=\"3\">3-low</option><option value=\"4\">4-backlog</option></select></label><button type=\"submit\">Update priority</button></form>\\n<details class=\"item-popup-retro\"><summary>Request retrospective</summary><form data-item-retro-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"retrospective\"><input type=\"hidden\" name=\"token\" value=\"EQdz9wwoRq4vXtuOD4kRaq7_0_CCIJHFfKLgk4T7NHs\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Retrospective request <input name=\"reason\" required></label><label>Human retrospective <input name=\"human\"></label><button type=\"submit\">Request retrospective</button></form></details>\\n</section>\\n<section><h3>Linked items</h3><ul data-item-links></ul></section>\\n<section><h3>History</h3><div data-item-history></div></section>\\n<section><h3>Metadata</h3><pre data-item-metadata></pre></section>\\n</div></dialog>\\n<script src=\"/assets/chart.umd.min.js\"></script>\\n<script src=\"/assets/dashboard.js\"></script>\\n</body>\\n</html>\\n'",
+                "FAIL: test_the_touched_sensor_module_still_collects_and_passes (tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes)",
+                "AssertionError: False is not true : tests/sofa/test_dashboard.py must stay green",
+                "FAIL: test_every_catch_outside_git_is_a_pinned_form (tests.sofa.test_implement_git_catch_pin.CallersCatchOnlyTheRefusalChannel.test_every_catch_outside_git_is_a_pinned_form)",
+                "AssertionError: Lists differ: ['(Refused, OSError, ValueError)', '(Refus[42 chars]or)'] != []",
+                "FAIL: test_no_caller_widens_the_git_refusal_catch_to_raw_oserror (tests.sofa.test_implement_stamp_degrade.RefusedCallersStillDegrade.test_no_caller_widens_the_git_refusal_catch_to_raw_oserror)",
+                "AssertionError: Lists differ: ['except (Refused, OSError, ValueError, Ke[121 chars]r):'] != []",
+                "FAIL: test_build_keeps_recorded_provider_for_unknown_alias (tests.sofa.test_report_protection.ProviderRewriteTests.test_build_keeps_recorded_provider_for_unknown_alias)",
+                "AssertionError: 'recorded-gw' != 'openrouter'",
+                "FAIL: test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog (tests.sofa.test_report_protection.UpstreamProviderTests.test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog)",
+                "AssertionError: {'mistralai/mistral-5-flash': 'openrouter',[46 chars]ter'} != {'deepseek/deepseek-v4.1-flash-1214': 'open[49 chars]ter'}",
+                "FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim)",
+                "AssertionError: '5.0e-8' not found in \"# Operator-owned LiteLLM deployment. Run on the same host as Strata.\\nmodel_list:\\n  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).\\n  - model_name: mistralai/mistral-5-flash\\n    litellm_params:\\n      model: openrouter/mistralai/mistral-5-flash\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.\\n      # The routing cap below is configured headroom above the declared rate.\\n      input_cost_per_token: 8.4e-8\\n      output_cost_per_token: 2.4e-7\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          # The cheaper mistral/contributor endpoint is rejected by this account's\\n          # OpenRouter privacy policy; order the zero-data-retention endpoint and\\n          # leave enough price headroom for its $0.105/$0.30 list.\\n          order: [mistral/zdr]\\n          allow_fallbacks: false\\n          max_price: {prompt: 0.12, completion: 0.33}\\n    model_info:\\n      id: openrouter-mistralai-mistral-5-flash\\n\\n  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
+                "FAIL: test_strata_input_cap_is_pinned (tests.sofa.test_strata_price_pin_guard.StrataRatePinGuardTest.test_strata_input_cap_is_pinned)",
+                "AssertionError: 0.12 != 0.1 : strata routing prompt cap must stay 0.10 USD per million tokens",
+                "FAIL: test_strata_output_cap_is_pinned (tests.sofa.test_strata_price_pin_guard.StrataRatePinGuardTest.test_strata_output_cap_is_pinned)",
+                "AssertionError: 0.33 != 0.3 : strata routing completion cap must stay 0.30 USD per million tokens",
+                "FAILED (failures=11, errors=8)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 2644,
-                "passed": 2644
+                "total": 2866,
+                "passed": 2848,
+                "failed": 18
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_init_defaults_limit_prompts_from_a_matching_prior_binding",
+                "test_init_rejects_invalid_budget_limits_and_writes_nothing",
+                "test_init_rerun_accepts_carried_limit_defaults",
+                "test_init_rerun_empty_limit_answers_apply_the_carried_defaults",
+                "test_init_rerun_never_resizes_an_existing_ledger_pool",
+                "test_init_sizes_ledger_from_budget_binding",
+                "test_sofa_workflow_is_selectable_by_init",
+                "test_project_models_validates_daily_requests",
+                "test_the_full_unfiltered_suite_command_stays_green",
+                "test_strata_input_cap_is_pinned",
+                "test_strata_output_cap_is_pinned",
+                "test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving",
+                "test_html_escapes_untrusted_text",
+                "test_the_touched_sensor_module_still_collects_and_passes",
+                "test_every_catch_outside_git_is_a_pinned_form",
+                "test_no_caller_widens_the_git_refusal_catch_to_raw_oserror",
+                "test_build_keeps_recorded_provider_for_unknown_alias",
+                "test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog",
+                "test_strata_comment_keeps_rate_below_cap_with_no_equality_claim",
+                "test_strata_input_cap_is_pinned",
+                "test_strata_output_cap_is_pinned"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -451,10 +684,26 @@
           ],
           "passed": true
         },
-        "scope_expansions": [],
+        "scope_expansions": [
+          {
+            "path": "src/sofa/triggers.py",
+            "reason": "referee exception: Mypy blocks c9 on unannotated `entries` locals at src/sofa/triggers.py:649 and :701. Supplied diff touches only project_config.py and pair-guard tests. Two type-only fixes unblock required check; no guard failure shown.",
+            "step": "referee",
+            "head": "1464bf9a2b848ae0add8d4e09ce47476b82a68a0",
+            "at": "2026-12-24T21:59:37Z"
+          },
+          {
+            "path": "src/sofa/triggers.py",
+            "reason": "Referee allow_exception: annotate both `entries` locals (var-annotated) to unblock c9 mypy; no other change there, guards and refusal strings untouched.",
+            "step": "implement",
+            "head": "1464bf9a2b848ae0add8d4e09ce47476b82a68a0",
+            "at": "2026-12-24T22:08:21Z"
+          }
+        ],
         "guard_failure": "unit-tests: FAIL: test_binding_presence_tests_route_through_one_predicate_helper (tests.sofa.test_project_config_pair_guard.BindingPredicateSourcePin.test_binding_presence_tests_route_through_one_predicate_helper) | AssertionError: 0 != 1 | FAIL: test_refuse_helpers_are_single_raising_sites (tests.sofa.test_project_config_pair_guard.BindingPredicateSourcePin.test_refuse_helpers_are_single_raising_",
         "guard_repair_seen": [
-          "09ff957f75a0c0d9ee08567d467ad276de50b901f2f69d96cf2b8430ac09400d"
+          "09ff957f75a0c0d9ee08567d467ad276de50b901f2f69d96cf2b8430ac09400d",
+          "c472405af6519e6375f4e5ad9173dbf6671164b430a13c39e72bceeea4a60e25"
         ],
         "protection_head": "2eb930a17193020b0f5ce69044b3839dbcf83260",
         "test_inventory": [
@@ -3106,43 +3355,187 @@
         "test_inventory_revision": "2eb930a17193020b0f5ce69044b3839dbcf83260",
         "guards": [
           {
-            "criterion": "c10",
-            "path": "tests/sofa/test_project_config_pair_guard.py",
-            "case": "InitializeConfigLedgerBindingPairTest.test_ledger_refusal_message_names_the_delete_ledger_recovery",
-            "wrong_change": "the ledger-exists-but-binding-missing refusal stops naming the recovery: message reduced to the bare 'ledger exists but operator binding is missing' sentence with no delete-the-ledger and rerun-sofa-init instruction, leaving an interrupted init without an actionable way out",
-            "evidence": "mutation applied at src/sofa/project_config.py:_refuse_ledger_without_binding (message truncated to drop 'delete {db} and rerun sofa init'), the added case failed while the neighbouring message-assertion cases stayed green; mutation reverted and tree clean",
-            "mutation": {
-              "path": "src/sofa/project_config.py",
-              "old": "raise ValueError(f\"ledger exists but operator binding is missing; delete {db} and rerun sofa init\")",
-              "new": "raise ValueError(f\"ledger exists but operator binding is missing\")"
-            }
-          },
-          {
             "criterion": "c1",
             "path": "tests/sofa/test_project_config_pair_guard.py",
             "case": "InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding",
-            "wrong_change": "initialize_config proceeds past a ledger-present/binding-absent rerun (the filed silent-rebind defect), or raises only after writing, or lets the refusal text lose the ledger path, the 'ledger exists but operator binding is missing' wording or the rerun clause",
-            "evidence": "head run of the module: 7 cases, 0.9s; revert experiment replacing the _refuse_ledger_without_binding body with pass made this case fail; case also pins ledger bytes unchanged and no operator.json / project.json written"
+            "wrong_change": "initialize_config accepts a ledger-present/binding-absent rerun, silently rebinds or resizes the pool, or refuses only after writing operator.json or project.json",
+            "evidence": "Registered at head 2eb930a. Supplied helper-disabling revert experiment failed this case. Asserts refusal text, ledger path, rerun clause, unchanged ledger bytes, and no binding/project writes. Also carries c4. Recorded suite: 2644/2644 green.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "raise ValueError(f\"ledger exists but operator binding is missing; delete {db} and rerun sofa init\")",
+              "new": "return None"
+            }
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_project_config_pair_guard.py",
             "case": "GuardTests.test_ledger_missing_with_binding_refuses",
-            "wrong_change": "the binding-present/ledger-absent path returns success, or raises different text than the unchanged 'operator binding exists but ledger is missing; restore it before running'",
-            "evidence": "head run green; exact-equality assertion on the message plus assertFalse(db.exists()) and no project.json; supported by InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned"
+            "wrong_change": "the opposite binding-present/ledger-absent path returns success, creates a ledger, or changes the exact reviewed refusal `operator binding exists but ledger is missing; restore it before running`",
+            "evidence": "Boundary pin: green before and after by design. Registered at head. Exact message equality makes the declared message-shortening mutation fail. No revert discrimination claimed. Recorded suite: 2644/2644 green.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "raise ValueError(\"operator binding exists but ledger is missing; restore it before running\")",
+              "new": "raise ValueError(\"operator binding exists but ledger is missing\")"
+            }
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_profile.py",
             "case": "ProfileTests.test_sofa_workflow_is_selectable_by_init",
-            "wrong_change": "a normal fresh init stops creating the ledger at 1/1 from the answered pair or breaks the written workflow/config files",
-            "evidence": "green in the recorded 2640-case head suite; supported by InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair and GuardTests.test_both_present_init_completes"
+            "wrong_change": "fresh init drops the project.json write or leaves the written workflow unselectable; wrong Ledger.create sizing is separately caught by ProfileTests.test_init_sizes_ledger_from_budget_binding",
+            "evidence": "Boundary pin: green before and after by design. Registered at head. Declared mutation drops the trailing project.json write; load_workflow then fails in this case. Recorded suite: 2644/2644 green, replacing stale prior count 2640.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    write_json(path, cfg)\n    return path",
+              "new": "    return path"
+            }
+          },
+          {
+            "criterion": "c10",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "case": "InitializeConfigLedgerBindingPairTest.test_ledger_refusal_message_names_the_delete_ledger_recovery",
+            "wrong_change": "the ledger-without-binding refusal drops the delete-ledger recovery while retaining missing-binding, ledger-path, and rerun wording, leaving no delete instruction",
+            "evidence": "Case already present in supplied head diff and inventory; no duplicate edit. Declared mutation preserves path/rerun but drops delete, so assertIn(\"delete\") fails. Supplied earlier truncation experiment also failed this case and was reverted. docs/design/requirements.md recovery bullet remains separately pinned by tests/sofa/test_requirements_recovery_guard.py.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "raise ValueError(f\"ledger exists but operator binding is missing; delete {db} and rerun sofa init\")",
+              "new": "raise ValueError(f\"ledger exists but operator binding is missing; see {db}; rerun sofa init\")"
+            }
+          }
+        ],
+        "implement_head": "579d43efaa33a8ede460d8ae9e2142a1be230e73",
+        "corrections": 1,
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "src/sofa/project_config.py",
+              "excerpt": "ledger exists but operator binding is missing"
+            },
+            {
+              "id": "c2",
+              "path": "src/sofa/project_config.py",
+              "excerpt": "operator binding exists but ledger is missing; restore it before running"
+            },
+            {
+              "id": "c3",
+              "path": "tests/sofa/test_profile.py",
+              "excerpt": "def test_sofa_workflow_is_selectable_by_init"
+            },
+            {
+              "id": "c4",
+              "path": "src/sofa/project_config.py",
+              "excerpt": "_refuse_ledger_without_binding(db)"
+            },
+            {
+              "id": "c5",
+              "path": "src/sofa/project_config.py",
+              "excerpt": "(private/\"operator.json\").exists()"
+            },
+            {
+              "id": "c6",
+              "path": "src/sofa/project_config.py",
+              "excerpt": "if (private/\"operator.json\").exists():"
+            },
+            {
+              "id": "c7",
+              "path": "src/sofa/project_config.py",
+              "excerpt": "def _refuse_ledger_without_binding(db):"
+            },
+            {
+              "id": "c8",
+              "path": "src/sofa/project_config.py",
+              "excerpt": "_refuse_ledger_without_binding(db)"
+            },
+            {
+              "id": "c9",
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+            },
+            {
+              "id": "c10",
+              "path": "docs/design/requirements.md",
+              "excerpt": "to recover, delete .sofa/ledger.db and rerun sofa init"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "src/sofa/project_config.py",
+            "excerpt": "ledger exists but operator binding is missing"
+          },
+          {
+            "id": "c2",
+            "path": "src/sofa/project_config.py",
+            "excerpt": "operator binding exists but ledger is missing; restore it before running"
+          },
+          {
+            "id": "c3",
+            "path": "tests/sofa/test_profile.py",
+            "excerpt": "def test_sofa_workflow_is_selectable_by_init"
+          },
+          {
+            "id": "c4",
+            "path": "src/sofa/project_config.py",
+            "excerpt": "_refuse_ledger_without_binding(db)"
+          },
+          {
+            "id": "c5",
+            "path": "src/sofa/project_config.py",
+            "excerpt": "(private/\"operator.json\").exists()"
+          },
+          {
+            "id": "c6",
+            "path": "src/sofa/project_config.py",
+            "excerpt": "if (private/\"operator.json\").exists():"
+          },
+          {
+            "id": "c7",
+            "path": "src/sofa/project_config.py",
+            "excerpt": "def _refuse_ledger_without_binding(db):"
+          },
+          {
+            "id": "c8",
+            "path": "src/sofa/project_config.py",
+            "excerpt": "_refuse_ledger_without_binding(db)"
+          },
+          {
+            "id": "c9",
+            "path": "pyproject.toml",
+            "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+          },
+          {
+            "id": "c10",
+            "path": "docs/design/requirements.md",
+            "excerpt": "to recover, delete .sofa/ledger.db and rerun sofa init"
+          }
+        ],
+        "last_correction": "check-build failed: unit-tests: ERROR: test_init_defaults_limit_prompts_from_a_matching_prior_binding (tests.sofa.test_profile.ProfileTests.test_init_defaults_limit_prompts_from_a_matching_prior_binding) | ValueError: config/models/models.yaml does not list subquadratic/subq-savant-1.5 for pools.verification; choose a registered alias and rerun sofa init | ERROR: test_init_rejects_invalid_budget_limits_and_writes_not",
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 2 reached: check-build failed: types: src/sofa/triggers.py:649: error: need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\") [var-annotated] | src/sofa/triggers.py:701: error: need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\") [var-annotated]"
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Mypy blocks c9 on unannotated `entries` locals at src/sofa/triggers.py:649 and :701. Supplied diff touches only project_config.py and pair-guard tests. Two type-only fixes unblock required check; no guard failure shown.",
+            "instruction": "Annotate both `entries` locals in src/sofa/triggers.py from adjacent usage, make no other changes there, preserve every guard and refusal string, then rerun criterion c9.",
+            "allowed_paths": [
+              "src/sofa/triggers.py"
+            ],
+            "criteria_changed": false,
+            "request": "Correction limit 2 reached: check-build failed: types: src/sofa/triggers.py:649: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated] | src/sofa/triggers.py:701: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated]",
+            "at": "2026-12-24T21:59:37Z"
           }
         ]
-      }
+      },
+      "research_carry": "- `sed -n '1,90p' src/sofa/project_config.py; sed -n '330,640p' src/sofa/project_config.py` -> \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\" import getpass import hashlib import json import os import re import shutil import tempfile from pathlib import Path from urllib.parse import urlsplit from .gateway import local_json LIB = Path(__file__).resolve().parents[1] INSTALLED = LIB.parent.name == \"libexec\" SHARED = LIB.parents[1] / \"sha\n- `ls -l tests/sofa/test_project_config_pair_guard.py tests/sofa/test_operator_json_directory_binding.py tests/sofa/test_project_config_pair_order.py tests/sofa/test_profile.py 2>&1; grep -n \"def test_.*init\\|initialize_config\\|Ledger\" tests/sofa/test_profile.py | head -100; sed -n '1,180p' tests/sofa/test_chufu_init_budget_guard.py` -> ls: cannot access 'tests/sofa/test_project_config_pair_guard.py': No such file or directory ls: cannot access 'tests/sofa/test_operator_json_directory_binding.py': No such file or directory ls: cannot access 'tests/sofa/test_project_config_pair_order.py': No such file or directory -rw------- 1 1000 1000 22893 Dec 24 07:39 tests/sofa/test_profile.py 38: def test_sofa_workflow_is_selectable_by_init(\n- `grep -n -A16 -B3 '\\[tool.ruff.lint\\]\\|\\[tool.mypy\\]' pyproject.toml; grep -R -n -A10 'project_checks' config/process src/sofa/baseline.py | head -100; git rev-parse --verify --quiet origin/sofa/task-sofa-e524306954749bea791d98c02b34497e || true` -> 6-# `l` loop names and `lambda` assignments are used on purpose throughout) and everything merely stylistic; 7-# line length is not enforced. 8-[tool.ruff] 9:# Keep this table and [tool.ruff.lint] free of ignore, exclude and per-file-ignores 10-# keys, and keep any ruff.toml or .ruff.toml out of subdirectories: ruff resolves 11-# the nearest config for each checked file, so either one would narrow\n- `LOGNAME=operator PYTHONPATH=src python -m unittest tests.sofa.test_profile -v` -> test_both_project_profiles_validate_and_bind_skills (tests.sofa.test_profile.ProfileTests.test_both_project_profiles_validate_and_bind_skills) ... ok test_chufu_workflow_customizes_the_default_by_reference (tests.sofa.test_profile.ProfileTests.test_chufu_workflow_customizes_the_default_by_reference) ... ok test_init_defaults_limit_prompts_from_a_matching_prior_binding (tests.sofa.test_profile.Prof\n- `sed -n '1,215p' tests/sofa/test_profile.py; grep -n -A14 '^project_checks:' config/process/process.sofa.yaml; git rev-parse HEAD` -> \"\"\"Process profiles: the Chufu experiment (`mvp`) and the Sofa-native self-hosting process (`sofa`) both load, validate and resolve their bound skills; project workflows extend a shared default instead of copying it.\"\"\" import json import unittest from pathlib import Path from sofa.baseline import APPLICATION, CHECKS from sofa.profile import (load_profile, project_check_commands, project_checks, r\n- `search_issues` -> \n- `TMPDIR=/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-25f25a8bfb62434ab0b61cfa7d3d5345-0/sofa-opencode-v2/tmp/opencode LOGNAME=operator PYTHONPATH=src python -m unittest tests.sofa.test_profile -v` -> test_both_project_profiles_validate_and_bind_skills (tests.sofa.test_profile.ProfileTests.test_both_project_profiles_validate_and_bind_skills) ... ok test_chufu_workflow_customizes_the_default_by_reference (tests.sofa.test_profile.ProfileTests.test_chufu_workflow_customizes_the_default_by_reference) ... ok test_init_defaults_limit_prompts_from_a_matching_prior_binding (tests.sofa.test_profile.Prof"
     }
   },
   "acceptance_criteria": "create repo with .sofa/ledger.db via Ledger.create(db,1,1), no operator.json in state dir; call initialize_config(repo,'sofa') with mocked prompts -> ValueError whose text contains `ledger exists but operator binding is missing`; no operator.json written",
   "master_sha256": "2b6e4944a457644643f378e3a94b2674ed7fa9d6b59fdd8edc2fe61d42c68469",
-  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nSofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step implement.implement exited 1; attempt 2/3, queued for retry\nSofa step implement.implement exited 1; attempt 3/3, held for inspection\nPlanning paused: Refused: context threshold reached; deferred 1; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 2; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 3; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 4; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 5; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 6; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 7; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 8; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 9; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 10; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 11; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 12; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 13; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 14; no retry charged"
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nSofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step implement.implement exited 1; attempt 2/3, queued for retry\nSofa step implement.implement exited 1; attempt 3/3, held for inspection\nPlanning paused: Refused: context threshold reached; deferred 1; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 2; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 3; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 4; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 5; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 6; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 7; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 8; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 9; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 10; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 11; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 12; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 13; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 14; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 15; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 16; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 17; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 18; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 19; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 20; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 21; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 22; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 23; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 24; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 25; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 26; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 27; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 28; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 29; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 30; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 31; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 32; no retry charged\nProvider fault (provider_configuration): provider configuration: model unavailable before inference: gateway refused the request before inference: HTTP 404; deferred 33; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: operator.json; deferred 34; no retry charged\nPlanning failure; released for a fresh attempt 1/3: Sofa step operations-planning.define-done exited 1; policy: rerun\nSofa step operations-planning.define-done exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: edits must be an array of path/old/new string objects. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was rejected: no-op acknowledgement is missing done criteria: c1, c10, c2, c3, c4, c5, c6, c7, c8. Return the whole answer again.; deferred 5; no retry charged\nPlanning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Sofa step interrupted: deadline exceeded; deferred 2; no retry charged"
 }

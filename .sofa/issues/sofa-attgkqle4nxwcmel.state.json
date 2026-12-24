@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "id": "sofa-attgkqle4nxwcmel",
+  "rev": 10,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T21:19:56Z",
+  "closed": {
+    "at": "2026-12-24T09:27:08Z",
+    "reason": "Duplicate of sofa-vrbcms2qsmy5csdr: Both ask single typed pin accessor owning field set and JSON decode. Item verified json.loads pin sites: src/diwan/__init__.py:367,399,410,468,472,487,532; raw test mutation tests/sofa/test_ledger_wedge_sweep.py:267-269. Candidate sofa-vrbcms2qsmy5csdr expects same accessor at same ~7 sites, same file. Extra ask: test malformed-pin writer and migrate wedge test; additive detail, one fix resolves both. Rejected sofa-2ht2c5dnx4uukbde (parse cost focus), sofa-pukvp4juahhb46mr (Refused on corrupt JSON, different fix), sofa-car7a4jgq4lwallw (broad read accessors)."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "00d6604b9522de1463bd25ffbc5dd304c30cdd76d458a1996dc91860b7f465b2"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "ledger-pin-shape-no-accessor"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "ledger-pin-shape-no-accessor",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "medium",
+        "observed": "Pin field names and encoding are re-encoded at every read/write site and in tests; unknown keys silently default.",
+        "expected": "A single typed pin accessor (e.g. Ledger.pin(run) -> normalized dict with defaults, plus a test helper to write a malformed pin) owns the field set and encoding, so tests mutate through it and behaviour assertions do not depend on the JSON column format.",
+        "evidence": "tests/sofa/test_ledger_wedge_sweep.py:test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep runs db.execute('SELECT pin FROM runs WHERE id=?'), json.loads, mutates stored['item']/['family'] and UPDATEs the column; Ledger itself decodes pins at ~7 sites (begin_request, admit, defer_local_attempt, retire_local_attempt x2, settle) with ad-hoc json.loads.",
+        "sensor": "unittest tests/diwan/test_ledger_prior_runs.py tests/sofa/test_ledger_wedge_sweep.py",
+        "suggested_change": "Introduce a small Pin value object (parse/encode, attribute access with explicit defaults) used by all ledger decode sites, and expose a test-only malformed-pin writer; migrate the wedge-sweep test to it.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/sofa/test_ledger_wedge_sweep.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "expected": "A single typed pin accessor (e.g. Ledger.pin(run) -> normalized dict with defaults, plus a test helper to write a malformed pin) owns the field set and encoding, so tests mutate through it and behaviour assertions do not depend on the JSON column format.",
+        "observed": "Pin field names and encoding are re-encoded at every read/write site and in tests; unknown keys silently default.",
+        "command": "unittest tests/diwan/test_ledger_prior_runs.py tests/sofa/test_ledger_wedge_sweep.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Callers and tests reach into the stored pin JSON directly (json.loads of runs.pin, UPDATE runs SET pin=?). That dependency on the encoded column format is what makes tests such as the malformed-pin wedge case and the settle identity checks need to know storage layout; a typed accessor would let tests assert behaviour rather than bytes."
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter: pin JSON decoded ad-hoc at many Ledger sites; tests mutate runs.pin raw. Verified in src/diwan/__init__.py: no Pin type; json.loads of runs.pin at defer_local_attempt, retire_local_attempt (two reads, one guarded), begin_request (two parses: routes, allowance), classifier route check, admit/settle paths, plus CLI ~line 680 and liveness reader selecting runs.pin. Field names item/family/step/routes/allowance/classifier_slot/recovery_event used inline. tests/sofa/test_ledger_wedge_sweep.py:test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep reads SELECT pin, json.loads, overwrites stored['item']/['family'] with list/dict, UPDATE runs SET pin=?; tests/sofa/test_reserved_with_pending_reader.py and tests/sofa/step_conformance.py also json.loads pin columns. No behaviour change requested; internal shape centralization. Sensor file tests/diwan/test_ledger_prior_runs.py is absent in checkout, so mentioned sensor command cannot be run as given; suite is tests/sofa/test_ledger_wedge_sweep.py. Not run: tests not executed in this step.",
+      "step_runs": [
+        "00625ac3568a4a8991bc677543cecf4b",
+        "b33a1feb488a4dab9b42d90f01839dbd"
+      ],
+      "last_step_run": "932af1e17a834c38a1a7ebf91e73228e",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Both ask single typed pin accessor owning field set and JSON decode. Item verified json.loads pin sites: src/diwan/__init__.py:367,399,410,468,472,487,532; raw test mutation tests/sofa/test_ledger_wedge_sweep.py:267-269. Candidate sofa-vrbcms2qsmy5csdr expects same accessor at same ~7 sites, same file. Extra ask: test malformed-pin writer and migrate wedge test; additive detail, one fix resolves both. Rejected sofa-2ht2c5dnx4uukbde (parse cost focus), sofa-pukvp4juahhb46mr (Refused on corrupt JSON, different fix), sofa-car7a4jgq4lwallw (broad read accessors).",
+        "compared": [
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-uzki6545icvlhump",
+          "sofa-vrbcms2qsmy5csdr",
+          "sofa-wo3xfopd7qfnaazg",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zedvkaez6qp2t7jq"
+        ]
+      },
+      "duplicate_of": "sofa-2ht2c5dnx4uukbde"
+    }
+  },
+  "master_sha256": "73d7944416ec270302c732c094f290dce8185407204208b991887d111ac2f8f8"
+}

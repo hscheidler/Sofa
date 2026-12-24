@@ -1,23 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-aganeuzzvn2altue",
-  "rev": 29,
+  "rev": 34,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "157122b644359fcf655510a2",
-    "expires": 1798089783.1401796
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-enhancements",
     "sofa:step-pending",
     "sofa:deferred:enhancement.design:1",
-    "sofa:deferred:enhancement.classify:1",
-    "sofa:next-define-done"
+    "sofa:deferred:enhancement.classify:1"
   ],
-  "updated": "2026-12-24T04:24:15Z",
+  "updated": "2026-12-24T05:45:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -28,7 +22,7 @@
         "entry_sha256": "db08e671b960726b31ef70d7cd177576f5bfdd6c0750455451d047221131c5d1"
       },
       "work_class": "enhancement",
-      "next_step": "define-done",
+      "next_step": "planned",
       "origin": {
         "kind": "retrospective-review",
         "memories": [
@@ -61,15 +55,17 @@
         "a66d0798df0645c49c2c5dcb87e24f7f",
         "5db2655f0dfb4917a31adeedcfa36341",
         "4f714494448f4864b28f155c1700a0f5",
-        "857e14930bd84aa2a8be8397504fba8e"
+        "857e14930bd84aa2a8be8397504fba8e",
+        "4aace8726ab9419b8c8a33832ea96d91",
+        "65cdff0390e54e45b67647119e0c427f"
       ],
-      "last_step_run": "41fad5834dcf46128936e92a910c927c",
+      "last_step_run": "ca33f32fe5764a8da6c8cb070b6c7428",
       "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
       "scope_check": {
         "in_scope": true,
         "reason": "Item targets Sofa's own search_issues/dedupe candidate projection. Source owns search_row (src/sofa/runner.py:925) with 800-char SEARCH_TEXT_CAP truncation and pool_row (src/sofa/planning.py:336). Adding structured previews and filters changes behaviour Sofa owns, as same-area items sofa-szren4556iwekzdf and sofa-7yxswncpy6ufu2ft show. No scope change needed."
       },
-      "design": "Chosen approach: keep search_row and pool_row contracts; add structured metadata.\n\nParts.\n- planning.py pool_row: keep exact POOL_KEYS. Add symbol, touchpoints, parent, links projection in a new helper pool_meta(row) reading metadata.sofa: symbol (str), touchpoints (list[str] paths), parent (str via storage.issue_parent), links (list of {type,target} cut at SEARCH_LIST_CAP).\n- planning.py step_context _pool entries: attach meta keys beside POOL_KEYS (type, links already there; add symbol, touchpoints, parent) when present. POOL_KEYS unchanged; test_pool_row still asserts set(pool_row)==POOL_KEYS.\n- runner.py search_row: add fields symbol, touchpoints, parent, plus bounded links (already capped 20). Keep description[:800], labels[:20], links[:20], existing 9 keys. New key set: id,title,description,path,labels,status,closed_at,type,links,symbol,touchpoints,parent. touchpoints capped 20, each str[:256]. parent str[:128]. symbol str[:128].\n- runner.py search(): add optional filter args summary=None|'compact'|'full', touchpoint=None, symbol=None, parent=None, link_target=None, related_to=None.\n  * summary='compact' returns rows without description (or description cut to 160) to keep payload small; default 'full' preserves current 800-char rows.\n  * touchpoint=path selects rows whose path==path OR path in touchpoints.\n  * symbol=s substring match on symbol (casefold).\n  * parent=id selects rows with parent==id or link target==id.\n  * link_target=id selects rows whose links have target id.\n  * related_to=id selects rows linked to/from id or same parent.\n  * filters combine with AND; all predicates run over the same _pool, result sorted by id, up to 100, total/truncated/window_seconds envelope unchanged.\n  * batched summaries: summary='compact' with no path/labels/closed ranks nothing; returns up to 100 compact rows (id,title,path,symbol,touchpoints,status,parent,links types). Agent filters first, reads full rows only for shortlisted ids.\n- research.py SEARCH function schema/description: document new optional args; validate touchpoint/symbol/parent/link_target/related_to (str, nonempty, <=256, no NUL), summary in {compact,full}. Refusals use _SEARCH_ARGS prefix.\n- research.py allowed set extended; query or one metadata filter required for ranked vs filtered branch.\n\nAlternatives rejected.\n- Add metadata columns to POOL_KEYS or pool_row: breaks test_pool_row exact-set assertion and test_research_search_filters PoolSeam, which pin pool_row==POOL_KEYS. Metadata rides beside base keys in step_context, mirroring the existing type/links precedent (planning.py comment lines 463-470).\n- Changedescription truncation or remove description: breaks C2 guard (description<=800, links/labels<=20) and SearchRowsProjectTheFullPoolMetadata. Keep 800; compact summary is opt-in.\n- Embed metadata as JSON in prompt candidate rows: forces agent parsing and bloats token budget; structured tool fields filter server-side in one call.\n\nUser experience.\n- Agent calls search_issues(summary='compact') \u2192 compact preview list; then search_issues(touchpoint='src/sofa/planning.py') or related_to=id \u2192 shortlist; then full row by query/path. States: empty (total=0,truncated=false), loading n/a (sync tool call), error (Refused with field rule), partial (truncated=true,total>100), happy path. Compared with GitHub search qualifiers (repo:path:, is:, linked:).\n\nSecurity.\n- Inputs are model tool args: validate types, length caps, NUL-free; filters are pure in-memory string equality/substring over already-trusted local pool, no shell/SQL/network. Substring match in Python avoids regex DoS. Output bounded: 100 rows, lists <=20, strings capped. No secrets involved.\n\nPerformance.\n- Pool 80-190 rows; each filter pass O(n) string compare, <1ms. Compact rows cut payload per row from ~800 to <200 chars. Degrades: huge pool capped at 100 rows with total/truncated envelope; empty pool returns [].\n\nAssumptions.\n- Store rows flatten metadata.sofa fields symbol/touchpoints/parent onto records or metadata; classify supplies symbol mentally? Explicit: symbol field may be absent on existing records; design returns null/[] gracefully, so symbol filter matches none until records carry it.\n- Existing candidate prompt in dedupe uses shortlist (planning.py:299) with 3 keys id,title,description; unchanged unless explicitly extended; this item targets search_issues tool surface.\n\nRequirement reconciliation.\n- expose path,symbol,touchpoint,status,parent,link metadata: met via search_row + pool_meta.\n- filtering/batched summaries: met via new search_issues args and compact summary.\n- preserve match fields and truncation: met, 9 keys and caps unchanged.\n- 'fewer searches than manual scanning': met via server-side filters; dedupe prompt candidates left unchanged unless follow-up.\n\nUnknowns: schema doesn't prove records already carry symbol/touchpoints on pool rows (step_context only copies type/links); implementation must populate from metadata in step_context and tolerate absent fields.",
+      "design": "Chosen approach: extend the existing search_issues projection and pool metadata additively; keep POOL_KEYS and all existing caps and match fields.\n\nParts.\n- src/sofa/planning.py pool_row: unchanged, still projects exactly POOL_KEYS = {id,title,description,path,labels,status,closed_at}. Add helper pool_meta(row) reading metadata.sofa: symbol (str or None), touchpoints (list[str]), parent (str via storage.issue_parent(row) or metadata), links (list[{type,target}]).\n- src/sofa/planning.py step_context: when building each _pool entry from pool_row(r), attach type and links as today, plus symbol, touchpoints and parent from metadata when present. Absent metadata yields missing/empty values, never an error. This mirrors the existing type/links precedent beside POOL_KEYS.\n- src/sofa/runner.py search_row: keep id,title,description,path,labels,status,closed_at,type,links with description[:SEARCH_TEXT_CAP] (800), labels[:SEARCH_LIST_CAP] (20), links[:SEARCH_LIST_CAP] (20). Add symbol (str[:128] or None), touchpoints (list of str[:256], max SEARCH_LIST_CAP), parent (str[:128] or None). New key set: id,title,description,path,labels,status,closed_at,type,links,symbol,touchpoints,parent.\n- src/sofa/runner.py tracker_for.search and its SearchResults envelope: keep query, path, labels, closed, closed_within_seconds behaviour. Add optional summary, touchpoint, symbol, parent, link_target, related_to. summary default 'full' keeps current rows; summary='compact' omits description (or caps it at 160) to shrink batches. touchpoint selects rows where row path or any touchpoint equals the value. symbol is a case-insensitive substring match on symbol. parent selects rows whose parent equals the id or whose links target the id. link_target selects rows with a link whose target equals the id. related_to selects rows linked to/from the id or sharing the id's parent. Filters combine with AND, run over the same _pool, keep sort by id, the 100-row cap, total, truncated = total > 100, window_seconds and _shown updates unchanged. A metadata filter (touchpoint/symbol/parent/link_target/related_to) selects directly like path/labels instead of ranking by wording.\n- src/sofa/research.py SEARCH function schema/description: document optional summary, touchpoint, symbol, parent, link_target, related_to. Validation: summary in {full, compact}; string filters nonempty, <=256 chars, no NUL, correct type; unknown keys still refused. Refusals keep the 'invalid search_issues arguments' prefix via _refuse. Allowed set extended.\n- tests: extend tests/sofa/test_candidate_preview.py (new) and existing tests/sofa/test_research_search_filters.py guards; add pool metadata cases in tests/sofa/test_planning_pool.py or tests/sofa/test_pool_row.py without weakening exact POOL_KEYS assertions.\n\nAlternatives rejected.\n- Add symbol/touchpoints/parent to POOL_KEYS or pool_row: breaks tests/sofa/test_pool_row.py exact equality set(pool_row(record)) == POOL_KEYS and PoolSeam in tests/sofa/test_research_search_filters.py; metadata rides beside base keys in step_context like type/links.\n- Change the 800-char description truncation or drop description from the default row: breaks the existing truncation contract pinned by tests/sofa/test_research_search_filters.py (description <= 800); compact summary is opt-in and default full rows stay byte-compatible.\n- Embed metadata as JSON inside description text or prompt rows: forces agents to parse prose and bloats prompts; structured fields support server-side filtering and compact batches.\n\nBoundaries.\n- Existing search defaults and every existing key/type/order-independent value in search_row are unchanged.\n- POOL_KEYS and pool_row stay identical; shortlist() in src/sofa/planning.py keeps returning only id,title,description for dedupe prompt candidates.\n- Search envelope and all caps unchanged: 100 rows cap, SEARCH_LIST_CAP=20, SEARCH_TEXT_CAP=800, window_seconds semantics, _shown tracking, closed=only/exclude behaviour.\n- Records lacking symbol/touchpoints/parent return None/[] gracefully; no store migration is required.\n\nSecurity/performance: model-supplied filter args are validated (type, nonempty, length <=256, no NUL); matching is plain Python equality/substring over an in-memory pool (no regex, shell, SQL or network). Output stays bounded (100 rows, lists <=20, strings capped). Pool of 80-190 rows makes filtering O(n) trivial.\n\nUser experience: search_issues(summary='compact') returns compact metadata previews; search_issues(touchpoint='src/sofa/planning.py') or symbol='pool_row' or related_to='sofa-...' shortlists candidates; full rows then fetched only for shortlisted ids. Empty pool returns matches=[] total=0 truncated=false; over 100 returns truncated=true. Error states return Refused with the argument rule.\n\nRequirement reconciliation: path/symbol/touchpoint/status/parent/links exposed in structured rows (pool_meta + search_row); filtering and batched compact summaries via new search args; existing match fields and truncation preserved; repo build and full unittest suite must stay green.",
       "research_carry": "- `cd /source && sed -n '900,980p' src/sofa/runner.py && echo ===SEARCHFN=== && sed -n '1100,1200p' src/sofa/runner.py` -> if row[\"state\"] != \"publishing\": raise Refused(\"run has no durable completion\") pin = json.loads(row[\"pin\"]) traces.publish(row, ledger.usage(run)) args = (row[\"item\"], run, pin.get(\"claim_actor\", \"sofa-\" + run), row[\"trace\"], pin, json.loads(row[\"output\"])) store.project_step(*args) ledger.published(run) class SearchResults(list[dict[str, object]]): \"\"\"Search hits plus the envelope fields the mod\n- `cd /source && sed -n '300,370p' src/sofa/planning.py && echo ===CTX=== && sed -n '440,500p' src/sofa/planning.py && echo ===RES=== && sed -n '1,120p' src/sofa/research.py` -> \"\"\"The pool entries most similar to the item (TF-IDF cosine), nearest first. Comparing one item against every open issue is a 30k-token prompt that the local model cannot answer within a step. Duplicates share names and wording, so the closest few are the ones worth showing the model. \"\"\" def counts(r): return Counter(re.findall(r\"[a-z0-9_]{3,}\", (r[\"title\"] + \" \" + r[\"description\"]).lower())) doc\n- `cd /source && ls tests/sofa && echo ===GREP=== && grep -rn \"search_row\\|pool_row\\|POOL_KEYS\\|SEARCH_LIST_CAP\" tests/sofa | head -40 && echo ===GIT=== && git log --oneline -3` -> __init__.py controller_conformance.py delivery_conformance.py experiment_conformance.py m12_sandbox.py m13_sandbox.py m14_real_probe.py m14_sandbox.py m15_sandbox.py m16_sandbox.py opencode_conformance.py planning_conformance.py project_conformance.py project_planner_conformance.py recovery_conformance.py step_conformance.py store_conformance.py test_4a_inbox_conformance_pins.py test_absent_block_\n- `search_issues` -> \n- `cd /source && sed -n '400,470p' tests/sofa/test_research_search_filters.py && echo ===FILTERS=== && sed -n '1,120p' tests/sofa/test_research_search_filters.py && echo ===CALLC=== && grep -rn \"search(\" src/sofa/runner.py src/sofa/gateway.py | head -20 && echo ===REG=== && grep -rn \"search_issues\" src/sofa/*.py | head -30` -> # The offered research toolset is the tracker search beside the source # reader and the memory reader. C6's expected list adds read_issue, # which no research step here can offer: research.py declares exactly # these three tool shapes, so the fourth name is a deciding question # for the design step, not a pin this code base could satisfy. offered = [INSPECT[\"function\"][\"name\"], SEARCH[\"function\"][\n- `cd /source && sed -n '120,210p' src/sofa/research.py && echo ===CALLER=== && grep -rn \"def search\\|search_row\\|pool_row\" src/sofa/*.py | head -40` -> labels = args.get(\"labels\") if labels is not None: if not isinstance(labels, list): raise _refuse(\"labels\", \"must be a list\") if len(labels) > 8: raise _refuse(\"labels\", \"over 8 elements\") for label in labels: if not isinstance(label, str): raise _refuse(\"labels\", \"element must be a string\") if not label.strip(): raise _refuse(\"labels\", \"element empty after stripping\") if len(label) > 128: raise _\n- `cd /source && grep -rn '\"touchpoints\"\\|\\btouchpoints\\b\\|\"symbol\"' src/sofa/planning.py src/sofa/runner.py src/sofa/storage.py | head -20; echo ===TESTS===; sed -n '50,80p' tests/sofa/test_planning_pool.py; echo ===POOLROW===; sed -n '1,80p' tests/sofa/test_pool_row.py; echo ===SEARCHSCHEMA===; grep -rn \"POOL_KEYS\" src/sofa/*.py` -> src/sofa/planning.py:57: \"code area as this task; may be empty), touchpoints (array of repo-relative paths for the \" src/sofa/planning.py:117: \"(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). \" src/sofa/planning.py:607: files = set(seq(t.get(\"touchpoints\"), \"touchpoints\")) src/sofa/planning.py:698: *(t.get(\"touchpoints\") or []))] src/sofa/planning.py:781\n- `cd /source && grep -rn \"LINK_TYPES\\|target_id\\|\\\"target\\\"\" src/sofa/storage.py | head -25; echo ===PARENT===; grep -rn \"def issue_parent\\|def _links\\|links\" src/sofa/storage.py | head -25; echo ===PRIORITY===; grep -rn \"value_threshold\" src/sofa/*.py | head -5` -> 88: target = edge.get(\"target\") 178: target = edge.get(\"target\") 266: links = [{\"type\": d[\"type\"], \"target\": d[\"target_id\"]} for d in fields.pop(\"dependencies\", []) or []] 445: or by_id.get(edge[\"target\"], {\"status\": \"closed\"}).get(\"status\") == \"closed\" 471: wanted = {edge[\"target\"] for edge in self.tracker.links(target) if edge.get(\"type\") == \"blocks\"} ===PARENT=== 74:def issue_parent(row): 86: f",
       "remediation": {
         "held_release": {
@@ -97,7 +93,192 @@
         "source_trust": "confirmed-in-code",
         "value": "search_issues/pool candidates expose only id,title,description,path,labels,status,closed_at,type,links (SEARCH_LIST_CAP=20, SEARCH_TEXT_CAP=800 in src/sofa/runner.py:921-935; pool_row/POOL_KEYS in src/sofa/planning.py:333-346). Agents must scan 80-190 descriptions to find symbol/touchpoint/parent overlap. Adding structured previews and optional filters gives direct benefit to Sofa's own search/dedupe workflow."
       },
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "done_criteria": [
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa commands (lint: 'python -m ruff check .', types: 'python -m mypy src/sofa src/ottoman src/diwan', unit-tests: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\")",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0: ruff lint and mypy type-check pass, full unfiltered unittest suite passes with zero failures and no new ruff/mypy diagnostic (project checks from config/process/process.sofa.yaml project_checks.sofa commands).",
+          "id": "C1-build-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_pool_row.py (tests asserting set(pool_row(rec)) == POOL_KEYS) and src/sofa/planning.py POOL_KEYS/pool_row",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_pool_row -v",
+          "expected": "Exit 0, all tests pass. pool_row stays exactly POOL_KEYS = {id,title,description,path,labels,status,closed_at}; no key added or renamed.",
+          "id": "C2-pool-keys-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (Envelope, PathFilter, PoolSeam, ClosedWindowSemanticsSurvive) and src/sofa/runner.py search_row/tracker_for",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters -v",
+          "expected": "Exit 0, all tests pass. Existing 9 match fields remain (id,title,description,path,labels,status,closed_at,type,links); description <= SEARCH_TEXT_CAP (800); labels/links <= SEARCH_LIST_CAP (20); envelope total/truncated/window_seconds, path/labels/closed filters and _shown behaviour unchanged.",
+          "id": "C3-existing-search-contract",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py search_row; new tests/sofa/test_candidate_preview.py class StructuredRowFields",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.StructuredRowFields -v",
+          "expected": "Exit 0. search_row(row) returns symbol (str capped 128 or None), touchpoints (list of str capped 256, max 20) and parent (str capped 128 or None) in addition to the existing keys; absent metadata yields None/[] without KeyError; oversized values are bounded. Before implementation this module/class is absent (red).",
+          "id": "C4-structured-row-fields",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/planning.py step_context and pool_meta helper; new tests/sofa/test_candidate_preview.py class PoolContextMetadata",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.PoolContextMetadata -v",
+          "expected": "Exit 0. step_context _pool entries keep all POOL_KEYS and carry symbol, touchpoints and parent copied from metadata.sofa (or issue_parent) when present; rows without metadata still carry exactly the base keys plus only present metadata.",
+          "id": "C5-pool-context-metadata",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py tracker_for.search filter predicates; src/sofa/research.py SEARCH schema/validation; new tests/sofa/test_candidate_preview.py class MetadataFilters",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.MetadataFilters -v",
+          "expected": "Exit 0. Calling research.search (via tracker_for) with touchpoint='src/sofa/planning.py' selects rows whose path or touchpoints contain that path; symbol='pool_row' matches case-insensitively on the symbol field; non-matching values return matches=[] total=0 truncated=false; results stay sorted by id and _shown includes returned ids.",
+          "id": "C6-touchpoint-symbol-filter",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py tracker_for.search; new tests/sofa/test_candidate_preview.py class ParentLinkFilters",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.ParentLinkFilters -v",
+          "expected": "Exit 0. parent=<id> selects rows with that parent or a link targeting the id; link_target=<id> selects rows with a link whose target is the id; related_to=<id> selects rows linked to/from the id or sharing the id's parent; filters combine with AND and respect the 100-row cap and total/truncated envelope.",
+          "id": "C7-parent-link-filter",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py tracker_for.search summary handling; new tests/sofa/test_candidate_preview.py class CompactSummary",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.CompactSummary -v",
+          "expected": "Exit 0. Default summary='full' rows are unchanged from C3, including description up to 800 chars. summary='compact' returns compact rows with description omitted or capped to 160 and preserves id,title,path,status,closed_at,symbol,touchpoints,parent,labels,type,links; compact rows are strictly smaller than full descriptions at 800 chars. Rows over the cap still report truncated=true and total correctly.",
+          "id": "C8-compact-summary",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py SEARCH/_refuse validation; tests/sofa/test_research_refusal.py; new tests/sofa/test_candidate_preview.py class ArgumentValidation",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.ArgumentValidation tests.sofa.test_research_refusal -v",
+          "expected": "Exit 0. Invalid summary (not full/compact), non-string or empty or NUL-containing or >256-char filter values are refused via Refused with 'invalid search_issues arguments' (same prefix as existing refusals); unknown keys remain refused; existing refusal tests still pass.",
+          "id": "C9-argument-validation",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/planning.py shortlist; tests/sofa/test_planning_pool.py; tests/sofa/test_planning.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_planning_pool tests.sofa.test_planning -v",
+          "expected": "Exit 0. shortlist() candidates keep the {id,title,description} shape with description capped as before; planning pool behaviour is unchanged.",
+          "id": "C10-dedupe-shortlist-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py SEARCH; new tests/sofa/test_candidate_preview.py class SearchSchemaDocumentsArgs",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.SearchSchemaDocumentsArgs -v",
+          "expected": "Exit 0. SEARCH['function']['parameters']['properties'] names summary, touchpoint, symbol, parent, link_target, related_to; existing query/path/labels/closed/closed_within_seconds/then_answer remain present and required semantics unchanged.",
+          "id": "C11-schema-documents-args",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-build-green",
+            "C4-structured-row-fields"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/runner.py, extend search_row additively: keep the nine existing keys and their caps, and add symbol (str capped 128 or None), touchpoints (list of str capped 256, at most SEARCH_LIST_CAP=20) and parent (str capped 128 or None), each read tolerantly from row metadata.sofa with absent metadata yielding None/[] and no KeyError. Update the search_row docstring to describe the new fields. New test module tests/sofa/test_candidate_preview.py class StructuredRowFields pins search_row plus existing test_research_search_filters key-set assertions must be updated from the nine-key exact equality to the new row shape without weakening other assertions.",
+          "key": "t1-structured-search-row",
+          "title": "Structured candidate fields in search_row",
+          "touchpoints": [
+            "src/sofa/runner.py search_row",
+            "src/sofa/runner.py SEARCH_LIST_CAP/SEARCH_TEXT_CAP",
+            "tests/sofa/test_candidate_preview.py StructuredRowFields",
+            "tests/sofa/test_research_search_filters.py Envelope/SearchRowsProjectTheFullPoolMetadata exact-key assertions"
+          ]
+        },
+        {
+          "criteria": [
+            "C1-build-green",
+            "C2-pool-keys-unchanged",
+            "C5-pool-context-metadata"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/planning.py add helper pool_meta(row) reading metadata.sofa symbol/touchpoints/parent and links, using storage.issue_parent(row) for parent; keep POOL_KEYS and pool_row unchanged. In step_context, when building each _pool entry from pool_row(r), attach symbol, touchpoints and parent when present, beside the existing type/links precedent, never failing on absent metadata. Add tests/sofa/test_candidate_preview.py class PoolContextMetadata covering metadata-bearing and bare records. Existing exact-equality tests test_pool_row.PoolRowContract and test_research_search_filters.PoolSeam assert set(row)==POOL_KEYS over _pool rows; update only those pool-entry equality assertions to base keys plus present metadata while keeping pool_row==POOL_KEYS assertions intact.",
+          "key": "t2-pool-context-metadata",
+          "title": "Attach pool metadata in step_context",
+          "touchpoints": [
+            "src/sofa/planning.py pool_meta",
+            "src/sofa/planning.py step_context _pool entry",
+            "src/sofa/storage.py issue_parent",
+            "tests/sofa/test_candidate_preview.py PoolContextMetadata",
+            "tests/sofa/test_research_search_filters.py PoolSeam exact-key assertions",
+            "tests/sofa/test_pool_row.py step_context pool equality"
+          ]
+        },
+        {
+          "criteria": [
+            "C1-build-green",
+            "C3-existing-search-contract",
+            "C6-touchpoint-symbol-filter",
+            "C7-parent-link-filter",
+            "C11-schema-documents-args"
+          ],
+          "depends_on": [
+            "t1-structured-search-row",
+            "t2-pool-context-metadata"
+          ],
+          "description": "In src/sofa/runner.py tracker_for.search add optional keyword args touchpoint, symbol, parent, link_target, related_to; metadata filters select directly over _pool like path/labels, combining with AND; touchpoint matches row path or any touchpoint equal; symbol is case-insensitive substring on symbol; parent matches parent field or link target id; link_target matches a link target; related_to matches rows linked to/from id or sharing id's parent; keep sort by id, 100-row cap, total, truncated, _shown and window semantics unchanged. In src/sofa/research.py extend SEARCH parameters properties and dispatch, extend allowed set, validate string filters nonempty <=256 chars, no NUL, correct type via _refuse keeping the 'invalid search_issues arguments' prefix. Add tests/sofa/test_candidate_preview.py classes MetadataFilters, ParentLinkFilters, ArgumentValidation; extend test_research_search_filters argument guard only where needed without weakening old cases. Depends on t1 (row fields) and t2 (_pool metadata).",
+          "key": "t3-metadata-filters",
+          "title": "Metadata filters in tracker_for.search and research validation",
+          "touchpoints": [
+            "src/sofa/runner.py tracker_for.search filter predicates",
+            "src/sofa/research.py SEARCH schema/dispatch/allowed",
+            "src/sofa/research.py _refuse validation",
+            "tests/sofa/test_candidate_preview.py MetadataFilters/ParentLinkFilters/ArgumentValidation",
+            "tests/sofa/test_research_search_filters.py ArgumentGuards",
+            "tests/sofa/test_research_refusal.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C1-build-green",
+            "C3-existing-search-contract",
+            "C8-compact-summary",
+            "C9-argument-validation"
+          ],
+          "depends_on": [
+            "t3-metadata-filters"
+          ],
+          "description": "In src/sofa/runner.py tracker_for.search add summary arg default 'full' returning current rows unchanged; summary='compact' returns compact rows with description omitted or capped 160 while preserving id,title,path,status,closed_at,symbol,touchpoints,parent,labels,type,links. In src/sofa/research.py add summary to SEARCH properties, allowed args, validate summary in {full,compact} via _refuse. Preserve totals/truncated/100-row cap. Add tests/sofa/test_candidate_preview.py class CompactSummary; ensure t3 validation path extended. Depends on t3.",
+          "key": "t4-compact-summary",
+          "title": "Compact summary mode for search_issues",
+          "touchpoints": [
+            "src/sofa/runner.py tracker_for.search summary",
+            "src/sofa/research.py SEARCH summary/dispatch",
+            "src/sofa/research.py summary validation",
+            "tests/sofa/test_candidate_preview.py CompactSummary",
+            "tests/sofa/test_research_refusal.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C1-build-green",
+            "C10-dedupe-shortlist-unchanged"
+          ],
+          "depends_on": [
+            "t4-compact-summary"
+          ],
+          "description": "Confirm shortlist() in src/sofa/planning.py still returns {id,title,description} with existing cap and planning pool behaviour unchanged; add any missing guard coverage in tests/sofa/test_candidate_preview.py or rely on existing tests_planning_pool/test_planning. Run full lint, mypy and unittest suite to confirm all criteria green, fixing only new diagnostics. Depends on t4 (all code landed).",
+          "key": "t5-guard-shortlist-and-green",
+          "title": "Dedupe shortlist guard and full suite verification",
+          "touchpoints": [
+            "src/sofa/planning.py shortlist",
+            "tests/sofa/test_planning_pool.py",
+            "tests/sofa/test_planning.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-c6f5750605d55165b04c80d7a41a9577",
+        "sofa-be10d4b05490733581df5ac6c89c01a4",
+        "sofa-ed4d58f6f6f8f858b5f0afacf7961013",
+        "sofa-2d20be9515bcd1f0ac32120008a35a25",
+        "sofa-5c5da46372567cefcbcea0287741fd6c"
+      ]
     }
   },
   "master_sha256": "a8e6b11ada0df5a9cbe679b2ec7faca4ee1f56eeeecee4809749164265445d33",
