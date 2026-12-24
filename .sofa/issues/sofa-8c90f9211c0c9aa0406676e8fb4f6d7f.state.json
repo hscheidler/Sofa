@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-8c90f9211c0c9aa0406676e8fb4f6d7f",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-8c90f9211c0c9aa0406676e8fb4f6d7f",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-24T21:29:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "d6e1c1d71222433bac4a54a147325167",
+      "parent": "sofa-knolgbk4sir6gkew",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Finding key ledger-report-test-fixture-duplication, origin quality-review component ledger, revision f80fa52. Confirmed in /source: four modules re-implement connect-commit-close DDL (test_report_foreign_ledger_gate.py:32, test_report_ledger_column_contract.py:27-68, test_report_ledger_shape.py:19-58, test_report_ledger_shape_surface.py:44-56); canonical schema lives in src/diwan/__init__.py:93,98. Test-only fixture consolidation; no src/ change, no public API or behaviour change, so indirect. Severity minor: recurring extra work confined to one component (test ledger fixtures) with no downstream effect from the smell itself. Chosen scope: four report modules with a new shared helper module (one new file + four edits). Rejected alternative: fold into the component-level ledger-test-fixture-duplication redesign; rejected because this item is a file-level finding with a smaller, low-risk scope to close sooner. Rejected alternative: replace inline DDL with real diwan Ledger.create; rejected here because several tests intentionally build half-formed and malformed shapes that the real creator cannot produce. Priority low: no behavior change and current tests pass; duplicates existing schema maintenance cost on every later ledger change but do not block it. Not not-worth-it: with cost_band m, size exceeds the median completed item overhead, but recurrence across five-plus modules and companion items gives sufficient cumulative value; measured median cost 0.022338 USD/17 requests/5 runs from runner value_threshold.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the single helper module plus four test edits restores prior test files; no runtime data, store or on-disk ledger affected; no consumer beyond test modules; recovery evidence is the four unittest modules listed in the sensor.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: four separate half-formed ledger fixtures live in tests/sofa/test_report_foreign_ledger_gate.py (:32), test_report_ledger_column_contract.py (RUNS_DDL, _ledger_file, _runs_only_ledger, _well_formed_ledger), test_report_ledger_shape.py (_seed, :35-58) and test_report_ledger_shape_surface.py (setUp, :44-56); each differs in id types (TEXT vs INTEGER vs PRIMARY KEY) and columns (issue vs item); one folder is not small. later work cheaper: a real schema change in src/diwan/__init__.py (:93 runs, :98 requests) must be mirrored into four independent fixture files; duplication also spreads further (tests/sofa/test_report.py, test_report_missing_requests_table.py, test_report_protection.py, test_dashboard.py, test_report_render_parity.py). of project development carries: four report/ledger modules; open items touch the same files (companion items sofa-2aqdcpq42babpk3s, sofa-csyy6ncqgnxrc5ry, sofa-gvpcezezyqikfpcn, sofa-jktxc5lglfhqiv4g). confusion cost: moderate-high; fixtures carry column sets that the real ledger never creates (issue vs item in shape_surface, id INTEGER) so a reader can misread the contract; documented column contract in test_report_ledger_column_contract.py is authoritative. spread: high; the same DDL is copied in tests/sofa/test_report_missing_requests_table.py:22 and others; a shared helper gives the pattern to follow. fix risk: low-to-medium; behaviour unchanged, no src/ change, no API change; risk is breaking a test's discriminating fixture. unknowns: no test kill rate or defect density statistic was supplied."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface",
+          "expected": "One shared test helper builds runs-only, requests-only and malformed ledgers so the shapes are defined once and tests state only their intent. (observed: Four separate DDL/fixture implementations for the same half-formed ledger shapes, with inconsistent column sets and id types.)",
+          "artifact": "python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-knolgbk4sir6gkew",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_report_foreign_ledger_gate.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "d6e1c1d71222433bac4a54a147325167",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface -> One shared test helper builds runs-only, requests-only and malformed ledgers so the shapes are defined once and tests state only their intent. (observed: Four separate DDL/fixture implementations for the same half-formed ledger shapes, with inconsistent column sets and id types.)",
+  "master_sha256": "00df31ac19cdbb100ee72c40d42529922bb10b6460e4f630ae09c2420fe70aca"
+}

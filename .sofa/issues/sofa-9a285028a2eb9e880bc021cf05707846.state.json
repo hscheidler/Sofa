@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-9a285028a2eb9e880bc021cf05707846",
+  "rev": 5,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a6dc22cac78a7d1d38eb48a4",
+    "expires": 1798151419.1525376
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-9a285028a2eb9e880bc021cf05707846",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-24T21:30:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "ac7fcac4f58d4b58b1a21c254b284890",
+      "parent": "sofa-b3d4rmvt6q2s2lr2",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Static read of src/diwan/__init__.py:371-444, src/sofa/failure.py (clean/classify/read_worker_error), callers in src/sofa/controller.py:815,886-888,1676, and tests in tests/sofa/test_failure_classifier.py (22 tests; transcript classification, explicit-error precedence, pause clearing, progress migration, and mock.patch('sofa.failure.read_worker_error')). Premise in finding is stale: method already delegates classification to sofa.failure via function-local import at line 385; it does not re-implement the ordering rule nor manufacture error_class from transcript text. That leaves only the readability split as candidate value, which is real but small. No measurements run; tests cited were read, not run. Value below runner value_threshold overhead floor for an m-band change (median completed item $0.022375 / 17 requests / 5 runs, sample 1476), so assessed but low priority; no benchmark or duplicated-block statistic named this item. Rejected alternative: collapsing to single transaction, because docstring and test expectations pin behaviour across two transactions (pin/transcript read before write tx, race on state change).",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Git revert of the refactor restores previous method text. No data or consumer state affected if behaviour-preserving. Residual: if a helper changes time of transcript read relative to SELECT, tests must catch; no migration involved.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: Ledger.retire_local_attempt (src/diwan/__init__.py:371-444) is a 74-line, six-parameter method. Pre-read+transcript branch then write transaction then conditional unpause/event. Reader holds both transactions and their order in mind to predict behaviour. Extraction of _failure_detail(...) would shrink that surface. No measurement of reader time. Later work cheaper: three callers in src/sofa/controller.py:815, 886-888, 1676 plus ledger-gate sweep. All benefit if failure-detail selection is one named step; tests in tests/sofa/test_failure_classifier.py pin the evidence order and per-call mock of sofa.failure.read_worker_error, so a module-scope import would break tests. Build cost per check unknown. Component carried: ledger component; finding heatmap component score 33.77 (provisional, coverage 1.0); no open-item touchpoint count measured. Confusion cost: moderate. Evidence order (explicit, then transcript, then row error, then interrupted) and two-transaction race check are documented in docstring but not named in code beyond comments; plausible a later edit reorders or collapses them. spread: low. Single ledger method; no duplicated pattern elsewhere. fix risk: moderate. The collapse to one transaction is not behavior-preserving (docstring pins the race check between the two transactions), and function-local import is deliberate so tests can patch sofa.failure.read_worker_error per call. Therefore only the evidence-selection helper extraction is safe; the suggested single-transaction split must be rejected."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases",
+          "expected": "Failure-text classification stays in sofa.failure; the ledger method only validates, calls a classifier, and persists the outcome in one transaction. (observed: A six-parameter ledger method re-implements sofa.failure's ordering rule and manufactures error_class values from transcript text.)",
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-b3d4rmvt6q2s2lr2",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/diwan/__init__.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "ac7fcac4f58d4b58b1a21c254b284890",
+      "approval_required": false,
+      "impl": {
+        "base": "ad1e9830931efc19cf601998c0e2a19b8f036a6b",
+        "branch": "sofa/task-sofa-9a285028a2eb9e880bc021cf05707846",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-9a285028a2eb9e880bc021cf05707846",
+        "head": "ad1e9830931efc19cf601998c0e2a19b8f036a6b"
+      }
+    }
+  },
+  "acceptance_criteria": "tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases -> Failure-text classification stays in sofa.failure; the ledger method only validates, calls a classifier, and persists the outcome in one transaction. (observed: A six-parameter ledger method re-implements sofa.failure's ordering rule and manufactures error_class values from transcript text.)",
+  "master_sha256": "702f3280d9461fdbe902a40f142719e70b62375ee085565828378975328542c1"
+}
