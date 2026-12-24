@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "id": "sofa-b3d4rmvt6q2s2lr2",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a2deee7673936034a727c07a",
+    "expires": 1798151041.5939746
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T21:25:31Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "17102607c709cecccd94d82496d09794391eff359d99c3ca7b6320eab1a1e23b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+        "finding_key": "ledger-retire-local-attempt-long"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+        "finding_key": "ledger-retire-local-attempt-long",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A six-parameter ledger method re-implements sofa.failure's ordering rule and manufactures error_class values from transcript text.",
+        "expected": "Failure-text classification stays in sofa.failure; the ledger method only validates, calls a classifier, and persists the outcome in one transaction.",
+        "evidence": "Single method combines transcript discovery, two separate write transactions, pin/ownership/state validation, pending-request reconciliation, error cleaning/classification, run update, conditional pool unpause, and event emission.",
+        "sensor": "tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases",
+        "suggested_change": "Extract `_failure_detail(...)` that calls sofa.failure (injected or imported at module scope), and reduce retire_local_attempt to guard checks plus a single transaction.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+        "expected": "Failure-text classification stays in sofa.failure; the ledger method only validates, calls a classifier, and persists the outcome in one transaction.",
+        "observed": "A six-parameter ledger method re-implements sofa.failure's ordering rule and manufactures error_class values from transcript text.",
+        "command": "tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`Ledger.retire_local_attempt` performs transcript discovery, two write transactions, pin/ownership/state validation, pending-request reconciliation, error cleaning and classification via a function-local `from sofa.failure import ...`, run update, conditional pool unpause and event emission, taking six parameters. This mixes failure-text policy owned by sofa.failure with ledger storage and makes the method hard to follow and to test. Split into validation, failure-detail computation (delegating to sofa.failure), and a single persistence step."
+      },
+      "disposition": "assessed",
+      "evidence": "src/diwan/__init__.py Ledger.retire_local_attempt (one 6-param method, ~80 lines) combines pre-read SELECT pin, transcript read, second transaction with validation, pending reconciliation, failure text selection, classify, run UPDATE, conditional pool unpause, event emit. Classification already delegates: function-local `from sofa.failure import classify, clean, read_worker_error`; no re-implemented ordering rule found; docstring pins evidence order (explicit, transcript, row error, else interrupted) and why reason wording is not classified. sofa.failure owns clean/classify/read_worker_error plus signals. tests/sofa/test_failure_classifier.py exercises retire_local_attempt paths and mocks `sofa.failure.read_worker_error` expecting per-call lookup; module-scope `from sofa.failure import read_worker_error` would break those mocks. So extractable purity is pre-read/evidence-selection outside the write tx; collapse to single transaction is not behavior-preserving because docstring pins race detection between the two transactions and history rule. Checks not run; cited tests read only.",
+      "step_runs": [
+        "0c5c0d0b410a48f982f4a37c5b5a8e4e",
+        "b34a4dbefbf14a7c89837b8782462669",
+        "91176f4bd3d0480582280b1ff385bb48"
+      ],
+      "last_step_run": "ac7fcac4f58d4b58b1a21c254b284890",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item premise false: retire_local_attempt already delegates classification to sofa.failure via function-local `from sofa.failure import classify, clean, read_worker_error` (src/diwan/__init__.py:385); the ordering rule is only evidence selection (explicit, transcript, row error), documented in method docstring; no manufactured error_class from transcript text; clean/classify/read_worker_error live in src/sofa/failure.py. Candidates checked: sofa-eyhlrb644dlivfta rejects because its own aim is moving the local import behind injected collaborator with untrusted-text handling, different root fix; sofa-lyeg3qih2nowkfeb covers whole policy constants set, different fix; sofa-6lqlbv23pr6fhqsh pause-clear dedupe, different fix; sofa-spabfqykuyior4xi partial-write tests, different fix. Searched 8 issues for retire_local_attempt and ledger failure classification; no duplicate of the finding as stated.",
+        "compared": [
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-5eknjlop72ungh2b",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-6lqlbv23pr6fhqsh",
+          "sofa-defwd7yivxpn2ec5",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-eyhlrb644dlivfta",
+          "sofa-f37dim42p6o2pwr7",
+          "sofa-gi2qradecz3dmace",
+          "sofa-jhdp6rh6c6gxogfr",
+          "sofa-lyeg3qih2nowkfeb",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-nhqsntj2qrmjdbrp",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-spabfqykuyior4xi",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-xb2in3rchjnu6t42"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+          "sensor": "tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases",
+          "expected": "Failure-text classification stays in sofa.failure; the ledger method only validates, calls a classifier, and persists the outcome in one transaction.",
+          "observed": "A six-parameter ledger method re-implements sofa.failure's ordering rule and manufactures error_class values from transcript text.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`Ledger.retire_local_attempt` performs transcript discovery, two write transactions, pin/ownership/state validation, pending-request reconciliation, error cleaning and classification via a function-local `from sofa.failure import ...`, run update, conditional pool unpause and event emission, taking six parameters. This mixes failure-text policy owned by sofa.failure with ledger storage and makes the method hard to follow and to test. Split into validation, failure-detail computation (delegating to sofa.failure), and a single persistence step."
+        }
+      },
+      "assessment": {
+        "basis": "Static read of src/diwan/__init__.py:371-444, src/sofa/failure.py (clean/classify/read_worker_error), callers in src/sofa/controller.py:815,886-888,1676, and tests in tests/sofa/test_failure_classifier.py (22 tests; transcript classification, explicit-error precedence, pause clearing, progress migration, and mock.patch('sofa.failure.read_worker_error')). Premise in finding is stale: method already delegates classification to sofa.failure via function-local import at line 385; it does not re-implement the ordering rule nor manufacture error_class from transcript text. That leaves only the readability split as candidate value, which is real but small. No measurements run; tests cited were read, not run. Value below runner value_threshold overhead floor for an m-band change (median completed item $0.022375 / 17 requests / 5 runs, sample 1476), so assessed but low priority; no benchmark or duplicated-block statistic named this item. Rejected alternative: collapsing to single transaction, because docstring and test expectations pin behaviour across two transactions (pin/transcript read before write tx, race on state change).",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Git revert of the refactor restores previous method text. No data or consumer state affected if behaviour-preserving. Residual: if a helper changes time of transcript read relative to SELECT, tests must catch; no migration involved.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: Ledger.retire_local_attempt (src/diwan/__init__.py:371-444) is a 74-line, six-parameter method. Pre-read+transcript branch then write transaction then conditional unpause/event. Reader holds both transactions and their order in mind to predict behaviour. Extraction of _failure_detail(...) would shrink that surface. No measurement of reader time. Later work cheaper: three callers in src/sofa/controller.py:815, 886-888, 1676 plus ledger-gate sweep. All benefit if failure-detail selection is one named step; tests in tests/sofa/test_failure_classifier.py pin the evidence order and per-call mock of sofa.failure.read_worker_error, so a module-scope import would break tests. Build cost per check unknown. Component carried: ledger component; finding heatmap component score 33.77 (provisional, coverage 1.0); no open-item touchpoint count measured. Confusion cost: moderate. Evidence order (explicit, then transcript, then row error, then interrupted) and two-transaction race check are documented in docstring but not named in code beyond comments; plausible a later edit reorders or collapses them. spread: low. Single ledger method; no duplicated pattern elsewhere. fix risk: moderate. The collapse to one transaction is not behavior-preserving (docstring pins the race check between the two transactions), and function-local import is deliberate so tests can patch sofa.failure.read_worker_error per call. Therefore only the evidence-selection helper extraction is safe; the suggested single-transaction split must be rejected."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Failure-text classification stays in sofa.failure; the ledger method only validates, calls a classifier, and persists the outcome in one transaction.\",\"location\":\"src/diwan/__init__.py:Ledger.retire_local_attempt\",\"observed\":\"A six-parameter ledger method re-implements sofa.failure's ordering rule and manufactures error_class values from transcript text.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`Ledger.retire_local_attempt` performs transcript discovery, two write transactions, pin/ownership/state validation, pending-request reconciliation, error cleaning and classification via a function-local `from sofa.failure import ...`, run update, conditional pool unpause and event emission, taking six parameters. This mixes failure-text policy owned by sofa.failure with ledger storage and makes the method hard to follow and to test. Split into validation, failure-detail computation (delegating to sofa.failure), and a single persistence step.\",\"sensor\":\"tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases",
+          "expected": "Failure-text classification stays in sofa.failure; the ledger method only validates, calls a classifier, and persists the outcome in one transaction. (observed: A six-parameter ledger method re-implements sofa.failure's ordering rule and manufactures error_class values from transcript text.)",
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "retire_local_attempt combines transcript parsing, classification policy and multi-transaction writes",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component ledger \u00b7 file level\nLocation: src/diwan/__init__.py:Ledger.retire_local_attempt\nObserved: A six-parameter ledger method re-implements sofa.failure's ordering rule and manufactures error_class values from transcript text.\nExpected: Failure-text classification stays in sofa.failure; the ledger method only validates, calls a classifier, and persists the outcome in one transaction.\nEvidence: Single method combines transcript discovery, two separate write transactions, pin/ownership/state validation, pending-request reconciliation, error cleaning/classification, run update, conditional pool unpause, and event emission.\nSuggested change: Extract `_failure_detail(...)` that calls sofa.failure (injected or imported at module scope), and reduce retire_local_attempt to guard checks plus a single transaction.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`Ledger.retire_local_attempt` performs transcript discovery, two write transactions, pin/ownership/state validation, pending-request reconciliation, error cleaning and classification via a function-local `from sofa.failure import ...`, run update, conditional pool unpause and event emission, taking six parameters. This mixes failure-text policy owned by sofa.failure with ledger storage and makes the method hard to follow and to test. Split into validation, failure-detail computation (delegating to sofa.failure), and a single persistence step.\nFinding key: ledger-retire-local-attempt-long\n\nPinned intake evidence: {\"expected\":\"Failure-text classification stays in sofa.failure; the ledger method only validates, calls a classifier, and persists the outcome in one transaction.\",\"location\":\"src/diwan/__init__.py:Ledger.retire_local_attempt\",\"observed\":\"A six-parameter ledger method re-implements sofa.failure's ordering rule and manufactures error_class values from transcript text.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`Ledger.retire_local_attempt` performs transcript discovery, two write transactions, pin/ownership/state validation, pending-request reconciliation, error cleaning and classification via a function-local `from sofa.failure import ...`, run update, conditional pool unpause and event emission, taking six parameters. This mixes failure-text policy owned by sofa.failure with ledger storage and makes the method hard to follow and to test. Split into validation, failure-detail computation (delegating to sofa.failure), and a single persistence step.\",\"sensor\":\"tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9a285028a2eb9e880bc021cf05707846"
+      ]
+    }
+  },
+  "master_sha256": "7d5b609873ec5bd99ac28181566fbd173c3f32ea2b01a55e7a9dd3b6a9429a7b"
+}

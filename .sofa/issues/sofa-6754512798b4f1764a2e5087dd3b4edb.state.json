@@ -1,22 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-6754512798b4f1764a2e5087dd3b4edb",
-  "rev": 25,
+  "rev": 33,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "69f4490663473652f3323684",
-    "expires": 1798084695.7573867
-  },
+  "lease": null,
   "priority": 1,
   "labels": [
     "sofa:task-sofa-6754512798b4f1764a2e5087dd3b4edb",
-    "sofa:deferred:operations-planning.classify:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-24T02:58:48Z",
+  "updated": "2026-12-24T22:22:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +75,7 @@
         "tests/sofa/test_gateway_context.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "a6c865fbf1da4b53b825d5284aa679bb",
       "approval_required": false,
       "source": {
@@ -214,10 +209,10 @@
       "disposition": "assessed",
       "design": "PROBLEM (src/sofa/implement.py Worker.model_turn, around the `implement.request` log and `gateway.infer` call): when gateway.infer raises TimeoutError, the existing `except Exception as exc:` block calls `self._cancel(run, f\"{type(exc).__name__}: {exc}\")` and re-raises. Nothing logs the request facts. Operator sees only `TimeoutError: timed out`.\n\nDESIGN: In Worker.model_turn, wrap only the `gateway.infer(request, route, messages, cap)` call (or catch TimeoutError around the begin_request/log/infer block) and, on TimeoutError, emit one structured log record `implement.request_timeout` through `self.log`, then re-raise the original exception unchanged. Fields:\n- run: the run id returned by self.ledger.admit ([pin])\n- step: the step argument\n- perspective: the perspective argument (None when absent)\n- input_bound: the `bound` variable computed from message bytes (the same value passed to ledger.begin_request and logged in `implement.request`)\n- max_output_tokens: `cap` = route[\"max_output_tokens\"]\n- max_input: the ledger's recorded max_input for this request, read from the request row (begin_request returns request id; the recorded value is `bound` and/or the route's max_input bound as stored by Ledger.begin_request in src/diwan/__init__.py). Implementation should log the value the ledger stored (query the request row through self.ledger.transaction() or use the returned request's stored max_input) so the log matches the ledger.\n- findings_carried: number of previous findings carried into this turn. In Promoter.review (src/sofa/promote.py, previous_findings=(impl.get(\"adversarial_review\") or {}).get(\"findings\", {})), the carried findings are context[\"previous_findings\"]; use len(context.get(\"previous_findings\") or {}) (0 when not present / non-review steps). This makes the count derived from context rather than a new parameter.\n\nRe-raise unchanged (`raise`) so TimeoutError escapes to the outer `except Exception` in model_turn, which calls `_cancel` and re-raises again. No change to failure classification: src/sofa/failure.py TRANSIENT_SIGNALS includes \"timeout\" and \"timed out\"; src/sofa/report.py TRANSIENT/failure_class() matches them.\n\nGROUPED TASK (sofa-38e0b8d2dc374ea65e0a3e29e853d29f, in same grouping run): add `input_tokens=tin` to the existing `implement.request` log call in Worker.model_turn so booked `input_bound` and provider-reported tokens sit in one record. Place the log after `gateway.infer` returns (before or after settle; before settle so a refused settle still logs), or keep existing placement plus a second field if the item requires it. Requirement: one `implement.request` record carries both `input_bound=bound` and `input_tokens=tin`. This does not depend on the timeout path.\n\nREJECTED ALTERNATIVES:\n- Logging inside `_cancel`: rejected because _cancel only runs after cancel and does not know perspective/cap/findings_carried cleanly and would log for all exceptions, not only timeouts.\n- Logging all exceptions instead of TimeoutError only: rejected because item restricts the new diagnostic to timeouts (zero extra lines on other failures) and other failures already surface via implement.cancel_unreconciled/error text.\n- Catching TimeoutError and swallowing it: rejected; transient classification must be preserved by re-raising unchanged.\n- New ledger column/metric: rejected; the log line is the requested diagnostic and `input_bound`/`max_input` are already recorded in requests table (src/diwan/__init__.py requests schema max_input, input).\n\nBOUNDARIES / UNCHANGED: success path of model_turn unchanged except adding input_tokens field to implement.request; all existing ModelTurnTests pass; no API/schema change; no change to gateway.infer, failure.py or report.py classification; `implement.request` existing keys stay.\n\nFILES TOUCHED: src/sofa/implement.py (Worker.model_turn), tests/sofa/test_implement.py (ModelTurnTests). Maybe helper if reading max_input from ledger; Ledger has get/transaction in src/diwan/__init__.py.\n\nRISK: low (one function, additive logging, no public API) per project risk scale; acceptance_tests_pre_implementation=false so implementation may add tests, but done criteria below name needed tests. Note: project vocabulary in this prompt has no per-task build/test command block; the project's documented commands are `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` (referenced in src/sofa/implement.py prompt for reproduce step).",
       "impl": {
-        "base": "24e45c44d46706a041448caedfec029a8df8143b",
+        "base": "62760da2aba4d05491b238e61423c54c6e96e049",
         "branch": "sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6754512798b4f1764a2e5087dd3b4edb",
-        "head": "24e45c44d46706a041448caedfec029a8df8143b",
+        "head": "62760da2aba4d05491b238e61423c54c6e96e049",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-02ef278376fec7918d13bd065246095d",
@@ -434,7 +429,133 @@
           "sofa-sy6llyqkxqbpvyzz",
           "sofa-taacsu5w444lndkw"
         ],
-        "related": []
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+                "AssertionError: 1 != 0 : qlite3\\.connect\\((?![^)]*mode=ro)\"',",
+                "FAIL: test_every_catch_outside_git_is_a_pinned_form (tests.sofa.test_implement_git_catch_pin.CallersCatchOnlyTheRefusalChannel.test_every_catch_outside_git_is_a_pinned_form)",
+                "AssertionError: Lists differ: ['(Refused, OSError, ValueError)', '(Refus[42 chars]or)'] != []",
+                "FAIL: test_no_caller_widens_the_git_refusal_catch_to_raw_oserror (tests.sofa.test_implement_stamp_degrade.RefusedCallersStillDegrade.test_no_caller_widens_the_git_refusal_catch_to_raw_oserror)",
+                "AssertionError: Lists differ: ['except (Refused, OSError, ValueError, Ke[121 chars]r):'] != []",
+                "FAILED (failures=2, skipped=1)",
+                "FAIL: test_every_catch_outside_git_is_a_pinned_form (tests.sofa.test_implement_git_catch_pin.CallersCatchOnlyTheRefusalChannel.test_every_catch_outside_git_is_a_pinned_form)",
+                "AssertionError: Lists differ: ['(Refused, OSError, ValueError)', '(Refus[42 chars]or)'] != []",
+                "FAIL: test_no_caller_widens_the_git_refusal_catch_to_raw_oserror (tests.sofa.test_implement_stamp_degrade.RefusedCallersStillDegrade.test_no_caller_widens_the_git_refusal_catch_to_raw_oserror)",
+                "AssertionError: Lists differ: ['except (Refused, OSError, ValueError, Ke[121 chars]r):'] != []",
+                "FAILED (failures=3)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2862,
+                "passed": 2860,
+                "failed": 2
+              },
+              "failures": [
+                "test_the_full_unfiltered_suite_command_stays_green",
+                "test_every_catch_outside_git_is_a_pinned_form",
+                "test_no_caller_widens_the_git_refusal_catch_to_raw_oserror",
+                "test_every_catch_outside_git_is_a_pinned_form",
+                "test_no_caller_widens_the_git_refusal_catch_to_raw_oserror"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+                "AssertionError: 1 != 0 : qlite3\\.connect\\((?![^)]*mode=ro)\"',",
+                "FAIL: test_every_catch_outside_git_is_a_pinned_form (tests.sofa.test_implement_git_catch_pin.CallersCatchOnlyTheRefusalChannel.test_every_catch_outside_git_is_a_pinned_form)",
+                "AssertionError: Lists differ: ['(Refused, OSError, ValueError)', '(Refus[42 chars]or)'] != []",
+                "FAIL: test_no_caller_widens_the_git_refusal_catch_to_raw_oserror (tests.sofa.test_implement_stamp_degrade.RefusedCallersStillDegrade.test_no_caller_widens_the_git_refusal_catch_to_raw_oserror)",
+                "AssertionError: Lists differ: ['except (Refused, OSError, ValueError, Ke[121 chars]r):'] != []",
+                "FAILED (failures=2, skipped=1)",
+                "FAIL: test_every_catch_outside_git_is_a_pinned_form (tests.sofa.test_implement_git_catch_pin.CallersCatchOnlyTheRefusalChannel.test_every_catch_outside_git_is_a_pinned_form)",
+                "AssertionError: Lists differ: ['(Refused, OSError, ValueError)', '(Refus[42 chars]or)'] != []",
+                "FAIL: test_no_caller_widens_the_git_refusal_catch_to_raw_oserror (tests.sofa.test_implement_stamp_degrade.RefusedCallersStillDegrade.test_no_caller_widens_the_git_refusal_catch_to_raw_oserror)",
+                "AssertionError: Lists differ: ['except (Refused, OSError, ValueError, Ke[121 chars]r):'] != []",
+                "FAILED (failures=3)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2862,
+                "passed": 2860,
+                "failed": 2
+              },
+              "failures": [
+                "test_the_full_unfiltered_suite_command_stays_green",
+                "test_every_catch_outside_git_is_a_pinned_form",
+                "test_no_caller_widens_the_git_refusal_catch_to_raw_oserror",
+                "test_every_catch_outside_git_is_a_pinned_form",
+                "test_no_caller_widens_the_git_refusal_catch_to_raw_oserror"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "remediation": {
+        "actions": [
+          "protect-tests"
+        ],
+        "last": "protect-tests"
       }
     }
   },

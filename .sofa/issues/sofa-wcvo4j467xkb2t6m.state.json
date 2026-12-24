@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "sofa-wcvo4j467xkb2t6m",
+  "rev": 10,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T06:57:51Z",
+  "closed": {
+    "at": "2026-12-24T06:57:51Z",
+    "reason": "Duplicate of sofa-ttdk2hyszt2am44y: Closest candidate sofa-ttdk2hyszt2am44y names same file, same Ledger, same expected split. Verified /source/src/diwan/__init__.py: Ledger.create builds pool/runs/requests/corrections/events DDL plus CONCURRENCY_INDEXES; Ledger.__init__ drops `slot` and loops ALTER TABLE runs ADD COLUMN for error/error_class/progress; same class owns admit, pause, begin_request/settle, model holds; report(path, run) at module level probes sqlite_master for deliveries/holds/recovery_ops. Candidate is open. sofa-ttdk2hyszt2am44y asks exactly: schema/migrations, admission policy, metering, reporting separate with thin facade. Same component, same fix resolves both."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "e79ffa1332e779b9f1b8dabb3dfda3bf6fde8be020e06c987df65e9864bc0b29"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-god-class"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-god-class",
+        "impact": "high",
+        "effort": "xl",
+        "confidence": "high",
+        "observed": "One class and one module own storage layout, migration, concurrency indexes, budget policy, recovery control, metering and reporting, all sharing only the SQLite connection.",
+        "expected": "Storage schema, admission/budget policy, run/request lifecycle and reporting are separate units with narrow interfaces; schema changes cannot require editing policy code.",
+        "evidence": "Ledger holds ~39 methods; create() builds pool/runs/requests/corrections/events DDL plus CONCURRENCY_INDEXES, __init__ performs legacy index drop and three ALTER migrations, and the same class owns admit/budget, pause/resume, begin_request/settle, exhaust_model/hold_model and report().",
+        "sensor": "Inspect the public surface of diwan with an AST/import check that no single class exceeds the agreed method/line budget, and run the existing diwan and sofa ledger/report suites after extraction.",
+        "suggested_change": "Move DDL and migration statements into a schema module/function, pause-clearing into one helper with a boot/idle parameter, budget calculation into an admission helper, and reporting reads into a report module; keep Ledger as a thin facade delegating transaction and lifecycle operations.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger",
+        "expected": "Storage schema, admission/budget policy, run/request lifecycle and reporting are separate units with narrow interfaces; schema changes cannot require editing policy code.",
+        "observed": "One class and one module own storage layout, migration, concurrency indexes, budget policy, recovery control, metering and reporting, all sharing only the SQLite connection.",
+        "command": "Inspect the public surface of diwan with an AST/import check that no single class exceeds the agreed method/line budget, and run the existing diwan and sofa ledger/report suites after extraction.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "src/diwan/__init__.py concentrates DDL/migrations, thread-local connection management, admission and budget policy, run lifecycle, request metering, model-hold bookkeeping, correction caps and a separate reporting CLI in one ~621-line class. Changes to unrelated concerns force edits in the same class and make the invariants of each state machine hard to verify in isolation. Extract schema/migration ownership, pool pause policy, admission/budget calculation, run/request lifecycle and reporting reads into cohesive collaborators behind the existing Ledger facade."
+      },
+      "duplicate_sources": {
+        "sofa-amknjjn5hnlxhfzf": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger\nObserved: One module/class mixes schema migration, connection pooling, admission policy, provider model bookkeeping, failure classification and a reporting CLI; there is no boundary a caller or a change can be scoped to.\nExpected: Each responsibility has a named owner and a narrow interface: storage/schema+migration, admission and budget policy, run/request lifecycle, model-availability records, and the read-only report reader. Callers depend on only the collaborator they need.\nEvidence: Smells recorded: 'large class' (single class holding ~39 methods in a 621-nonblank-line module: create, __init__ DDL+ALTERs+index creation, connection, transaction, close, __del__, pause/resume/clear_*, admit, get/cancel/abandon/defer_local_attempt/retire_local_attempt/complete/published, begin_request/not_sent/settle/usage, hold/unhold/holds/check_holds, correction, exhaust_model/exhausted_until/hold_model/held_models/requests_since, reserved_with_pending/unsettled_reservations/remaining, plus `report`/`main` CLI); 'multifaceted abstraction' \u2014 '`correction` and `settle` have no data or collaborator overlap yet sit on one type'; 'divergent change' \u2014 storage layout changes (create()), legacy migration (__init__: DROP INDEX slot + three ALTERs), and failure-text policy (retire_local_attempt) all force edits in the same class.\nSuggested change: Extract (a) a schema/migration module owning CREATE TABLE, PRAGMA probes and the ALTER/index list, (b) an admission/budget policy module owning classifier_pin/project_flat_rate_pin, step-name sets, provider rules and 'unreconciled provider request', (c) a model-availability store for exhaust/hold pairs, (d) a read-only report reader module, leaving Ledger as the connection + run/request lifecycle fa\u00e7ade delegating to them.\nImpact: high \u00b7 Effort: xl \u00b7 Confidence: high\nCheck/sensor: Structural check on src/diwan/__init__.py (or its split modules): no single class defines DDL/migration plus admission plus provider-policy constants plus report readers; existing tests tests/diwan/test_ledger_*.py and tests/sofa/test_report_*.py must pass against the extracted collaborators.\nAffected paths: src/diwan/__init__.py, tests/diwan/test_ledger_set_budget.py, tests/diwan/test_ledger_prior_runs.py, tests/sofa/test_report_ledger_shape.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nsrc/diwan/__init__.py is one 621-nonblank-line module and one ~39-method `Ledger` class that owns schema DDL and online migration, thread-local connection/WAL lifecycle, pool pause control, admission/budget policy (including provider/workflow constants), run lifecycle, request metering, holds, model-exhaustion bookkeeping, correction caps and a read-only report path with its own argparse CLI. The same type is the entry point for unrelated clients (operator pause, provider metering, recovery inventory, reporting). Any change for one reason edits this class and every caller binds to raw row dicts; change to any single concern is risky because nothing is isolated.\nFinding key: ledger-large-class-split"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source/src/diwan/__init__.py (694 lines): one `Ledger` class with 39 methods (AST count), plus module-level `report` and CLI. `Ledger.create` builds pool/runs/requests/corrections/events DDL and CONCURRENCY_INDEXES; `Ledger.__init__` runs WAL pragma, creates holds table, drops legacy index `slot`, runs three `ALTER TABLE runs ADD COLUMN` migrations (error, error_class, progress), and re-creates CONCURRENCY_INDEXES. Same class owns connection/transaction (`connection`, `transaction`, `close`, `__del__`), admission/budget (`admit`, `remaining`, `classifier_pin`, `project_flat_rate_pin`, `INDEPENDENT`), pause control (`pause`, `resume`, `_pause`, `clear_unreconciled_pause`, `clear_reconciled_pause`, `paused_reason`), lifecycle (`begin_request`, `not_sent`, `settle`, `complete`, `cancel`, `abandon`, `defer_local_attempt`, `retire_local_attempt`, `published`, `correction`), model availability (`exhaust_model`, `exhausted_until`, `hold_model`, `held_models`, `requests_since`), holds (`hold`, `unhold`, `holds`, `check_holds`), and reporting reads in `report` (reads pool, runs, events, optional deliveries/holds/recovery_ops/check_attempts tables). 61 test files import or reference diwan (grep `import diwan|from diwan|diwan.report|diwan import`). Issue matches this structure; internal split into cohesive collaborators behind existing Ledger facade is a repo-internal design choice, no operator decision needed. Missing check: full test suite not run here; the item's proposed AST/method-budget sensor does not exist yet and would need to be added by implementation.",
+      "step_runs": [
+        "7ddb0e2c461e4f359372ab2e8e943832",
+        "3e365ef4cd1f4977812c6ec3c12f50cd"
+      ],
+      "last_step_run": "fec520417d68405789d746e4923cb7af",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Closest candidate sofa-ttdk2hyszt2am44y names same file, same Ledger, same expected split. Verified /source/src/diwan/__init__.py: Ledger.create builds pool/runs/requests/corrections/events DDL plus CONCURRENCY_INDEXES; Ledger.__init__ drops `slot` and loops ALTER TABLE runs ADD COLUMN for error/error_class/progress; same class owns admit, pause, begin_request/settle, model holds; report(path, run) at module level probes sqlite_master for deliveries/holds/recovery_ops. Candidate is open. sofa-ttdk2hyszt2am44y asks exactly: schema/migrations, admission policy, metering, reporting separate with thin facade. Same component, same fix resolves both.",
+        "compared": [
+          "sofa-3tze65btaa765g36",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-b43ifo2fyvdn4tpf",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-defwd7yivxpn2ec5",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-etoynknchh6tjkwc",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-tk3wyyutx56dlez7",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-vmr4usizv3skugzn",
+          "sofa-wniapek42e3pxpgg"
+        ]
+      },
+      "duplicate_of": "sofa-ttdk2hyszt2am44y"
+    }
+  },
+  "master_sha256": "39708837fc0fedfe07ee89cb398e4b06951ad9d31c07e7355b43ea63a4120f10",
+  "notes": "Sofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry"
+}

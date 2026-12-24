@@ -128,3 +128,8 @@ you could not reach. State the proof method you used, so a later round's
 verdict is comparable. Append the retrospective and hand-over block: the
 hand-over names the guards that must still be green after the change, and
 `implement` reads it first.
+11. A referee directive is a mandatory prompt for this step, not optional metadata.
+    Follow its instruction and root_cause exactly; update the guard, evidence and
+    protected paths it calls out. Do not return the same failed guard state. A
+    repeated referee question is a process failure and will be escalated for
+    process review.
