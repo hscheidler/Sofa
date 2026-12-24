@@ -3020,12 +3020,14 @@ class SnapshotProvider:
         if timezone_name is None:
             return self._build()
         try:
-            parameters = inspect.signature(self._build).parameters.values()
+            parameters = list(inspect.signature(self._build).parameters.values())
         except (TypeError, ValueError):
-            parameters = ()
+            parameters = []
         accepts = any(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)
                       for p in parameters)
-        return self._build(timezone_name) if accepts else self._build()
+        if accepts:
+            return cast(Callable[..., Mapping[str, Any]], self._build)(timezone_name)
+        return self._build()
 
 
 def _request_timezone(handler: Any) -> str:
@@ -3043,12 +3045,13 @@ def _server_snapshot(server: "_DashboardServer", timezone_name: str = "UTC") -> 
     snapshot = server.snapshot
     if callable(snapshot):
         try:
-            parameters = inspect.signature(snapshot).parameters.values()
+            parameters = list(inspect.signature(snapshot).parameters.values())
         except (TypeError, ValueError):
-            parameters = ()
+            parameters = []
         accepts = any(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)
                       for p in parameters)
-        snapshot = snapshot(timezone_name) if accepts else snapshot()
+        snapshot = (cast(Callable[..., Mapping[str, Any]], snapshot)(timezone_name)
+                    if accepts else snapshot())
     return snapshot if isinstance(snapshot, Mapping) else {}
 
 
