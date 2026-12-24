@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-79e73406ae479c266242c2db2dc3e472",
-  "rev": 80,
+  "rev": 90,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fe535a94edf63395c96a4fda",
-    "expires": 1798088857.1598654
+    "token": "5b88be1b9ddd41dafe4cf542",
+    "expires": 1798090720.6805074
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-79e73406ae479c266242c2db2dc3e472",
     "sofa:deferred:implement.implement:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-referee"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-24T04:10:40Z",
+  "updated": "2026-12-24T04:41:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,14 +73,14 @@
         "src/install/install.py",
         "src/sofa/citations.py `__doc__` / `resolve.__doc__`"
       ],
-      "next_step": "referee",
+      "next_step": "parked",
       "released_by": "b617c2f3a2fa4da7b079dbc3c2b59312",
       "approval_required": false,
       "impl": {
         "base": "2a2ff53050ef4530011ed117e1bc0e5cf6e9dde3",
         "branch": "sofa/task-sofa-79e73406ae479c266242c2db2dc3e472",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-79e73406ae479c266242c2db2dc3e472",
-        "head": "7e1f98ef15dfd4c41042d7b715a8463e12724302",
+        "head": "348832ff5ee90cbb7e928b408e8f1413f5cdd9cf",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -2655,37 +2654,27 @@
         "acknowledgement": {
           "noop": [
             {
-              "id": "C6",
-              "path": "tests/sofa/test_copyright_header_guard.py",
-              "excerpt": "def tracked_modules():"
-            },
-            {
               "id": "C4",
-              "path": "tests/sofa/test_readme_visitor_guards.py",
-              "excerpt": "VISITOR = re.compile("
+              "path": "README.md",
+              "excerpt": "# What this project does"
             },
             {
               "id": "C6",
-              "path": "src/sofa/project_gc.py",
-              "excerpt": "# Copyright (C) 2026 Hannes Scheidler\n# SPDX-License-Identifier: Apache-2.0\n'''Bounded garbage collection for Sofa project state.'''"
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
             }
           ]
         },
         "noop": [
           {
-            "id": "C6",
-            "path": "tests/sofa/test_copyright_header_guard.py",
-            "excerpt": "def tracked_modules():"
-          },
-          {
             "id": "C4",
-            "path": "tests/sofa/test_readme_visitor_guards.py",
-            "excerpt": "VISITOR = re.compile("
+            "path": "README.md",
+            "excerpt": "# What this project does"
           },
           {
             "id": "C6",
-            "path": "src/sofa/project_gc.py",
-            "excerpt": "# Copyright (C) 2026 Hannes Scheidler\n# SPDX-License-Identifier: Apache-2.0\n'''Bounded garbage collection for Sofa project state.'''"
+            "path": "pyproject.toml",
+            "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
           }
         ],
         "referee_rounds": 5,
@@ -2731,6 +2720,17 @@
             "criteria_changed": false,
             "request": "Correction limit 2 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3027: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3030: error: Too many arguments  [call-arg]",
             "at": "2026-12-24T03:24:05Z"
+          },
+          {
+            "round": 5,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Current check output still shows tests.sofa.test_copyright_header_guard red: misplaced list begins with `src/sofa/dashboard_agent.py` and includes more tracked modules, so header insertion is incomplete. Two additional red guards remain: tests.sofa.test_dashboard_docstring_guard says `src/sofa/dashboard.py lost its module docstring`, and tests.sofa.test_implement_git_catch_pin plus tests.sofa.test_implement_stamp_degrade report widened catches `(Refused, OSError, ValueError)` and `except (Refused, OSError, ValueError, Ke...`. Comment-only headers cannot create those catch forms, so they come from merged/main code or a clobbered dashboard.py. Touchpoints already cover src/sofa/*.py, so no scope exception is needed.",
+            "instruction": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_copyright_header_guard tests.sofa.test_dashboard_docstring_guard tests.sofa.test_implement_git_catch_pin tests.sofa.test_implement_stamp_degrade`; insert `# Copyright (C) 2026 Hannes Scheidler` and `# SPDX-License-Identifier: Apache-2.0` after any coding cookie and before the module docstring in every module enumerated by `tests/sofa/test_copyright_header_guard.py` `tracked_modules()` still reported missing (starting with `src/sofa/dashboard_agent.py`), restore the `src/sofa/dashboard.py` module docstring immediately below the header if it was displaced, and resolve the widened `(Refused, OSError, ValueError...)` catch sites exposed by the two catch guards by fetching and merging current `origin/main` first and, only if those forms remain, narrowing those exact catches to the guard's pinned refusal form without changing behavior; then rerun `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` until all three exit 0.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : g_states_loopback_only_serving) | AssertionError: False is not true : src/sofa/dashboard.py lost its module docstring",
+            "at": "2026-12-24T04:28:48Z"
           }
         ],
         "referee_questions": [
@@ -2764,11 +2764,13 @@
           }
         ],
         "last_correction": "check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : g_states_loopback_only_serving) | AssertionError: False is not true : src/sofa/dashboard.py lost its module docstring",
-        "referee_request": {
-          "kind": "correction_limit",
+        "process_review": {
+          "task": "sofa-79e73406ae479c266242c2db2dc3e472",
+          "title": "Add copyright header to project Python sources",
+          "question": "correction_limit | implement | correction limit 2 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : g_states_loopback_only_serving) | assertionerror: false is not true : src/sofa/dashboard.py lost its module docstring",
           "reason": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : g_states_loopback_only_serving) | AssertionError: False is not true : src/sofa/dashboard.py lost its module docstring",
           "resume": "implement",
-          "round": 5
+          "issue": "sofa-jl45g76wbupnqunp"
         }
       },
       "remediation": {
@@ -2831,7 +2833,8 @@
           "at": "2026-12-24T03:09:49.301163+00:00"
         }
       ],
-      "operator_answer": "Merge current origin/main, add the copyright headers to the remaining tracked modules, and rerun check-build."
+      "operator_answer": "Merge current origin/main, add the copyright headers to the remaining tracked modules, and rerun check-build.",
+      "park_reason": "process review requested: repeated referee question: Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : g_states_loopback_only_serving) | AssertionError: False is not true : src/sofa/dashboard.py lost its module docstring"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards tests.sofa.test_citation_resolution; exit 0. -> exit 0: README visitor topics still lead; module docstring content unchanged\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; exit 0 on all three. -> exit 0: full unfiltered suite passes, zero failures, no new ruff or mypy diagnostic",
