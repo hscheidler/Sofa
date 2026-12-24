@@ -2792,9 +2792,13 @@ def _render_alarms_card(snapshot: Mapping[str, Any], query: Mapping[str, Any] | 
     for row in rows:
         severity = str(row.get("severity") or "minor")
         state = str(row.get("state") or "")
+        description = str(row.get("description") or "")
+        title_html = _esc(row.get("title") or "")
+        if description:
+            title_html += f'<div class="card-sub">{_esc(description)}</div>'
         lines.append(
             '<tr class="severity-' + _esc(severity) + '">'
-            f"<td>{_esc(row.get('title') or '')}</td>"
+            f"<td>{title_html}</td>"
             f'<td><span class="badge {_esc(severity)}">{_esc(severity)}</span></td>'
             f"<td>{_esc(row.get('kind') or '')}</td>"
             f"{_table_cell('occurrences', row.get('occurrences') or 0)}"
