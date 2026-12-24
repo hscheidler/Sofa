@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-ook3rydx3kxtfjdd",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-24T21:13:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "766c7ab00017219ac825015c0e5c82a709312ed3ecefa42b0d091cdb165386bc"
+      },
+      "work_class": "enhancement",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:report / Ledger.__init__",
+        "finding_key": "ledger-corruption-error-contract"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:report / Ledger.__init__",
+        "finding_key": "ledger-corruption-error-contract",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Corruption is detected by SQLite message text at the sofa report layer, and the ledger exposes no corruption/unreadable-storage error type.",
+        "expected": "The ledger validates the file header and raises a named corruption error type that report/dashboard catch by type; the exact SQLite message is not part of the contract.",
+        "evidence": "test_report_corrupt_ledger.py asserts exact SQLite message text twice (`assertEqual(str(raised.exception), \"file is not a database\")`) and notes the corrupt bytes are a hand-crafted 'SQLite format 3' header plus 0xff bytes; the review's test-reliability observations flag both assertions as 'sensitive equality' pinning build-dependent SQLite text. The ledger module defines only Refused/HardLimit/CorrectionLimit and no storage/corruption exception.",
+        "sensor": "A diwan-level test that feeds the corrupt header to the ledger reader and asserts a named exception type (not the string), while the sofa tests assert only that the named type causes the unreadable marker.",
+        "suggested_change": "Add a `CorruptLedger(Refused)` (or `LedgerError`) exception, validate the SQLite header/`PRAGMA user_version` on open, raise the named type on DatabaseError, and change readers/dashboard to branch on that type instead of message text.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/sofa/test_report_corrupt_ledger.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:report / Ledger.__init__",
+        "expected": "The ledger validates the file header and raises a named corruption error type that report/dashboard catch by type; the exact SQLite message is not part of the contract.",
+        "observed": "Corruption is detected by SQLite message text at the sofa report layer, and the ledger exposes no corruption/unreadable-storage error type.",
+        "command": "A diwan-level test that feeds the corrupt header to the ledger reader and asserts a named exception type (not the string), while the sofa tests assert only that the named type causes the unreadable marker.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The corruption behaviour is currently defined only as 'sqlite3.DatabaseError with message file is not a database' in sofa-side tests (test_report_corrupt_ledger.py pins `str(raised.exception) == \"file is not a database\"`). That is a build-dependent message and it leaves the ledger itself without a single failure contract: a corrupt or foreign file can surface as DatabaseError, OperationalError or a partial result depending on which reader runs. The ledger should define and raise its own error taxonomy for corrupt/unreadable storage (e.g. a `CorruptLedger` subclass of Refused/StorageError) so dashboard/report degradation is decided on type rather than on SQLite text, and attacker-supplied corrupt bytes cannot be mistaken for a valid empty ledger."
+      },
+      "duplicate_sources": {
+        "sofa-k2kj757xpo76tmme": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes\nObserved: The test asserts a build-specific message text in a protected, non-editable file.\nExpected: Assert only the contract: type is sqlite3.DatabaseError and the reader does not swallow it; do not pin the exact message string, or pin a stable predicate (e.g. 'database' in message.lower()).\nEvidence: Two cases assert `self.assertEqual(str(raised.exception), \"file is not a database\")`; the fixture is a hand-crafted header b\"SQLite format 3\\x00\" + b\"\\xff\"*84 whose parser verdict depends on the SQLite build.\nSuggested change: Relax the two message-equality assertions to a type + non-swallow contract check, keeping the bytes-unchanged and dashboard-degrades assertions as they are.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: unittest tests/sofa/test_report_corrupt_ledger.py\nAffected paths: tests/sofa/test_report_corrupt_ledger.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ntests/sofa/test_report_corrupt_ledger.py pins str(exc) == 'file is not a database'. That string is SQLite-version/build dependent, so an unrelated SQLite bump breaks a protected test (the module header states the implementing step may not edit it).\nFinding key: corrupt-ledger-exact-sqlite-message",
+        "sofa-mamxbnk5wd3nwpqj": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes\nObserved: Exact equality on SQLite's error text and a hand-crafted corrupt header.\nExpected: Assert the exception type (sqlite3.DatabaseError) and read-only behavior; do not depend on the exact message string beyond a coarse marker.\nEvidence: `self.assertEqual(str(raised.exception), \"file is not a database\")` in two tests; module docstring records the header probe was build-specific ('Probe-confirmed on this build').\nSuggested change: Replace the `assertEqual(str(exc), ...)` with a type assertion (already present) and a loose check such as `'database' in str(exc).lower()`, or drop the message check in favour of the bytes-unchanged assertion.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: tests/sofa/test_report_corrupt_ledger.py under a different SQLite build / `python -c 'import sqlite3; print(sqlite3.sqlite_version)'`\nAffected paths: tests/sofa/test_report_corrupt_ledger.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe corrupt-ledger guards assert `str(raised.exception) == \"file is not a database\"` for both `report._ledger` and `report.recent_runs`, and the fixture is a hand-crafted header (`b\"SQLite format 3\\x00\" + b\"\\xff\"*84`) whose parse failure message depends on the SQLite build. That pins an implementation detail rather than the contract (the read raises `sqlite3.DatabaseError` and leaves the bytes unchanged). Asserting type plus a substring/behavior keeps the same guarantee and stops the test from breaking on a different SQLite version.\nFinding key: corrupt-ledger-sensitive-equality",
+        "sofa-b7xfljlcktkpmm6c": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests and tests/sofa/test_report_ledger_shape_surface.py\nObserved: Tests pin message text and rendered strings that belong to SQLite and the renderer, not to the ledger reader's contract, and several cases assert the same cluster with no discriminating check.\nExpected: Tests assert exception type/semantics (sqlite3.DatabaseError raised, bytes unchanged, structured fields empty) and the dashboard's structured `ledger_error`, with rendering format covered by at most one case.\nEvidence: Smells recorded: 'sensitive equality' \u2014 `self.assertEqual(str(raised.exception), \"file is not a database\")` asserted in both test_ledger_raises_on_corrupt_bytes and test_recent_runs_raises_on_corrupt_bytes; 'flaky test' \u2014 CORRUPT_BYTES is a hand-crafted header `b\"SQLite format 3\\x00\" + b\"\\xff\" * 84` relying on parser/build behaviour; 'sensitive equality' \u2014 assertions on rendered fragments \"spend: 0.0\" / \"ledger unreadable\" rather than structured ledger fields; 'duplicate assertion' \u2014 the same `spend==0.0, failed==0, retries==0` + marker absence cluster repeated across three cases; 'eager test' in test_c6/test_c7 combining two behaviours.\nSuggested change: Relax exact-message equality to type + non-empty-message assertions, keep the byte-unchanged check, and collapse the repeated zero-figure cluster into one structured-field assertion with a single render-format case.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Replace `assertEqual(str(exc), ...)` with `assertIsInstance(exc, sqlite3.DatabaseError)` plus a non-empty-message check, and re-run tests/sofa/test_report_corrupt_ledger.py and test_report_ledger_shape_surface.py on the target SQLite build.\nAffected paths: tests/sofa/test_report_corrupt_ledger.py, tests/sofa/test_report_ledger_shape_surface.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nCorrupt-ledger tests assert the exact SQLite message and hand-crafted corrupt bytes, and rendered-output fragments, which couples the ledger's read-only error contract to a specific SQLite build and report format. Refactoring the reader or upgrading SQLite would break tests for reasons unrelated to the contract.\nFinding key: ledger-corrupt-contract-tests"
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter's claim about message-text handling is partly wrong; ask is for a named error contract.\n- src/sofa/dashboard.py `_missing_schema_error`/`_ledger_data` gate by `isinstance(exc, sqlite3.OperationalError)` plus `no such table`, not corruption text.\n- src/sofa/report.py `_ledger`/`recent_runs` only use `_has_runs_table`/`_table_columns`; no corruption check.\n- src/diwan/__init__.py exposes only `Refused`/`HardLimit`/`CorrectionLimit`; `report()` no typed corruption.\n- tests/sofa/test_report_corrupt_ledger.py pins `assertEqual(str(...), 'file is not a database')` twice.\n- Requested named `CorruptLedger` type changes behavior and extends API, so enhancement rather than refactoring.",
+      "step_runs": [
+        "872f1a93f1e141e4973d17deb89b890e"
+      ],
+      "last_step_run": "883f0083f6a742b5a204286c99b23e62",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "3160c7c93a27ba13d2f19eaecf64365815a85b2a68051cfa5a20dc3dab81b2b3"
+}

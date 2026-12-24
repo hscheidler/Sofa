@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "sofa-3tze65btaa765g36",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-24T21:13:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "20ffa354952dd0ab3263f256e72c0cf8ee42a5efaca54d754050812b9975176c"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.__init__ / Ledger.connection",
+        "finding_key": "ledger-path-trust-toctou"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.__init__ / Ledger.connection",
+        "finding_key": "ledger-path-trust-toctou",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Path is opened twice (probe/migration then per-thread) with no ownership, symlink or mode validation.",
+        "expected": "The ledger file is created 0600, existing files are checked for ownership/regularity/symlink before migration, and migration and operation use the same validated target.",
+        "evidence": "`Ledger.__init__` opens a probe connection to run the DDL/migration (DROP INDEX/ALTER TABLE/CONCURRENCY_INDEXES per the architecture smell 'online migrations in __init__'), and `connection()` opens a separate per-thread `sqlite3.connect` by the same path with `timeout=30`. No `os.stat`, `os.open` mode, symlink check, or permission check appears in the module; the ledger's tests all use TemporaryDirectory paths so the boundary is never exercised.",
+        "sensor": "A unit test that creates a pre-existing world-writable ledger or a symlink at the ledger path and asserts Ledger(...) refuses (or hardens the mode) rather than running migrations through it.",
+        "suggested_change": "Add a path validation helper used before any connection: reject symlinks/non-regular files, create with os.open(..., 0o600) or chmod to 0600, verify owner, and thread the validated path through both the migration connection and connection().",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.__init__ / Ledger.connection",
+        "expected": "The ledger file is created 0600, existing files are checked for ownership/regularity/symlink before migration, and migration and operation use the same validated target.",
+        "observed": "Path is opened twice (probe/migration then per-thread) with no ownership, symlink or mode validation.",
+        "command": "A unit test that creates a pre-existing world-writable ledger or a symlink at the ledger path and asserts Ledger(...) refuses (or hardens the mode) rather than running migrations through it.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Ledger.__init__/connection create/open the SQLite file at a caller-supplied path with default umask-derived permissions, no symlink or owner check, and no verification that the path is the intended file. The ledger holds budget limits, reservations and receipts; another local user who can write the file or swap a symlink between the probe connection in __init__ (which runs DDL/migrations) and the per-thread connection used for admission can inject or alter spend records, or cause migrations to run against an attacker-chosen file. This is a TOCTOU shape: the probe/migration connection and the thread-local connection are opened separately by path. Fix: resolve the path, reject symlinks or non-regular files, create with 0600 (and verify mode of an existing file), and reuse one validated path/handle for migration and operation."
+      },
+      "disposition": "assessed",
+      "evidence": "Ledger.create uses Path(path).touch(mode=0o600) (src/diwan/__init__.py, Ledger.create); Ledger.__init__ resolves path then connects with uri mode=rw and runs DDL/ALTER/PRAGMA; connection() opens second sqlite3.connect on same uri; no os.stat/os.open/chmod/owner/S_ISREG checks in module (grep). Existing ledger path mode/ownership never checked; TOCTOU gap real. Tests only use TemporaryDirectory paths, no symlink/permission test (grep tests/sofa/test_runner.py). Observed behavior violates safe-permission/trust contract; actionable defect.",
+      "step_runs": [
+        "6dc418aa6bd446ae8a5707c762a7bae2"
+      ],
+      "last_step_run": "59d83ca015234030914303f0c5cbdff5",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "3615135122099e3b71077dc74316337610e1741cd3aeed4a5c67b2013d56b919"
+}
