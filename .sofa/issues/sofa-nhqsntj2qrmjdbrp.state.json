@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-nhqsntj2qrmjdbrp",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "103125dc1777c2942120a66a",
+    "expires": 1798104274.638895
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:26:26Z",
+  "updated": "2026-12-24T08:27:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "unittest tests/diwan/test_ledger_admit_refusals.py.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Ledger.admit is the single most consequential method in the component (hold checks, pause/recovery arbitration, active-run conflict, classifier-slot validation, hard/soft budget, exhaustion pause), yet no test in scope exercises its refusal paths or pause/event side effects except indirectly through WedgeSweep. Without assertions on the side effects (row not inserted, pause written, event emitted), a mutation in admit's guard chain would pass the whole ledger suite."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item requests regression tests for Ledger.admit refusal paths, no behavior change -> refactoring.\nInspection: Ledger.admit in src/diwan/__init__.py:214-259 has guarded branches: paused, recovery_event owns Chufu slot, item already active, classifier slot occupied, invalid project classification slot, budget continue -> HardLimit at 259 with _pause('budget-exhausted') at 258, recovery_ops progress update at 254, soft-limit event at 255-256.\nExisting coverage contradicts part of claim: tests/diwan/ has only test_ledger_max_input_units.py, which covers settle/max_input only. But tests/sofa/test_runner.py already asserts hard-limit HardLimit('budget-exhausted'), classifier slot occupied, invalid classification slot, and restart after pause; tests/sofa/test_recovery.py asserts active-run refusal, recovery hold, recovery slot owner refusal (with zero-run row check at test_coordinator_replay_fences_other_admission), and test_runner.py test_pool_admission_excludes_same_item asserts same-item and same-slot refusals. Still missing explicit assertions on: pool.paused/alarm event written after exhaustion, recovery_ops progress update on recovery_event admit, no event/row side effects on refusal, and CONCURRENCY_INDEXES active_item/active_model unique-index direct rejection. So the gap is real but narrower than claimed; suggested test module tests/diwan/test_ledger_admit_refusals.py is an appropriate new test module.\nUnknown: running the suggested unittest module is impossible until it is written; no code changes are needed to decide the route.",
+      "step_runs": [
+        "f256ed22440e425c824cdc4ab477d067"
+      ],
+      "last_step_run": "e17790d092ec4901a2d6385bc73e8b12",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "9cd1a1d5c64f08318e2656c07a09e9759698afdaafc836a3b8229e8a437568f7"

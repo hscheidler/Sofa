@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-zpxatlnpx6n57rel",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8fed506077082e75bc88ca1b",
+    "expires": 1798104694.38684
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:35:38Z",
+  "updated": "2026-12-24T08:32:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-t435ymc2mtoodqhs": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_ledger_wedge_sweep.py:WedgeSweepTests\nObserved: Multiple independent scenarios are folded into single test methods with shared ledger state and per-subTest fixture recreation, weakening per-variant diagnosis.\nExpected: Each worker-map/actor/claim variant is its own test case (or explicitly isolated subTest with its own ledger and assertions) so failures name the failing variant.\nEvidence: `test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id` executes three worker-map shapes in a for/subTest loop over the same ledger and run; `test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named` loops over actor values (None, 'some-other-actor') calling `self.fresh_ledger()` inside the loop; `test_the_claim_release_leaves_foreign_and_released_items_untouched` loops over `(assignee, status, item)` tuples similarly; setUp always calls fresh_ledger().\nSuggested change: Replace the three multi-variant loop tests with separate test methods (or helper-driven subTests that build a fresh ledger and assert per-variant), and make fresh_ledger an explicit per-case helper rather than an unconditional setUp fixture.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Run `python -m unittest tests.sofa.test_ledger_wedge_sweep` and inspect that each variant reports as an individual test method/subTest name.\nAffected paths: tests/sofa/test_ledger_wedge_sweep.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id` runs three worker-map shapes in a for/subTest loop over one ledger and one run, and two other cases (`test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named`, `test_the_claim_release_leaves_foreign_and_released_items_untouched`) loop over actor/claim tuples calling `self.fresh_ledger()` inside the loop, so all variants share one test method and its cleanup state. `setUp` also unconditionally calls `fresh_ledger()` even though several cases immediately re-create a ledger inside a subTest. Each variant is a distinct scenario with its own ledger and its own pass/fail signal; bundling them means a regression in one variant reports as a failure of the shared method and can mask earlier variants' state. Split each variant into its own test (or a loop that constructs a fresh ledger per subTest with clearly named subTests) and move the per-variant ledger construction out of the shared setUp.\nFinding key: wedge-sweep-conditional-test-logic"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/test_ledger_wedge_sweep.py WedgeSweepTests: test_a_live_run_is_left_alone... loops 3 worker-map labels (run-id, issue-id, family) in subTest over one ledger/run; test_an_unowned_or_foreign... loops actor None/'some-other-actor' calling fresh_ledger() inside loop; test_the_claim_release_leaves_foreign_and_released_items_untouched loops two assignee/status tuples with fresh_ledger() inside. setUp unconditionally calls fresh_ledger() (line 69-70) though these cases recreate it. Test-only restructuring, behavior unchanged. Check 'python -m unittest tests.sofa.test_ledger_wedge_sweep -v' not run here; reading only.",
+      "step_runs": [
+        "d5fc2eb79bae4a36a59d3d257f930f4f"
+      ],
+      "last_step_run": "94dd8c100acc42a7b8122b2abe689661",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "658695bbfbbcd783b71c70bb8ca3a68478db287a41ffd50417ecba2fe0d83cec"

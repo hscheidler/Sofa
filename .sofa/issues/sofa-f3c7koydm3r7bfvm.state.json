@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-f3c7koydm3r7bfvm",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "21235cea39ae4b5361bdd28f",
+    "expires": 1798103214.8629065
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:24:26Z",
+  "updated": "2026-12-24T08:08:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "Add a test that creates a ledger via Ledger.create and asserts report(path) succeeds and returns the documented empty sections for the foreign tables it probes; document the list in the module docstring.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "report() and Ledger.active_event/admit/settle read tables that Ledger.create never creates: recovery_ops, deliveries, holds, check_attempts, raw_copies (created by sofa.backup). report() probes sqlite_master for 'deliveries', 'holds', 'recovery_ops' and joins check_attempts and json_extract(pin,'$.delivery_key'). Nothing in the source states which component owns those tables, what a missing table means, or that admit() will emit UPDATE recovery_ops SET progress=? against a table that may not exist. A maintainer changing the recovery or delivery schema has no documented interface to keep working, and the ledger's own docstring claims the module is 'the metered step ledger'."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/diwan/__init__.py. Ledger.create creates pool, runs, requests, corrections, events, holds and migrates runs columns; it creates no recovery_ops, deliveries, check_attempts or raw_copies. report() guards deliveries, holds and recovery_ops with sqlite_master probes (src/diwan/__init__.py:report), but check_attempts and the JOIN/json_extract(pin,'$.delivery_key') queries lie inside the recovery_ops branch, so they raise if check_attempts is absent while recovery_ops exists. active_event (src/diwan/__init__.py:~167) and admit/settle's UPDATE recovery_ops SET progress=? (lines ~254, ~534) rely on recovery_event pins, not an absent-table guard. recovery_ops and check_attempts are created in src/sofa/recovery.py Worker/recovery __init__ loop; raw_copies in src/sofa/backup.py:315; deliveries owner not located in inspected files (unverified). Existing tests: only tests/diwan/test_ledger_max_input_units.py exists; no report() coverage. So the complaint (undocumented cross-component schema ownership and degradation rule) is accurate; the suggested docstring section plus a Ledger.create+report(path) test is behavior-preserving documentation/test work -> refactoring.",
+      "step_runs": [
+        "dd900af28d194367a27f9917d7525567"
+      ],
+      "last_step_run": "ef37553048a144f1a45807df413de5f0",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "f746081d8a8aec8d93f5371eb83eba791ea6ea8b684e3688538434e3e80ed3f9"

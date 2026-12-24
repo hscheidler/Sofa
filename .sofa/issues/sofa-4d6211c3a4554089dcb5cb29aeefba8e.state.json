@@ -1,18 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
-  "rev": 14,
+  "rev": 17,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b86eecb74015646233241e59",
+    "expires": 1798104483.001264
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-4d6211c3a4554089dcb5cb29aeefba8e",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-define-done"
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-23T03:34:06Z",
+  "updated": "2026-12-24T08:33:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,34 +43,63 @@
         "measurement": "runner observation: no executed check beyond static source/tests reading"
       },
       "pool": "chufu",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_controller_deferrals.py::test_route_refusals_do_not_hold_the_item",
-          "check": "Drive six consecutive route-refusal deferrals for one item through the controller deferral path (stub 404 max-price), then read the item.",
-          "expected": "Item has no sofa:needs-inspection label and no 'held after 6 deferrals' note; the route is in controller.unavailable with the route reason; six model.route_unavailable events exist.",
-          "id": "c1",
-          "kind": "executable"
-        },
-        {
-          "artifact": "tests/sofa/test_controller_deferrals.py::test_rate_limit_deferrals_still_hold_at_the_cap",
-          "check": "Drive six 429 deferrals for the same item through the same path.",
-          "expected": "Item still reaches HOLD at 6 with the 'held after 6 deferrals' note, proving ordinary refusals keep their cap.",
-          "id": "c2",
-          "kind": "executable"
-        },
-        {
-          "artifact": "tests/sofa/test_gateway_route_health.py::test_max_price_404_reports_route_and_routing_step",
-          "check": "In a test, point the bridge at a stub HTTP server returning 404 with body {error:{message:'No endpoints found that satisfy the max price for this request', metadata:{provider_specific_fields:{metadata:{failed_routing_step:'Filter by Max Price'}}}}} and call gateway.infer for the glm route; capture the raised exception and the activity() emissions from the controller deferral path.",
-          "expected": "Exception is RouteUnroutable (still a NotDispatched), its message keeps the provider text, and exactly one model.route_refused event carries model=z-ai/glm-5.3-flash, failed_routing_step=Filter by Max Price and the provider message; no model.deferred is emitted without a route_refused alongside it.",
+          "artifact": "tests/sofa/test_gateway_route_health.py::RouteHealthTests.test_max_price_404_reports_route_and_routing_step; src/sofa/gateway.py::LiteLLM.infer RouteUnroutable; src/sofa/controller.py::Controller.defer_model model.route_refused",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_route_health.RouteHealthTests.test_max_price_404_reports_route_and_routing_step -v",
+          "expected": "Exit 0; zero failures. gateway.infer raises RouteUnroutable, still NotDispatched, with provider text retained. Exactly one model.route_refused carries model=z-ai/glm-5.3-flash, failed_routing_step='Filter by Max Price', detail, and retry_seconds. No anonymous model.deferred occurs.",
           "id": "15669a78-c1",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_gateway_route_health.py::test_404_without_metadata_and_5xx_defer_with_named_stage",
-          "check": "Feed a 404 whose body lacks metadata and a plain 500 through the same stub; assert both still defer and the event carries a route-refusal stage of 'unknown' (404) / 'upstream' (5xx).",
-          "expected": "No exception escapes as step failure; each event names the route and a routing stage, so a 404 and a 5xx are distinguishable in the controller log.",
+          "artifact": "tests/sofa/test_gateway_route_health.py::RouteHealthTests.test_404_without_metadata_and_5xx_defer_with_named_stage; src/sofa/gateway.py::LiteLLM.infer HTTP 404/500 branches; src/sofa/controller.py::Controller.defer_model",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_route_health.RouteHealthTests.test_404_without_metadata_and_5xx_defer_with_named_stage -v",
+          "expected": "Exit 0; zero failures. Metadata-less 404 defers as RouteUnroutable with stage 'unknown'. Plain 500 defers as NotDispatched with stage 'upstream'. Each route_refused names route and stage. No step failure escapes; 500 remains item-budget-counted.",
           "id": "15669a78-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_deferrals.py::DeferralCapTests.test_route_refusals_do_not_hold_the_item; src/sofa/controller.py::recover_planning_attempt deferral-cap branch; src/sofa/controller.py::Controller.defer_model model.route_unavailable",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_deferrals.DeferralCapTests.test_route_refusals_do_not_hold_the_item -v",
+          "expected": "Exit 0; zero failures. Repeated route faults create or increment no sofa:deferred label, preserve any existing counter, and never add HOLD or held note. Existing controller unavailable entry carries reason. Each fault emits model.route_unavailable and model.route_refused. Only existing claim-release store write occurs.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_deferrals.py::DeferralCapTests.test_rate_limit_deferrals_still_hold_at_the_cap; src/sofa/controller.py::recover_planning_attempt sofa:deferred counter and HOLD",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_deferrals.DeferralCapTests.test_rate_limit_deferrals_still_hold_at_the_cap -v",
+          "expected": "Exit 0; zero failures. HTTP 429 deferrals still replace their counter label and add sofa:needs-inspection plus 'held after 6 deferrals' at MAX_DEFERRALS. No route_unavailable exemption applies.",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_deferrals.py::DeferralCapTests.test_upstream_and_budget_refusals_still_hold_at_the_cap; src/sofa/controller.py::recover_planning_attempt; src/sofa/controller.py::Controller.defer_model",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_deferrals.DeferralCapTests.test_upstream_and_budget_refusals_still_hold_at_the_cap -v",
+          "expected": "Exit 0; zero failures. HTTP 5xx and budget refusals follow the existing counter/HOLD path at MAX_DEFERRALS. Neither receives the RouteUnroutable exemption. HTTP 5xx diagnostic stage remains 'upstream'.",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_deferrals.py::DeferralCapTests.test_deferrals_do_not_hold_before_the_cap_and_replace_their_label",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_deferrals.DeferralCapTests.test_deferrals_do_not_hold_before_the_cap_and_replace_their_label -v",
+          "expected": "Exit 0; zero failures. Existing pre-cap label replacement, HOLD at cap, notes wording, and absence of sofa:step attempt labels remain unchanged.",
+          "id": "regression-existing-cap",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py::VerifierRoutePriceHeadroomTest.test_glm_route_cap_is_strictly_above_list_price; config/gateway/strata.yaml::glm max_price and per-token rates",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom.VerifierRoutePriceHeadroomTest.test_glm_route_cap_is_strictly_above_list_price -v",
+          "expected": "Exit 0; zero failures on candidate tree. glm max_price remains strictly above declared per-token list rates. Revision pin records original red base only; run_criteria still runs candidate tree and does not validate the pin. Module is absent in supplied checkout; parent fix and original sensor must land before this passes.",
+          "id": "reproduction-price-headroom",
+          "kind": "executable",
+          "revision": "d1e9e79a3c27f1d13028b9814cb57f9296c9e1b3"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml::project_checks.sofa.commands; pyproject.toml::[tool.ruff] and [tool.mypy]; tests/::full test_*.py discovery",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0. Ruff and mypy produce no diagnostics. Full unfiltered unittest suite passes with zero failures. No new compiler, analyzer, or sanitizer diagnostic occurs.",
+          "id": "build-and-full-suite",
           "kind": "executable"
         }
       ],
@@ -84,7 +115,7 @@
         "tests/sofa/test_controller_deferrals.py",
         "tests/sofa/test_gateway_route_health.py"
       ],
-      "next_step": "define-done",
+      "next_step": "worktree",
       "released_by": "534391594b284813b18607cd8c0c8ae2",
       "approval_required": false,
       "source": {
@@ -125,9 +156,10 @@
       "step_runs": [
         "4d2e48cea25946ce934abdfeb80a92e5",
         "22c33fc4c3534475892636fd4b54f7a4",
-        "bca48ded9dfb404c857e3abfb1881667"
+        "bca48ded9dfb404c857e3abfb1881667",
+        "dab22c3476124a9c9ceeb9e8b8301938"
       ],
-      "last_step_run": "43eecb7553b2440aac85c55e28ec4704",
+      "last_step_run": "d71b00bc2ed34e1cb2136ad372473288",
       "grouped_tasks": [
         {
           "id": "sofa-ec9818824346d4ea82d7ccd915669a78",
@@ -179,7 +211,8 @@
         ],
         "run": "4838674fd0774f278055fbba285447cc"
       },
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "design": "Extend sofa-4d6211c3a4554089dcb5cb29aeefba8e done c1/c2 and grouped 15669a78-c1/c2. Replace prose checks with literal unittest commands. Add ordinary-refusal, regression, build, and original-reproduction sensors. Retain assessed medium risk; acceptance_tests_pre_implementation=false, so no tests written now.\n- Gateway 404 raises RouteUnroutable(NotDispatched). Carry route model, failed_routing_step, and detail. Missing metadata uses 'unknown'. Preserve provider text.\n- Subprocess boundary requires carried marker. Raw isinstance cannot cross worker exit. Rebuild typed refusal from stable marker in existing MODEL_UNAVAILABLE report. Then use isinstance on existing deferral path.\n- Route faults skip counter increment and HOLD. Preserve existing counter label. Keep existing claim-release write only. Add no store write.\n- Controller marks existing self.unavailable entry. Emit model.route_unavailable and model.route_refused. Include model, route, failed_routing_step, detail, retry_seconds.\n- 429, 5xx, and budget refusals keep counting. Metadata-less 404 uses stage 'unknown'. HTTP 5xx uses stage 'upstream'. Existing NotDispatched catchers remain compatible.\n- Rejected raw text-only classification: loses typed contract. Rejected diwan schema change: unnecessary persistent-format expansion. Rejected extra route-fault store write: violates item.\n- Files: src/sofa/gateway.py, src/sofa/controller.py, tests/sofa/test_gateway_route_health.py, tests/sofa/test_controller_deferrals.py.\n- Bindings: gateway criteria belong to sofa-ec9818824346d4ea82d7ccd915669a78. Controller criteria belong to sofa-4d6211c3a4554089dcb5cb29aeefba8e. Build belongs to final end-state. Original price-headroom sensor belongs to parent sofa-jntlntozpo5bjbyq, not either grouped task; keep visible as end-state dependency.\n- Existing regression guard: tests/sofa/test_controller_deferrals.py::DeferralCapTests.test_deferrals_do_not_hold_before_the_cap_and_replace_their_label. New named tests and RouteHealthTests class are absent. tests/sofa/test_gateway_route_health.py and original tests/sofa/test_gateway_price_headroom.py are absent in supplied checkout.\n- Build: python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; full unfiltered unittest discovery. No new diagnostic allowed.\n- Criteria without checks: none. Grouped tasks without criteria: none. Ask Human: none."
     }
   },
   "acceptance_criteria": "Drive six consecutive route-refusal deferrals for one item through the controller deferral path (stub 404 max-price), then read the item. -> Item has no sofa:needs-inspection label and no 'held after 6 deferrals' note; the route is in controller.unavailable with the route reason; six model.route_unavailable events exist.\nDrive six 429 deferrals for the same item through the same path. -> Item still reaches HOLD at 6 with the 'held after 6 deferrals' note, proving ordinary refusals keep their cap.",

@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-car7a4jgq4lwallw",
-  "rev": 4,
-  "status": "open",
-  "assignee": null,
+  "rev": 7,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "07472bddd34a60cbcaa43536",
-    "expires": 1798102464.398106
+    "token": "0ef41fdc58888e83a4106974",
+    "expires": 1798104788.0404675
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-24T07:55:09Z",
+  "updated": "2026-12-24T08:33:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,11 +71,42 @@
       "disposition": "assessed",
       "evidence": "Confirmed in src/diwan/__init__.py: `unsettled_reservations` body is `return self.reserved_with_pending()` (line 633), and its docstring calls `reserved_with_pending` \"the same read-only query\". `get` (line 261) and `usage` (line 609) return raw dicts; `reserved_with_pending` includes the encoded `pin`. Callers decode pins themselves: src/sofa/runner.py:971 `pin = json.loads(ledger.get(run)[\"pin\"])`; pin reading also occurs inside Ledger methods. Field access on raw rows is widespread across src/sofa/{runner,report,dashboard,gateway,implement,delivery,recovery}.py and tests (e.g. tests/sofa/test_runner.py accesses `[\"state\"]`, `[\"report\"]`, `[\"output\"]`), so migrating to typed records is a pure internal-structure change preserving behavior \u2014 refactoring. Evidence is concrete enough to route; no operator scope choice needed. Not checked: whether `holds` also leaks encoded detail and whether a deprecation shim is needed for external callers \u2014 model-decidable during implementation, does not affect route.",
       "step_runs": [
-        "0f4c0918ff4d4f5ab62b4abe3b5f2815"
+        "0f4c0918ff4d4f5ab62b4abe3b5f2815",
+        "99377d9af4124815b650b2fbb48a738e"
       ],
-      "last_step_run": "b7f7ed066e3748abaeac376edcec5645",
-      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
-      "next_step": "dedupe"
+      "last_step_run": "396284f9d055454e8b7c1a8e00c45301",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item bundles two refactors: collapse duplicate query name (Ledger.unsettled_reservations -> reserved_with_pending) and migrate public read accessors (get/usage/reserved_with_pending) from raw row dicts to decoded records; callers source: src/sofa/{runner,backup,delivery,implement,recovery,gateway,report}.py use ledger.get/usage; controller.py:1661 uses unsettled_reservations. No candidate covers raw-row API surface: h7ixy56vuiuu33lp only alias; 2ht2c5dnx4uukbde/vrbcms2qsmy5csdr/attgkqle4nxwcmel only internal ~7-site pin decode and typed pin helper; ulaet3oozyswwvai pause/model-event dedup plus alias; jcvetxhayyimnzjd cross-component SQL ownership; nexezlhdk75wqi7f runner SQL. Partial overlap (pin decoding, alias) is distinct scope; not same work.",
+        "compared": [
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-2jhxfummpczobqlu",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-h7ixy56vuiuu33lp",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-txkiql4ft5ygkfox",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-vrbcms2qsmy5csdr",
+          "sofa-wo3xfopd7qfnaazg",
+          "sofa-z5gkk7nlcuhfdkmq"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.get / Ledger.usage / Ledger.reserved_with_pending / Ledger.unsettled_reservations",
+          "sensor": "tests/diwan/test_ledger_prior_runs.py and tests/sofa/test_reserved_with_pending_reader.py; add a caller-surface test asserting decoded records and adding a grep check that `json_extract(pin` / `json.loads(row[\"pin\"])` appears only in diwan.",
+          "expected": "One read accessor per consumer task, returning decoded record objects (or at least a typed pin accessor), with a single canonical name; consumers never issue SQL or json.loads of a pin.",
+          "observed": "Consumers receive raw row dicts / encoded JSON strings and two names front one query; pin decoding is re-implemented at every site.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Consumers of the ledger need to answer a small set of read tasks (what reservations are unsettled, what a run's usage is, what the run record looks like). Today several public accessors expose raw SQLite rows and JSON-encoded pin strings, and one query has two public names. This forces every sofa caller (report, dashboard, controller, runner, recovery) to re-encode column names and pin parsing, and makes a schema rename a cross-component break rather than a ledger-local edit."
+        }
+      }
     }
   },
   "master_sha256": "008b8470b34e624a4db3a1bed5db55462027272a1ab53a2d51ad47deb58d6010"
