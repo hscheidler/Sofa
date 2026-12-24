@@ -8,16 +8,17 @@ import re
 import subprocess
 import sys
 import uuid
-import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 from .review import finding_signature
-from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
+from .candidate_checks import (REF, check_evidence, checks_pass, clean, git, inventory_evidence,
+                               proof_evidence, run_checks, workspace)
 from .decisions import offers, open_decision, validate_task
 from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .gateway import bridge
 from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
+from .model_values import canonicalize_step_output
 from .planning import criteria, cursor_labels, edges, need, persist, seq, text
 from .sandbox import CAPACITY_PROBE
 
@@ -172,6 +173,16 @@ def render_diff_or_empty(tree, base, head, *, note=None):
 SOURCE_CHAR_LIMIT = 200_000
 
 
+def _cat_file_argv(tree, *args: str) -> list[str]:
+    """Single home for the git cat-file recipe; callers never hand-build it."""
+    return ["git", "-C", str(tree), "cat-file", *args]
+
+
+def blob_text(tree, sha) -> str:
+    """Blob contents at a pinned revision as text; decode is decided here once."""
+    return subprocess.check_output(_cat_file_argv(tree, "blob", sha)).decode()
+
+
 def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):
     """Pinned-revision bodies for the review packet, never a worktree read.
 
@@ -186,7 +197,7 @@ def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):
         entry = files.get(path)
         if entry is None or entry[0] not in ("100644", "100755"):
             continue
-        body = subprocess.check_output(["git", "-C", tree, "cat-file", "blob", entry[1]]).decode()
+        body = blob_text(tree, entry[1])
         if len(body) <= limit:
             bodies[path] = body
     return bodies
@@ -876,7 +887,7 @@ class Delivery:
                        head=head, assessment=m["assessment"], touchpoints=scope, round=d["round"],
                        scope_expansions=(m.get("impl") or {}).get("scope_expansions") or [],
                        relationships=m["required_links"], previous=d["history"][-4:], diff=diff)
-        context["sources"] = {p: git(tree, "cat-file", "blob", blobs[p][1]) for p in
+        context["sources"] = {p: blob_text(tree, blobs[p][1]) for p in
                               set(scope) | {g["path"] for g in d.get("guards", [])} if p in blobs}
         touched_src = [p for p in git(tree, "diff", "--name-only", "--no-renames", d["base"], head).splitlines()
                        if p.startswith("src/")]

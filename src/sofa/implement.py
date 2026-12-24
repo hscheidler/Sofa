@@ -13,6 +13,8 @@ survives - and rebuilt on the task branch, logging ``implement.worktree_quaranti
 Nothing here runs a command named by a work item or a model.
 """
 
+import difflib
+import fnmatch
 import hashlib
 import os
 import re
@@ -24,16 +26,19 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
 from . import forge
-from .delivery import check_verification
+from .delivery import check_verification, execution_gaps, run_criteria
 from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
-from .gateway import NotDispatched, answer_problem, local_json, token_estimate
+from .git_guard import forbid_destructive_git
+from .gateway import NotDispatched, answer_problem, local_json, take_reported_cost, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
+from .model_values import (PROTECTION_VERDICTS, canonical_enum, canonicalize_step_output)
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, profile_name, resource
 from .project import serving
 from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
                              openrouter_rates)
-from .runner import answer_schema, bundle_for_step, reserve_classes, result
+from .runner import answer_schema, bundle_for_step, operator_boundary_note, reserve_classes, result
+
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
           "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
@@ -2209,7 +2214,11 @@ class Worker:
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
             ctx["operator_answer"] = m["operator_answer"]
-        if m.get("parent") and step in ("verify-done", "implement"):
+        if m.get("operator_guidance"):
+            ctx["operator_guidance"] = m["operator_guidance"]
+        if m.get("operator_retrospective"):
+            ctx["operator_retrospective"] = m["operator_retrospective"]
+        if m.get("parent") and step in ("verify-done", "implement", "referee"):
             # A criterion may bind a decision recorded on the parent item rather than on this task.
             try:
                 parent = self.store.issue(m["parent"])["metadata"]["sofa"]
@@ -2217,6 +2226,8 @@ class Worker:
                 parent = {}
             if parent.get("operator_answer"):
                 ctx["parent_operator_answer"] = parent["operator_answer"]
+            if step == "referee" and parent.get("design"):
+                ctx["design"] = parent["design"]
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
             ctx["citation_gaps"] = self.citation_gaps(tree, m)
