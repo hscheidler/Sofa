@@ -162,9 +162,9 @@ class StrataCommentRuleTest(unittest.TestCase):
     def test_subq_savant_comment_does_not_claim_cap_equals_a_different_rate(self):
         comments = block_comments(catalog_text(), "mistralai/mistral-5-flash").lower()
         self.assertIn("headroom", comments,
-                      "strata's rate (0.084/0.24 per million) is below its cap (0.10/0.30); say headroom")
+                      "strata's rate (0.084/0.24 per million) is below its cap (0.12/0.33); say headroom")
         self.assertNotIn("equal to the routing cap", comments,
-                         "strata's rate is 0.084/0.24 per million but its cap is 0.10/0.30, so no equality claim")
+                         "strata's rate is 0.084/0.24 per million but its cap is 0.12/0.33, so no equality claim")
 
 
 class DeepseekRoutePriceHeadroomTest(unittest.TestCase):
@@ -336,7 +336,7 @@ class CatalogBoundaryGuardTest(unittest.TestCase):
         self.assertEqual(strata["output_cost_per_token"], 2.4e-7)
         strata_provider = strata["extra_body"]["provider"]
         self.assertFalse(strata_provider["allow_fallbacks"])
-        self.assertEqual(strata_provider["max_price"], {"prompt": 0.10, "completion": 0.30})
+        self.assertEqual(strata_provider["max_price"], {"prompt": 0.12, "completion": 0.33})
         # Strata's rate sits BELOW its cap (deepseek's equality rule does not apply here): both sides are
         # compared x1e6 with Decimal, so a cap that falls to or under the declared rate goes red instead of
         # passing as headroom, and the rate x1e6 must still equal the cited list price.
