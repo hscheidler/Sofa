@@ -1005,6 +1005,29 @@ def build(
     for row in items:
         if row.get("id") in active_models:
             row["model"] = active_models[row["id"]]
+    open_prs = []
+    seen_prs = set()
+    for issue in issues:
+        if not isinstance(issue, Mapping) or str(_field(issue, "status", "")) == "closed":
+            continue
+        sofa = (_metadata(issue).get("sofa") or {})
+        if not isinstance(sofa, Mapping):
+            continue
+        impl = sofa.get("impl") if isinstance(sofa.get("impl"), Mapping) else {}
+        pr = sofa.get("pull_request") or (impl.get("pull_request") if isinstance(impl, Mapping) else None)
+        if not isinstance(pr, Mapping):
+            continue
+        state = str(pr.get("state") or "").strip().lower()
+        if state in ("merged", "closed", "abandoned") or not pr.get("opened") and not pr.get("number"):
+            continue
+        number = pr.get("number")
+        key = str(number) if number is not None else str(_field(issue, "id", ""))
+        if key in seen_prs:
+            continue
+        seen_prs.add(key)
+        open_prs.append({"id": _field(issue, "id"), "number": number,
+                         "state": state or "open",
+                         "updated_at": str(pr.get("updated_at") or _field(issue, "updated") or "")})
     figures = _ledger_figures(ledger)
     figures["retries"] = (
         sum(1 for issue in issues if RETRY_LABEL in _labels(issue))
@@ -1034,7 +1057,7 @@ def build(
         "controller": controller_state,
         "controller_error": controller_error,
         "health": health,
-        "pull_requests": report._pull_requests(issues),
+        "pull_requests": open_prs,
         "active_steps": active_steps,
         "ledger": figures,
         "ledger_error": ledger_error,
