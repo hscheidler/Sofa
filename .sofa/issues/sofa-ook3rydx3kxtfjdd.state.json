@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ook3rydx3kxtfjdd",
-  "rev": 5,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 10,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "741b31079eb864bdd746c5c9",
+    "expires": 1798157142.6812077
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-enhancements",
+    "sofa:next-scope-check"
   ],
-  "updated": "2026-12-24T21:13:55Z",
+  "updated": "2026-12-24T23:05:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,11 +74,39 @@
       "disposition": "assessed",
       "evidence": "Reporter's claim about message-text handling is partly wrong; ask is for a named error contract.\n- src/sofa/dashboard.py `_missing_schema_error`/`_ledger_data` gate by `isinstance(exc, sqlite3.OperationalError)` plus `no such table`, not corruption text.\n- src/sofa/report.py `_ledger`/`recent_runs` only use `_has_runs_table`/`_table_columns`; no corruption check.\n- src/diwan/__init__.py exposes only `Refused`/`HardLimit`/`CorrectionLimit`; `report()` no typed corruption.\n- tests/sofa/test_report_corrupt_ledger.py pins `assertEqual(str(...), 'file is not a database')` twice.\n- Requested named `CorruptLedger` type changes behavior and extends API, so enhancement rather than refactoring.",
       "step_runs": [
-        "872f1a93f1e141e4973d17deb89b890e"
+        "872f1a93f1e141e4973d17deb89b890e",
+        "54f91dddece247bea1aed997cc6236d6",
+        "ae364effbd9d4747b2f0c1af6ef212d2"
       ],
-      "last_step_run": "883f0083f6a742b5a204286c99b23e62",
+      "last_step_run": "0e739791dd364e4aa75f02228f6ffa1c",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "scope-check",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-nwbugltlkdqhfcnm is about path/identity authorization in report readers, not about a typed corruption error contract. Its title: 'Report readers accept any filesystem path and degrade silent write-free reads into an operational surface without path/identity checks'; expected behavior is validating the path against the configured ledger location, which is a different root problem and a different fix. It shares only the phrase 'replace exact SQLite message assertions' in its suggested change, which is incidental. No candidate asks for a named CorruptLedger/LedgerError type in src/diwan/__init__.py. Confirmed against source: src/diwan/__init__.py defines only Refused, HardLimit, CorrectionLimit (lines 14-22); no corruption exception type. report._ledger (src/sofa/report.py:281) and recent_runs (src/sofa/report.py:336) raise raw sqlite3.DatabaseError on corrupt bytes; dashboard._missing_schema_error (src/sofa/dashboard.py:123) gates only on OperationalError + 'no such table' text, not corruption text, so the finding's 'message text at sofa report layer' claim is partly stale. tests/sofa/test_report_corrupt_ledger.py pins assertEqual(str(raised.exception), 'file is not a database') twice (lines 41, 49) and assertIs(type(...), sqlite3.DatabaseError) twice. No duplicate found.",
+        "compared": [
+          "sofa-2jhxfummpczobqlu",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-ey6b3b3oqd6i3ywh",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-hr2alnrhdu6eq76g",
+          "sofa-i5ux3vtdg4zd55ga",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-ikud7nbudxozcr7k",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-nwbugltlkdqhfcnm",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-om6mouzokbz74par",
+          "sofa-uzki6545icvlhump",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xryzhxfw4mtkmjmc",
+          "sofa-ynpsxabtg2kjkdj4",
+          "sofa-yqk67vgpnz34owrc"
+        ]
+      },
+      "problem": "Gap: corrupt ledger file fails as raw sqlite3.DatabaseError with build-dependent message text ('file is not a database'), no ledger-owned error type. Observed: src/diwan/__init__.py defines only Refused/HardLimit/CorrectionLimit; report._ledger and report.recent_runs let sqlite3.DatabaseError escape; dashboard._ledger_data catches Exception and gates only isinstance(OperationalError)+'no such table' (so corruption does not reach that branch, but the readable branch keys off exception type+text). Expected: ledger (Ledger.__init__ and read-only reader path) validates file header and raises a named corruption error (e.g. CorruptLedger/LedgerError); report/dashboard catch/branch by type; exact SQLite text not in contract. Scenario class: any corrupt, truncated, or foreign-schema ledger file read by report._ledger, report.recent_runs, dashboard._ledger_data, and Ledger.__init__ (PRAGMA journal_mode on open). Path: diwan storage error surface -> sofa report/dashboard consumers. Proposed edit status: partial-to-full; note reporter claim 'detected by SQLite message text at sofa report layer' is wrong: tests pin message text, code does not; dashboard gates on OperationalError type + 'no such table' text. Existing test tests/sofa/test_report_corrupt_ledger.py pins exact type sqlite3.DatabaseError and exact message string in two cases, and is marked protected (implementing step may not edit) \u2014 conflicts with changing error type; full contract change needs test updates. Ambiguity: none needing Ask a Human; named type is design choice; public API change."
     }
   },
   "master_sha256": "3160c7c93a27ba13d2f19eaecf64365815a85b2a68051cfa5a20dc3dab81b2b3"
