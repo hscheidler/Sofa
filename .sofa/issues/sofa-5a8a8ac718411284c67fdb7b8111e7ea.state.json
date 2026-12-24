@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-5a8a8ac718411284c67fdb7b8111e7ea",
-  "rev": 65,
-  "status": "open",
-  "assignee": null,
+  "rev": 70,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6bc8b6cbd3c9f278dae26c8c",
-    "expires": 1798086054.6621273
+    "token": "12221fafdab9e64fe599bdb0",
+    "expires": 1798089775.800832
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-5a8a8ac718411284c67fdb7b8111e7ea",
     "sofa:q-ready-for-implementation",
-    "sofa:next-referee"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-24T03:21:07Z",
+  "updated": "2026-12-24T04:22:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -105,7 +105,7 @@
         "config/process/process.sofa.yaml",
         "tests/sofa/test_conformance_sandbox_command_guard.py"
       ],
-      "next_step": "referee",
+      "next_step": "check-build",
       "released_by": "ef80c09f3a914e878314bf9867a22fe2",
       "approval_required": false,
       "impl": {
@@ -2704,7 +2704,7 @@
             "evidence": "differential, runner-executed (guard_proofs c6 pass): on revert the assertFalse fires ('conformance sandboxes are no longer future work'); green at head where extend_later is exactly [coverage]."
           }
         ],
-        "corrections": 5,
+        "corrections": 2,
         "implement_head": "b1898874418851c8e2952311cb529ee504cadf79",
         "criterion_records": {
           "head": "697fb2e5c0135ee4702da18df49effa1e152fc8d",
@@ -2873,36 +2873,30 @@
         ],
         "guard_rejections": [],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "c1",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: conformance-sandboxes, cmd: \"PYTHONPATH=src python -m unittest tests.sofa.m13_sandbox tests.sofa.m14_sandbox tests.sofa.m15_sandbox tests.sofa.m16_sandbox\", expect: full-unfiltered-suite-passed }"
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa.commands carries conformance-sandboxes entry; resolve_check_plan returns lint, types, unit-tests, conformance-sandboxes in order."
             },
             {
               "id": "c2",
-              "path": "tests/sofa/m13_sandbox.py",
-              "excerpt": "sandbox_case(\"planning_conformance.py\", planning=True)"
+              "evidence": "environment-blocked per operator answer: container lacks docker and /.dockerenv; config entry names all four sandbox modules."
             },
             {
               "id": "c3",
-              "path": "tests/sofa/test_candidate_checks.py",
-              "excerpt": "(\"conformance-sandboxes\","
+              "evidence": "tests/sofa/test_candidate_checks.py CheckPlanTests.test_resolve_check_plan pins the four-entry tuple including conformance-sandboxes; tests/sofa/test_process_check_commands_guard.py assertIn lines unchanged."
             },
             {
               "id": "c4",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+              "evidence": "config/process/process.sofa.yaml unit-tests entry still full unfiltered discover -p 'test_*.py'."
             },
             {
               "id": "c5",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
+              "evidence": "config/process/process.sofa.yaml lint and types entries byte-identical; no src file touched."
             },
             {
               "id": "c6",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "extend_later: [coverage]"
+              "evidence": "config/process/process.sofa.yaml extend_later: [coverage]; stale conformance sandboxes entry gone."
             }
           ]
         },
@@ -3013,19 +3007,23 @@
             "criteria_changed": false,
             "request": "Correction limit 3 reached: verify-done failed: c2 fail: Executed, exit 1: all four cases error (M13Sandbox.test_planning, M14Sandbox.test_candidate_delivery, RecoveryDrills.test_restart, ExperimentSandbox.test_offered_work_to_report), each 'FileNotFoundError: [Errno 2] No such file or directory: 'docker'' from src/sofa/sandbox.py:25 Sandbox.__init__ via tests/sofa/m12_sandbox.py sandbox_case. Criterion expects exit 0 and needs devtools container (docker binary plus /.dockerenv). To pass: run the four sandbox modules where docker exists, or record the",
             "at": "2026-12-24T01:24:27Z"
+          },
+          {
+            "round": 3,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "check-build fails on shared repository breakage, not task edits: the only failing check is `types: python -m mypy src/sofa src/ottoman src/diwan` with errors in src/sofa/dashboard_m3.py:524 (`Item \"None\" ... has no attribute \"__iter__\"`) and src/sofa/dashboard.py:3025/3028/3048/3051 (assignment/call-arg). The task diff touches only config/process/process.sofa.yaml, tests/sofa/test_candidate_checks.py, tests/sofa/test_conformance_sandbox_command_guard.py and tests/sofa/test_process_extend_later_guard.py; no src file is changed, so these errors pre-exist on base f80fa52 rather than being introduced by this task. The prior clean c5 verification was at head 697fb2e5, while current head b8dfedb is stale relative to current main. The separate c2 docker blocker was answered by the operator: keep implementation unchanged, record c2 environment-blocked for missing docker and /.dockerenv, and continue with that recorded exception.",
+            "instruction": "Retry implement: keep the task implementation unchanged, record criterion c2 as environment-blocked per the operator answer (container lacks docker and /.dockerenv), merge or rebase current main into the task branch so the pre-existing mypy errors in src/sofa/dashboard.py and src/sofa/dashboard_m3.py are resolved from main, then rerun check-build; do not edit those dashboard source files as part of this task.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]",
+            "at": "2026-12-24T03:57:08Z"
           }
         ],
         "referee_questions": [
           "correction_limit | implement | correction limit 3 reached: verify-done failed: c2 fail: executed, exit 1: all four cases error (m13sandbox.test_planning, m14sandbox.test_candidate_delivery, recoverydrills.test_restart, experimentsandbox.test_offered_work_to_report), each 'filenotfounderror: [errno 2] no such file or directory: 'docker'' from src/sofa/sandbox.py:25 sandbox.__init__ via tests/sofa/m12_sandbox.py sandbox_case. criterion expects exit 0 and needs devtools container (docker binary plus /.dockerenv). to pass: run the four sandbox modules where docker exists, or record the",
           "correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: item \"none\" of \"any | list[any] | none\" has no attribute \"__iter__\" (not iterable) [union-attr] | src/sofa/dashboard.py:3025: error: incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"valuesview[parameter]\") [assignment] | src/sofa/dashboard.py:3028: error: too many arguments [call-arg]"
-        ],
-        "last_correction": "check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]",
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]",
-          "resume": "implement",
-          "round": 3
-        }
+        ]
       },
       "decision": {
         "id": "sofa-wjddze7ae5b5peau",
