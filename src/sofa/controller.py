@@ -1328,6 +1328,7 @@ class Controller:
         self.cursor_at = 0
         self.decisions_at = 0
         self.reviews_at = 0
+        self.pr_sync_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -1618,6 +1619,52 @@ class Controller:
         self.cursor_at = now + CURSOR_RECONCILE_SECONDS
         if reconcile_cursors(self.repo, self.env, self.steps):
             activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
+
+    def maybe_sync_pull_request_states(self, store):
+        """Refresh local PR open/closed state from the forge on a slow timer."""
+        now = time.monotonic()
+        if now < getattr(self, "pr_sync_at", 0):
+            return
+        self.pr_sync_at = now + 300
+        try:
+            from . import forge
+            from .gateway import local_json
+            from .project_config import state_dir
+            op = json.loads((state_dir(self.repo) / "operator.json").read_text(encoding="utf-8"))
+            token = forge.forge_token(op)
+            def git(_repo, *args):
+                return subprocess.check_output(
+                    ["git", "-C", str(self.repo), *args], text=True,
+                    stderr=subprocess.DEVNULL).strip()
+            remote = forge.remote(git, self.repo)
+            if not remote or not token:
+                return
+            data, _ = local_json(forge.api_base(remote) + "/pulls?state=all&limit=50",
+                                 {"Authorization": "token " + token, "Accept": "application/json"},
+                                 None, 30)
+            rows = data if isinstance(data, list) else data.get("data", []) if isinstance(data, dict) else []
+            live = {}
+            for row in rows:
+                if not isinstance(row, dict) or not isinstance(row.get("number"), int):
+                    continue
+                state = "merged" if row.get("merged") else str(row.get("state") or "open").lower()
+                live[row["number"]] = state
+            changed = 0
+            for item in store.list(status="open"):
+                sofa = (item.get("metadata") or {}).get("sofa") or {}
+                impl = sofa.get("impl") if isinstance(sofa.get("impl"), dict) else {}
+                pr = impl.get("pull_request") if isinstance(impl.get("pull_request"), dict) else None
+                if not pr or not isinstance(pr.get("number"), int):
+                    continue
+                state = live.get(pr["number"])
+                if state and str(pr.get("state") or "open").lower() != state:
+                    pr["state"] = state
+                    store.update(item["id"], metadata={"sofa": sofa})
+                    changed += 1
+            if changed:
+                activity("pull_requests.synced", changed=changed)
+        except Exception as exc:  # noqa: BLE001 - status refresh must never fault dispatch
+            activity("pull_requests.sync_failed", error=f"{type(exc).__name__}: {exc}")
 
     def maybe_fire_scheduled_reviews(self, store, records=None):
         """Create due interval-triggered review items (monthly file-memory/candidate scans) once per window."""
@@ -2275,6 +2322,7 @@ class Controller:
             activity("trigger.drain_failed", reason=str(exc))
         self.pull_ready_edge(store, records)
         self.maybe_fire_scheduled_reviews(store, records)
+        self.maybe_sync_pull_request_states(store)
         self.maybe_tick_decisions()
         if not self.ledger_gate():
             return

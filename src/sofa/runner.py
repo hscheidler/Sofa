@@ -1566,31 +1566,44 @@ def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
                     context_error = None
                     for candidate in attempts:
                         try:
-                            with bridge(ledger, run, route, alias, gateway, cap, record=record,
-                                        source=answer_tree, deadline=deadline, tracker=tracker_for(context),
-                                        memory=memory, schema=schema, validate=validate, read_issue=read_issue,
-                                        final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
-                                if candidate:
-                                    session, home_dir, prior = candidate
-                                    if record:
-                                        record("opencode.resumed", run=run, session=session, prior_run=prior)
-                                else:
-                                    session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
-                                text = transport(cwd=tree, home=home_dir,
-                                                 session=session, model=alias, base_url=url, prompt=prompt,
-                                                 max_output_tokens=cap, timeout=timeout)
-                                # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
-                                # reply must be classified by its own refusal, never by a shape or contract slip it
-                                # happens to carry. The check reads no tree, so moving it inside the snapshot block
-                                # keeps base's error precedence.
-                                if not turn["charged"]:
-                                    raise Refused("assistant output without a settled request")
+                            corrective_prompt = None
+                            for validation_attempt in range(2):
+                                with bridge(ledger, run, route, alias, gateway, cap, record=record,
+                                            source=answer_tree, deadline=deadline, tracker=tracker_for(context),
+                                            memory=memory, schema=schema, validate=validate, read_issue=read_issue,
+                                            final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                                    if candidate:
+                                        session, home_dir, prior = candidate
+                                        if record:
+                                            record("opencode.resumed", run=run, session=session, prior_run=prior)
+                                    else:
+                                        session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
+                                    text = transport(cwd=tree, home=home_dir,
+                                                     session=session, model=alias, base_url=url,
+                                                     prompt=corrective_prompt or prompt,
+                                                     max_output_tokens=cap, timeout=timeout)
+                                    # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
+                                    # reply must be classified by its own refusal, never by a shape or contract slip it
+                                    # happens to carry. The check reads no tree, so moving it inside the snapshot block
+                                    # keeps base's error precedence.
+                                    if not turn["charged"]:
+                                        raise Refused("assistant output without a settled request")
                                 # One policy copy: validate_step is result() + the separate-defects gate + the
                                 # planning contract, and it raises ValueError so a spent-budget final answer
                                 # fails by name (Refused is not re-asked there) with the same text the
                                 # corrective loop already surfaces. Resolved while the snapshot is still
                                 # mounted, so the citation gate reads the live tree, never an exited one.
-                                output = validate_step(pin, item, bundle, context, text, tree=answer_tree)
+                                try:
+                                    output = validate_step(pin, item, bundle, context, text, tree=answer_tree)
+                                except ValueError as exc:
+                                    if not research or validation_attempt:
+                                        raise
+                                    corrective_prompt = ("Your last reply was rejected: " + str(exc)
+                                                         + ". Return the whole answer again in the required format.")
+                                    if record:
+                                        record("answer.rejected", run=run, error=str(exc)[:300])
+                                    continue
+                                break
                             context_error = None
                             break
                         except Refused as exc:
