@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ba751f70e874c80ffabe95bcad965688",
-  "rev": 188,
+  "rev": 191,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "39185646d7c1a09cfbf4013d",
-    "expires": 1798155434.0244055
+    "token": "d0f9e84d9ea3df7392a379d4",
+    "expires": 1798155812.0093634
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-ba751f70e874c80ffabe95bcad965688",
     "sofa:q-ready-for-implementation",
-    "sofa:next-referee"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-24T22:37:21Z",
+  "updated": "2026-12-24T22:54:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,9 +73,10 @@
         "tests/sofa/test_deploy.py",
         "tests/sofa/test_triggers.py",
         "src/sofa/deploy.py",
-        "src/sofa/profile.py"
+        "src/sofa/profile.py",
+        "src/sofa/triggers.py"
       ],
-      "next_step": "referee",
+      "next_step": "implement",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -359,6 +360,13 @@
             "step": "implement",
             "head": "7ea2573db47bcb0b4ab071d3e801935794405d75",
             "at": "2026-12-24T22:35:53Z"
+          },
+          {
+            "path": "src/sofa/triggers.py",
+            "reason": "referee exception: Mypy fails only on types. Two `entries` locals lack annotations: src/sofa/triggers.py:649, :701. Supplied diff excludes that file. Lint passes. Mechanical typing drift sits outside declared touchpoints.",
+            "step": "referee",
+            "head": "cdded51c38bc9b021b5050fea72078b31cec95c1",
+            "at": "2026-12-24T22:43:32Z"
           }
         ],
         "guard_pending": "unit-tests: FAIL: test_a_deploying_record_with_the_target_installed_recovers_and_confirms (tests.sofa.test_deploy.RecoveryTests.test_a_deploying_record_with_the_target_installed_recovers_and_confirms) | AssertionError: 'deploying' != 'deployed' | FAIL: test_the_recovery_reinstalls_once_and_does_not_refire_on_a_deployed_record (tests.sofa.test_deploy.RecoveryTests.test_the_recovery_reinstalls_once_",
@@ -2938,7 +2946,7 @@
             "coverage": "Read: supplied diff, controller.py head snapshot (launch, recover/confirm functions, advance safe point), tests/sofa/test_deploy.py head snapshot (RecoveryTests bodies). Runner-executed: lint, types, full unittest suite at head and baseline, three guard proofs, test inventory stamped at head. Not reached: src/sofa/deploy.py source (diff leaves it untouched; recovery reaches it via _deploy_entry) and the rest of the repo."
           }
         },
-        "corrections": 5,
+        "corrections": 3,
         "prediction": {
           "probability": 0.83,
           "checklist": {
@@ -3086,7 +3094,8 @@
           "number": 390,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/390",
           "park_comment": "process review requested: repeated referee question: the added guard test failed the checks: unit\\-tests: FAIL: test\\_the\\_full\\_unfiltered\\_suite\\_command\\_stays\\_green (tests.sofa.test\\_closed\\_at\\_full\\_suite\\_sensor.FullSuiteSensor.test\\_the\\_full\\_unfiltered\\_suite\\_command\\_stays\\_green) \\| AssertionError: 1 != 0 : tore\\\\.(create\\|update\\|close)\"', \\| FAIL: test\\_every\\_catch\\_outside\\_git\\_is\\_a\\_pinned\\_form (tests.sofa.test\\_implement\\_git\\_catch\\_pin.CallersCatchOnlyTheRefusalChannel.test\\_every\\_catch\\_outside\\_git\\_is",
-          "abandoned": true
+          "abandoned": true,
+          "state": "closed"
         },
         "risk_audit": {
           "classified_risk": "high",
@@ -3506,6 +3515,19 @@
             "criteria_changed": false,
             "request": "the added guard test failed the checks: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : tore\\.(create|update|close)\"', | FAIL: test_every_catch_outside_git_is_a_pinned_form (tests.sofa.test_implement_git_catch_pin.CallersCatchOnlyTheRefusalChannel.test_every_catch_outside_git_is",
             "at": "2026-12-24T07:35:49Z"
+          },
+          {
+            "round": 4,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Mypy fails only on types. Two `entries` locals lack annotations: src/sofa/triggers.py:649, :701. Supplied diff excludes that file. Lint passes. Mechanical typing drift sits outside declared touchpoints.",
+            "instruction": "Annotate both `entries` locals from their actual element types in src/sofa/triggers.py, then rerun `python -m mypy src/sofa src/ottoman src/diwan` and the full checks without changing RecoveryTests, deploy guards, or deploy behavior.",
+            "allowed_paths": [
+              "src/sofa/triggers.py"
+            ],
+            "criteria_changed": false,
+            "request": "Correction limit 4 reached: check-build failed: types: src/sofa/triggers.py:649: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated] | src/sofa/triggers.py:701: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated]",
+            "at": "2026-12-24T22:43:32Z"
           }
         ],
         "acknowledgement": {
@@ -3563,11 +3585,13 @@
           "resume": "protect-tests",
           "issue": "sofa-vpfujqj2xmszifz4"
         },
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 4 reached: check-build failed: types: src/sofa/triggers.py:649: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated] | src/sofa/triggers.py:701: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated]",
-          "resume": "implement",
-          "round": 4
+        "referee_directive": {
+          "root_cause": "Mypy fails only on types. Two `entries` locals lack annotations: src/sofa/triggers.py:649, :701. Supplied diff excludes that file. Lint passes. Mechanical typing drift sits outside declared touchpoints.",
+          "instruction": "Annotate both `entries` locals from their actual element types in src/sofa/triggers.py, then rerun `python -m mypy src/sofa src/ottoman src/diwan` and the full checks without changing RecoveryTests, deploy guards, or deploy behavior.",
+          "decision": "allow_exception",
+          "paths": [
+            "src/sofa/triggers.py"
+          ]
         }
       },
       "step_carry": {
