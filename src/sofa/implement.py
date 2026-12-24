@@ -36,7 +36,6 @@ from .profile import ROOT, load_yaml, profile_name, resource
 from .project import serving
 from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
                              openrouter_rates)
-from .storage import StoreError
 from .runner import answer_schema, bundle_for_step, operator_boundary_note, reserve_classes, result
 
 
@@ -2764,7 +2763,7 @@ class Worker:
                         if isinstance(pr, dict) and pr.get("task") == task_id:
                             existing = item
                             break
-                except (StoreError, Refused, OSError, ValueError, KeyError, TypeError):
+                except (Refused, OSError, ValueError, KeyError, TypeError):
                     existing = None
             if existing is not None:
                 created_id = existing.get("id")
@@ -2794,7 +2793,7 @@ class Worker:
                                            "origin": {"kind": "process-review", "task": task_id},
                                            "process_review": detail}})
                     created_id = saved.get("id") if isinstance(saved, dict) else None
-                except (StoreError, Refused, OSError, ValueError, KeyError, TypeError):
+                except (Refused, OSError, ValueError, KeyError, TypeError):
                     created_id = None
         m.setdefault("impl", {})["process_review"] = {**detail, "issue": created_id}
         m["park_reason"] = "process review requested: repeated referee question: " + detail["reason"][:700]
