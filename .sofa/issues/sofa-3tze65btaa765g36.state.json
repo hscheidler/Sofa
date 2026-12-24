@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-3tze65btaa765g36",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4cc772a89adb7a51f022e426",
+    "expires": 1798107946.895465
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:44:05Z",
+  "updated": "2026-12-24T09:26:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "20ffa354952dd0ab3263f256e72c0cf8ee42a5efaca54d754050812b9975176c"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +64,15 @@
         "command": "A unit test that creates a pre-existing world-writable ledger or a symlink at the ledger path and asserts Ledger(...) refuses (or hardens the mode) rather than running migrations through it.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Ledger.__init__/connection create/open the SQLite file at a caller-supplied path with default umask-derived permissions, no symlink or owner check, and no verification that the path is the intended file. The ledger holds budget limits, reservations and receipts; another local user who can write the file or swap a symlink between the probe connection in __init__ (which runs DDL/migrations) and the per-thread connection used for admission can inject or alter spend records, or cause migrations to run against an attacker-chosen file. This is a TOCTOU shape: the probe/migration connection and the thread-local connection are opened separately by path. Fix: resolve the path, reject symlinks or non-regular files, create with 0600 (and verify mode of an existing file), and reuse one validated path/handle for migration and operation."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Ledger.create uses Path(path).touch(mode=0o600) (src/diwan/__init__.py, Ledger.create); Ledger.__init__ resolves path then connects with uri mode=rw and runs DDL/ALTER/PRAGMA; connection() opens second sqlite3.connect on same uri; no os.stat/os.open/chmod/owner/S_ISREG checks in module (grep). Existing ledger path mode/ownership never checked; TOCTOU gap real. Tests only use TemporaryDirectory paths, no symlink/permission test (grep tests/sofa/test_runner.py). Observed behavior violates safe-permission/trust contract; actionable defect.",
+      "step_runs": [
+        "6dc418aa6bd446ae8a5707c762a7bae2"
+      ],
+      "last_step_run": "59d83ca015234030914303f0c5cbdff5",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "3615135122099e3b71077dc74316337610e1741cd3aeed4a5c67b2013d56b919"

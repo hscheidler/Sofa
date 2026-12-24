@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-wrs5f6xjcfnbvpxk",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5b6d5512c32f1d2d60e8a01f",
+    "expires": 1798108236.3019862
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:45:27Z",
+  "updated": "2026-12-24T09:32:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`Ledger.local` is a `threading.local()` populated only inside `connection()` and cleared by `close()` / `__del__`. There is no close for connections created on other threads, no tracking of which threads hold handles, and `__del__` runs cleanup from a possibly different thread than the one that opened `self.local.db`. Combined with the per-thread connection design this is a lifetime hazard: a worker thread's connection outlives the Ledger object, can keep the file locked, and `close()` on the creating thread does not release it. `retire_local_attempt`/`settle`/`admit` all reach `self.local.db` through `connection()` so the lifetime assumption is implicit. Fix: track opened connections (or use a connection-per-use context with explicit close for mutating short transactions) and make `close()` deterministically close every thread's handle with a documented error if called while a transaction is open."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Ledger.connection() creates sqlite3.connect per thread via self.local.db, untracked; close()/__del__ only close current thread. Confirmed src/diwan/__init__.py:Ledger.connection/Ledger.close/Ledger.__del__. Per-thread design documented rationale; no evidence yet of actual multi-thread Ledger sharing leaks from grep (gateway heartbeat thread doesn't call ledger; controller one thread). Behavior otherwise preserved; scope is internal lifetime structure. Sensor test is clear.",
+      "step_runs": [
+        "663b51a8518d437cb9198d3dd9e415a8"
+      ],
+      "last_step_run": "1fd03b95b6c943c79e5fe174fc409e36",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "30eeb06a85de5014b04271111f69ad3c63c735fc42f0795233c507dc80eff851"

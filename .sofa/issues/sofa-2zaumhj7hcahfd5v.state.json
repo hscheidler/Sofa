@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-2zaumhj7hcahfd5v",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7b7de03aed552ce26f454e72",
+    "expires": 1798107576.6311367
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:41:42Z",
+  "updated": "2026-12-24T09:20:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "95d7b029207396f1d9e71cf988152463ee7aa232e2287122a3c53f3acfb908aa"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add unit tests: settle a request owned by actor A from actor B and assert `Refused`; settle with `reported_cost` above `pin['reserve_usd']` and assert `Refused`/`ValueError`; `python -m unittest tests.diwan.test_ledger_reported_cost tests.diwan.test_ledger_max_output_units`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`settle(request, receipt, actual_route, input_tokens, output_tokens, reported_cost=None)` accepts a receipt id, token counts and a provider-reported cost, verifies route identity and booked maxima, and then writes `cost` and `reported_cost` into the request. The request id is a direct object reference across the whole ledger (unscoped by item/actor), and the only idempotence/conflict guard is the unique `receipt` column. There is no check that the caller settling the request is the one that booked it, and `reported_cost` is trusted numerically (only `-0.01, nan, True` are rejected in tests). Because a settled request determines the pool's spent amount and hence remaining budget and pause decisions, a wrong or spoofed settle can either free budget or exhaust it, and the conflict path raises `Refused` after a database read that may have side effects if the transaction is reused. The tests cover negative/NaN/boolean `reported_cost` and the max-input/max-output operands, but not actor owne"
-      }
+      },
+      "disposition": "evidence-needed",
+      "evidence": "Reporter describes security gap in Ledger.settle; source at revision shows settle signature `settle(self, request, receipt, actual_route, input_tokens, output_tokens)` with no reported_cost param and requests table has `receipt TEXT UNIQUE` globally, not scoped per run. Need check: inspect lines 500-540 of src/diwan/__init__.py to verify. But I have grep output only. Settle raises Refused on conflicting receipt replay and does not verify caller ownership. Tests in tests/diwan/test_ledger_reported_cost.py were not read/run, so missing checks remain.",
+      "step_runs": [
+        "94d0f51ec5fa43d09cd257c6265c1275"
+      ],
+      "last_step_run": "195e03cbbafa4aea9495e97aba104851",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "398e8da31c744e8bc0b4b09f15cb71a50bc70c00783f1886114eaa87010d755f"

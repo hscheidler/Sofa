@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ynpsxabtg2kjkdj4",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "36c0d67d52ea534a57ed3b34",
+    "expires": 1798108145.7556705
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:44:55Z",
+  "updated": "2026-12-24T09:30:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "A test that patches or removes the write path and asserts report() uses the read-only helper, plus an existing byte-unchanged assertion kept green.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`report()` and the module-level readers open the ledger by path and rely on sqlite3's read-only URI/`mode=ro` convention documented in tests; the ledger itself has no read-only open helper, so the safety property that a reporting read cannot create, migrate or WAL-checkpoint the file is asserted only in tests (test_report_tableless_ledger.py asserts bytes unchanged) rather than enforced in one place. `report()` also probes sqlite_master for tables owned by other components (deliveries, holds, recovery_ops, check_attempts) and joins json_extract(pin,'$.delivery_key'), so a report read touches attacker-controlled pin JSON and foreign tables. Give the ledger an explicit read-only connection entry point that refuses to open non-existent or unreachable files, cannot run DDL, and is the single path used by report(), so the no-write property is structural rather than test-pinned."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified report() opens sqlite3.connect(Path(path).resolve().as_uri()+\"?mode=ro\", uri=True) at src/diwan/__init__.py:646; Ledger.connection() is read-write at :171-179. src/sofa/report.py:254 has a single read-only connect, _ledger/recent_runs at :281/:336 both use it. Independent read-only opens per caller, no Ledger.readonly() helper. Tests assert mode=ro and byte-unchanged (test_dashboard.py:89-104; test_unchanged_sensor_guard.py RO_OPENER pins inspect.getsource(report).count(\"?mode=ro\")); test_report_corrupt_ledger.py:55-60 asserts corrupt bytes unchanged. Behavior already read-only; request is consolidating into a ledger-level structural contract without behavior change -> refactoring. Existing tests pin the inline ?mode=ro idiom, so the suggested change must update those sensors; model has enough to assess.",
+      "step_runs": [
+        "b495ecca209c42e79180a873752e0334"
+      ],
+      "last_step_run": "3977434fff92479e8c34a309b754dadc",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "686c40814b6c6db4abf7c4ea8f0b46e1c0da01dd2cca2a9e51ade52c89e9e814"

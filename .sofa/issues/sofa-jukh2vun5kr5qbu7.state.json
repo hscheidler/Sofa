@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-jukh2vun5kr5qbu7",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "21bc5469cd3818a19df47dff",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T09:16:26Z",
+  "updated": "2026-12-24T09:17:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "467a6f78da7397c90fff02275a9a61c0d646fd289ac4d082cf6a52f3dc8a27a3"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -63,7 +65,15 @@
         "command": "`python -m unittest tests.sofa.test_ledger_wedge_sweep` plus a new negative test: admit a run with a foreign `claim_actor`, then call `retire_local_attempt` from the controller path and assert it refuses without a receipt; `grep -n \"claim_actor\" src/diwan/__init__.py src/sofa/controller.py`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The only authorization signal on a reservation is `pin[\"claim_actor\"]`, compared to the module-level constant `PROJECT_ACTOR`, and the pin is caller-supplied JSON stored on the run. `admit` accepts whatever pin the caller passes, `project_flat_rate_pin` and `classifier_pin` authorize retirement/admission by comparing that string, and `retire_local_attempt`/`cancel` decide whether a run may be taken over based on it. Because any caller can put `\"claim_actor\": \"sofa-project-controller\"` in the pin, or route a different `item`'s run through the same ledger, the access check is self-asserted rather than derived from the authenticated caller. The sweep tests show the expected semantics explicitly: an actor that is `None` or `'some-other-actor'` must be left for the operator, while `PROJECT_ACTOR` may be retired. There is no notion of a caller identity passed to the methods, so the check cannot fail closed when the identity is missing or spoofed."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in checkout: src/diwan/__init__.py:43 defines `PROJECT_ACTOR = \"sofa-project-controller\"` as a public constant; classifier_pin (line 53) and project_flat_rate_pin (line 67) authorize solely by comparing `pin.get(\"claim_actor\") == PROJECT_ACTOR`. Ledger methods admit/cancel/abandon/retire_local_attempt (lines 214, 330, 345, 371) accept no caller identity argument. src/sofa/controller.py imports `PROJECT_ACTOR as ACTOR` from diwan, confirming the actor is a module-visible string, not an authenticated caller context. tests/sofa/test_ledger_wedge_sweep.py:277 tests unowned/foreign actor values only via pin contents. Observed contract mismatch: caller-supplied pin authorizes controller-only actions, so any caller can forge `claim_actor`. Not run: warp/unit tests and new negative test. Trajectory aligns: wrong authorization semantics = defect, not refactoring.",
+      "step_runs": [
+        "0ca40a509e2242d4a34b99e691259324"
+      ],
+      "last_step_run": "da16af4cda174175b26e4183f8f88408",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "ebfdc0327b08bc3736381b4a5c65708c871df75d2c0caf434a4ecff063731c1d"
