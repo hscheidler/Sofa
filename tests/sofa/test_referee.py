@@ -1,5 +1,6 @@
 """Referee adjudication and automatic parked-task triage."""
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -573,6 +574,40 @@ class RemediationTests(unittest.TestCase):
         self.assertEqual(req["paths"], ["tests/sofa/test_x.py"])
         self.assertEqual(rows["sofa-r"]["metadata"]["sofa"]["next_step"], "referee")
         self.assertTrue(rows["sofa-r"]["metadata"]["sofa"]["impl"]["referee_rounds"])
+
+    def test_triage_requeues_parked_task_whose_branch_lags_main_once_per_main_revision(self):
+        def git(repo, *args):
+            subprocess.run(["git", "-C", str(repo), *args], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            git(repo, "init", "-q", "-b", "main")
+            git(repo, "config", "user.email", "test@example.com")
+            git(repo, "config", "user.name", "Test")
+            (repo / "a.txt").write_text("a\n", encoding="utf-8")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "base")
+            git(repo, "branch", "sofa/task-sofa-stale")
+            (repo / "a.txt").write_text("main fix\n", encoding="utf-8")
+            git(repo, "commit", "-q", "-am", "main fix")
+            git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+            item = parked("sofa-stale", "process review requested: repeated referee question: old failure")
+            store = FakeStore([item])
+            actions = triage_parked(store, repo, limit=10)
+            self.assertEqual(actions, [{"issue": "sofa-stale", "action": "check-build",
+                                        "cause": "stale task branch behind main"}])
+            row = store.rows[0]
+            self.assertIn("sofa:next-check-build", row["labels"])
+            self.assertNotIn("sofa:q-failed-work", row["labels"])
+            self.assertEqual(row["metadata"]["sofa"]["next_step"], "check-build")
+            self.assertTrue(row["metadata"]["sofa"]["remediation"]["stale_main_retry"])
+            # Same main revision again: no repeated automatic stale-main requeue loop.
+            item["metadata"]["sofa"]["next_step"] = "parked"
+            item["labels"] = ["sofa:q-failed-work", "sofa:next-check-build"]
+            actions = triage_parked(store, repo, limit=10)
+            self.assertNotIn("check-build", [a["action"] for a in actions])
 
 
 if __name__ == "__main__":
