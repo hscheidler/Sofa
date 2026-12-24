@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-b3d4rmvt6q2s2lr2",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "af0e8ddf6ba679a5f7876ec6",
+    "expires": 1798105663.4040694
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:33:00Z",
+  "updated": "2026-12-24T08:49:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "tests/sofa/test_ledger_wedge_sweep.py plus tests/sofa/test_runner.py failure-classification cases",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`Ledger.retire_local_attempt` performs transcript discovery, two write transactions, pin/ownership/state validation, pending-request reconciliation, error cleaning and classification via a function-local `from sofa.failure import ...`, run update, conditional pool unpause and event emission, taking six parameters. This mixes failure-text policy owned by sofa.failure with ledger storage and makes the method hard to follow and to test. Split into validation, failure-detail computation (delegating to sofa.failure), and a single persistence step."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/diwan/__init__.py Ledger.retire_local_attempt (one 6-param method, ~80 lines) combines pre-read SELECT pin, transcript read, second transaction with validation, pending reconciliation, failure text selection, classify, run UPDATE, conditional pool unpause, event emit. Classification already delegates: function-local `from sofa.failure import classify, clean, read_worker_error`; no re-implemented ordering rule found; docstring pins evidence order (explicit, transcript, row error, else interrupted) and why reason wording is not classified. sofa.failure owns clean/classify/read_worker_error plus signals. tests/sofa/test_failure_classifier.py exercises retire_local_attempt paths and mocks `sofa.failure.read_worker_error` expecting per-call lookup; module-scope `from sofa.failure import read_worker_error` would break those mocks. So extractable purity is pre-read/evidence-selection outside the write tx; collapse to single transaction is not behavior-preserving because docstring pins race detection between the two transactions and history rule. Checks not run; cited tests read only.",
+      "step_runs": [
+        "0c5c0d0b410a48f982f4a37c5b5a8e4e"
+      ],
+      "last_step_run": "0f02073c164a4c89b4d3155ee159e359",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7d5b609873ec5bd99ac28181566fbd173c3f32ea2b01a55e7a9dd3b6a9429a7b"

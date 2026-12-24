@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-attgkqle4nxwcmel",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "98774e2735a75eb714d49ffc",
+    "expires": 1798104953.1756036
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:29:00Z",
+  "updated": "2026-12-24T08:36:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "unittest tests/diwan/test_ledger_prior_runs.py tests/sofa/test_ledger_wedge_sweep.py",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Callers and tests reach into the stored pin JSON directly (json.loads of runs.pin, UPDATE runs SET pin=?). That dependency on the encoded column format is what makes tests such as the malformed-pin wedge case and the settle identity checks need to know storage layout; a typed accessor would let tests assert behaviour rather than bytes."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter: pin JSON decoded ad-hoc at many Ledger sites; tests mutate runs.pin raw. Verified in src/diwan/__init__.py: no Pin type; json.loads of runs.pin at defer_local_attempt, retire_local_attempt (two reads, one guarded), begin_request (two parses: routes, allowance), classifier route check, admit/settle paths, plus CLI ~line 680 and liveness reader selecting runs.pin. Field names item/family/step/routes/allowance/classifier_slot/recovery_event used inline. tests/sofa/test_ledger_wedge_sweep.py:test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep reads SELECT pin, json.loads, overwrites stored['item']/['family'] with list/dict, UPDATE runs SET pin=?; tests/sofa/test_reserved_with_pending_reader.py and tests/sofa/step_conformance.py also json.loads pin columns. No behaviour change requested; internal shape centralization. Sensor file tests/diwan/test_ledger_prior_runs.py is absent in checkout, so mentioned sensor command cannot be run as given; suite is tests/sofa/test_ledger_wedge_sweep.py. Not run: tests not executed in this step.",
+      "step_runs": [
+        "00625ac3568a4a8991bc677543cecf4b"
+      ],
+      "last_step_run": "96499a49123d42f2acd3eec5d5719483",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "415cb10728a06838973d424c8895b7d6839bc6cd3ed8557e0ac4aaf281237c12"
