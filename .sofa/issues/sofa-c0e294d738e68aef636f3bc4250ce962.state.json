@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-c0e294d738e68aef636f3bc4250ce962",
-  "rev": 102,
+  "rev": 110,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d373573e2af1f3a9ac54eec2",
+    "expires": 1798155583.14112
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-c0e294d738e68aef636f3bc4250ce962",
     "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-24T22:22:54Z",
+  "updated": "2026-12-24T22:39:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -81,14 +85,14 @@
         "src/install/install.py",
         "tests/install/test_install_gateway_probe_timeout_guard.py"
       ],
-      "next_step": "check-build",
+      "next_step": "implement",
       "released_by": "d902d45da39545d59a6f03747a0f43cc",
       "approval_required": false,
       "impl": {
         "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
         "branch": "sofa/task-sofa-c0e294d738e68aef636f3bc4250ce962",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-c0e294d738e68aef636f3bc4250ce962",
-        "head": "de54ce9feeb5bff71cb2a2ba2d4477bd6ac102d1",
+        "head": "7cd21b71f8f7f465d89a1521357a95f5e2c27d85",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -246,11 +250,8 @@
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
               "exit": 1,
               "diagnostics": [
-                "src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr]",
-                "src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment]",
-                "src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]",
-                "src/sofa/dashboard.py:3048: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment]",
-                "src/sofa/dashboard.py:3051: error: Too many arguments  [call-arg]"
+                "src/sofa/triggers.py:649: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated]",
+                "src/sofa/triggers.py:701: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated]"
               ],
               "counts": null,
               "failures": [],
@@ -1304,7 +1305,7 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "corrections": 5,
+        "corrections": 2,
         "guard_pending": "unit-tests: ERROR: tests.install.test_install_gateway_probe_timeout_guard (unittest.loader._FailedTest.tests.install.test_install_gateway_probe_timeout_guard) | ImportError: Failed to import test module: tests.install.test_install_gateway_probe_timeout_guard | ModuleNotFoundError: No module named 'install.install'; 'install' is not a package",
         "pending_guard_cases": [
           "test_install_gateway_probe_timeout_guard"
@@ -1360,7 +1361,7 @@
           }
         ],
         "implement_head": "8ec83c58f568e6d59095c5b7496f2c76ec8e6f0f",
-        "referee_rounds": 4,
+        "referee_rounds": 5,
         "referee_history": [
           {
             "round": 1,
@@ -1405,6 +1406,17 @@
             "criteria_changed": false,
             "request": "Correction limit 2 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]",
             "at": "2026-12-24T02:51:30Z"
+          },
+          {
+            "round": 5,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Shared base breakage blocks check-build.\nMypy flags src/sofa/triggers.py:649 and :701.\nTask diff touches install files only.\nEarlier guard passes predate current head.\nCurrent main fix remains unverified.",
+            "instruction": "Fetch current origin/main, run `python -m mypy src/sofa src/ottoman src/diwan` there, rebase the task branch onto that passing commit without changing either task file, then rerun check-build; if main itself fails, escalate the repeated shared-base loop for process review instead of another correction.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 2 reached: check-build failed: types: src/sofa/triggers.py:649: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated] | src/sofa/triggers.py:701: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated]",
+            "at": "2026-12-24T22:35:35Z"
           }
         ],
         "test_inventory_revision": "8ec83c58f568e6d59095c5b7496f2c76ec8e6f0f",
@@ -1916,43 +1928,33 @@
           "passed": false
         },
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "C1-probe-time-bounded",
               "path": "src/install/install.py",
-              "symbol": "install_gateway",
-              "excerpt": "capture_output=True, timeout=60)",
-              "verdict": "satisfied-at-head",
-              "evidence": "Head probe call in install_gateway carries explicit timeout=60 with capture_output=True; guard case tests/install/test_install_gateway_probe_timeout_guard.py ProbeTimeBoundedGuard.test_probe_subprocess_run_is_time_bounded asserts it."
+              "excerpt": "capture_output=True, timeout=60)"
             },
             {
               "id": "C3-probe-except-timeout",
               "path": "src/install/install.py",
-              "symbol": "install_gateway",
-              "excerpt": "except subprocess.TimeoutExpired as exc:",
-              "verdict": "satisfied-at-head",
-              "evidence": "Head probe wrapped in try/except: timeout logs 'gateway probe failed (...); repairing' and sets probe=None to fall through to pip repair; OSError logs degrade note and returns None, so no exception escapes. Guard case ProbeFailureContainmentGuard pins both."
+              "excerpt": "except subprocess.TimeoutExpired as exc:"
             },
             {
               "id": "C4-pip-timeout-intact",
               "path": "src/install/install.py",
-              "symbol": "install_gateway",
-              "excerpt": "check=True, timeout=1800)",
-              "verdict": "satisfied-at-head",
-              "evidence": "Head pip repair call stands unchanged with check=True, timeout=1800 and its except (OSError, subprocess.SubprocessError). Guard case PipRepairCallGuard.test_pip_repair_call_keeps_check_and_timeout pins it."
+              "excerpt": "check=True, timeout=1800)"
             },
             {
               "id": "C7-full-suite",
               "path": "tests/install/test_install_gateway_probe_timeout_guard.py",
-              "symbol": "ProbeSuccessPathGuard.test_probe_success_path_returns_target_without_pip",
-              "verdict": "not-run-this-round",
-              "evidence": "Cannot run checks in this step. Runner verification at prior head 8ec83c58 recorded full suite exit 0 (1006/1006), ruff exit 0, mypy exit 0. Current head 29746b06 is the merge of origin/main; the prior check-build mypy failures (src/sofa/dashboard_m3.py, src/sofa/dashboard.py) were in files this task's diff never touches and are expected resolved by the merge. Verification must rerun the three project checks at this head."
+              "excerpt": "def test_probe_subprocess_run_is_time_bounded(self):"
             }
           ]
         },
         "referee_questions": [
           "correction_limit | implement | correction limit 2 reached: check-build failed: unit-tests: error: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.workergitguardtests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | attributeerror: 'nonetype' object has no attribute '_forbid_force_push' | error: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.spawnfailurerefusal.test_file_not_found_e",
-          "correction_limit | implement | correction limit 2 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: item \"none\" of \"any | list[any] | none\" has no attribute \"__iter__\" (not iterable) [union-attr] | src/sofa/dashboard.py:3025: error: incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"valuesview[parameter]\") [assignment] | src/sofa/dashboard.py:3028: error: too many arguments [call-arg]"
+          "correction_limit | implement | correction limit 2 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: item \"none\" of \"any | list[any] | none\" has no attribute \"__iter__\" (not iterable) [union-attr] | src/sofa/dashboard.py:3025: error: incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"valuesview[parameter]\") [assignment] | src/sofa/dashboard.py:3028: error: too many arguments [call-arg]",
+          "correction_limit | implement | correction limit 2 reached: check-build failed: types: src/sofa/triggers.py:649: error: need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\") [var-annotated] | src/sofa/triggers.py:701: error: need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\") [var-annotated]"
         ],
         "noop": [
           {
@@ -1963,7 +1965,7 @@
           {
             "id": "C3-probe-except-timeout",
             "path": "src/install/install.py",
-            "excerpt": "    except subprocess.TimeoutExpired as exc:\n        _log(f\"gateway probe failed ({exc}); repairing\")\n        probe = None\n    except OSError as exc:"
+            "excerpt": "except subprocess.TimeoutExpired as exc:"
           },
           {
             "id": "C4-pip-timeout-intact",
@@ -1973,7 +1975,7 @@
           {
             "id": "C7-full-suite",
             "path": "tests/install/test_install_gateway_probe_timeout_guard.py",
-            "excerpt": "\"\"\"Guards for the LiteLLM gateway probe timeout contract in install_gateway."
+            "excerpt": "def test_probe_subprocess_run_is_time_bounded(self):"
           }
         ],
         "process_review": {
@@ -1984,7 +1986,7 @@
           "resume": "implement",
           "issue": "sofa-l6mrhnkwfhoankcy"
         },
-        "last_correction": "check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]"
+        "last_correction": "check-build failed: types: src/sofa/triggers.py:649: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated] | src/sofa/triggers.py:701: error: Need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\")  [var-annotated]"
       },
       "remediation": {
         "actions": [
