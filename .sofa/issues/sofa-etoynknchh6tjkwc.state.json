@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-etoynknchh6tjkwc",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:30:13Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c88246ed801f856c9ca61e8ed97a1f539a1a157f0e36ec3c5973f00c1b6e683c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "ledger-foreign-table-coupling"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "ledger-foreign-table-coupling",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "`admit` does `UPDATE recovery_ops SET progress=? WHERE id=?` while `recovery_ops` only exists when another component created it; `report()` interprets deliveries/check_attempts columns directly.",
+        "expected": "The ledger touches only tables it owns; foreign state is supplied through an explicit interface or a separate reporting reader that declares the dependency.",
+        "evidence": "The ledger queries tables it never creates: active_event and admit read recovery_ops, and report() probes sqlite_master for 'deliveries', 'holds', 'recovery_ops' and joins check_attempts and json_extract(pin,'$.delivery_key'). Ledger.create creates none of recovery_ops, deliveries, check_attempts, so the ledger's correctness depends on schema owned by another component without a declared interface.",
+        "sensor": "grep -n \"recovery_ops\\|deliveries\\|check_attempts\" src/diwan/__init__.py and the diwan test suite",
+        "suggested_change": "Give recovery/delivery a narrow accessor that the ledger calls instead of raw SQL, and move the cross-subsystem reporting queries out of the ledger module.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "expected": "The ledger touches only tables it owns; foreign state is supplied through an explicit interface or a separate reporting reader that declares the dependency.",
+        "observed": "`admit` does `UPDATE recovery_ops SET progress=? WHERE id=?` while `recovery_ops` only exists when another component created it; `report()` interprets deliveries/check_attempts columns directly.",
+        "command": "grep -n \"recovery_ops\\|deliveries\\|check_attempts\" src/diwan/__init__.py and the diwan test suite",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Correctness of the ledger depends on schema owned by other components with no declared interface: `admit` and `active_event` read/update `recovery_ops` (guarded only by a sqlite_master probe), and `report()` probes and joins `deliveries`, `holds`, `check_attempts`, and `json_extract(pin,'$.delivery_key')`. A reader of the ledger cannot know the invariants of those columns, and a schema change in recovery/delivery silently breaks admission or reporting. Move those reads behind owner-provided interfaces (or into the reporting module) rather than reaching into foreign tables."
+      }
+    }
+  },
+  "master_sha256": "c0d9039b403bf71293568f79936162aef01275131f763499a0378f7eb93fa001"
+}

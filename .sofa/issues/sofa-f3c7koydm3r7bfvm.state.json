@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-f3c7koydm3r7bfvm",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:24:26Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "893516cc34dbc160a2a8f9493935e4c13df9faa32156ffd0c663f99f4844577f"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:report / Ledger.active_event / Ledger.admit / Ledger.settle",
+        "finding_key": "ledger-borrowed-schema-undocumented"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:report / Ledger.active_event / Ledger.admit / Ledger.settle",
+        "finding_key": "ledger-borrowed-schema-undocumented",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Cross-component table ownership is implicit; the ledger's report reader encodes other subsystems' schema with no documented boundary or degradation contract.",
+        "expected": "The ledger documents exactly which tables it owns and which it reads from other owners, including the degradation rule when a foreign table is absent (empty section, not raise), so schema changes have a written partner.",
+        "evidence": "Smell records: 'The ledger queries tables it never creates: active_event and admit read recovery_ops, and report() probes sqlite_master for deliveries, holds, recovery_ops and joins check_attempts and json_extract(pin,'$.delivery_key'). Ledger.create creates none of recovery_ops, deliveries, check_attempts'. Source shows admit does `UPDATE recovery_ops SET progress=? WHERE id=?` and settle the same; report builds sections from `SELECT item,base,head FROM deliveries WHERE state='accepted'` and `check_attempts (state='waste')`.",
+        "sensor": "Add a test that creates a ledger via Ledger.create and asserts report(path) succeeds and returns the documented empty sections for the foreign tables it probes; document the list in the module docstring.",
+        "suggested_change": "Add a 'Tables read but not created here' docstring section naming recovery_ops, deliveries, holds, check_attempts, raw_copies with their owner module, and state the absent-table rule that report() and admit() must follow.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "src/sofa/backup.py",
+          "src/sofa/recovery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:report / Ledger.active_event / Ledger.admit / Ledger.settle",
+        "expected": "The ledger documents exactly which tables it owns and which it reads from other owners, including the degradation rule when a foreign table is absent (empty section, not raise), so schema changes have a written partner.",
+        "observed": "Cross-component table ownership is implicit; the ledger's report reader encodes other subsystems' schema with no documented boundary or degradation contract.",
+        "command": "Add a test that creates a ledger via Ledger.create and asserts report(path) succeeds and returns the documented empty sections for the foreign tables it probes; document the list in the module docstring.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "report() and Ledger.active_event/admit/settle read tables that Ledger.create never creates: recovery_ops, deliveries, holds, check_attempts, raw_copies (created by sofa.backup). report() probes sqlite_master for 'deliveries', 'holds', 'recovery_ops' and joins check_attempts and json_extract(pin,'$.delivery_key'). Nothing in the source states which component owns those tables, what a missing table means, or that admit() will emit UPDATE recovery_ops SET progress=? against a table that may not exist. A maintainer changing the recovery or delivery schema has no documented interface to keep working, and the ledger's own docstring claims the module is 'the metered step ledger'."
+      }
+    }
+  },
+  "master_sha256": "f746081d8a8aec8d93f5371eb83eba791ea6ea8b684e3688538434e3e80ed3f9"
+}

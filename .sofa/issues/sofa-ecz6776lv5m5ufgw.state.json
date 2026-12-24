@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-ecz6776lv5m5ufgw",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:22:44Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "4b81f3f7b011dec7545cb3fca99015c38de66e4d7b98967f376ab248c0fe2a12"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-large-class-mixed-responsibilities"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-large-class-mixed-responsibilities",
+        "impact": "high",
+        "effort": "xl",
+        "confidence": "medium",
+        "observed": "One class is the only handle for unrelated consumer tasks; policy, schema, and failure classification are entangled.",
+        "expected": "Separated collaborators behind the same public facade: a schema/migration unit, a budget/admission policy unit, a run/request store, and a reporter; callers depend only on the slice they use.",
+        "evidence": "`Ledger.create` builds the runs/requests/corrections/events DDL plus `CONCURRENCY_INDEXES`; `__init__` runs `DROP INDEX IF EXISTS slot` and three `ALTER TABLE ADD COLUMN` migrations; `connection`/`transaction`/`close`/`__del__` manage thread-local state; `admit`, `project_flat_rate_pin`, `classifier_pin` carry budget/provider policy (step names, 'strata'/'openrouter' rules, `:free` suffix); `retire_local_attempt` does a function-local `from sofa.failure import classify, clean, read_worker_error` and reads the pin's `step_log` to classify failure text; `report()` is a separate CLI entry point in the same module.",
+        "sensor": "tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table and tests/sofa/test_report_ledger_shape_surface.py exercise the slices; module line/method counts and import fan-out can be re-measured after extraction.",
+        "suggested_change": "Extract schema/migration, budget policy (pins/limits), and reporting into separate modules with the Ledger class composed from them; keep the existing public method names as thin delegations to avoid breaking the current consumers.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger",
+        "expected": "Separated collaborators behind the same public facade: a schema/migration unit, a budget/admission policy unit, a run/request store, and a reporter; callers depend only on the slice they use.",
+        "observed": "One class is the only handle for unrelated consumer tasks; policy, schema, and failure classification are entangled.",
+        "command": "tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table and tests/sofa/test_report_ledger_shape_surface.py exercise the slices; module line/method counts and import fan-out can be re-measured after extraction.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "A single 621-line class holds ~39 methods spanning DDL and online migration, thread-local connection handling, pause control, admission/budget policy, run lifecycle, provider metering, model-availability bookkeeping and reporting reads. Consumers cannot depend on one concern without pulling in the class's whole surface, and changes for unrelated reasons land on the same type."
+      }
+    }
+  },
+  "master_sha256": "bcdd86f91eb423ba661f892af8b468058ecb61c5a8e691370a383759cb1c0599"
+}

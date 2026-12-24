@@ -1,20 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-5y5iky57ub2oaym3",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "9339ff8dd06f3dee04fd1ff2",
-    "expires": 1798096799.8775945
-  },
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:19:59Z",
-  "closed": null,
+  "updated": "2026-12-24T06:24:58Z",
+  "closed": {
+    "at": "2026-12-24T06:24:58Z",
+    "reason": "Duplicate of sofa-pkqbd34nlvqoij2d: Both items same root problem same component: period-spend SQL duplicated in three call sites of src/diwan/__init__.py. Checked /source at cited revision: query `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears at src/diwan/__init__.py:231 (Ledger.admit), :639 (Ledger.remaining), :650 (module report()). No helper exists: grep for `_period_spend`, `PERIOD_SPEND_SQL`, `BUDGET_SPEND_SQL` returned no matches. Candidate sofa-pkqbd34nlvqoij2d wants identical `_period_spend(db, period)` helper consumed by admit, remaining, report; one fix resolves both items. Candidate test claim is stale: tests/diwan/test_ledger_set_budget.py and tests/diwan/test_ledger_reported_cost.py are absent in /source; only tests/diwan/test_ledger_max_input_units.py exists. That detail does not change root problem identity. Other candidates (sofa-7joybumrrjkvdkor constant-only variant, sofa-yjahexhmv5otnzd4 class-level broader mutation sensor, sofa-r445kjzvrxhut5p2 combined pause-token scope, sofa-lg5ogzuo4qa2b3wd schema/state wider refactor) also contain same duplication but are broader or alternative; choose closest single-helper candidate as original."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -63,8 +62,40 @@
         "command": "Add a test that inserts an interrupted request and asserts admit/remaining/report agree on the resulting spend; existing tests/diwan/test_ledger_set_budget.py and test_ledger_reported_cost.py cover the cost column semantics.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` is written identically in `Ledger.admit` (hard-limit comparison), `Ledger.remaining` (headroom report) and `report()` (pool[\"spent\"]). All three must agree on what counts as period spend, but nothing enforces that: a change such as excluding interrupted requests has to be repeated at three sites that serve different callers. Extract a `_period_spend(db, period)` helper on the ledger and call it from all three."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at f80fa52. Identical period-spend SQL appears three times in src/diwan/__init__.py: line 231 in Ledger.admit (`spent, = db.execute(\"SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run \" \"WHERE period=?\", (p[\"period\"],)).fetchone()`), line 639 in Ledger.remaining (same query with `(period,)`), line 650 in module-level report() (`pool[\"spent\"], = db.execute(... WHERE period=?, (pool[\"period\"],))`). Consumers: admit compares `spent + ceiling > p[\"hard\"]` (and soft threshold); remaining returns `(soft - spent) / 10**12, (hard - spent) / 10**12`; report sets pool[\"spent\"]. grep for `_period_spend` returns no matches, so helper does not exist yet. Other cost aggregates are different semantics, not the same duplication: line 482 in begin_request sums input+output and cost per run (`FROM requests WHERE run=?`), line 671 in report aggregates `SUM(q.cost)` per item. Behavior-preserving pure extraction, so refactoring. Item metadata cites tests/diwan/test_ledger_set_budget.py and test_ledger_reported_cost.py, but in this checkout tests/diwan/ contains only __init__.py and test_ledger_max_input_units.py (which uses ROUTE with zero per-token prices and does not assert spend); those cited tests are absent here, so the proposed sensor test does not exist and would need to be added. Source and tests were read only; tests were not run.",
+      "step_runs": [
+        "b4ef0e007e644cb09856c752ce525a37",
+        "857f895341914e598c8910c57321d216"
+      ],
+      "last_step_run": "4324ed0918404f4bb92c3c4f519bfcc0",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Both items same root problem same component: period-spend SQL duplicated in three call sites of src/diwan/__init__.py. Checked /source at cited revision: query `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears at src/diwan/__init__.py:231 (Ledger.admit), :639 (Ledger.remaining), :650 (module report()). No helper exists: grep for `_period_spend`, `PERIOD_SPEND_SQL`, `BUDGET_SPEND_SQL` returned no matches. Candidate sofa-pkqbd34nlvqoij2d wants identical `_period_spend(db, period)` helper consumed by admit, remaining, report; one fix resolves both items. Candidate test claim is stale: tests/diwan/test_ledger_set_budget.py and tests/diwan/test_ledger_reported_cost.py are absent in /source; only tests/diwan/test_ledger_max_input_units.py exists. That detail does not change root problem identity. Other candidates (sofa-7joybumrrjkvdkor constant-only variant, sofa-yjahexhmv5otnzd4 class-level broader mutation sensor, sofa-r445kjzvrxhut5p2 combined pause-token scope, sofa-lg5ogzuo4qa2b3wd schema/state wider refactor) also contain same duplication but are broader or alternative; choose closest single-helper candidate as original.",
+        "compared": [
+          "sofa-23mxzdtcvzx5ffzu",
+          "sofa-2lxlu6ion23ldp4d",
+          "sofa-6nc633ly4lzzibej",
+          "sofa-7joybumrrjkvdkor",
+          "sofa-b43ifo2fyvdn4tpf",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-lg5ogzuo4qa2b3wd",
+          "sofa-lj6xsxc7pn5qosbz",
+          "sofa-pkqbd34nlvqoij2d",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-rcl6jzyy6wylcohz",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-yjahexhmv5otnzd4"
+        ]
+      },
+      "duplicate_of": "sofa-pkqbd34nlvqoij2d"
     }
   },
-  "master_sha256": "377471ce69ec3de8ed280a04b81bc9046f1e9e5ded12911934e7c1e5a6be0e36"
+  "master_sha256": "73b9e3a164a1da2932e22676750fa806a182e87c06dfa4673f96aa93f1599d11"
 }

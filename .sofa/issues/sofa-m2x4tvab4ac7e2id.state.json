@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-m2x4tvab4ac7e2id",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:28:36Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3a07d61103da570a5db59bd23a12111b699d8884f572cf46fcec94bf45afdb09"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "settle-replay-and-correction-evidence-gap"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "settle-replay-and-correction-evidence-gap",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Replay idempotency is only checked for the reported_cost dimension; pending-request settlement and correction caps are unverified.",
+        "expected": "Tests assert that replaying the same receipt with identical tokens/route is a no-op (row unchanged, single event) and that a differing token count refuses; and that Ledger.correction refuses past its cap with CorrectionLimit while recording the event.",
+        "evidence": "In-scope settle coverage: test_ledger_max_output_units.py (input/output above booked max, exact boundary), test_ledger_max_input_units.py (input above booked max), test_ledger_reported_cost.py (reported_cost stored, conflicting reported_cost replay refused, invalid reported_cost ValueError). No test replays an identical receipt with the same tokens and route, asserts the pending-request state transition, or exercises Ledger.correction's CorrectionLimit.",
+        "sensor": "unittest tests/diwan/test_ledger_settle_replay.py tests/diwan/test_ledger_correction_cap.py",
+        "suggested_change": "Add two small test modules: one replaying identical and token-divergent receipts and asserting the requests row and events count; one driving Ledger.correction to its cap and asserting CorrectionLimit plus the recorded event.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "expected": "Tests assert that replaying the same receipt with identical tokens/route is a no-op (row unchanged, single event) and that a differing token count refuses; and that Ledger.correction refuses past its cap with CorrectionLimit while recording the event.",
+        "observed": "Replay idempotency is only checked for the reported_cost dimension; pending-request settlement and correction caps are unverified.",
+        "command": "unittest tests/diwan/test_ledger_settle_replay.py tests/diwan/test_ledger_correction_cap.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The ledger guarantees that an uncertain request keeps its reservation and that a replayed receipt is idempotent, and it enforces correction caps. Only settle's identity/usage mismatch and reported_cost branches are pinned in scope; the replay of identical tokens/route without reported_cost, the pending-request reconciliation in settle, and the correction cap refusals have no assertions."
+      }
+    }
+  },
+  "master_sha256": "278ca2f478bbe0c1e62fce493eb7f5a09d681e285029c2537ede377d6f1ee316"
+}

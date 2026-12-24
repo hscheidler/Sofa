@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-vn254d6dqlqomxbb",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:26:54Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5e65f03d2a7e57e57813f91a3a6a01e62b815939bb0327d5015376790ad2f860"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "ledger-external-table-contract-untested"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "ledger-external-table-contract-untested",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "No test in scope exercises admit/settle against a schema without recovery_ops, so the guard (or lack of one) that keeps the ledger usable standalone is unpinned.",
+        "expected": "A test that runs the core ledger lifecycle (create -> admit -> begin_request -> settle -> retire) on a bare Ledger.create database must pass; and the dependency on recovery_ops should be an explicit, documented seam (a narrow accessor or declared table contract).",
+        "evidence": "smell observation: 'The ledger queries tables it never creates: active_event and admit read recovery_ops \u2026 Ledger.create creates none of recovery_ops, deliveries, check_attempts.' In-scope fixtures (test_ledger_wedge_sweep.py:fresh_ledger -> Ledger.create) never create recovery_ops, yet the wedge tests call admit/begin_request/settle without error; whether admit's recovery_ops update is guarded (sqlite_master probe, as in active_event/report) is unverified.",
+        "sensor": "unittest tests/diwan/test_ledger_standalone_schema.py",
+        "suggested_change": "Add a standalone-schema lifecycle test and extract the recovery_ops/deliveries reads behind named helpers (or table-existence guards with a single constant) so the cross-component schema contract is declared and tested.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "expected": "A test that runs the core ledger lifecycle (create -> admit -> begin_request -> settle -> retire) on a bare Ledger.create database must pass; and the dependency on recovery_ops should be an explicit, documented seam (a narrow accessor or declared table contract).",
+        "observed": "No test in scope exercises admit/settle against a schema without recovery_ops, so the guard (or lack of one) that keeps the ledger usable standalone is unpinned.",
+        "command": "unittest tests/diwan/test_ledger_standalone_schema.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The ledger reads and writes tables it never creates (recovery_ops, deliveries, check_attempts). That cross-component schema dependency is asserted only indirectly. If admit's UPDATE recovery_ops SET progress=? runs on a ledger created by Ledger.create (no recovery_ops table), it would raise OperationalError; no test shows the intended behaviour."
+      }
+    }
+  },
+  "master_sha256": "929f21aef9740f69a891c4acc63dccf25aac83006e0545283e12316a0dd852dc"
+}

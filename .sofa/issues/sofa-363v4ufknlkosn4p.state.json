@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-363v4ufknlkosn4p",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:31:42Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "0dc819df2cf596845815edcb622209dffb8a488f078109461624e690d3adf99b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause and Ledger.clear_reconciled_pause",
+        "finding_key": "ledger-pause-clear-duplicated"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause and Ledger.clear_reconciled_pause",
+        "finding_key": "ledger-pause-clear-duplicated",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Two near-identical pause-clearing methods plus a third raw-SQL copy inside retire_local_attempt.",
+        "expected": "One pause-clearing method parameterized by the idle/active-run requirement and event message, reused by retirement.",
+        "evidence": "Both methods query `paused == 'unreconciled provider request'`, return False when any request is pending, update `pool SET paused=NULL,reset_at=NULL`, and write a `resume` event; the boot variant adds an active-run check and different message.",
+        "sensor": "grep -n \"unreconciled provider request\" src/diwan/__init__.py and tests/sofa/test_ledger_wedge_sweep.py",
+        "suggested_change": "Collapse clear_reconciled_pause/clear_unreconciled_pause into one `_clear_pause(require_idle_runs, detail)` helper and make retire_local_attempt call it instead of embedding SQL.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause and Ledger.clear_reconciled_pause",
+        "expected": "One pause-clearing method parameterized by the idle/active-run requirement and event message, reused by retirement.",
+        "observed": "Two near-identical pause-clearing methods plus a third raw-SQL copy inside retire_local_attempt.",
+        "command": "grep -n \"unreconciled provider request\" src/diwan/__init__.py and tests/sofa/test_ledger_wedge_sweep.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`clear_unreconciled_pause` and `clear_reconciled_pause` are near-identical routines that differ only in an active-run check and message, and `retire_local_attempt` re-encodes the same 'pause reconciled once nothing is pending' rule as a raw UPDATE predicate. Readers must compare three implementations to know the actual rules. Fold the shared logic into one parameterized method and have `retire_local_attempt` call it."
+      }
+    }
+  },
+  "master_sha256": "d1a161b1bb9233a46d4e04bad71b756670a8964d99f5bf62d9a25b86e2310c51"
+}

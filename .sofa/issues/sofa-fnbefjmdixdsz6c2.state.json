@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-fnbefjmdixdsz6c2",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:32:08Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "95380b553bd99e218ece4303bba2f68c474c805b89b3814f2852ac8f70983590"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger state literals",
+        "finding_key": "ledger-state-literals-scattered"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger state literals",
+        "finding_key": "ledger-state-literals-scattered",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Every state transition repeats raw state strings inline, including the pause token `'unreconciled provider request'` in cancel and both pause clearers.",
+        "expected": "Named constants (or a small state module) define terminal and live states once, and queries build their predicates from them.",
+        "evidence": "The run/request state machine is re-encoded as SQL string literals in each method rather than in one transition table: `state NOT IN ('done','failed','cancelled')` appears in CONCURRENCY_INDEXES (two statements), Ledger.admit, Ledger.resume, Ledger.clear_unreconciled_pause; `state='reserved'` guards appear in Ledger.cancel, Ledger.begin_request, Ledger.defer_local_attempt, Ledger.retire_local_attempt, Ledger.complete; `state='publishing'` in Ledger.complete, Ledger.published, Ledger.abandon.",
+        "sensor": "grep -n \"state NOT IN\\|state='reserved'\\|state='publishing'\\|unreconciled provider request\" src/diwan/__init__.py",
+        "suggested_change": "Define module constants for run/request states and the pause token, and build the SQL predicates (e.g. a shared TERMINAL_STATES fragment) from them.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger state literals",
+        "expected": "Named constants (or a small state module) define terminal and live states once, and queries build their predicates from them.",
+        "observed": "Every state transition repeats raw state strings inline, including the pause token `'unreconciled provider request'` in cancel and both pause clearers.",
+        "command": "grep -n \"state NOT IN\\|state='reserved'\\|state='publishing'\\|unreconciled provider request\" src/diwan/__init__.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "State literals like `'done','failed','cancelled'`, `'reserved'`, `'publishing'` and `'unreconciled provider request'` appear in SQL strings throughout the class (CONCURRENCY_INDEXES, admit, resume, cancel, begin_request, complete, published, abandon, clear_*_pause). Adding or renaming a state requires lockstep edits at every dispatch point, and a reader cannot discover the state machine in one place. Introduce named state constants and a single transition/terminal-state definition reused in the queries."
+      }
+    }
+  },
+  "master_sha256": "4fc1bf2e249b5f185dbb53d1d58d4a33b6365ee8f3e23d3640fe403e4df71921"
+}

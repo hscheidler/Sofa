@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-jktxc5lglfhqiv4g",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:25:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "1dd592cb94911a1483cc33c902b85fddae0f09d9d6db4e365441cd04176b8aae"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py",
+        "finding_key": "ledger-report-ddl-duplication-docs"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py",
+        "finding_key": "ledger-report-ddl-duplication-docs",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Four competing inline schema definitions with no shared source or comment tying them to the ledger's documented column contract.",
+        "expected": "One documented fixture helper (or constants exported from diwan) defines the runs/requests shapes the report reader is contracted to accept, and each test says which documented contract it samples (full ledger, runs-only, requests-only, column-degraded).",
+        "evidence": "Smell record test-code duplication (high confidence): 'The runs/requests DDL and the create-connect-commit-close fixture dance are re-implemented in four modules' with the listed column lists, including runs(id TEXT, issue TEXT, ...) in the shape-surface setUp vs runs(id, item, step, state, timestamp, error, error_class) elsewhere.",
+        "sensor": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface -- after extracting a shared fixture, grep for 'CREATE TABLE runs' should find it in one place.",
+        "suggested_change": "Introduce one shared test helper module (or constants) documenting the canonical runs/requests column shapes and the degraded variants, replace the four inline DDL blocks, and align the `issue` vs `item` column to the real schema with a comment pointing at the ledger contract.",
+        "affected_paths": [
+          "tests/sofa/test_report_foreign_ledger_gate.py",
+          "tests/sofa/test_report_ledger_column_contract.py",
+          "tests/sofa/test_report_ledger_shape.py",
+          "tests/sofa/test_report_ledger_shape_surface.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py",
+        "expected": "One documented fixture helper (or constants exported from diwan) defines the runs/requests shapes the report reader is contracted to accept, and each test says which documented contract it samples (full ledger, runs-only, requests-only, column-degraded).",
+        "observed": "Four competing inline schema definitions with no shared source or comment tying them to the ledger's documented column contract.",
+        "command": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface -- after extracting a shared fixture, grep for 'CREATE TABLE runs' should find it in one place.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Four test modules each hand-write LEDGER-shaped SQLite DDL with different and sometimes stale columns, so the tests document conflicting pictures of the ledger schema: test_report_foreign_ledger_gate.py creates runs(id, item, step, state, timestamp, error, error_class); test_report_ledger_column_contract.py declares RUNS_DDL with id INTEGER and RUNS_COLUMNS; test_report_ledger_shape.py creates requests(route, input, output, cost); test_report_ledger_shape_surface.py creates a different runs(id, issue, state, error_class) (column `issue`, not `item`). None of them reference the real Ledger.create schema, so a reader cannot tell which shape is authoritative and the fixtures drift silently."
+      }
+    }
+  },
+  "master_sha256": "ea5d77a1e8ea47cdef3b710044ff70369a0c2f28ed2a7d352a37aca63476d5d0"
+}

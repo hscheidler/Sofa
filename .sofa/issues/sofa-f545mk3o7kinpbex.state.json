@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-f545mk3o7kinpbex",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:24:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "e6cbc2f6cd8560c4af6c07ce1f8e746cafbbf3f2e8f1e4c4205dcf58813b2b2e"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:1 (module docstring) and Ledger class",
+        "finding_key": "ledger-public-contract-undocumented"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:1 (module docstring) and Ledger class",
+        "finding_key": "ledger-public-contract-undocumented",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The ledger's public data model, state machine, units and error contract are undocumented; consumers and tests re-derive them from SQL and prose comments.",
+        "expected": "A reader of src/diwan/__init__.py can learn, without reading every method: the tables and columns the ledger owns, the tables it borrows from other components, the run/request state vocabulary, the money unit boundary, and which exceptions each public entry point raises.",
+        "evidence": "Module docstring is a single sentence. Tests must reconstruct the contract from prose: tests/diwan/test_ledger_prior_runs.py docstring says a rename of 'the table, a column or a state literal must fail here, never silently stop a session resume in the runner'; tests/sofa/test_report_ledger_column_contract.py hardcodes RUNS_DDL = CREATE TABLE runs (id INTEGER, item TEXT, step TEXT, state TEXT, timestamp TEXT, error TEXT, error_class TEXT) because no shared schema definition is documented or exported; four separate test modules each inline their own runs/requests DDL (test_report_foreign_ledger_gate.py, test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_ledger_shape_surface.py).",
+        "sensor": "Add a doctest-style doc check: python -c \"import diwan; assert 'units' in (diwan.__doc__ or '') and 'Refused' in diwan.Ledger.__doc__\" -- after the contract is written, plus a schema test that asserts Ledger.create(path,1,1) produces exactly the documented column sets via PRAGMA table_info.",
+        "suggested_change": "Write a module-level docstring section 'Ledger contract' (owned tables, borrowed tables, state vocabulary, units, refusals, pause tokens) plus per-method docstrings on the public entries (admit, begin_request, settle, complete, published, cancel, abandon, retire_local_attempt, pause/resume, clear_*_pause, set_budget, prior_runs, report); centralise the runs/requests column lists as module constants and reference them from the docstring and DDL.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:1 (module docstring) and Ledger class",
+        "expected": "A reader of src/diwan/__init__.py can learn, without reading every method: the tables and columns the ledger owns, the tables it borrows from other components, the run/request state vocabulary, the money unit boundary, and which exceptions each public entry point raises.",
+        "observed": "The ledger's public data model, state machine, units and error contract are undocumented; consumers and tests re-derive them from SQL and prose comments.",
+        "command": "Add a doctest-style doc check: python -c \"import diwan; assert 'units' in (diwan.__doc__ or '') and 'Refused' in diwan.Ledger.__doc__\" -- after the contract is written, plus a schema test that asserts Ledger.create(path,1,1) produces exactly the documented column sets via PRAGMA table_info.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "src/diwan/__init__.py is the schema/money/policy owner for the whole product but its only module documentation is one line: 'Chufu's metered step ledger. An uncertain request keeps its reservation.' Consumers outside the package (sofa.report, sofa.decisions, sofa.delivery, sofa.runner, sofa.backup, sofa.improvements) read and write the ledger tables with raw SQL, so the authoritative contract \u2014 table/column layout, run and request state vocabularies, pico-dollar units, which exceptions signal which refusal, which tables the ledger does NOT create (recovery_ops, deliveries, check_attempts, raw_copies), and the meaning of the reserved/uncertain/pending rule \u2014 exists nowhere a maintainer can read. The project memory note 'schema-diwan' is referenced by architecture/notes but no such note is in the supplied memory set, and the docstrings that do exist (e.g. unsettled_reservations: 'One reader under the older name: reserved_with_pending is the same read-only query') document duplication ins"
+      }
+    }
+  },
+  "master_sha256": "4f350ea972772c9c3984c30af12e68b158c8b7ec8a276001aca5bfb3fd7b7d26"
+}
