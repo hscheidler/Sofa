@@ -646,7 +646,7 @@ def scheduled_task_rows(profile: Mapping[str, Any], issues: Iterable[Any], *, no
     scheduling = profile.get("scheduling") if isinstance(profile, Mapping) else None
     if not isinstance(scheduling, Mapping):
         return []
-    entries = []
+    entries: list[Mapping[str, Any]] = []
     for block in (scheduling.get("triggers"), scheduling.get("retrospectives")):
         if isinstance(block, list):
             entries.extend(entry for entry in block if isinstance(entry, Mapping) and entry.get("kind") in ("schedule", "interval"))
@@ -698,7 +698,7 @@ def run_scheduled_task_now(store: Any, repo: Any, profile: Mapping[str, Any], re
     scheduling = profile.get("scheduling") if isinstance(profile, Mapping) else None
     if not isinstance(scheduling, Mapping):
         raise Refused("no scheduled tasks configured")
-    entries = []
+    entries: list[Mapping[str, Any]] = []
     for block in (scheduling.get("triggers"), scheduling.get("retrospectives")):
         if isinstance(block, list):
             entries.extend(entry for entry in block
