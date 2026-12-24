@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-elm6oyt2ge2dbaqs",
-  "rev": 4,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fa68223b3d106036afe311ec",
+    "expires": 1798153262.8535242
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-24T21:13:53Z",
+  "updated": "2026-12-24T22:02:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,11 +71,46 @@
       "disposition": "assessed",
       "evidence": "src/diwan/__init__.py:Ledger.transaction (line ~187) yields raw sqlite3 connection; policy in admit/settle/clear_* lives only in wrappers. All INSERT/UPDATE on runs, requests, pool found only inside src/diwan/__init__.py per grep (no hits in src/sofa); report already restricts writes via src/sofa/report.py:_read_only (mode=ro). Remaining direct seam users: src/sofa/backup.py raw_copies, src/sofa/recovery.py recovery_ops, src/sofa/experiment.py, src/sofa/delivery.py deliveries, tests (e.g. tests/sofa/test_runner.py, tests/sofa/recovery_conformance.py). This is internal API hardening with unchanged behavior -> refactoring. Suggested read_only()/typed seam is internal design, no operator scope question.",
       "step_runs": [
-        "8b1bd99308c240698f218aa8836bf5ca"
+        "8b1bd99308c240698f218aa8836bf5ca",
+        "7eef63123c0941f08afaabccec27cd8e"
       ],
-      "last_step_run": "2d200fe2780a4c1a97650fad25dda513",
+      "last_step_run": "79abc383abdc42649f84ed7ff0083fdc",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Ledger.transaction src/diwan/__init__.py:187 yields raw connection; many src/sofa callers (recovery.py, delivery.py, backup.py, experiment.py) execute raw writes. Candidates differ: sofa-3zif... cross-table schema, sofa-vmr... connection lifecycle/concurrency, sofa-2za... settle trust, sofa-jukh... actor pin policy, sofa-f545... docs, sofa-ttdk... module split, sofa-spab... failure state, sofa-6hai... schema ownership, sofa-puk... pin decode, sofa-qkk... delivery SQL, sofa-car... read API, sofa-nex... runner query. None covers public transaction bypass plus read-only reporting seam.",
+        "compared": [
+          "sofa-2bziu5u3clcajqkx",
+          "sofa-2zaumhj7hcahfd5v",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-894c05f1bd26df0a872c59446b1fafdb",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-f37dim42p6o2pwr7",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-jhdp6rh6c6gxogfr",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-spabfqykuyior4xi",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-vmr4usizv3skugzn"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.transaction",
+          "sensor": "Add a test that opens the ledger via the reporting/read-only path and asserts a write raises `sqlite3.OperationalError`; audit direct `INSERT/UPDATE` on `runs`, `requests`, `pool` outside `diwan` with `grep -rn \"INSERT INTO requests\\|UPDATE runs\\|UPDATE pool\" src/`.",
+          "expected": "Writes that affect money or run ownership should be reachable only through Ledger methods that enforce the metering/ownership policy, or through an explicitly documented privileged seam; reporting should use a read-only connection that rejects writes and decodes pins through shared helpers.",
+          "observed": "A caller holding a `Ledger` or the file path can mint settled spend, retire runs, or alter the pool with no check on the caller's actor, the run's ownership, or the receipt's consistency; the only enforcement lives in whichever wrapper method a cooperative caller chose.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The component's security-relevant access control rests on Ledger methods, but the public `transaction()` context manager hands every caller a raw SQLite connection. Other modules already use it to write runs, requests and pool state directly (for example tests and sofa.report/dashboard rely on the ledger file alone). That means the authorization policy in `admit`/`settle`/`set_budget` is advisory: any caller with the ledger path can insert a settled request at cost 0, mark a run done, or clear a pause without passing the budget, receipt or ownership checks. The report readers are read-only, but the ledger object itself has no read-only or scoped fa\u00e7ade for reporting, so report consumers are forced to re-implement schema probing and state literals."
+        }
+      }
     }
   },
   "master_sha256": "f43acc86a46b5d389f7f39e444e788fbc827a22e34b9d9d3935109e4067824c8"

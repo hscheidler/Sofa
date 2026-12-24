@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-zedvkaez6qp2t7jq",
-  "rev": 4,
+  "rev": 12,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b6daf62e563e96961fb3c187",
+    "expires": 1798153254.9558082
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-enhancements",
+    "sofa:next-design"
   ],
-  "updated": "2026-12-24T21:13:57Z",
+  "updated": "2026-12-24T22:02:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,11 +68,48 @@
       "disposition": "assessed",
       "evidence": "Claimed hardening beyond current contract. `src/diwan/__init__.py:CONCURRENCY_INDEXES` defines json_extract indexes and `Ledger.admit` inserts pins using parameterized `encode(pin)`; repeated state literals also appear elsewhere. No explicit malformed-pin handling contract found. Existing tests do not directly exercise invalid pin JSON or leak prevention. Global grep finds only `admit` inserting runs. However, other SQL uses bind parameters for values (`requests_since`, `report`, `controller.py`, `delivery.py`). Requested write-time validation, centralized state predicates, and invalid-pin test are new behavior/refactoring not an observed current-behavior defect. Current state strings are literals, not untrusted input.",
       "step_runs": [
-        "01906ceeee5449f68aa051136ac320f3"
+        "01906ceeee5449f68aa051136ac320f3",
+        "b1739b74f2e24b2da66f575113cda2a2",
+        "0b458ddcafc14454aa3c8aed585f64f0",
+        "e680931cf8324c89bfb8e0584c2fef4e",
+        "aec3f6e57315469fa051ebb631d9229a"
       ],
-      "last_step_run": "2729cb5a5a73409b9f1b6e0dc3243be0",
+      "last_step_run": "961854c0de094ce4b1a6e60515fd8391",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "design",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item asks write-time pin JSON shape validation plus centralized state predicates. Candidate sofa-fnbefjmdixdsz6c2 covers only state-literal vocabulary. Candidate sofa-wo3xfopd7qfnaazg is bounded parsing of attacker-influenced ledger data (length/type bounds, typed pin, decoder reuse), also matching decode sites; differs from the item's `json_extract(pin,'$.classifier_slot')` SQL safety concern. Source at src/diwan/__init__.py:CONCURRENCY_INDEXES shows `json_extract(pin,'$.classifier_slot')` in unique index statements, `Ledger.admit` inserts pin via parameterized `encode(pin)`, and repeated `state NOT IN ('done','failed','cancelled')` literals. No single candidate is same root problem and same fix scope; linking it as duplicate would orphan either the json_extract index safety work or the state vocabulary refactor.",
+        "compared": [
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-3ghszalzl6jifaxs",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-fnbefjmdixdsz6c2",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-tzgqqcwpr3lpzvik",
+          "sofa-wo3xfopd7qfnaazg",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-ynpsxabtg2kjkdj4"
+        ]
+      },
+      "classification_referee_rounds": 1,
+      "classification_referee_question": "Is this item's required fix (write-time pin shape validation plus centralized state predicates) a duplicate of sofa-fnbefjmdixdsz6c2's state-literal refactor or sofa-wo3xfopd7qfnaazg's bounded pin JSON validation?",
+      "classification_referee_resume": "dedupe",
+      "classification_referee_history": [
+        "Is this item's required fix (write-time pin shape validation plus centralized state predicates) a duplicate of sofa-fnbefjmdixdsz6c2's state-literal refactor or sofa-wo3xfopd7qfnaazg's bounded pin JSON validation?"
+      ],
+      "problem": "Write-time pin validation plus SQLite JSON usage. Request: validate pin JSON on write, centralize state predicates. Evidence: only one insert path in src/diwan/__init__.py (admit), uses encode(pin) bound param; no UPDATE of pin anywhere in source. Index json_extract(pin,'$.classifier_slot') at CONCURRENCY_INDEXES:77-78. is_valid json? SQLite JSON1 errors on malformed pin; time attack unlikely. Repeated state literals are separate readability issue (sofa-fnbefjmdixdsz6c2). Bounded parsing/idempotent decode issue is sofa-wo3xfopd7qfnaazg. Neither covers write-time validation or index safety. Conclusion: unique. Problem is not security input: pin is Python dict from trusted waiter, no untrusted JSON on sql path. Real gap: no validation of pin schema at admit plus duplicated terminal-state set. But dedupe question only asks uniqueness; answer unique.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Ledger owns pin storage and SQL schema. Item changes behaviour this project owns: pin JSON write validation and state predicate helpers in src/diwan/__init__.py. Not a defect only; refactoring request in scope."
+      }
     }
   },
   "master_sha256": "9865b794e10d0df1e01a764de2a3e50ac4e2f8f725a4524ca37dd8a311ba8a99"
