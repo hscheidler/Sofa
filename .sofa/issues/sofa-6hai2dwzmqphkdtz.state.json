@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-6hai2dwzmqphkdtz",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fb340adae5fae2423b2c5731",
+    "expires": 1798100928.4981487
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:14:31Z",
+  "updated": "2026-12-24T07:29:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
         "command": "Add a schema-change test that renames a runs column or state and verify only the ledger owner and one compatibility layer require changes; run tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py, test_ledger_prior_runs.py.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Schema and migration are scattered across the ledger's own DDL/migration and raw SQL in sofa readers such as report.py. Make one ledger schema owner and expose narrow read contracts so a column/state rename or pin-shape change has a single update point. This is the core unfinished change to centralize schema in src/diwan/__init__.py rather than in sofa.report."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source (rev f80fa52): src/diwan/__init__.py:Ledger.create holds runs/requests DDL (line 84); Ledger.__init__ probes sqlite_master and runs ALTER TABLE ADD COLUMN migrations for runs and recovery_ops (lines 118-182); Ledger.prior_runs at line 652 reads PRAGMA table_info(runs) and delivers/holds/recovery_ops table probes. src/sofa/report.py:_ledger (line 281) independently checks sqlite_master for 'runs' (line 266), reads PRAGMA table_info(requests) and PRAGMA table_info(runs) (lines 270-287), branches on 'state' column presence (line 297), and embeds raw SQL state literals ('state != \\'failed\\'') at lines 302-307; recent_runs (line 336) issues its own raw SELECT from runs (line 353). Duplicate schema knowledge across two modules confirmed. Tests named exist: tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py; tests/diwan/test_ledger_prior_runs.py absent (file-not-found). Intent clear: single schema/migration owner plus narrow read contracts, preserving behavior. Internal structure change, no behavior change -> refactoring. No scope question for human; missing prior_runs test path and unrun test suite are code facts the model can resolve. Tests not executed.",
+      "step_runs": [
+        "1e9069d9e94043e7bada141b87949ae8"
+      ],
+      "last_step_run": "d1c6f006152d4b5c8640d7fdb5d36d57",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "4acd21c08c5af1caf44312b3426bf2d8f88f6e355ecb68fa8a2d0f0d2296da8b"

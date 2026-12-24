@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-ulaet3oozyswwvai",
-  "rev": 7,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": {
@@ -13,7 +13,7 @@
   "labels": [
     "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:50:00Z",
+  "updated": "2026-12-24T07:28:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -151,7 +151,10 @@
       ],
       "planned_tasks": [
         "sofa-3c52d4fb0d902c6ffd32966d0f187f6c"
-      ]
+      ],
+      "duplicate_sources": {
+        "sofa-gietzd3brsorpdah": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.exhaust_model / exhausted_until / hold_model / held_models\nObserved: Two copies of the same latest-unexpired model-event abstraction with a repeated retention literal.\nExpected: One event-record helper parameterized by kind and reset field, with the retention window as a named constant.\nEvidence: Both pairs write one encoded event kind ('model-budget-exhausted' / 'model-held'), read with `at >= datetime(?, 'unixepoch', '-2 days') ORDER BY rowid DESC`, and reduce to the newest unexpired record per model.\nSuggested change: Introduce MODEL_EVENT_RETENTION = '-2 days' and a _latest_model_events(db, kind, until_key) helper used by exhausted_until and held_models; have both writers call one _record_model_event.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Unit tests for both holders against one shared helper, plus a search check that '-2 days' appears once in the module.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nexhaust_model/exhausted_until and hold_model/held_models are two parallel record pairs with the same event shape and the same '-2 days' read window, differing only in event kind and the reset/until field. Repeating the window literal and the newest-unexpired reduction makes expiry policy inconsistent to change. Factor one event helper and named retention window.\nFinding key: ledger-model-events-duplication"
+      }
     }
   },
   "master_sha256": "b8618a4d385e50c29fdb77a6baac30f9ed9a3dd4623ed8014da5f9ffd6007397"
