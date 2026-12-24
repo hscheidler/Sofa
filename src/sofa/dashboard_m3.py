@@ -14,7 +14,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from . import report
 
@@ -515,13 +515,37 @@ def _runtime_alarm_rows(ledger: Mapping[str, Any], health: Mapping[str, Any],
     for name, check in health.items():
         if not isinstance(check, Mapping) or check.get("ok") is not False:
             continue
-        detail = _short(check.get("error") or check.get("note") or name, 180)
         key = ("health", str(name))
         if key in seen:
             continue
         seen.add(key)
+        if str(name) == "interrupted_or_failed":
+            raw_items = check.get("items") if isinstance(check.get("items"), Sequence) else []
+            items = [item for item in raw_items if isinstance(item, Mapping)]
+            if not items:
+                items = [{"id": str(i), "title": str(i), "reason": ""}
+                         for i in (check.get("issues") or []) if i]
+            if items:
+                details = []
+                for item in items[:3]:
+                    label = str(item.get("title") or item.get("id") or "item")
+                    ident = str(item.get("id") or "")
+                    reason = str(item.get("reason") or "")
+                    entry = f"{label} [{ident}]" if ident and ident != label else label
+                    details.append(entry + (f": {reason}" if reason else ""))
+                if len(items) > 3:
+                    details.append(f"and {len(items) - 3} more")
+                rows.append({
+                    "title": f"{len(items)} item(s) held for inspection after repeated failures",
+                    "description": "These items stopped retrying and need inspection: " + "; ".join(details),
+                    "severity": "major", "kind": "health", "key": str(name), "occurrences": len(items),
+                    "first_seen": "", "last_seen": "", "silenced_until": "", "state": "open",
+                })
+                continue
+        detail = _short(check.get("error") or check.get("note") or name, 240)
         rows.append({
             "title": f"{name}: {detail}" if detail else str(name),
+            "description": _short(check.get("error") or check.get("note") or "", 600),
             "severity": "major",
             "kind": "health",
             "key": str(name),

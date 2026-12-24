@@ -1181,8 +1181,23 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                                    "error": "orphaned claims from a stopped controller: " + ", ".join(ids)}
             if held:
                 ids = [r["id"] for r in held]
-                health["interrupted_or_failed"] = {"ok": False, "issues": ids,
-                                                   "error": "issues held for inspection: " + ", ".join(ids)}
+                items = []
+                for row in held:
+                    notes = [line.strip() for line in str(row.get("notes") or "").splitlines()
+                             if line.strip()]
+                    sofa = ((row.get("metadata") or {}).get("sofa") or {}) if isinstance(row, dict) else {}
+                    reason = notes[-1] if notes else str(sofa.get("park_reason") or "")
+                    items.append({"id": str(row.get("id") or ""),
+                                  "title": str(row.get("title") or row.get("id") or ""),
+                                  "reason": reason})
+                summary = "; ".join(
+                    f"{item['title']} [{item['id']}]" + (f": {item['reason']}" if item["reason"] else "")
+                    for item in items[:3])
+                if len(items) > 3:
+                    summary += f"; and {len(items) - 3} more"
+                health["interrupted_or_failed"] = {
+                    "ok": False, "issues": ids, "items": items,
+                    "error": f"{len(items)} item(s) held for inspection after repeated failures: {summary}"}
         except ERRORS as exc:
             health["queue"] = {"ok": False, "error": str(exc)}
             count = None
