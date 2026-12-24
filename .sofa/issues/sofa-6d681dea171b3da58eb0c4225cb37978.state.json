@@ -1,22 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-6d681dea171b3da58eb0c4225cb37978",
-  "rev": 94,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "fe1b4b53d5f7f1c53397e829",
-    "expires": 1797737422.9251008
-  },
+  "rev": 113,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-6d681dea171b3da58eb0c4225cb37978",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:2",
+    "sofa:q-ready-for-implementation",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-20T02:30:22Z",
+  "updated": "2026-12-24T02:26:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1267,8 +1263,8 @@
             "criterion": "C1",
             "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_every_priced_route_declares_a_floor",
-            "wrong_change": "drop the deepseek/deepseek-v4.1-flash-1017 price_floors entry from config/gateway/strata.yaml (or read the catalog only through installed_catalog so an absent map passes vacuously); a later rate cut below the external list price goes unpinned",
-            "evidence": "case registered in inventory at head 2aa11c86; referenced, no duplicate added. Runner-executed mutation proof recorded (method mutation, proof pass): removing the deepseek line fails exactly this case naming the missing alias; glm and rate/cap cases stay green; reverted clean. Carries criterion C1.",
+            "wrong_change": "drop a priced route's price_floors entry from config/gateway/strata.yaml (deepseek/deepseek-v4.1-flash-1017 or z-ai/glm-5.3-flash), or narrow the catalog read to model_list only so an absent price_floors map passes vacuously; reservations then carry no pinned external list price",
+            "evidence": "case registered at head 39a9c32b; runner-executed mutation proof recorded (method mutation, proof pass): removing the deepseek price_floors line fails exactly this case naming the missing alias; rate/cap cases stay green; reverted clean. Carries criterion C1.",
             "mutation": {
               "path": "config/gateway/strata.yaml",
               "old": "price_floors:\n  deepseek/deepseek-v4.1-flash-1017: {prompt: 0.045, completion: 0.25}\n  z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}",
@@ -1279,8 +1275,8 @@
             "criterion": "C2",
             "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_declared_rate_not_below_list_floor",
-            "wrong_change": "declare a per-token rate below the pinned list floor (glm input_cost_per_token 8.0e-8 -> 7.0e-8, rate 0.07/M under the 0.074/M floor) so the ledger reserves below the real external price",
-            "evidence": "case registered in inventory at head 2aa11c86; asserts Decimal rate >= Decimal floor for prompt and completion on both priced routes. Runner-executed mutation proof recorded (proof pass): case fails naming alias, field prompt, declared rate 0.07/M, floor 0.074/M; deepseek halves green (0.05>=0.045, 0.30>=0.25); reverted clean. Carries criterion C2.",
+            "wrong_change": "declare a per-token rate whose per-million value sits below the route's pinned list floor (e.g. lower the glm input rate under 0.074/M) so the ledger reserves below the real external price; failure names alias, field, declared rate, floor",
+            "evidence": "case registered at head 39a9c32b; asserts Decimal rate >= Decimal floor for prompt and completion on both priced routes. Runner-executed mutation proof recorded (proof pass): case fails naming alias, field prompt, declared rate 0.07/M, floor 0.074/M; deepseek halves green (0.05>=0.045, 0.30>=0.25); reverted clean. Carries criterion C2.",
             "mutation": {
               "path": "config/gateway/strata.yaml",
               "old": "      input_cost_per_token: 8.0e-8",
@@ -1291,8 +1287,8 @@
             "criterion": "C3",
             "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_cap_above_rate_and_floor",
-            "wrong_change": "lower the routing cap below the declared rate while above the floor (glm prompt max_price 0.09 -> 0.075), so routing blocks at the reservation's own rate",
-            "evidence": "case registered in inventory at head 2aa11c86; asserts cap>=rate and cap>floor exactly as C3 requires (>= against rate needed: deepseek cap 0.05 == rate 0.05 at head, strict > would be red at head). Runner-executed mutation proof recorded (proof pass): assertGreaterEqual(cap 0.075, rate 0.08) fails naming alias, field, cap, rate, floor; reverted clean. Carries criterion C3.",
+            "wrong_change": "lower a route's max_price routing cap below its declared rate while keeping it above the floor (routing then blocks at the reservation's own rate), or drop the max_price block; failure names alias, field, cap, rate, floor",
+            "evidence": "case registered at head 39a9c32b; asserts cap>=rate and cap>floor exactly as C3 requires (>= against rate needed: deepseek cap 0.05 == rate 0.05 at head, strict > would be red). Runner-executed mutation proof recorded (proof pass): assertGreaterEqual(cap 0.075, rate 0.08) fails naming alias, field, cap, rate, floor; reverted clean. Carries criterion C3.",
             "mutation": {
               "path": "config/gateway/strata.yaml",
               "old": "          max_price: {prompt: 0.09, completion: 0.28}  # USD per million tokens",
@@ -1303,7 +1299,7 @@
             "criterion": "C4",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "drop or weaken the lint/types commands from the sofa profile check block (config/process/process.sofa.yaml:331-332) so a candidate merges without ruff and mypy exit-zero",
+            "wrong_change": "drop or weaken the lint or types command from project_checks.sofa in config/process/process.sofa.yaml (lines 331-332) so a candidate merges without ruff and mypy exit-zero",
             "evidence": "case registered in inventory; pins the exact LINT/TYPES/UNIT lines. Runner-executed mutation proof recorded (proof pass): removing the types line fails assertIn(TYPES); reverted clean. Executed baseline at base d5609de: ruff exit 0, mypy exit 0, no diagnostics. Carries criterion C4.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
@@ -1315,8 +1311,8 @@
             "criterion": "C7",
             "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.GuardNamingContractTest.test_guard_case_names_and_failure_text_state_the_guarantee",
-            "wrong_change": "rename a guard case (test_cap_above_rate_and_floor -> test_cap) or rewrite its failure message so the name no longer states the half it carries or the failure no longer names the alias, field, declared value and floor",
-            "evidence": "new executable case added this run: asserts both case names state their halves (declared_rate_not_below_list_floor; cap_above_rate_and_floor) and, via inspect.getsource of both guard methods, that the failure text carries '{alias} field {field}', declared value and documented list floor. Mutation fast path supplied (rename breaks the attribute lookup and the assertIn); differential proof: case is absent at base d5609de, so it fails there and passes at head. Resolves previous_attempt_failed 'criterion C7 has no executed guard proof'. Carries criterion C7.",
+            "wrong_change": "rename a guard case (test_cap_above_rate_and_floor -> test_cap) or rewrite its failure message so the name no longer states the half it carries or the failure no longer names alias, field, declared value and floor",
+            "evidence": "case added by the prior protection attempt and registered at head 39a9c32b; asserts both case names state their halves and, via inspect.getsource, that failure text carries alias, field, declared value and documented list floor. Runner-executed mutation proof recorded (proof pass): renaming test_cap_above_rate_and_floor fails the attribute lookup and the assertIn; reverted clean. Carries criterion C7.",
             "mutation": {
               "path": "tests/sofa/test_gateway_price_headroom.py",
               "old": "def test_cap_above_rate_and_floor(self):",
@@ -1372,7 +1368,7 @@
             "head": "39a9c32b063f54e5e08f61ae2b26afb32e517159"
           }
         ],
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -1383,6 +1379,17 @@
             "allowed_paths": [],
             "request": "Correction limit 2 reached: guard proof failed: C3 routing cap stays at or above the declared rate and strictly above the price_floors list price, so routing is capped but never blocked (test_cap_above_rate_and_floor, config/gateway/strata.yaml): the suite failed, but not on the guard's own case",
             "at": "2026-12-16T00:07:40Z"
+          },
+          {
+            "round": 2,
+            "kind": "guard_repair_stalled",
+            "decision": "retry",
+            "root_cause": "Criterion C5 has no executed guard proof. C5 is the full unfiltered unit-suite check tied to config/process/process.sofa.yaml:333, but the recorded guard proofs cover only C1, C2, C3, C4 and C7. The existing guard case tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite already pins the exact LINT/TYPES/UNIT lines (C4 evidence), so C5 can be proved mechanically by mutating the unit-tests entry and showing that assertion fails; no product decision or extra path is needed.",
+            "instruction": "At protect-tests, leave existing tests and the C1/C2/C3/C4/C7 proofs unchanged, and add an executed guard proof for C5 using tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite: mutate the unit-tests entry in config/process/process.sofa.yaml (the `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` check) by altering or removing the `-p 'test_*.py'` argument so the case fails, revert cleanly, record the mutation proof for C5, and re-run the full unfiltered suite plus test_gateway_admin, test_model_timing and test_gateway_context to confirm head is green.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Guard/test repair made no progress for sofa-6d681dea171b3da58eb0c4225cb37978; a human must decide. Resume cursor: protect-tests. Last failure: criterion C5 has no executed guard proof",
+            "at": "2026-12-24T01:25:57Z"
           }
         ],
         "test_inventory_revision": "39a9c32b063f54e5e08f61ae2b26afb32e517159",
@@ -1446,39 +1453,58 @@
           "b0a014116cdc81f52944e9512666d71d49d8a57a3621cab75309a2020fe38bc9",
           "4f650d991cae896f4f601a9562c9799b15b4d72f5d3159b375b4a93eb96dd788",
           "84863c77ecd4d7fab05b0815f106e5b28cda56ebff4832ab0376ad75a5955476",
-          "adc58e677de3a897824e60ac26239f94af429a78b2560609b420927bf4595a35"
+          "adc58e677de3a897824e60ac26239f94af429a78b2560609b420927bf4595a35",
+          "b667caadeb1cc86699d12477e694f93e7269f09c5c3bec1b29ff5980f01e2af0"
         ],
         "acknowledgement": {
           "noop": [
             {
               "id": "C1",
               "path": "tests/sofa/test_gateway_price_headroom.py",
-              "excerpt": "missing = sorted(\n            row[\"model_name\"] for row in priced_rows(catalog)\n            if row[\"model_name\"] not in floors)"
+              "excerpt": "def test_every_priced_route_declares_a_floor(self):\n        catalog = catalog_document()\n        floors = catalog.get(\"price_floors\")",
+              "line": 149
+            },
+            {
+              "id": "C1",
+              "path": "tests/sofa/test_gateway_price_headroom.py",
+              "excerpt": "f\"priced routes without a price_floors entry: {missing}\")",
+              "line": 157
+            },
+            {
+              "id": "C1",
+              "path": "config/gateway/strata.yaml",
+              "excerpt": "price_floors:\n  deepseek/deepseek-v4.1-flash-1017: {prompt: 0.045, completion: 0.25}\n  z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}",
+              "line": 48
             },
             {
               "id": "C2",
               "path": "tests/sofa/test_gateway_price_headroom.py",
-              "excerpt": "self.assertGreaterEqual(\n                    rate, floor,\n                    f\"{alias} field {field}: declared rate {rate}/M is below its \""
+              "excerpt": "f\"{alias} field {field}: declared rate {rate}/M is below its \"\n                    f\"documented list floor {floor}/M\")",
+              "line": 172
             },
             {
               "id": "C3",
               "path": "tests/sofa/test_gateway_price_headroom.py",
-              "excerpt": "self.assertGreater(\n                    cap_price, floor,\n                    f\"{alias} field {field}: declared cap {cap_price}/M must stay strictly \""
+              "excerpt": "# `>=` against the rate, not `>`: a route may cap routing at its own declared\n                # rate (deepseek 0.05/0.30 equals its rate), which is zero configured headroom\n                # while the reservation still covers the rate. Strictly above only the list floor.\n                self.assertGreaterEqual(\n                    cap_price, rate,",
+              "line": 190
             },
             {
               "id": "C7",
               "path": "tests/sofa/test_gateway_price_headroom.py",
-              "excerpt": "self.assertIn(\"{alias} field {field}\", cap_source)"
+              "excerpt": "def test_guard_case_names_and_failure_text_state_the_guarantee(self):",
+              "line": 212
             },
             {
               "id": "C4",
               "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
+              "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
+              "line": 332
             },
             {
               "id": "C5",
               "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "line": 333
             }
           ]
         },
@@ -1486,32 +1512,50 @@
           {
             "id": "C1",
             "path": "tests/sofa/test_gateway_price_headroom.py",
-            "excerpt": "missing = sorted(\n            row[\"model_name\"] for row in priced_rows(catalog)\n            if row[\"model_name\"] not in floors)"
+            "excerpt": "def test_every_priced_route_declares_a_floor(self):\n        catalog = catalog_document()\n        floors = catalog.get(\"price_floors\")",
+            "line": 149
+          },
+          {
+            "id": "C1",
+            "path": "tests/sofa/test_gateway_price_headroom.py",
+            "excerpt": "f\"priced routes without a price_floors entry: {missing}\")",
+            "line": 157
+          },
+          {
+            "id": "C1",
+            "path": "config/gateway/strata.yaml",
+            "excerpt": "price_floors:\n  deepseek/deepseek-v4.1-flash-1017: {prompt: 0.045, completion: 0.25}\n  z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}",
+            "line": 48
           },
           {
             "id": "C2",
             "path": "tests/sofa/test_gateway_price_headroom.py",
-            "excerpt": "self.assertGreaterEqual(\n                    rate, floor,\n                    f\"{alias} field {field}: declared rate {rate}/M is below its \""
+            "excerpt": "f\"{alias} field {field}: declared rate {rate}/M is below its \"\n                    f\"documented list floor {floor}/M\")",
+            "line": 172
           },
           {
             "id": "C3",
             "path": "tests/sofa/test_gateway_price_headroom.py",
-            "excerpt": "self.assertGreater(\n                    cap_price, floor,\n                    f\"{alias} field {field}: declared cap {cap_price}/M must stay strictly \""
+            "excerpt": "# `>=` against the rate, not `>`: a route may cap routing at its own declared\n                # rate (deepseek 0.05/0.30 equals its rate), which is zero configured headroom\n                # while the reservation still covers the rate. Strictly above only the list floor.\n                self.assertGreaterEqual(\n                    cap_price, rate,",
+            "line": 190
           },
           {
             "id": "C7",
             "path": "tests/sofa/test_gateway_price_headroom.py",
-            "excerpt": "self.assertIn(\"{alias} field {field}\", cap_source)"
+            "excerpt": "def test_guard_case_names_and_failure_text_state_the_guarantee(self):",
+            "line": 212
           },
           {
             "id": "C4",
             "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
+            "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
+            "line": 332
           },
           {
             "id": "C5",
             "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+            "line": 333
           }
         ],
         "criterion_records": {
@@ -1560,17 +1604,53 @@
             }
           }
         },
-        "last_correction": "criterion C5 has no executed guard proof"
+        "referee_questions": [
+          "guard_repair_stalled | protect-tests | guard/test repair made no progress for sofa-6d681dea171b3da58eb0c4225cb37978; a human must decide. resume cursor: protect-tests. last failure: criterion c5 has no executed guard proof"
+        ],
+        "referee_directive": {
+          "root_cause": "Criterion C5 has no executed guard proof. C5 is the full unfiltered unit-suite check tied to config/process/process.sofa.yaml:333, but the recorded guard proofs cover only C1, C2, C3, C4 and C7. The existing guard case tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite already pins the exact LINT/TYPES/UNIT lines (C4 evidence), so C5 can be proved mechanically by mutating the unit-tests entry and showing that assertion fails; no product decision or extra path is needed.",
+          "instruction": "At protect-tests, leave existing tests and the C1/C2/C3/C4/C7 proofs unchanged, and add an executed guard proof for C5 using tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite: mutate the unit-tests entry in config/process/process.sofa.yaml (the `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` check) by altering or removing the `-p 'test_*.py'` argument so the case fails, revert cleanly, record the mutation proof for C5, and re-run the full unfiltered suite plus test_gateway_admin, test_model_timing and test_gateway_context to confirm head is green.",
+          "decision": "retry",
+          "paths": []
+        }
       },
       "remediation": {
         "actions": [
           "referee"
         ],
         "last": "referee"
-      }
+      },
+      "decision": {
+        "id": "sofa-li4t3m5amrbzpric",
+        "run": "sofa-6d681dea171b3da58eb0c4225cb37978",
+        "owner": "vscode",
+        "question": "Guard/test repair made no progress for sofa-6d681dea171b3da58eb0c4225cb37978; a human must decide. Resume cursor: protect-tests. Last failure: criterion C5 has no executed guard proof",
+        "deadline": "2026-12-27T03:00:22+00:00",
+        "state": "superseded",
+        "queue": "ready-for-implementation",
+        "resume": "protect-tests",
+        "actor": "sofa-close",
+        "at": "2026-12-20T03:55:52.607026+00:00",
+        "answer": "forwarded to referee"
+      },
+      "decisions": [
+        {
+          "id": "sofa-li4t3m5amrbzpric",
+          "run": "sofa-6d681dea171b3da58eb0c4225cb37978",
+          "owner": "vscode",
+          "question": "Guard/test repair made no progress for sofa-6d681dea171b3da58eb0c4225cb37978; a human must decide. Resume cursor: protect-tests. Last failure: criterion C5 has no executed guard proof",
+          "deadline": "2026-12-27T03:00:22+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "protect-tests",
+          "actor": "sofa-close",
+          "at": "2026-12-20T03:55:52.607026+00:00",
+          "answer": "forwarded to referee"
+        }
+      ]
     }
   },
   "acceptance_criteria": "New test: every model_list row whose model starts `openrouter/` and has nonzero input/output_cost_per_token or max_price has an entry in price_floors; absent entry -> fail with alias -> present for deepseek/deepseek-v4.1-flash-1017 and z-ai/glm-5.3-flash; vacuous for zero-price rows; red at 0b0c935 (no price_floors key; grep hits only strata.yaml:35,48 comments)\nNew test: Decimal(str(input_cost_per_token))*1e6 >= floor.prompt and same for completion -> glm 0.08>=0.074, 0.26>=0.24; deepseek 0.05>=0.045, 0.30>=0.25; raising floor above rate -> named failure\nNew test: max_price.prompt > rate*1e6 and > floor.prompt; same completion -> glm 0.08>0.08 false today -> strict > must be >= rate and > floor; glm cap 0.08 == rate 0.08 per strata.yaml:51,54, so use cap >= rate and cap > floor\nReviewer confirms case name states both halves (rate>=floor, cap>max(rate,floor)) and failure text names alias, field, declared, floor -> name and message match assertion\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> exit-zero, no new diagnostic (config/process/process.sofa.yaml:331-333)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' full unfiltered suite -> all pass on candidate revision; test_gateway_admin, test_model_timing, test_gateway_context unchanged and green",
-  "master_sha256": "f100a392b22c97ae7f6c66c4a6cffa89706db53f4709138d07378f53fc82fb95",
+  "master_sha256": "5fd47b041a7aba6026c65d0a94881af9143bbceb0c0cd30782fa8a8699f5cfd5",
   "notes": "Planning paused: Refused: Your last reply was rejected: no-op acknowledgement is missing done criteria: C4, C5. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: no-op acknowledgement is missing done criteria: C4, C5. Return the whole answer again.; deferred 2; no retry charged"
 }

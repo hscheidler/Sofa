@@ -78,6 +78,20 @@ class ExecutionTests(unittest.TestCase):
         self.assertTrue(error["reason"])
         self.assertIn("error", error["reason"].lower())
 
+    def test_timed_out_criterion_still_records_the_output_it_wrote(self):
+        criteria = [{"id": "c9", "kind": "executable", "check": "echo wrote-evidence"}]
+
+        def slow(tree, command, timeout):
+            raise subprocess.TimeoutExpired(command, timeout, output="wrote-evidence\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            record = checks.run_criteria(Path(tmp), criteria, timeout=5, budget=60,
+                                         execute=slow)[0]
+        self.assertEqual(record["status"], "not-run")
+        self.assertEqual(record["exit"], 124)
+        self.assertIn("wrote-evidence", record["output"])
+        self.assertIn("timeout", record["reason"].lower())
+
     def test_output_capped_at_line_boundary(self):
         payload = ("x" * 99 + "\n") * 200  # 20000 bytes, every line complete
 

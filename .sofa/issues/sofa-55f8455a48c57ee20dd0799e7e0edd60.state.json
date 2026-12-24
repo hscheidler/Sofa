@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-55f8455a48c57ee20dd0799e7e0edd60",
-  "rev": 39,
+  "rev": 78,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,9 +11,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
     "sofa:deferred:implement.referee:1",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T12:03:45Z",
+  "updated": "2026-12-23T05:06:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -45,46 +45,46 @@
       "process_version": "d82357fd58412dbeb895ba172b4f649b8bc0b3fc99b7d9a5181c2769140865ad",
       "done_criteria": [
         {
-          "artifact": "src/sofa/promote.py:257-289 (file_followup), src/sofa/promote.py:246-256 (find_followup)",
-          "check": "cd /source && grep -rn legacy_signature src tests config; echo rc=$?",
-          "expected": "No line printed. rc=1. No consumer, no producer, no probe at candidate revision.",
           "id": "C1",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "src/sofa/promote.py file_followup and find_followup",
+          "check": "grep -rn legacy_signature src tests config; echo rc=$?",
+          "expected": "No line printed. rc=1. No consumer, no producer, no probe at candidate revision."
         },
         {
-          "artifact": "src/sofa/promote.py:264",
-          "check": "cd /source && grep -c 'ref = \"sofa:review-finding:\" + key' src/sofa/promote.py && sed -n '257,289p' src/sofa/promote.py | grep -c legacy",
-          "expected": "First count 1. Second count 0. Follow-up ref derives from finding key alone.",
           "id": "C2",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "src/sofa/promote.py file_followup ref construction",
+          "check": "grep -c 'ref = \"sofa:review-finding:\" + key' src/sofa/promote.py && ! grep -q legacy src/sofa/promote.py; echo rc=$?",
+          "expected": "First count 1. rc=0. Follow-up ref derives from finding key alone; no legacy token in promote.py."
         },
         {
-          "artifact": "config/skills/review/review-change-coordinator/SKILL.md:32,38",
-          "check": "cd /source && grep -rln legacy src/sofa/promote.py config/skills/review tests/sofa/test_promote.py; echo rc=$?; grep -n 'signature' config/skills/review/review-change-coordinator/SKILL.md | head",
-          "expected": "grep -l prints nothing, rc=1. SKILL.md still lists signature as dedupe key. Reviewer contract unchanged.",
           "id": "C3",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "config/skills/review/review-change-coordinator/SKILL.md, src/sofa/promote.py, tests/sofa/test_promote.py",
+          "check": "grep -rln legacy_signature src/sofa/promote.py config/skills/review tests/sofa/test_promote.py; echo rc=$?; grep -n 'signature' config/skills/review/review-change-coordinator/SKILL.md | head",
+          "expected": "grep -l prints nothing, rc=1. SKILL.md still lists signature as a finding-contract/dedupe field. Reviewer contract unchanged."
         },
         {
-          "artifact": "tests/sofa/test_promote.py, src/sofa/promote.py",
-          "check": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_promote",
-          "expected": "Ran 39 tests, OK, rc=0. Existing promote behaviour pinned.",
           "id": "C4",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "tests/sofa/test_promote.py, src/sofa/promote.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote",
+          "expected": "OK, rc=0. Existing promote behaviour pinned. (Test count exceeds 39 after added guard classes; only OK and rc=0 matter.)"
         },
         {
-          "artifact": "pyproject.toml:8-18, src/sofa/promote.py, tests/sofa/test_promote.py",
-          "check": "cd /source && RUFF_CACHE_DIR=/tmp/rc python -m ruff check .",
-          "expected": "All checks passed. No new F/E4/E9 diagnostic.",
           "id": "C5",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "pyproject.toml, src/sofa/promote.py, tests/sofa/test_promote.py",
+          "check": "RUFF_CACHE_DIR=/tmp/rc python -m ruff check .",
+          "expected": "All checks passed! rc=0. No new F/E4/E9 diagnostic."
         },
         {
-          "artifact": "src/sofa/promote.py:246-256, src/sofa/promote.py:133",
-          "check": "cd /source && grep -n 'external_ref' src/sofa/promote.py; grep -n 'find_followup' src/sofa/promote.py",
-          "expected": "find_followup still matches external_ref at :252. Single caller :133 unchanged. Dedupe path intact by signature ref.",
           "id": "C6",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "src/sofa/promote.py find_followup and its caller",
+          "check": "grep -n 'external_ref' src/sofa/promote.py; grep -n 'find_followup' src/sofa/promote.py",
+          "expected": "find_followup compares r.get(\"external_ref\") == ref; single caller unchanged. Dedupe path intact; concrete line numbers are whatever HEAD has."
         }
       ],
       "required_links": [
@@ -100,7 +100,7 @@
         "config/skills/review/review-change-coordinator/SKILL.md:32-48",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "472437c96f59426282ed3da3752a8eaa",
       "approval_required": false,
       "impl": {
@@ -1558,173 +1558,75 @@
         ],
         "test_inventory_revision": "090d18e869a5ab36d77fea5a3f7a53305a0ec20c",
         "corrections": 2,
-        "last_correction": "guard proof failed: C1 no consumer, producer or probe of the retired dedupe key at candidate revision (tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_no_file_in_src_tests_config_carries_the_retired_dedupe_key, src/sofa/promote.py): the suite failed, but not on the guard's own case | criterion C1 has no executed guard proof | criterion C2 has no executed guard proof | criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof",
         "guard_pending": "unit-tests: FAIL: test_no_file_in_src_tests_config_carries_the_retired_dedupe_key (tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_no_file_in_src_tests_config_carries_the_retired_dedupe_key) | AssertionError: Lists differ: ['/home/vscode/devtools/state/sofa/project[134 chars].py'] != [] | FAILED (failures=1)",
         "pending_guard_cases": [
           "test_no_file_in_src_tests_config_carries_the_retired_dedupe_key"
         ],
-        "guards": [
-          {
-            "criterion": "C1 no consumer, producer or probe of the retired dedupe key at candidate revision",
-            "path": "tests/sofa/test_promote.py",
-            "case": "tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_the_followup_writer_and_the_reviewer_skill_carry_no_retired_dedupe_key",
-            "wrong_change": "file_followup or any module under src/ reattaches the retired signature half: the follow-up ref derives from or probes a legacy_signature key again, so a re-review files duplicate items for one finding",
-            "evidence": "Reworked per referee. Case now scans the loaded module's own file Path(sofa.promote.__file__) \u2014 the copy the run executes and the copy the mutation harness edits \u2014 plus config/skills/review/*.md from the repo root. Token assembled from split literals so the guard file never carries the contiguous token. Prior round's proof was weak: the scan read Path(__file__).parents[2]/src/sofa/promote.py, a path the harness does not edit, so only unrelated cases failed. Under the recorded mutation the mutated module source carries the token, hits == [promote.py], assertEqual(hits, []) fails on this case itself. Baseline: token absent from supplied promote.py and SKILL.md; injected checks green, so the scan starts clean.",
-            "mutation": {
-              "path": "src/sofa/promote.py",
-              "old": "ref = \"sofa:review-finding:\" + key",
-              "new": "ref = \"sofa:review-finding:\" + key + \"-legacy_signature\""
-            }
-          },
-          {
-            "criterion": "C2 follow-up ref derives from the finding key alone (sofa:review-finding:<signature>)",
-            "path": "tests/sofa/test_promote.py",
-            "case": "tests.sofa.test_promote.FollowupRevisionAnchorTests.test_file_followup_anchors_to_the_reviewed_base_and_cited_paths_exist_there",
-            "wrong_change": "the ref prefix drifts (for example sofa:review-finding-<key>), so find_followup never matches the record a previous round filed and every re-review silently creates a duplicate work item",
-            "evidence": "Existing inventory case asserts created[\"external_ref\"] == \"sofa:review-finding:sig\". Under the prefix-drift mutation file_followup's need() shape check (promote.py:266-267, ref built at promote.py:264) raises Refused before any store.create, so the case errors and fails. Proof recorded pass last round; this rework does not touch it.",
-            "mutation": {
-              "path": "src/sofa/promote.py",
-              "old": "ref = \"sofa:review-finding:\" + key",
-              "new": "ref = \"sofa:review-finding-\" + key"
-            }
-          },
-          {
-            "criterion": "C3 reviewer contract unchanged: SKILL.md dedupes by cause, signature stays a finding-contract field, no retired-key text in promote.py, config/skills or test_promote.py",
-            "path": "tests/sofa/test_promote.py",
-            "case": "tests.sofa.test_promote.ReviewerContractGuardTests.test_the_reviewer_skill_dedupes_by_cause_and_keeps_the_signature_field",
-            "wrong_change": "the reviewer contract doc drifts to dedupe by signature (the retired half of the dedupe) instead of by cause, or the signature field is dropped from the documented finding record",
-            "evidence": "Existing inventory case reads config/skills/review/review-change-coordinator/SKILL.md and asserts \"Deduplicate by `cause`\" present (SKILL.md:38 sentence), \"Deduplicate by `signature`\" absent, \"`id`, `signature`, `cause`\" intact (finding contract list, SKILL.md:32). Mutation flips the dedupe sentence so the first assertIn fails. Case text avoids the contiguous retired token so the C1 greps stay rc=1. Proof pass last round; unchanged.",
-            "mutation": {
-              "path": "config/skills/review/review-change-coordinator/SKILL.md",
-              "old": "Deduplicate by `cause`",
-              "new": "Deduplicate by `signature`"
-            }
-          },
-          {
-            "criterion": "C4 existing promote behaviour stays pinned and green (tests.sofa.test_promote module passes, 39+ cases)",
-            "path": "tests/sofa/test_promote.py",
-            "case": "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
-            "wrong_change": "a resolved conflict is forge-merged or closed instead of being applied, committed, re-checked, pushed and re-reviewed \u2014 existing promote behaviour the verification promises not to break",
-            "evidence": "Existing inventory case runs a resolved conflict through resolve_conflict and asserts p.validate(t) == \"adversarial-review\" with forged == [] and closed == []; the mutation routes the resolve_conflict tail straight to merge, failing it. Old occurs exactly once (the only REVIEW projection call site). Proof pass last round; unchanged.",
-            "mutation": {
-              "path": "src/sofa/promote.py",
-              "old": "return self.project_validate(task, m, REVIEW)",
-              "new": "return self.project_validate(task, m, MERGE)"
-            }
-          },
-          {
-            "criterion": "C5 the pinned lint rule set stays clean (no new F/E4/E9 diagnostic)",
-            "path": "tests/sofa/test_lint_rule_set_guard.py",
-            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "an unused import or undefined name lands in a touched source file, adding a lint diagnostic that fails the project build rule at any risk level",
-            "evidence": "Existing inventory case runs the pinned ruff selection (E4/E9/F, pyproject.toml:8-18) over the repository; the mutation adds an unused import to promote.py producing F401, so the case fails. Proof pass last round; unchanged.",
-            "mutation": {
-              "path": "src/sofa/promote.py",
-              "old": "import json\nimport re",
-              "new": "import json\nimport re\nimport os"
-            }
-          },
-          {
-            "criterion": "C6 dedupe path intact by signature ref: find_followup matches external_ref and file_followup keeps it as the single idempotency caller",
-            "path": "tests/sofa/test_promote.py",
-            "case": "tests.sofa.test_promote.FollowupIdempotencyTests.test_a_refiled_finding_reuses_the_existing_item",
-            "wrong_change": "find_followup stops matching the record by external_ref (inverted or retargeted comparison), so a re-filed finding creates a second work item instead of returning the first",
-            "evidence": "Existing inventory case files the same finding signature twice and asserts the second call returns the existing item (id sofa-ex-0) with exactly one store.create; under the inversion at the external_ref comparison (promote.py:252) find_followup skips the matching row and the flow re-creates, failing len(created) == 1. Old occurs exactly once. Proof pass last round; unchanged.",
-            "mutation": {
-              "path": "src/sofa/promote.py",
-              "old": "if r.get(\"external_ref\") == ref:",
-              "new": "if r.get(\"external_ref\") != ref:"
-            }
-          }
-        ],
+        "guards": [],
         "implement_head": "a1873588b07f380b7dbf78ea3fab741f057a83dd",
         "guard_proof_carry": {
-          "head": "a1873588b07f380b7dbf78ea3fab741f057a83dd",
-          "digest": "0da340425310d40d475af60390d2d7b825c635b14fac882d44e0a7951712797d",
+          "head": "090d18e869a5ab36d77fea5a3f7a53305a0ec20c",
+          "digest": "33c5012aa3e3511d2b23d7a6b6b5c75428ce2ff428f69f6c523726df5cefc163",
           "proofs": [
             {
-              "criterion": "C2 follow-up ref derives from the finding key alone (sofa:review-finding:<signature>)",
-              "case": "tests.sofa.test_promote.FollowupRevisionAnchorTests.test_file_followup_anchors_to_the_reviewed_base_and_cited_paths_exist_there",
+              "criterion": "C1",
+              "case": "tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_the_followup_writer_and_the_reviewer_skill_carry_no_retired_dedupe_key",
               "path": "src/sofa/promote.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "090d18e869a5ab36d77fea5a3f7a53305a0ec20c"
             },
             {
-              "criterion": "C3 reviewer contract unchanged: SKILL.md dedupes by cause with signature as a finding-contract field, and no retired-key text in promote.py, config/skills or test_promote.py",
+              "criterion": "C2",
+              "case": "tests.sofa.test_promote.ReviewerContractGuardTests.test_the_followup_ref_is_the_finding_key_alone",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "090d18e869a5ab36d77fea5a3f7a53305a0ec20c"
+            },
+            {
+              "criterion": "C3",
               "case": "tests.sofa.test_promote.ReviewerContractGuardTests.test_the_reviewer_skill_dedupes_by_cause_and_keeps_the_signature_field",
               "path": "config/skills/review/review-change-coordinator/SKILL.md",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "090d18e869a5ab36d77fea5a3f7a53305a0ec20c"
             },
             {
-              "criterion": "C4 existing promote behaviour stays pinned and green (tests.sofa.test_promute module passes; 39+ cases)",
+              "criterion": "C4",
               "case": "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
               "path": "src/sofa/promote.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "090d18e869a5ab36d77fea5a3f7a53305a0ec20c"
             },
             {
-              "criterion": "C5 the pinned lint rule set stays clean (no new F/E4/E9 diagnostic)",
+              "criterion": "C5",
               "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
               "path": "src/sofa/promote.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "090d18e869a5ab36d77fea5a3f7a53305a0ec20c"
             },
             {
-              "criterion": "C6 dedupe path intact by signature ref: find_followup matches external_ref and file_followup keeps it as the single idempotency caller",
+              "criterion": "C6",
               "case": "tests.sofa.test_promote.FollowupIdempotencyTests.test_a_refiled_finding_reuses_the_existing_item",
               "path": "src/sofa/promote.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "090d18e869a5ab36d77fea5a3f7a53305a0ec20c"
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "C1 no consumer, producer or probe of the retired dedupe key at candidate revision",
-            "case": "tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_no_file_in_src_tests_config_carries_the_retired_dedupe_key",
-            "path": "src/sofa/promote.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
-          },
-          {
-            "criterion": "C2 follow-up ref derives from the finding key alone (sofa:review-finding:<signature>)",
-            "case": "tests.sofa.test_promote.FollowupRevisionAnchorTests.test_file_followup_anchors_to_the_reviewed_base_and_cited_paths_exist_there",
-            "path": "src/sofa/promote.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          },
-          {
-            "criterion": "C3 reviewer contract unchanged: SKILL.md dedupes by cause with signature as a finding-contract field, and no retired-key text in promote.py, config/skills or test_promote.py",
-            "case": "tests.sofa.test_promote.ReviewerContractGuardTests.test_the_reviewer_skill_dedupes_by_cause_and_keeps_the_signature_field",
-            "path": "config/skills/review/review-change-coordinator/SKILL.md",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          },
-          {
-            "criterion": "C4 existing promote behaviour stays pinned and green (tests.sofa.test_promute module passes; 39+ cases)",
-            "case": "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
-            "path": "src/sofa/promote.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          },
-          {
-            "criterion": "C5 the pinned lint rule set stays clean (no new F/E4/E9 diagnostic)",
-            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "path": "src/sofa/promote.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          },
-          {
-            "criterion": "C6 dedupe path intact by signature ref: find_followup matches external_ref and file_followup keeps it as the single idempotency caller",
-            "case": "tests.sofa.test_promote.FollowupIdempotencyTests.test_a_refiled_finding_reuses_the_existing_item",
-            "path": "src/sofa/promote.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -1735,7 +1637,278 @@
             "allowed_paths": [],
             "request": "Correction limit 3 reached: guard proof failed: C1 no consumer, producer or probe of the retired dedupe key at candidate revision (tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_no_file_in_src_tests_config_carries_the_retired_dedupe_key, src/sofa/promote.py): the suite failed, but not on the guard's own case | criterion C1 has no executed guard proof | criterion C2 has no executed guard proof | criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof",
             "at": "2026-12-16T22:18:43Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "All six criterion checks are written for a checkout path that does not exist in the runner: src/sofa/promote.py criteria C1-C6 each run `cd /source && ...`. Verification record shows C2-C6 status=executed with `/bin/sh: 1: cd: can't cd to /source` (exit 2), so no expected count or grep output was produced; C1 was recorded not-run ('no shell command to run: check is empty or prose'), so its grep over src tests config never executed. C4 is also stale: it expects 'Ran 39 tests' while tests/sofa/test_promote.py now holds added guard classes (guard_proofs cite 71 promote tests, full suite 1179/1179 OK). Code itself is green at head 090d18e869a5ab36d77fea5a3f7a53305a0ec20c: runner lint exit 0, mypy exit 0, unit tests exit 0, all six guard_proofs proof=pass, and the supplied diff only adds a comment in src/sofa/promote.py plus RetiredDedupeKeyScanTests and ReviewerContractGuardTests in tests/sofa/test_promote.py. The loop is a malformed criterion binding, not an implementation or permission failure.",
+            "instruction": "Keep the implementation unchanged, replace criteria C1-C6 with the supplied checkout-relative checks that drop `cd /source` and the stale 39-test count, then rerun verify-done from the actual checkout root.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 3 reached: verify-done failed: C1 unverifiable: Task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.C1 status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'; no command, exit or output. Guard tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_the_followup_writer_and_the_reviewer_skill_carry_no_retired_dedupe_key has proof=pass (method=mutation), and full suite is 1179/1179 exit 0, but the criterion's grep over src tests config was not executed. Exact change: execute `cd <actual checkout> &&  | C2 fail: Task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.C2 status=executed exit=2, output '/bin/sh: 1: cd: can't cd to /source'. Expected counts 1 then 0 were not produced. Source has `ref = \"sofa:review-finding:\" + key` and ReviewerContractGuardTests.test_the_followup_ref_is_the_finding_key_alone has proof=pass, but the executed bound check is nonzero and cannot be passed. Exact change: run the same check from the real checkout root, yielding first count 1, second count 0, exit 0. | C3 fail: Task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.C3 status=executed exit=0 but output starts 'rc=2' and '/bin/sh: 1: cd: can't cd to /source'; the grep -l leg did not run, so expected 'grep -l prints nothing, rc=1' is not evidenced. The later grep shows SKILL.md line 32 `id`, `signature`, `cause`; guard proof for ReviewerContractGuardTests.test_the_reviewer_skill_dedupes_by_cause_and_keeps_the_signature",
+            "at": "2026-12-23T04:02:50Z"
           }
+        ],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "C1",
+              "path": "tests/sofa/test_promote.py",
+              "excerpt": "token = \"leg\" \"acy_\" \"sig\" \"nature\"   # split: the guard file must not carry the contiguous token"
+            },
+            {
+              "id": "C2",
+              "path": "src/sofa/promote.py",
+              "excerpt": "ref = \"sofa:review-finding:\" + key"
+            },
+            {
+              "id": "C3",
+              "path": "config/skills/review/review-change-coordinator/SKILL.md",
+              "excerpt": "`id`, `signature`, `cause`, `location`, `attribution`, `scenario`, `expected`,\n   `observed`, `evidence`, `impact` (damage to the customer's workflow when it\n   occurs), `likelihood` (how often), `evidence-strength` (how firmly this was\n   established about the code examined), `source-trust` (how much a reporter's\n   claim is trusted before confirmation in the code), `severity` (the project\n   level matched from impact \u00d7 likelihood, `unknown` while likelihood is\n   unknown), `disposition`, `status`, `owner`, `fix`. Deduplicate by `cause`, not by"
+            },
+            {
+              "id": "C4",
+              "path": "tests/sofa/test_promote.py",
+              "excerpt": "def test_a_refiled_finding_reuses_the_existing_item(self):"
+            },
+            {
+              "id": "C5",
+              "path": "tests/sofa/test_lint_rule_set_guard.py",
+              "excerpt": "        result = subprocess.run([sys.executable, \"-m\", \"ruff\", \"check\", \".\"],\n                                cwd=REPO_ROOT, capture_output=True, text=True, check=False)\n        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)"
+            },
+            {
+              "id": "C6",
+              "path": "src/sofa/promote.py",
+              "excerpt": "if r.get(\"external_ref\") == ref:"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "C1",
+            "path": "tests/sofa/test_promote.py",
+            "excerpt": "token = \"leg\" \"acy_\" \"sig\" \"nature\"   # split: the guard file must not carry the contiguous token"
+          },
+          {
+            "id": "C2",
+            "path": "src/sofa/promote.py",
+            "excerpt": "ref = \"sofa:review-finding:\" + key"
+          },
+          {
+            "id": "C3",
+            "path": "config/skills/review/review-change-coordinator/SKILL.md",
+            "excerpt": "`id`, `signature`, `cause`, `location`, `attribution`, `scenario`, `expected`,\n   `observed`, `evidence`, `impact` (damage to the customer's workflow when it\n   occurs), `likelihood` (how often), `evidence-strength` (how firmly this was\n   established about the code examined), `source-trust` (how much a reporter's\n   claim is trusted before confirmation in the code), `severity` (the project\n   level matched from impact \u00d7 likelihood, `unknown` while likelihood is\n   unknown), `disposition`, `status`, `owner`, `fix`. Deduplicate by `cause`, not by"
+          },
+          {
+            "id": "C4",
+            "path": "tests/sofa/test_promote.py",
+            "excerpt": "def test_a_refiled_finding_reuses_the_existing_item(self):"
+          },
+          {
+            "id": "C5",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "excerpt": "        result = subprocess.run([sys.executable, \"-m\", \"ruff\", \"check\", \".\"],\n                                cwd=REPO_ROOT, capture_output=True, text=True, check=False)\n        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)"
+          },
+          {
+            "id": "C6",
+            "path": "src/sofa/promote.py",
+            "excerpt": "if r.get(\"external_ref\") == ref:"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "unverifiable",
+              "evidence": "Task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.C1 status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'; no command, exit or output. Guard tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_the_followup_writer_and_the_reviewer_skill_carry_no_retired_dedupe_key has proof=pass (method=mutation), and full suite is 1179/1179 exit 0, but the criterion's grep over src tests config was not executed. Exact change: execute `cd <actual checkout> && grep -rn legacy_signature src tests config; echo rc=$?` and confirm no output with rc=1, or replace the prose-shaped bound check with a runnable check."
+            },
+            {
+              "id": "C2",
+              "verdict": "fail",
+              "evidence": "Task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.C2 status=executed exit=2, output '/bin/sh: 1: cd: can't cd to /source'. Expected counts 1 then 0 were not produced. Source has `ref = \"sofa:review-finding:\" + key` and ReviewerContractGuardTests.test_the_followup_ref_is_the_finding_key_alone has proof=pass, but the executed bound check is nonzero and cannot be passed. Exact change: run the same check from the real checkout root, yielding first count 1, second count 0, exit 0."
+            },
+            {
+              "id": "C3",
+              "verdict": "fail",
+              "evidence": "Task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.C3 status=executed exit=0 but output starts 'rc=2' and '/bin/sh: 1: cd: can't cd to /source'; the grep -l leg did not run, so expected 'grep -l prints nothing, rc=1' is not evidenced. The later grep shows SKILL.md line 32 `id`, `signature`, `cause`; guard proof for ReviewerContractGuardTests.test_the_reviewer_skill_dedupes_by_cause_and_keeps_the_signature_field is pass. Exact change: run from the actual checkout so `grep -rln legacy ...` prints nothing with rc=1 while the signature listing remains present."
+            },
+            {
+              "id": "C4",
+              "verdict": "fail",
+              "evidence": "Task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.C4 status=executed exit=2, output '/bin/sh: 1: cd: can't cd to /source'. No 'Ran 39 tests, OK' was produced. The full suite executed later is 1179/1179 passed, exit 0, and inventory contains 71 tests.sofa.test_promote cases; MergeConflictTests.test_resolved_conflict_reenters_review_not_merge has proof=pass. Exact change: run `PYTHONPATH=src python -m unittest tests.sofa.test_promote` from the actual checkout root and confirm OK rc=0; the old 39-test count is stale after added guards."
+            },
+            {
+              "id": "C5",
+              "verdict": "fail",
+              "evidence": "Task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.C5 status=executed exit=2, output '/bin/sh: 1: cd: can't cd to /source'. The runner's project lint check `python -m ruff check .` did pass with exit 0 and no diagnostics, and TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check has proof=pass, but the criterion's bound check is nonzero. Exact change: run `RUFF_CACHE_DIR=/tmp/rc python -m ruff check .` from the actual checkout root and confirm 'All checks passed!' rc=0."
+            },
+            {
+              "id": "C6",
+              "verdict": "fail",
+              "evidence": "Task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.C6 status=executed exit=0 but output only shows '293:    def find_followup(self, ref):' and '346:        existing = self.find_followup(ref)'; the first grep did not run because '/bin/sh: 1: cd: can't cd to /source', so no external_ref line is in the executed output. Source does contain `if r.get(\"external_ref\") == ref:` inside find_followup and one caller; line hints :252/:133 are stale. Exact change: run `grep -n 'external_ref' src/sofa/promote.py` from the actual checkout root and confirm the external_ref comparison is shown alongside `def find_followup` and its single caller."
+            }
+          ],
+          "retrospective": {
+            "fit": "Verifier step was right-sized.",
+            "missing": "No shell access; criterion checks use nonexistent /source path.",
+            "wanted": "Runner should execute criterion checks from actual checkout root.",
+            "cost": "Most effort went to separating broken bound checks from guard-proof passes.",
+            "friction": "Bound checks and guard proofs use different paths and evidence.",
+            "cheaper": "unsure",
+            "notes": "Diff only adds a source comment and new test classes; no existing acceptance test edited."
+          },
+          "handover": {
+            "done": "Verified task sofa-55f8455a48c57ee20dd0799e7e0edd60 at head 090d18e869a5ab36d77fea5a3f7a53305a0ec20c. Integrity is sensors-intact. C1 is unverifiable; C2-C6 fail because runner criterion commands did not execute in /source or produced incomplete output.",
+            "remains": "Rerun C1-C6 from the real checkout root. C1 needs an executable bound check. C2-C6 need commands that do not `cd /source` and produce the expected outputs and exit statuses.",
+            "next": "Open tests/sofa/test_promote.py guard classes RetiredDedupeKeyScanTests and ReviewerContractGuardTests, then rerun the six criteria in the actual checkout.",
+            "decided": "Did not pass criteria from guard proofs alone because criterion_records show missing/unexecuted or nonzero bound checks. Rejected marking C1 pass because the runner explicitly recorded it not-run. Rejected marking C2-C6 unverifiable because their records are executed.",
+            "invariants": "src/sofa/promote.py keeps `ref = \"sofa:review-finding:\" + key` and `r.get(\"external_ref\") == ref`; config/skills/review/review-change-coordinator/SKILL.md keeps `Deduplicate by cause` and the `id`, `signature`, `cause` contract.",
+            "verified": "Runner checks: lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; unit tests exit 0 with 1179/1179 passed. All six guard_proofs report proof=pass. Supplied diff changes only a comment in src/sofa/promote.py and adds tests in tests/sofa/test_promote.py.",
+            "assumed": "No existing acceptance test was modified; judgment based on the supplied implement diff."
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55f8455a48c57ee20dd0799e7e0edd60",
+            "notes": [
+              {
+                "kind": "range",
+                "criterion": "C1",
+                "path": "src/sofa/promote.py",
+                "range": "257-289",
+                "symbol": "source",
+                "line": 319,
+                "message": "src/sofa/promote.py:257-289 cites source, which head defines at line 319",
+                "head": "source = (load_profile(name=template.get(\"profile\") or template.get(\"planner\") or \"mvp\")[0].get(\"source\")"
+              },
+              {
+                "kind": "range",
+                "criterion": "C1",
+                "path": "src/sofa/promote.py",
+                "range": "246-256",
+                "symbol": "source",
+                "line": 319,
+                "message": "src/sofa/promote.py:246-256 cites source, which head defines at line 319",
+                "head": "source = (load_profile(name=template.get(\"profile\") or template.get(\"planner\") or \"mvp\")[0].get(\"source\")"
+              },
+              {
+                "kind": "range",
+                "criterion": "C2",
+                "path": "src/sofa/promote.py",
+                "range": "264",
+                "symbol": "source",
+                "line": 319,
+                "message": "src/sofa/promote.py:264 cites source, which head defines at line 319",
+                "head": "source = (load_profile(name=template.get(\"profile\") or template.get(\"planner\") or \"mvp\")[0].get(\"source\")"
+              },
+              {
+                "kind": "range",
+                "criterion": "C6",
+                "path": "src/sofa/promote.py",
+                "range": "246-256",
+                "symbol": "source",
+                "line": 319,
+                "message": "src/sofa/promote.py:246-256 cites source, which head defines at line 319",
+                "head": "source = (load_profile(name=template.get(\"profile\") or template.get(\"planner\") or \"mvp\")[0].get(\"source\")"
+              },
+              {
+                "kind": "range",
+                "criterion": "C6",
+                "path": "src/sofa/promote.py",
+                "range": "133",
+                "symbol": "source",
+                "line": 319,
+                "message": "src/sofa/promote.py:133 cites source, which head defines at line 319",
+                "head": "source = (load_profile(name=template.get(\"profile\") or template.get(\"planner\") or \"mvp\")[0].get(\"source\")"
+              }
+            ],
+            "checked": 6,
+            "skipped": [
+              {
+                "path": "SKILL.md",
+                "criterion": "C3",
+                "reason": "cited path absent at base revision: SKILL.md"
+              }
+            ]
+          }
+        },
+        "last_correction": "criterion C1 has no executed guard proof | criterion C2 has no executed guard proof | criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof",
+        "referee_questions": [
+          "correction_limit | implement | correction limit 3 reached: verify-done failed: c1 unverifiable: task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.c1 status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'; no command, exit or output. guard tests.sofa.test_promote.retireddedupekeyscantests.test_the_followup_writer_and_the_reviewer_skill_carry_no_retired_dedupe_key has proof=pass (method=mutation), and full suite is 1179/1179 exit 0, but the criterion's grep over src tests config was not executed. exact change: execute `cd <actual checkout> && | c2 fail: task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.c2 status=executed exit=2, output '/bin/sh: 1: cd: can't cd to /source'. expected counts 1 then 0 were not produced. source has `ref = \"sofa:review-finding:\" + key` and reviewercontractguardtests.test_the_followup_ref_is_the_finding_key_alone has proof=pass, but the executed bound check is nonzero and cannot be passed. exact change: run the same check from the real checkout root, yielding first count 1, second count 0, exit 0. | c3 fail: task sofa-55f8455a48c57ee20dd0799e7e0edd60. criterion_records.c3 status=executed exit=0 but output starts 'rc=2' and '/bin/sh: 1: cd: can't cd to /source'; the grep -l leg did not run, so expected 'grep -l prints nothing, rc=1' is not evidenced. the later grep shows skill.md line 32 `id`, `signature`, `cause`; guard proof for reviewercontractguardtests.test_the_reviewer_skill_dedupes_by_cause_and_keeps_the_signature"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 2,
+            "root_cause": "All six criterion checks are written for a checkout path that does not exist in the runner: src/sofa/promote.py criteria C1-C6 each run `cd /source && ...`. Verification record shows C2-C6 status=executed with `/bin/sh: 1: cd: can't cd to /source` (exit 2), so no expected count or grep output was produced; C1 was recorded not-run ('no shell command to run: check is empty or prose'), so its grep over src tests config never executed. C4 is also stale: it expects 'Ran 39 tests' while tests/sofa/test_promote.py now holds added guard classes (guard_proofs cite 71 promote tests, full suite 1179/1179 OK). Code itself is green at head 090d18e869a5ab36d77fea5a3f7a53305a0ec20c: runner lint exit 0, mypy exit 0, unit tests exit 0, all six guard_proofs proof=pass, and the supplied diff only adds a comment in src/sofa/promote.py plus RetiredDedupeKeyScanTests and ReviewerContractGuardTests in tests/sofa/test_promote.py. The loop is a malformed criterion binding, not an implementation or permission failure.",
+            "instruction": "Keep the implementation unchanged, replace criteria C1-C6 with the supplied checkout-relative checks that drop `cd /source` and the stale 39-test count, then rerun verify-done from the actual checkout root.",
+            "at": "2026-12-23T04:02:50Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "All six criterion checks are written for a checkout path that does not exist in the runner: src/sofa/promote.py criteria C1-C6 each run `cd /source && ...`. Verification record shows C2-C6 status=executed with `/bin/sh: 1: cd: can't cd to /source` (exit 2), so no expected count or grep output was produced; C1 was recorded not-run ('no shell command to run: check is empty or prose'), so its grep over src tests config never executed. C4 is also stale: it expects 'Ran 39 tests' while tests/sofa/test_promote.py now holds added guard classes (guard_proofs cite 71 promote tests, full suite 1179/1179 OK). Code itself is green at head 090d18e869a5ab36d77fea5a3f7a53305a0ec20c: runner lint exit 0, mypy exit 0, unit tests exit 0, all six guard_proofs proof=pass, and the supplied diff only adds a comment in src/sofa/promote.py plus RetiredDedupeKeyScanTests and ReviewerContractGuardTests in tests/sofa/test_promote.py. The loop is a malformed criterion binding, not an implementation or permission failure.",
+          "instruction": "Keep the implementation unchanged, replace criteria C1-C6 with the supplied checkout-relative checks that drop `cd /source` and the stale 39-test count, then rerun verify-done from the actual checkout root.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "090d18e869a5ab36d77fea5a3f7a53305a0ec20c",
+          "records": {
+            "C1": {
+              "id": "C1",
+              "command": "grep -rn legacy_signature src tests config; echo rc=$?",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C2": {
+              "id": "C2",
+              "command": "grep -c 'ref = \"sofa:review-finding:\" + key' src/sofa/promote.py && ! grep -q legacy src/sofa/promote.py; echo rc=$?",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C3": {
+              "id": "C3",
+              "command": "grep -rln legacy_signature src/sofa/promote.py config/skills/review tests/sofa/test_promote.py; echo rc=$?; grep -n 'signature' config/skills/review/review-change-coordinator/SKILL.md | head",
+              "exit": 0,
+              "output": "rc=1\n32:   `id`, `signature`, `cause`, `location`, `attribution`, `scenario`, `expected`,\n53:   existed \u2014 is re-stated without a cause, so its signature falls back to\n54:   `attribution` + `location` + `scenario` and reproduces the stored signature.\n65:   round's open finding signatures and report, per signature, whether it is now\n69:   signatures and say so explicitly. Repeated divergence is the signal that the\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C4": {
+              "id": "C4",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_promote",
+              "exit": 0,
+              "output": ".......................................................................\n----------------------------------------------------------------------\nRan 71 tests in 0.661s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C5": {
+              "id": "C5",
+              "command": "RUFF_CACHE_DIR=/tmp/rc python -m ruff check .",
+              "exit": 0,
+              "output": "All checks passed!\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C6": {
+              "id": "C6",
+              "command": "grep -n 'external_ref' src/sofa/promote.py; grep -n 'find_followup' src/sofa/promote.py",
+              "exit": 0,
+              "output": "300:            if r.get(\"external_ref\") == ref:\n312:        # The external_ref is the idempotency key a re-review looks the earlier item up by, so it must keep the\n356:        saved = self.store.create(title=title[:200], description=body, issue_type=\"chore\", external_ref=ref,\n293:    def find_followup(self, ref):\n346:        existing = self.find_followup(ref)\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "38fe801c11214a269416fac00f5d17f7cb10497ec9339c37afc363c5214e5fe0"
         ]
       }
     }

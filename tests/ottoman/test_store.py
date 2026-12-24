@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import ottoman.store
 from ottoman import IssueError, Tracker, merge_metadata
 
 
@@ -216,6 +217,12 @@ class TrackerTests(unittest.TestCase):
         self.tracker.memory_put("ledger-theory", "The ledger is append-only.", source=["sofa-1"])
         self.assertEqual(self.tracker.memory_get("ledger-theory")["text"], "The ledger is append-only.")
         self.assertEqual([m["key"] for m in self.tracker.memory_search()], ["ledger-theory"])
+        # C4: the documented expiry contract still excludes string-dated notes
+        # by default and reaches them with include_expired=True.
+        self.tracker.memory_put("old-note", "Expired.", expires="2000-01-01T00:00:00Z")
+        self.assertEqual([m["key"] for m in self.tracker.memory_search()], ["ledger-theory"])
+        self.assertEqual([m["key"] for m in self.tracker.memory_search(include_expired=True)],
+                         ["ledger-theory", "old-note"])
 
     def test_attachments_are_content_addressed(self):
         handle = self.tracker.attach(b"crash", "crash.log")
@@ -644,6 +651,35 @@ class TrackerTests(unittest.TestCase):
         self.assertFalse((self.tracker.issues / f"{issue['id']}.state.json").exists())
         self.assertFalse((self.tracker.issues / "sofa-dupe.state.json").exists())
 
+    def test_reconcile_second_pass_keeps_problems_and_state_keys_stable(self):
+        # C5: with the duplicate's state file present, the second reconcile must
+        # not restack the park note or label, must return the same problem lines
+        # as the first pass (stable, not empty: the drift is still reported), and
+        # must leave the state keys _read hands back exactly as before.
+        issue = self.tracker.create(title="t")
+        duplicate = self.tracker.issues / "sofa-dupe.md"
+        duplicate.write_bytes((self.tracker.issues / f"{issue['id']}.md").read_bytes())
+        (self.tracker.issues / "sofa-dupe.state.json").write_text(
+            json.dumps({"schema": 1, "id": issue["id"], "rev": 1, "status": "open"}, indent=2) + "\n",
+            encoding="utf-8")
+        duplicate_state = self.tracker.issues / "sofa-dupe.state.json"
+        duplicate_state_before = duplicate_state.read_bytes()
+        self.tracker.reconcile()
+        first_problems = self.tracker.reconcile()
+        _, state, _ = self.tracker._read(issue["id"])
+        keys_before = sorted(state)
+        history_before = self.tracker.history(issue["id"])
+        second_problems = self.tracker.reconcile()
+        self.assertEqual(second_problems, first_problems)
+        _, state_after, _ = self.tracker._read(issue["id"])
+        self.assertEqual(sorted(state_after), keys_before)
+        self.assertEqual((state_after.get("labels") or []).count("sofa:needs-inspection"), 1)
+        self.assertEqual((state_after.get("notes") or "").count("sofa-dupe.md"), 1)
+        # The park lands on the surviving record only: the disputed state half and the
+        # history stay the evidence a person reads, so neither may be rewritten.
+        self.assertEqual(duplicate_state.read_bytes(), duplicate_state_before)
+        self.assertEqual(self.tracker.history(issue["id"]), history_before)
+
     def test_reconcile_park_is_idempotent(self):
         issue = self.tracker.create(title="t")
         duplicate = self.tracker.issues / "sofa-dupe.md"
@@ -838,6 +874,63 @@ class TrackerTests(unittest.TestCase):
             any("memory/dangling-source.md" in problem and "missing-key" in problem
                 for problem in problems), problems)
 
+    def test_reconcile_reports_an_unreadable_master_and_keeps_the_rest_of_the_report(self):
+        # The loop head of reconcile() is the only reader that guards its own parse: a truncated master raises
+        # yaml.YAMLError, which is not a ValueError, so the sweep must name it and keep the problems behind it.
+        broken = self.tracker.issues / "sofa-broken.md"
+        broken_text = "---\nid: sofa-broken\ntitle: [unclosed\n---\n\nbody\n"
+        broken.write_text(broken_text, encoding="utf-8")
+        missing = self.tracker.create(title="missing-state")
+        (self.tracker.issues / f"{missing['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(all(isinstance(row, str) for row in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-broken.md" in problem for problem in problems), problems)
+        self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
+        self.assertEqual(broken.read_text(encoding="utf-8"), broken_text)
+
+    def test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping(self):
+        # front.get below assumes a mapping: a YAML flow sequence that is valid YAML parses successfully and
+        # binds a list, a bare scalar binds an int, and neither is the AttributeError-abort this guard exists
+        # to prevent. '---\n---\n' is no use here: _split_master's `or {}` already turns empty front matter
+        # into {}, so the list and the scalar are the two shapes that actually reach the isinstance branch.
+        listed = self.tracker.issues / "sofa-listed.md"
+        listed_text = "---\n- a\n- b\n---\n\nbody\n"
+        listed.write_text(listed_text, encoding="utf-8")
+        scalar = self.tracker.issues / "sofa-scalar.md"
+        scalar_text = "---\n42\n---\n\nbody\n"
+        scalar.write_text(scalar_text, encoding="utf-8")
+        missing = self.tracker.create(title="missing-state")
+        (self.tracker.issues / f"{missing['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(all(isinstance(row, str) for row in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-listed.md" in problem for problem in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-scalar.md" in problem for problem in problems), problems)
+        self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
+        self.assertEqual(listed.read_text(encoding="utf-8"), listed_text)
+        self.assertEqual(scalar.read_text(encoding="utf-8"), scalar_text)
+
+    def test_reconcile_scope_leaves_the_other_state_readers_untouched(self):
+        # C6: the unreadable-master guard is confined to the reconcile loop head. The other
+        # readers of the state half - the _read reader, the _records reader and reconcile's
+        # own state parse - are owned by other items, so a loop-head edit that leaks the guard
+        # onto them is a wrong change. Each pinned line is matched as a full line, indentation
+        # through trailing newline, so an appended guard argument cannot hide inside a superset.
+        source = Path(ottoman.store.__file__).read_text(encoding="utf-8")
+        readers = (
+            # _read: the whole-record reader every get/update/claim path depends on.
+            '        state = json.loads(state_path.read_text(encoding="utf-8"))\n'
+            '        return front, state, body\n',
+            # _records: the listing scan.
+            '            state = json.loads(self._state_path(front["id"]).read_text(encoding="utf-8"))\n',
+            # reconcile's own state parse sits in _state_or_problem, after the loop-head guard: pin
+            # that reader's own path binding, since reconcile no longer holds the parse inline.
+            '        path = self._state_path(iid)\n'
+            '        try:\n'
+            '            state = json.loads(path.read_text(encoding="utf-8"))\n',
+        )
+        for reader in readers:
+            self.assertIn(reader, source, reader)
+
     def test_a_copied_in_pair_with_an_invalid_rev_or_status_is_refused_and_parked(self):
         # Refusal surface demanded by findings 263fe533/7d286fd6/629943dd: a copied-in pair whose
         # state carries a rev that is not a positive int or a status the store does not know is
@@ -903,6 +996,40 @@ class TrackerTests(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 imported.add(node.module.split(".")[0])
         self.assertEqual(sorted(imported - declared), [])
+
+
+class MemoryExpiresTests(unittest.TestCase):
+    """Damaged or string-dated expires: a scan must continue and the contract must hold."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tracker = Tracker(Path(self.tmp.name) / ".sofa", prefix="sofa")
+        self.addCleanup(self.tmp.cleanup)
+
+    def _snapshot(self):
+        return {str(p): p.read_bytes() for p in sorted(self.tracker.root.rglob("*")) if p.is_file()}
+
+    def test_non_string_expires_does_not_abort_scan(self):
+        # C1: the bad note is skipped and every note sorted behind it stays reachable.
+        self.tracker.memory_put("aaa-bad-expiry", "Damaged front matter.", expires=1700000000)
+        self.tracker.memory_put("note-a", "First healthy note.")
+        self.tracker.memory_put("note-z", "Last healthy note.")
+        self.assertEqual([m["key"] for m in self.tracker.memory_search()], ["note-a", "note-z"])
+
+    def test_memory_get_refuses_a_non_string_expires(self):
+        # memory_get was asked for that one note, so it keeps raising: the helper is wired there too.
+        self.tracker.memory_put("bad-by-key", "Damaged front matter.", expires=1700000000)
+        with self.assertRaises(IssueError):
+            self.tracker.memory_get("bad-by-key")
+
+    def test_memory_search_writes_nothing(self):
+        # C7: search reads front matter only; no memory/ or issues/ byte may move.
+        self.tracker.memory_put("ledger-theory", "The ledger is append-only.")
+        self.tracker.memory_put("old-note", "Expired.", expires="2000-01-01T00:00:00Z")
+        before = self._snapshot()
+        self.tracker.memory_search()
+        self.tracker.memory_search(include_expired=True)
+        self.assertEqual(self._snapshot(), before)
 
 
 if __name__ == "__main__":

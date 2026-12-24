@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
-  "rev": 5,
+  "rev": 16,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T02:20:59Z",
+  "updated": "2026-12-24T00:30:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,9 +22,9 @@
       "base": "22c122dbfcdba18803c280bdc423f99b54d2084d",
       "work_class": "operations",
       "assessment": {
-        "basis": "Code check at 22c122d: .sofa/tracker.json declares no attributes; Schema.problems src/ottoman/schema.py:31-52 validates required/range only, no type; ottoman update history line src/ottoman/store.py:150-156 records sorted set keys, not values. Reporter-side evidence needed to see the write.",
+        "basis": "Work class operations: product is a diagnostic (audit trail + soft type problem), not a fix to the Store write boundary. Impact indirect per operations diagnostic rule. Confirmed by check at 22c122d: (1) .sofa/tracker.json is {\"schema\": 1, \"id_prefix\": \"sofa\", \"attributes\": {}, \"link_types\": []}; (2) src/ottoman/schema.py Schema.problems (lines 31-52) validates required and range only; Schema({\"attributes\": {\"closed_at\": {\"type\": \"timestamp\"}}}).problems({\"closed_at\": \"not-a-timestamp\"}) returned []; grep for 'timestamp' under src/ottoman and src/sofa/storage.py finds only _shape docstring/comment; (3) running Tracker.create + Tracker.update(set={\"closed_at\": \"not-a-timestamp\"}) persisted the value verbatim and history last line was {\"event\": \"updated\", \"set\": [\"closed_at\"], ...} with no value; src/ottoman/store.py update() writes event={\"event\": \"updated\", \"actor\": actor, \"set\": sorted((set or {}))} and _write() (lines 138-158) appends that line. Schema.problems has no caller in src (grep 'problems' in src/ottoman/store.py only matches reconcile's local list). Likelihood rare: only imports, migrations or direct Tracker writes with an undeclared/malformed field hit it; normal sofa Store paths do not write closed_at. Severity not-applicable: operations diagnostic; the underlying defect (unparseable closed_at reaching readers) is tracked separately at the write boundary (sofa-e791b55df08f8c1e3f02b20ad4feb525 per dedupe evidence, not rewritten here). Cost m rather than s: four touchpoints across one component (src/ottoman/schema.py type check, src/ottoman/store.py history values + problem reporting, .sofa/tracker.json declaration, tests/ottoman/test_store.py plus two new test modules) and existing tests must be extended without rewrite. Change risk medium: several files in one component, additive event key and additive schema attribute, internal only, no public API rejection; existing test_history_records_events and test_writes_record_content_hashes pin history shape and stay valid. Rejected high: no wire/format break, no migration, rollback is a plain revert of additive config/event key. Priority normal: operations default normal; diagnostic protects the central append-only history path and names values for a reproduced cross-reader failure class, cost m and risk medium do not justify high/urgent, not backlog because it adds a concrete field-value audit trail on the write path.",
         "change_risk": "medium",
-        "cost_band": "s",
+        "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
@@ -32,14 +34,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert commit; tracker.json attribute dropped, history lines keep extra key only in new entries (old lines readable, readers ignore unknown keys).",
+        "rollback": "evidence: revert the commit; .sofa/tracker.json attribute removed and new history keys disappear only from new entries; old and new history lines stay valid JSON objects read by Tracker.history (src/ottoman/store.py:234-237, plain json.loads per line), and readers index keys by name so an extra key is ignored; no migration or data restore needed; the state's closed_at value is never rewritten (soft report only).",
         "scope_changes_cost": false,
         "severity": "not-applicable",
         "source_trust": "confirmed-in-code",
-        "value": "A write that bypasses sofa Store is distinguishable from intentional free-form data: declared timestamp field plus recorded written value, nameable after the fact from the tracker's own history."
+        "value": "Declares closed_at as a timestamp attribute and records declared field values in the ottoman update history event, so a direct Tracker write / import / migration that bypasses sofa Store leaves a nameable audit trail (field + written value)."
       },
       "pool": "chufu",
-      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "tests/ottoman/test_schema_timestamp_field.py",
@@ -54,6 +56,34 @@
           "expected": "Update event records closed_at and its written value; soft problem reported with issue id, field, value; state value not rewritten",
           "id": "c2-history-carries-value",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "set .state.json `rev: null`, call `Tracker.update(iid, set={\"priority\": 1})`",
+          "expected": "raises IssueError whose message contains the issue id and `rev`; history file gains no new line",
+          "id": "8d3b54f2-sofa-diag-2-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "normal create + update, read `Tracker.history(iid)`",
+          "expected": "every event has a positive int rev; existing test_history_records_events passes",
+          "id": "8d3b54f2-sofa-diag-2-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Create an issue, update metadata to `{sofa: {next_step: reproduce}}`, then call `tracker.close(issue)`; read `tracker.history(issue[\"id\"])[-1]`.",
+          "expected": "The last event is `closed` and carries `next_step: \"reproduce\"` (the value the item held at close)",
+          "id": "0cfc3e86-c1-close-record",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Close an issue that has no next_step metadata.",
+          "expected": "The close event has `next_step: null` and the close itself still succeeds",
+          "id": "0cfc3e86-c2-no-cursor",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -62,12 +92,154 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "tests/ottoman/test_store.py",
+        "src/ottoman/schema.py",
+        ".sofa/tracker.json",
+        "tests/ottoman/test_schema_timestamp_field.py",
+        "tests/ottoman/test_store_write_audit.py"
+      ],
+      "next_step": "define-done",
       "released_by": "9c48e61a538f4b3c973cf70588e62e9a",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+        "entry_sha256": "44afbdf4de6e9cf41ba58b9586042eaa23a33bbc01ad8f2f41d3ef00d9b62fc8"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Confirmed gap at 22c122d: .sofa/tracker.json has attributes {}; Schema.problems src/ottoman/schema.py validates required/range only, no type; ottoman update event src/ottoman/store.py:203 records only sorted set keys, not values. Candidates distinct: sofa-e791b55df08f8c1e3f02b20ad4feb525 validates/refuses closed_at at Store.update write boundary (src/sofa/storage.py, StoreError), opposite soft-report doctrine; sofa-c6f865f138ac87811289fc13db3a9052 flags malformed closed_at at storage _shape read seam; sofa-403b0b6499618bc2847cbfa6cfe4de79 pins closed_at format contract in storage _shape across lifecycle, no tracker schema or history values. None declares closed_at in tracker schema nor records declared field values in update history.",
+        "compared": [
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-56d8c0f564196991fd6d327232713bd0",
+          "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730"
+        ]
+      },
+      "step_runs": [
+        "ea4cbe096afa434d8fbdd957d84c19db",
+        "41f7d597b6324cb39fab13b58bc54b9e",
+        "e03b16ad09f44c94903c3cf0edaab8ce"
+      ],
+      "last_step_run": "69a9faf1264f49f1992a318ff3bac08d",
+      "grouped_tasks": [
+        {
+          "id": "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "title": "Refuse a history event whose rev is not a positive integer",
+          "description": "Location: src/ottoman/store.py:160-175 `_write()`.\n- Before appending the history line, require `rev` to be a positive int; else raise `IssueError` naming the issue id and `rev`, and write no line.\n- This makes an unvalidated adoption impossible to record: the imported event in the report carried rev None.\n- Cost: one isinstance/int comparison per write; no file read, no extra fsync.\n- Report gap source: the `imported` event does not exist at revision 19d2e8b (grep `imported` finds only process names); the same rev-None line is produced by `_write`.",
+          "parent": "sofa-lel7qrnaryeopmuc",
+          "touchpoints": [
+            "src/ottoman/store.py",
+            "tests/ottoman/test_store.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "set .state.json `rev: null`, call `Tracker.update(iid, set={\"priority\": 1})`",
+              "expected": "raises IssueError whose message contains the issue id and `rev`; history file gains no new line",
+              "id": "sofa-diag-2-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "normal create + update, read `Tracker.history(iid)`",
+              "expected": "every event has a positive int rev; existing test_history_records_events passes",
+              "id": "sofa-diag-2-c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Confirmed in code: src/ottoman/store.py:160 Tracker._write builds line rev from state.get('rev') without validation.\nConfirmed by check: state rev null + _write(event={'event':'probe'}) wrote history line with rev None.\nConfirmed by check: update() with state rev null raised TypeError from int(state.get('rev', 1)) + 1 at src/ottoman/store.py:229.\nReport's `imported` event and `_adopt`/`_park_state` are absent at revision 19d2e8b (grep); _write is the reachable write path.\nGuard is one isinstance/int check on internal _write; tests stay extended, no API change.\nImpact is indirect per operations diagnostic rule. Likelihood is rare: only hand-mangled or foreign state with non-positive-int rev triggers it.\nSeverity matches minor: missing named diagnostic on a rare, localized bad-state path with an existing failure (TypeError) still raised.\nPriority normal: protects append-only history integrity on the central write path, cost S, change risk low; boundary rule prefers higher priority for small low-risk change.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "['Remove the rev guard in src/ottoman/store.py Tracker._write; prior write path is restored.', 'History files already written are append-only and untouched; no migration or data restore needed.']",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "A history line can no longer carry rev None. A bad write raises IssueError naming issue id and rev instead of a bare TypeError deeper in update().",
+            "criteria_applied": {
+              "change_risk": "low: one internal function, existing tests pin create/update history events, no public API change, local rollback.",
+              "cost_band": "s: src/ottoman/store.py _write plus tests/ottoman/test_store.py; no test rewrite, no API change.",
+              "likelihood": "rare: only non-positive-int or None rev in state reaching _write.",
+              "reversibility": "readily-reversible: patch revert restores prior behavior; append-only history unaffected.",
+              "severity": "minor: diagnostics defect (missing named diagnostic), real defect with workaround, rare occurrence, localized blast radius. Not trivial because behavior changes (new IssueError). Not major because no primary workflow is broken with regular occurrence."
+            }
+          },
+          "base": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8"
+        },
+        {
+          "id": "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "title": "Record the surviving next_step cursor on the close history event",
+          "description": "Ottoman's `_terminal` (src/ottoman/store.py:241-250) writes a history event containing only event, actor, reason, hashes. The metadata survives the close but the emitted event does not name what survived. Copy the key `metadata.sofa.next_step` from the state read at the top of `_terminal` into the event dict. Do not clear or rewrite metadata; the store keeps its scrollback. Existing tests that read history fields continue to pass because the field is additive.",
+          "parent": "sofa-pjlrml4lp6qtngvc",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "Create an issue, update metadata to `{sofa: {next_step: reproduce}}`, then call `tracker.close(issue)`; read `tracker.history(issue[\"id\"])[-1]`.",
+              "expected": "The last event is `closed` and carries `next_step: \"reproduce\"` (the value the item held at close)",
+              "id": "c1-close-record",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "Close an issue that has no next_step metadata.",
+              "expected": "The close event has `next_step: null` and the close itself still succeeds",
+              "id": "c2-no-cursor",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Verified: ottoman/store.py:241-250 `_terminal` sets status/assignee/lease/closed only and `_write` is called with `{event: status, actor, reason}` \u2014 the event carries none of the pre-close cursor state, so stderr or the history line can't show a stale next_step. tests/ottoman/test_store.py:155-178 already demonstrates that `_write` events are inspected; extending that pattern shows exactly what was lost.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "measurement": "a unit test asserting the close event's `next_step` field equals the pre-close value",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "One-file patch; revert restores prior close events. Existing history lines keep valid format because the extra field is additive.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Operator can see from the history which frozen cursor survived a close, with no schema change."
+          },
+          "base": "2663395b5317b76a91c3c12429be1312af9d9c62"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area is the Ottoman history event line written by Tracker._write in src/ottoman/store.py and the schema/update surfaces that feed it. Current task changes Tracker.update and _write to record declared field values and soft problems; sofa-efc928ad changes the same _write history event guard (rev positive int), and sofa-b776f849 changes the same history event payload for _terminal (_write output). All three are additive changes to src/ottoman/store.py history emission and share tests/ottoman/test_store.py coverage. Other candidates touch unrelated areas: history() parsing (sofa-cabdc038, sofa-570e9e47), _read/state shape (sofa-85ccc12f), _split_master YAML (sofa-6b1e15a1), reconcile (sofa-3655ea8c, sofa-8084dc3a), storage._shape closed_at (sofa-c6f865f1), dashboard/implement worktree health (sofa-e7908585), promote location (sofa-722c4e1b), project_config durable writes (sofa-ac53dca2). None of these overlap the schema.py timestamp declaration or update history values and should not be bundled.",
+        "members": [
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "sofa-b776f84960e8b2810901a8290cfc3e86"
+        ],
+        "run": "3dfc8cb8476844c6936ff60d115e230d"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Load schema from .sofa/tracker.json; assert closed_at declared with a timestamp type; Schema.problems({'closed_at': 'not-a-timestamp'}) returns a problem naming closed_at -> Declared timestamp field reported as a problem; undeclared free-form keys still pass, no value rewritten\nDirect Tracker on temp dir with declared schema; tracker.update(iid, set={'closed_at': 'not-a-timestamp'}); read .sofa/history/<iid>.jsonl last line -> Update event records closed_at and its written value; soft problem reported with issue id, field, value; state value not rewritten",
-  "master_sha256": "72cb297722fbf5c6ae7f4f66161eae3f3d341544db84e2391b1d3b2db08d70de"
+  "master_sha256": "760e5c53bc19e322074f277f821c026efe3207b1cffca4e93477bb7647f091d3"
 }

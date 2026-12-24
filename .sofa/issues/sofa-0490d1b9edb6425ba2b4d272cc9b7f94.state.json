@@ -1,23 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
-  "rev": 27,
-  "status": "open",
+  "rev": 52,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "66a54252ffcd20242ffdaf6c",
-    "expires": 1797736037.9825077
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.review-prepare:1",
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-20T02:09:03Z",
-  "closed": null,
+  "updated": "2026-12-20T03:38:21Z",
+  "closed": {
+    "at": "2026-12-20T03:38:21Z",
+    "reason": "Merged pull request #411: Relax guard argument-chain assertion to accept inlined stamp_bytes"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -76,13 +75,12 @@
         "src/sofa/project_planner.py:37/60 (stamp/stamp_bytes surface, read-only)",
         "config/process/process.sofa.yaml:330-334 (checks)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "closed-successful",
       "released_by": "894f7b1f2dab4be0b5c45d4a419cb91b",
       "approval_required": false,
       "impl": {
         "base": "edb8410c80dc090ea070ab494b93812ae34d23d1",
         "branch": "sofa/task-sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
         "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
@@ -2434,8 +2432,13 @@
             "criterion": "C6",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "a check command narrowed, filtered or replaced so lint, types or the full unfiltered suite no longer gate the candidate",
-            "evidence": "existing pinned sensor referenced, not duplicated (also FullSuiteScopeGuard.test_pinned_ruff_select_and_mypy_files_survive_a_literal_swap and CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean); runner-executed baseline at edb8410: all three commands exit 0, unit-tests 2145/2145"
+            "wrong_change": "a check command narrowed, filtered or replaced so lint, types or the full unfiltered suite no longer gate the candidate; named wrong_change is a filtered unit discovery, the exact C6 failure mode",
+            "evidence": "existing pinned sensor referenced, not duplicated (also FullSuiteScopeGuard.test_pinned_ruff_select_and_mypy_files_survive_a_literal_swap and CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean); runner-executed baseline at edb8410: lint exit 0, types exit 0, unit-tests 2145/2145; the change is test-only and must leave the config byte-identical, so the differential revert leaves this case green by construction \u2014 the executable proof is the declared mutation: apply the filtered-pattern wrong change, the exact-literal assertIn legs fail, case red; at head the case is green",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "new": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_sofa*.py'\", expect: full-unfiltered-suite-passed }"
+            }
           }
         ],
         "scope_expansions": [
@@ -2474,31 +2477,37 @@
           {
             "criterion": "C6",
             "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "config/process/process.sofa.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609"
           }
         ],
         "guard_rejections": [],
-        "guard_repair_seen": [
-          "0d03720b3d97abc267af3a1b1f3efdb5f744084f3c39ceda4edc7da1cfd263f7",
-          "1f77f9337fcfa63623d71d733079f716fcdaf401b50b2d99e5578bc5da6d7543"
-        ],
         "acknowledgement": {
           "criteria": [
             {
               "id": "C5",
-              "evidence": "tests/sofa/test_bindings_stamp_guard.py defines _chain_end and uses `listed = _chain_end(encoded)` with `self.assertIsInstance(listed, ast.List)` and `[elt.id for elt in listed.elts] == [\"template\", \"op\", \"versions\"]`; the digest-at-return pin `self.assertIs(positions[4], digest_calls[0])` and both bindings()[:5] unpack pins (`node.value.slice.upper.value, 5`, `[\"op\", \"p\", \"files\", \"versions\", \"stamp\"]`) remain; tests/sofa/test_stamp_guard_relaxation_pin.py holds DIRECT_ENCODE/CHAINED_STAMP_BYTES/ENCODED_CHAIN accepts plus DRIFTED_LIST and REORDERED_DIGEST AssertionError cases."
+              "evidence": "tests/sofa/test_bindings_stamp_guard.py defines _chain_end(node) walking single-argument Calls and no-arg .encode() Attribute calls, and test_stamp_digest_reads_exactly_template_op_and_versions uses 'listed = _chain_end(encoded)' then asserts isinstance(listed, ast.List) with elt ids ['template','op','versions']"
+            },
+            {
+              "id": "C5",
+              "evidence": "tests/sofa/test_bindings_stamp_guard.py keeps return-position pin ('self.assertIs(positions[4], digest_calls[0])'), both [:5] unpack pins ('node.value.slice.upper.value, 5' and targets ['op','p','files','versions','stamp']), and seven-position assertion"
+            },
+            {
+              "id": "C5",
+              "evidence": "tests/sofa/test_stamp_guard_relaxation_pin.py exercises real matcher: accepts DIRECT_ENCODE, CHAINED_STAMP_BYTES, ENCODED_CHAIN; rejects DRIFTED_LIST and REORDERED_DIGEST with assertRaises(AssertionError)"
             },
             {
               "id": "C6",
-              "evidence": "config/process/process.sofa.yaml project_checks.sofa keeps `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`; the three commands are run by check-build on the candidate revision (not run in this workspace: no ruff, mypy or pyyaml)."
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa commands: \"python -m ruff check .\", \"python -m mypy src/sofa src/ottoman src/diwan\", \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\" (pinned also by tests/sofa/test_process_check_commands_guard.py)"
             }
           ]
         },
         "guard_proof_carry": {
           "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
-          "digest": "90285f8fe7f82cb26ded906eef58fecb1db9c7b53a22afc9abe47357211c6918",
+          "digest": "3eb9caf3dd1040224589226ae616160f406d5acaa77880c790ecae7ff11b4580",
           "proofs": [
             {
               "criterion": "C5",
@@ -2508,14 +2517,364 @@
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
               "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609"
+            },
+            {
+              "criterion": "C6",
+              "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+              "path": "config/process/process.sofa.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609"
             }
           ]
         },
-        "last_correction": "guard proof failed: C6 (ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C5",
+              "verdict": "pass",
+              "evidence": "diff tests/sofa/test_bindings_stamp_guard.py: new _chain_end walks single-arg calls + no-arg .encode() method calls to innermost expression; assertion now assertIsInstance(listed, ast.List) with elts ['template','op','versions']. Kept pins: len(digest_calls)==1; assertIs(positions[4], digest_calls[0]) (digest at stamp position); second case [:5] slice.upper==5 + unpack names ['op','p','files','versions','stamp'] unchanged; seven-position case unchanged. Mutation proof executed at head 51b3a1a: mutation re-imposing strict wrapper shape in tests/sofa/test_bindings_stamp_guard.py made StampGuardRelaxationPin.test_relaxed_guard_accepts_direct_and_single_argument_chains FAIL under mutation \u2014 proof pass, discriminating, not a revert proof. Head suite 2145/2145 green includes 4 new pin cases: accepts DIRECT_ENCODE, CHAINED_STAMP_BYTES, ENCODED_CHAIN; rejects DRIFTED_LIST and REORDERED_DIGEST; sibling case pins guard-file literals. Guard-file edit declared in scope_expansions (path + reason recorded); coverage preserved, no silent weakening. src/sofa/project_planner.py untouched, so runtime stamp value unchanged \u2014 test_profile_declared.test_stamp_is_digest_of_template_op_and_versions green in suite."
+            },
+            {
+              "id": "C6",
+              "verdict": "pass",
+              "evidence": "criterion record not-run: check field is prose, no command to run. Same three commands were executed by runner at head 51b3a1a under checks: lint exit 0, types exit 0, unit-tests 2145/2145 exit 0, full unfiltered pattern 'test_*.py'. Baseline edb8410: 2141/2141; diagnostics [] in both runs \u2014 no new ruff/mypy diagnostic. Count delta 2141\u21922145 = exactly the 4 new pin cases; no case lost. Build config identical: diff touches no config file (config/process/process.sofa.yaml, pyproject.toml absent from diff), no suppression/flag change. Guard proof executed: ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite failed under filtered-discovery mutation (unit pattern narrowed to 'test_sofa*.py') at head \u2014 proof pass. Pass contradicts no executed record."
+            }
+          ],
+          "scope": "changed: tests/sofa/test_bindings_stamp_guard.py (touchpoint + scope_expansions declared), tests/sofa/test_stamp_guard_relaxation_pin.py (new guard file, C5 guards[] path, protection-owned). untouched: src/sofa/project_planner.py (read-only touchpoint respected), tests/sofa/test_stamp_bytes_value.py, config/process/process.sofa.yaml. No implement edit outside touchpoints + declared expansion.",
+          "diagnostics": "before (edb8410): lint exit 0 diag [], types exit 0 diag [], suite 2141/2141. after (51b3a1a): lint exit 0 diag [], types exit 0 diag [], suite 2145/2145. configuration compared: same commands, same ruff select E4/E9/F, same mypy files, same unfiltered discover pattern; no flag or suppression change behind the clean output.",
+          "design_promises": "List length-3 pin kept (elts comparison ['template','op','versions']). Digest-at-return-position pin kept (assertIs positions[4], digest_calls[0]). Both [:5] unpack pins kept verbatim, re-pinned by sibling case. Stamp byte-identical promise: src/sofa/project_planner.py digest(stamp_bytes(encode([template, op, versions]))) return untouched; value pins green in head suite. Guard still rejects list drift and return-position reorder: both rejection pin cases green at head.",
+          "reproduction": "no defect task \u2014 enhancement route (parent answer: enhancement, assessed). No reproduction obligation. Differential role filled by pin accept case: red under mutation, green at head.",
+          "unverified": "none. Limits: no shell \u2014 every verdict rests on runner-executed records. Per-assertion re-read of all 2145 cases not done; composition judged from diff scope (two files) + head inventory + count delta.",
+          "coverage": "read: implement diff, tests/sofa/test_bindings_stamp_guard.py, tests/sofa/test_stamp_guard_relaxation_pin.py, tests/sofa/test_process_check_commands_guard.py, src/sofa/project_planner.py bindings/stamp_bytes, guard_proofs, checks, baseline, test inventory. Runner executed: lint, types, full suite, two mutation proofs. Not reached: remainder of the 2145-case tree; no independent execution possible.",
+          "retrospective": {
+            "fit": "right-sized. Small test-only diff, two criteria.",
+            "missing": "C6 criterion record not-run; prose check field forced cross-reference to checks block.",
+            "wanted": "C6 check field held the three commands as an executable string; runner would have run it directly.",
+            "cost": "effort went to diff reading and count cross-checks; no rerun possible.",
+            "friction": "prose text inside an executable criterion produced a not-run record needing reconciliation.",
+            "cheaper": "unsure",
+            "notes": "count delta 2141\u21922145 equals exactly the 4 new pin cases; used as no-test-lost evidence."
+          },
+          "handover": {
+            "done": "C5 pass: guard chain relaxation in tests/sofa/test_bindings_stamp_guard.py (_chain_end), mutation-proofed at head 51b3a1a. C6 pass: lint/types exit 0, suite 2145/2145 at 51b3a1a vs baseline 2141/2141 at edb8410. New guard file tests/sofa/test_stamp_guard_relaxation_pin.py: 4 cases green.",
+            "remains": "no failed criterion, no park. Pipeline continues: verify-quality \u2192 review-prepare \u2192 referee \u2192 risk-audit \u2192 adversarial-review \u2192 merge.",
+            "next": "run verify-quality on the implement diff vs base edb8410; read tests/sofa/test_bindings_stamp_guard.py _chain_end and tests/sofa/test_stamp_guard_relaxation_pin.py.",
+            "decided": "C6 scored pass from the executed checks block despite its not-run criterion record; rejected unverifiable \u2014 executed evidence existed. Guard-file edit judged preserved-coverage per scope_expansions, not sensor tampering; rejected the sensors-touched reading because the criterion C5 itself mandates this file's relaxation.",
+            "invariants": "src/sofa/project_planner.py and tests/sofa/test_stamp_bytes_value.py stay untouched. Guard keeps List elts pin, digest-position pin, [:5] unpack pins. Check commands pinned by ProcessCheckCommandsGuard; discover pattern 'test_*.py' stays unfiltered.",
+            "verified": "runner executed at 51b3a1a: ruff exit 0, mypy exit 0, unittest 2145/2145. Both mutation proofs pass at 51b3a1a (C5 pin case, ProcessCheckCommandsGuard). Baseline edb8410: 2141/2141, empty diagnostics.",
+            "assumed": "guard-file edit is the declared scope_expansions change, and the protection commit added the pin file. I executed nothing myself \u2014 no shell."
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "verdict": "LGTM",
+          "round": 1,
+          "converged": true,
+          "findings": [],
+          "deciding_findings": "No open finding. Empty open set decides LGTM; reject reserved for open major/critical/unknown \u2014 none found. Unverified-change rule inapplicable: new pin tests execute new guard path inside C6 suite.",
+          "perspectives_reviewed": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling",
+            "review-readability"
+          ],
+          "checks_run": [
+            {
+              "check": "Static AST walk of _chain_end over all five synthetic shapes in tests/sofa/test_stamp_guard_relaxation_pin.py",
+              "result": "DIRECT_ENCODE, CHAINED_STAMP_BYTES, ENCODED_CHAIN reduce to 3-element List; DRIFTED_LIST fails elts assertEqual; REORDERED_DIGEST fails digest-position assert computed in same guard method (positions block visible in diff context)"
+            },
+            {
+              "check": "Constraint scan of diff vs touchpoints",
+              "result": "Two test files only; src/sofa/project_planner.py and tests/sofa/test_stamp_bytes_value.py untouched as required; guard file present at base edb8410 (diff context shows _digest_calls, BindingsStampGuard) \u2014 no stop-and-report revision dependency"
+            },
+            {
+              "check": "C6 executable (ruff, mypy, unittest discover per config/process/process.sofa.yaml:330-334)",
+              "result": "Runner-owned; execution result not handed to this review step"
+            }
+          ],
+          "missing_evidence": [
+            "C6 exit codes absent from step inputs; runner build gate owns suite greenness at head 51b3a1a.",
+            "Guard internals beyond diff hunks unseen: _positional_elements body, exact digest-position assertion lines, inspect.getsource call form in tests/sofa/test_bindings_stamp_guard.py.",
+            "tests/__init__.py and tests/sofa/__init__.py existence unverified; pin import tests.sofa.test_bindings_stamp_guard requires them."
+          ],
+          "unreviewed_areas": [
+            "No runtime execution performed by this step.",
+            "Full guard file body outside diff hunks not read \u2014 verified structurally from context only."
+          ],
+          "checklist": {
+            "review-behavior": "Test-only diff; no runtime surface touched. _chain_end (tests/sofa/test_bindings_stamp_guard.py) descends 1-arg calls and 0-arg .encode() method calls to innermost List; real digest(stamp_bytes(encode([template, op, versions]))) shape still accepted; elts pin ['template','op','versions'] kept; len(digest_calls)==1 and isinstance(encoded, ast.Call) unchanged; positions/_positional_elements block untouched in hunk; [:5] call-site and seven-position pins live in sibling methods pinned by new file.",
+            "review-test-evidence": "New tests/sofa/test_stamp_guard_relaxation_pin.py executes real BindingsStampGuard matcher on synthetic bindings() returns: 3 accept shapes (DIRECT_ENCODE, CHAINED_STAMP_BYTES, ENCODED_CHAIN), 2 reject mutations (DRIFTED_LIST adds stamp as 4th elt; REORDERED_DIGEST moves digest to declared slot). Sibling assertIns pin guard proofs incl. 'node.value.slice.upper.value, 5' and ['op','p','files','versions','stamp']. All self-execute inside C6 suite \u2014 C5 expectation mechanically enforced.",
+            "review-error-handling": "_chain_end terminates on any AST: each iteration descends to a child node (args[0] or func.value), finite tree, no cycle. Non-conforming shapes (keyword args, multi-arg, non-List chain end) hit assertIsInstance(ast.List) with clean AssertionError. _run_stamp_guard restores inspect.getsource in finally on both pass and exception paths; AssertionError propagates to assertRaises correctly.",
+            "review-readability": "_chain_end docstring states rationale (call count between digest and version list not fixed); inline comment explains .encode() wrap branch; naming consistent (_chain_end, _run_stamp_guard, _bindings_return). Lint scope E4,E9,F (pyproject.toml:20): no unused imports (F401), no undefined names (F821) in new file; mypy untyped bodies unchecked (pyproject.toml:25-32) \u2014 no annotations required."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Single diff, two test files, one static pass.",
+            "missing": "Guard file full body missing from inputs; C6 result payload missing.",
+            "wanted": "Wanted: full tests/sofa/test_bindings_stamp_guard.py source and C6 exit codes.",
+            "cost": "Effort went to reconstructing guard method semantics from diff context; re-derived reorder rejection path twice.",
+            "friction": "Stale line hints in touchpoints (project_planner.py:37/60) ignored per rules; symbol-based location used. Criteria expected-fields duplicate pin asserts \u2014 no harm done.",
+            "cheaper": "unsure",
+            "notes": "Monkeypatch contract is single failure point; mismatch self-detects via C6 red suite. Suggest guard expose matcher taking source text argument, dropping inspect patching."
+          },
+          "handover": {
+            "done": "Static review complete: diff base edb8410..head 51b3a1a, files tests/sofa/test_bindings_stamp_guard.py and tests/sofa/test_stamp_guard_relaxation_pin.py. Zero open findings. Verdict LGTM, round 1, converged.",
+            "remains": "Runner C6 execution at head 51b3a1a; graph routing of LGTM verdict; nothing else from this step.",
+            "next": "Runner: execute C6 checks (config/process/process.sofa.yaml:330-334) at head 51b3a1a. Red suite \u2192 reopen reorder/drift pins as open findings.",
+            "decided": "LGTM over reject: no open major/critical/unknown finding; new surface executed by pin tests inside C6 suite. Rejected alternative: reject-on-unverified-change \u2014 inapplicable because new matcher path runs in suite.",
+            "invariants": "Do not touch src/sofa/project_planner.py, tests/sofa/test_stamp_bytes_value.py. Keep List length-3 pin, digest-position pin, both [:5] unpack pins. Guard file must exist at candidate revision; else stop and report revision dependency.",
+            "verified": "Static AST simulation of _chain_end across five synthetic shapes; diff touch-constraint scan; base carries guard file (diff context confirms _digest_calls and BindingsStampGuard at base edb8410).",
+            "assumed": "Guard reads project_planner source via inspect.getsource(module) \u2014 patch matches. Digest-position assertion lives inside test_stamp_digest_reads_exactly_template_op_and_versions \u2014 reorder pin then fires. assertIn strings byte-match guard source at head. Suite green not verified here \u2014 runner C6 gate owns it."
+          }
+        },
+        "review": {
+          "base": "edb8410c80dc090ea070ab494b93812ae34d23d1",
+          "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
+          "stat": "tests/sofa/test_bindings_stamp_guard.py       | 31 ++++++++--\n tests/sofa/test_stamp_guard_relaxation_pin.py | 83 +++++++++++++++++++++++++++\n 2 files changed, 108 insertions(+), 6 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2145,
+                  "passed": 2145
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "diff tests/sofa/test_bindings_stamp_guard.py: new _chain_end walks single-arg calls + no-arg .encode() method calls to innermost expression; assertion now assertIsInstance(listed, ast.List) with elts ['template','op','versions']. Kept pins: len(digest_calls)==1; assertIs(positions[4], digest_calls[0]) (digest at stamp position); second case [:5] slice.upper==5 + unpack names ['op','p','files','versions','stamp'] unchanged; seven-position case unchanged. Mutation proof executed at head 51b3a1a: mutation re-imposing strict wrapper shape in tests/sofa/test_bindings_stamp_guard.py made StampGuardRelaxationPin.test_relaxed_guard_accepts_direct_and_single_argument_chains FAIL under mutation \u2014 proof pass, discriminating, not a revert proof. Head suite 2145/2145 green includes 4 new pin cases: accepts DIRECT_ENCODE, CHAINED_STAMP_BYTES, ENCODED_CHAIN; rejects DRIFTED_LIST and REORDERED_DIGEST; sibling case pins guard-file literals. Guard-file edit declared in scope_expansions (path + reason recorded); coverage preserved, no silent weakening. src/sofa/project_planner.py untouched, so runtime stamp value unchanged \u2014 test_profile_declared.test_stamp_is_digest_of_template_op_and_versions green in suite."
+              },
+              {
+                "id": "C6",
+                "verdict": "pass",
+                "evidence": "criterion record not-run: check field is prose, no command to run. Same three commands were executed by runner at head 51b3a1a under checks: lint exit 0, types exit 0, unit-tests 2145/2145 exit 0, full unfiltered pattern 'test_*.py'. Baseline edb8410: 2141/2141; diagnostics [] in both runs \u2014 no new ruff/mypy diagnostic. Count delta 2141\u21922145 = exactly the 4 new pin cases; no case lost. Build config identical: diff touches no config file (config/process/process.sofa.yaml, pyproject.toml absent from diff), no suppression/flag change. Guard proof executed: ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite failed under filtered-discovery mutation (unit pattern narrowed to 'test_sofa*.py') at head \u2014 proof pass. Pass contradicts no executed record."
+              }
+            ],
+            "scope": "changed: tests/sofa/test_bindings_stamp_guard.py (touchpoint + scope_expansions declared), tests/sofa/test_stamp_guard_relaxation_pin.py (new guard file, C5 guards[] path, protection-owned). untouched: src/sofa/project_planner.py (read-only touchpoint respected), tests/sofa/test_stamp_bytes_value.py, config/process/process.sofa.yaml. No implement edit outside touchpoints + declared expansion.",
+            "diagnostics": "before (edb8410): lint exit 0 diag [], types exit 0 diag [], suite 2141/2141. after (51b3a1a): lint exit 0 diag [], types exit 0 diag [], suite 2145/2145. configuration compared: same commands, same ruff select E4/E9/F, same mypy files, same unfiltered discover pattern; no flag or suppression change behind the clean output.",
+            "design_promises": "List length-3 pin kept (elts comparison ['template','op','versions']). Digest-at-return-position pin kept (assertIs positions[4], digest_calls[0]). Both [:5] unpack pins kept verbatim, re-pinned by sibling case. Stamp byte-identical promise: src/sofa/project_planner.py digest(stamp_bytes(encode([template, op, versions]))) return untouched; value pins green in head suite. Guard still rejects list drift and return-position reorder: both rejection pin cases green at head.",
+            "reproduction": "no defect task \u2014 enhancement route (parent answer: enhancement, assessed). No reproduction obligation. Differential role filled by pin accept case: red under mutation, green at head.",
+            "unverified": "none. Limits: no shell \u2014 every verdict rests on runner-executed records. Per-assertion re-read of all 2145 cases not done; composition judged from diff scope (two files) + head inventory + count delta.",
+            "coverage": "read: implement diff, tests/sofa/test_bindings_stamp_guard.py, tests/sofa/test_stamp_guard_relaxation_pin.py, tests/sofa/test_process_check_commands_guard.py, src/sofa/project_planner.py bindings/stamp_bytes, guard_proofs, checks, baseline, test inventory. Runner executed: lint, types, full suite, two mutation proofs. Not reached: remainder of the 2145-case tree; no independent execution possible.",
+            "retrospective": {
+              "fit": "right-sized. Small test-only diff, two criteria.",
+              "missing": "C6 criterion record not-run; prose check field forced cross-reference to checks block.",
+              "wanted": "C6 check field held the three commands as an executable string; runner would have run it directly.",
+              "cost": "effort went to diff reading and count cross-checks; no rerun possible.",
+              "friction": "prose text inside an executable criterion produced a not-run record needing reconciliation.",
+              "cheaper": "unsure",
+              "notes": "count delta 2141\u21922145 equals exactly the 4 new pin cases; used as no-test-lost evidence."
+            },
+            "handover": {
+              "done": "C5 pass: guard chain relaxation in tests/sofa/test_bindings_stamp_guard.py (_chain_end), mutation-proofed at head 51b3a1a. C6 pass: lint/types exit 0, suite 2145/2145 at 51b3a1a vs baseline 2141/2141 at edb8410. New guard file tests/sofa/test_stamp_guard_relaxation_pin.py: 4 cases green.",
+              "remains": "no failed criterion, no park. Pipeline continues: verify-quality \u2192 review-prepare \u2192 referee \u2192 risk-audit \u2192 adversarial-review \u2192 merge.",
+              "next": "run verify-quality on the implement diff vs base edb8410; read tests/sofa/test_bindings_stamp_guard.py _chain_end and tests/sofa/test_stamp_guard_relaxation_pin.py.",
+              "decided": "C6 scored pass from the executed checks block despite its not-run criterion record; rejected unverifiable \u2014 executed evidence existed. Guard-file edit judged preserved-coverage per scope_expansions, not sensor tampering; rejected the sensors-touched reading because the criterion C5 itself mandates this file's relaxation.",
+              "invariants": "src/sofa/project_planner.py and tests/sofa/test_stamp_bytes_value.py stay untouched. Guard keeps List elts pin, digest-position pin, [:5] unpack pins. Check commands pinned by ProcessCheckCommandsGuard; discover pattern 'test_*.py' stays unfiltered.",
+              "verified": "runner executed at 51b3a1a: ruff exit 0, mypy exit 0, unittest 2145/2145. Both mutation proofs pass at 51b3a1a (C5 pin case, ProcessCheckCommandsGuard). Baseline edb8410: 2141/2141, empty diagnostics.",
+              "assumed": "guard-file edit is the declared scope_expansions change, and the protection commit added the pin file. I executed nothing myself \u2014 no shell."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "verdict": "LGTM",
+            "round": 1,
+            "converged": true,
+            "findings": [],
+            "deciding_findings": "No open finding. Empty open set decides LGTM; reject reserved for open major/critical/unknown \u2014 none found. Unverified-change rule inapplicable: new pin tests execute new guard path inside C6 suite.",
+            "perspectives_reviewed": [
+              "review-behavior",
+              "review-test-evidence",
+              "review-error-handling",
+              "review-readability"
+            ],
+            "checks_run": [
+              {
+                "check": "Static AST walk of _chain_end over all five synthetic shapes in tests/sofa/test_stamp_guard_relaxation_pin.py",
+                "result": "DIRECT_ENCODE, CHAINED_STAMP_BYTES, ENCODED_CHAIN reduce to 3-element List; DRIFTED_LIST fails elts assertEqual; REORDERED_DIGEST fails digest-position assert computed in same guard method (positions block visible in diff context)"
+              },
+              {
+                "check": "Constraint scan of diff vs touchpoints",
+                "result": "Two test files only; src/sofa/project_planner.py and tests/sofa/test_stamp_bytes_value.py untouched as required; guard file present at base edb8410 (diff context shows _digest_calls, BindingsStampGuard) \u2014 no stop-and-report revision dependency"
+              },
+              {
+                "check": "C6 executable (ruff, mypy, unittest discover per config/process/process.sofa.yaml:330-334)",
+                "result": "Runner-owned; execution result not handed to this review step"
+              }
+            ],
+            "missing_evidence": [
+              "C6 exit codes absent from step inputs; runner build gate owns suite greenness at head 51b3a1a.",
+              "Guard internals beyond diff hunks unseen: _positional_elements body, exact digest-position assertion lines, inspect.getsource call form in tests/sofa/test_bindings_stamp_guard.py.",
+              "tests/__init__.py and tests/sofa/__init__.py existence unverified; pin import tests.sofa.test_bindings_stamp_guard requires them."
+            ],
+            "unreviewed_areas": [
+              "No runtime execution performed by this step.",
+              "Full guard file body outside diff hunks not read \u2014 verified structurally from context only."
+            ],
+            "checklist": {
+              "review-behavior": "Test-only diff; no runtime surface touched. _chain_end (tests/sofa/test_bindings_stamp_guard.py) descends 1-arg calls and 0-arg .encode() method calls to innermost List; real digest(stamp_bytes(encode([template, op, versions]))) shape still accepted; elts pin ['template','op','versions'] kept; len(digest_calls)==1 and isinstance(encoded, ast.Call) unchanged; positions/_positional_elements block untouched in hunk; [:5] call-site and seven-position pins live in sibling methods pinned by new file.",
+              "review-test-evidence": "New tests/sofa/test_stamp_guard_relaxation_pin.py executes real BindingsStampGuard matcher on synthetic bindings() returns: 3 accept shapes (DIRECT_ENCODE, CHAINED_STAMP_BYTES, ENCODED_CHAIN), 2 reject mutations (DRIFTED_LIST adds stamp as 4th elt; REORDERED_DIGEST moves digest to declared slot). Sibling assertIns pin guard proofs incl. 'node.value.slice.upper.value, 5' and ['op','p','files','versions','stamp']. All self-execute inside C6 suite \u2014 C5 expectation mechanically enforced.",
+              "review-error-handling": "_chain_end terminates on any AST: each iteration descends to a child node (args[0] or func.value), finite tree, no cycle. Non-conforming shapes (keyword args, multi-arg, non-List chain end) hit assertIsInstance(ast.List) with clean AssertionError. _run_stamp_guard restores inspect.getsource in finally on both pass and exception paths; AssertionError propagates to assertRaises correctly.",
+              "review-readability": "_chain_end docstring states rationale (call count between digest and version list not fixed); inline comment explains .encode() wrap branch; naming consistent (_chain_end, _run_stamp_guard, _bindings_return). Lint scope E4,E9,F (pyproject.toml:20): no unused imports (F401), no undefined names (F821) in new file; mypy untyped bodies unchecked (pyproject.toml:25-32) \u2014 no annotations required."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Single diff, two test files, one static pass.",
+              "missing": "Guard file full body missing from inputs; C6 result payload missing.",
+              "wanted": "Wanted: full tests/sofa/test_bindings_stamp_guard.py source and C6 exit codes.",
+              "cost": "Effort went to reconstructing guard method semantics from diff context; re-derived reorder rejection path twice.",
+              "friction": "Stale line hints in touchpoints (project_planner.py:37/60) ignored per rules; symbol-based location used. Criteria expected-fields duplicate pin asserts \u2014 no harm done.",
+              "cheaper": "unsure",
+              "notes": "Monkeypatch contract is single failure point; mismatch self-detects via C6 red suite. Suggest guard expose matcher taking source text argument, dropping inspect patching."
+            },
+            "handover": {
+              "done": "Static review complete: diff base edb8410..head 51b3a1a, files tests/sofa/test_bindings_stamp_guard.py and tests/sofa/test_stamp_guard_relaxation_pin.py. Zero open findings. Verdict LGTM, round 1, converged.",
+              "remains": "Runner C6 execution at head 51b3a1a; graph routing of LGTM verdict; nothing else from this step.",
+              "next": "Runner: execute C6 checks (config/process/process.sofa.yaml:330-334) at head 51b3a1a. Red suite \u2192 reopen reorder/drift pins as open findings.",
+              "decided": "LGTM over reject: no open major/critical/unknown finding; new surface executed by pin tests inside C6 suite. Rejected alternative: reject-on-unverified-change \u2014 inapplicable because new matcher path runs in suite.",
+              "invariants": "Do not touch src/sofa/project_planner.py, tests/sofa/test_stamp_bytes_value.py. Keep List length-3 pin, digest-position pin, both [:5] unpack pins. Guard file must exist at candidate revision; else stop and report revision dependency.",
+              "verified": "Static AST simulation of _chain_end across five synthetic shapes; diff touch-constraint scan; base carries guard file (diff context confirms _digest_calls and BindingsStampGuard at base edb8410).",
+              "assumed": "Guard reads project_planner source via inspect.getsource(module) \u2014 patch matches. Digest-position assertion lives inside test_stamp_digest_reads_exactly_template_op_and_versions \u2014 reorder pin then fires. assertIn strings byte-match guard source at head. Suite green not verified here \u2014 runner C6 gate owns it."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_bindings_stamp_guard.py diff review",
+              "check": "Guard relaxation: argument-chain assertion accepts digest(...encode()) direct OR through a single-argument call chain ending in the [template, op, versions] List. File absent at 3b7a959 (grep rc=1), so deferred to revision carrying guard (main 506ae15).",
+              "expected": "Guard still rejects list drift and return-position reorder; inline stamp_bytes no longer false-fails.",
+              "id": "C5",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "check": "Project build at candidate revision (config/process/process.sofa.yaml:330-334). Lint select E4,E9,F (pyproject.toml:20); mypy py3.10, untyped bodies unchecked (pyproject.toml:25-32); full unfiltered suite.",
+              "expected": "All three exit 0; no new ruff/mypy diagnostic; suite passes on same revision.",
+              "id": "C6",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
+          "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
+          "base": "edb8410c80dc090ea070ab494b93812ae34d23d1",
+          "opened": true,
+          "number": 411,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/411"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Change test-only. Two files, one component. No product code, no API, no callers. Relaxation pinned by new pin file. Rollback local: git checkout, file delete. Reversibility readily-reversible holds. Classified low confirmed. No upgrade trigger found. Low set equals both mandatory perspectives.",
+          "evidence": "Read supplied diff, head 51b3a1a.\ntests/sofa/test_bindings_stamp_guard.py: _chain_end helper added.\nChain unpack replaced; elts List pin kept.\ntests/sofa/test_stamp_guard_relaxation_pin.py: new file, four tests.\nAccepts DIRECT_ENCODE, CHAINED_STAMP_BYTES, ENCODED_CHAIN.\nRejects DRIFTED_LIST, REORDERED_DIGEST via AssertionError.\nSibling pin strings checked in guard file.\nsrc/sofa/project_planner.py absent from diff.\nconfig/process/process.sofa.yaml absent from diff.\nScope expansion log names guard file, implement step.\nNo migration, wire-format, security, concurrency surface.",
+          "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609"
+        },
+        "adversarial_review": {
+          "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
+          "base": "edb8410c80dc090ea070ab494b93812ae34d23d1",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "4f388a357ba78b4f8d73fc450ae1e7410b9eff21dafe25fba0bd9283ec555855",
+        "review_posted_key": "4f388a357ba78b4f8d73fc450ae1e7410b9eff21dafe25fba0bd9283ec555855",
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2435,
+                "passed": 2435
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "4f388a357ba78b4f8d73fc450ae1e7410b9eff21dafe25fba0bd9283ec555855",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Read the full two-file diff at head 51b3a1aaa8 vs base edb8410. Relaxation shape: _chain_end in tests/sofa/test_bindings_stamp_guard.py walks single-positional-argument calls and no-argument method calls (.encode()) to the innermost expression, terminating on any non-Call node; the assertion keeps len(digest_calls)==1, assertIsInstance(listed, ast.List), elts == [template, op, versions], and the digest-at-stamp-slot pin (assertIs positions[4], digest_calls[0]) that follows the chain assertion; both [:5] unpack pins and the seven-position case are untouched in the diff. Traced all four synthetic shapes in tests/sofa/test_stamp_guard_relaxation_pin.py: DIRECT_ENCODE, CHAINED_STAMP_BYTES and ENCODED_CHAIN end in the 3-name List and are accepted (all green in the head suite); DRIFTED_LIST ends in a 4-elt List, so the elts equality rejects it; REORDERED_DIGEST leaves the stamp slot holding `declared`, so the kept position pin rejects it. Both rejection pins are green at head, so the guard keeps exactly the discriminating power the criterion demands. The runner-executed mutation proofs are discriminating, not revert-green: the C5 accept case fails under the strict-wrapper mutation, which also evidences that the scoped inspect.getsource patch reaches the real matcher (otherwise reverting the matcher text could not flip the case); the C6 ProcessCheckCommandsGuard case fails under a filtered-discovery mutation. Counts: 2141/2141 at edb8410 to 2145/2145 at head, delta exactly the four new pin cases, so no case was renamed out of or lost from the unfiltered 'test_*.py' discovery; lint and mypy exit 0 before and after with no config, flag or suppression change in the diff. src/sofa/project_planner.py is untouched, so the runtime stamp value contract stays pinned by the untouched tests/sofa/test_stamp_bytes_value.py and test_profile_declared.test_stamp_is_digest_of_template_op_and_versions, both green in the head suite. Residual breadth is within the declared scope: the walk accepts any single-argument or no-argument-method chain ending in the List (for example a .strip() or join-style wrapper), which is exactly the breadth criterion C5 declares (any single-argument call chain ending in the List); it cannot accept a drifted, reordered, duplicated-digest or non-List binding return, and the actual sha256 stamp value is enforced by the untouched runtime value pins. Scope: the guard-file edit is declared in scope_expansions with its reason and C5's own artifact is this file, so it is coverage-preserving, not sensor weakening. Limits: no independent execution was possible; every run cited is a runner record, and a per-assertion audit of all 2145 cases was not done \\u2014 composition judged from the two-file diff scope plus the exact count delta.\", \"findings\": [], \"retrospective\": {\"fit\": \"right-sized: a small test-only diff with two criteria, traced in one sitting with no dead ends.\", \"missing\": \"nothing material; criterion C6's own record said not-run because its check field is prose, so its evidence had to be reconciled against the runner-executed checks block.\", \"wanted\": \"C6's check field holding the three commands as an executable string so the runner runs it directly instead of leaving a not-run record that reviewers must cross-reference.\", \"cost\": \"effort went to tracing _chain_end's walk over each of the four synthetic shapes and matching every kept pin to its diff hunk; no re-running was possible or attempted.\", \"friction\": \"none beyond the prose-inside-executable-criterion mismatch already noted.\", \"cheaper\": \"unsure\", \"notes\": \"the 2141-to-2145 count delta equals exactly the four new pin cases and was used as no-case-lost evidence; the mutation proofs show the accept case red under the reverted matcher, so the relaxation's acceptance and the synthetic-source wiring are evidenced rather than assumed.\"}, \"handover\": {\"done\": \"behavior review of head 51b3a1aaa8 vs base edb8410 for tests/sofa/test_bindings_stamp_guard.py (_chain_end chain-walk relaxation) and tests/sofa/test_stamp_guard_relaxation_pin.py (four pin cases); C5 and C6 both scored pass from runner-executed evidence; findings array empty, verdict LGTM.\", \"remains\": \"nothing for implementers; pipeline advances to merge \\u2014 no rework, no polish pass triggered.\", \"next\": \"if re-checking, open tests/sofa/test_bindings_stamp_guard.py and read _chain_end plus the assertion block in test_stamp_digest_reads_exactly_template_op_and_versions against the pins named in the evidence string.\", \"decided\": \"judged the guard-file edit coverage-preserving rather than sensor tampering because scope_expansions declares it and criterion C5's artifact is this file; rejected the sensors-touched reading. Scored C6 pass from the executed checks block and identical config despite its not-run criterion record; rejected the unverifiable reading because executed evidence existed at the same head.\", \"invariants\": \"src/sofa/project_planner.py and tests/sofa/test_stamp_bytes_value.py stay untouched; the guard keeps the List elts pin, the digest-at-stamp-slot pin and both [:5] unpack pins; the unit discovery pattern 'test_*.py' stays unfiltered and is pinned by ProcessCheckCommandsGuard and FullSuiteScopeGuard.\", \"verified\": \"runner-executed at head 51b3a1aaa8: ruff exit 0, mypy exit 0, unittest 2145/2145; baseline edb8410 2141/2141 with empty diagnostics on both sides; both mutation proofs pass (C5 accept case red under strict-wrapper revert, C6 red under filtered discovery).\", \"assumed\": \"that REORDERED_DIGEST is rejected by the kept digest-slot pin inside the single guard method rather than by a sibling case \\u2014 read from the diff context where the positions assertions follow the chain assertion; I executed nothing myself.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Scope: test-only diff base edb8410 \\u2192 head 51b3a1a, two files \\u2014 tests/sofa/test_bindings_stamp_guard.py (digest argument-chain assertion relaxed via new _chain_end walk) and tests/sofa/test_stamp_guard_relaxation_pin.py (new, 4 cases). src/sofa/project_planner.py and tests/sofa/test_stamp_bytes_value.py untouched as the task demands; no coverage removed \\u2014 only the strict two-wrapper shape assertion widened, per criterion C5. Scenarios checked: (1) Accept set \\u2014 the pin file executes the REAL BindingsStampGuard matcher (scoped inspect.getsource patch feeds synthetic bindings() returns into the actual test method, not a copy) on digest(encode([t,o,v])), digest(stamp_bytes(encode([t,o,v]))) and digest(encode([t,o,v]).encode()); all green at head, and the runner-executed mutation proof re-imposed the strict shape in the guard file and the accept case FAILED under it \\u2014 discriminating, not a revert proof, so the pins bind the relaxed behavior. (2) Reject set \\u2014 DRIFTED_LIST ([template,op,versions,stamp]) and REORDERED_DIGEST (digest moved to the declared slot) both raise AssertionError through the real matcher; carried by the kept elts-equality pin and the kept assertIs(positions[4], digest_calls[0]) return-position pin; non-Name list elements would raise AttributeError, i.e. error-fail closed. (3) Kept pins verified in the diff: len(digest_calls)==1, digest input is a Call reducing to ast.List with elts ['template','op','versions'], digest-at-stamp-position, both [:5] call-site unpack pins plus seven-position case unchanged, and re-pinned literally by test_sibling_stamp_guard_cases_survive_the_relaxation. (4) The stronger independent guarantee is untouched: stamp VALUE pins (tests/sofa/test_stamp_bytes_value.py StampRecomputeTest/StampSensitivityTest, tests/sofa/test_profile_declared.py test_stamp_is_digest_of_template_op_and_versions) are green at head, so no shape the relaxed sensor over-accepts can ship a wrong stamp value. (5) Boundaries probed and resolved, not findings: a zero-call chain digest([template,op,versions]) is accepted \\u2014 that is the helper's documented intent ('the number of calls between digest and the version list is not fixed'), within the criterion's relaxation, would TypeError at runtime and fail the value pins; .encode('utf-8') walks via the one-arg branch to the same endpoint; unbounded chain depth matches 'any single-argument call chain'; keyword-argument or multi-argument calls stop the walk and fail closed; the walk strictly descends so it terminates; the getsource patch is restored in finally and the run is single-process unittest discovery. C6: its criterion record reads not-run (prose check field), but the identical three commands were runner-executed at head \\u2014 lint exit 0, mypy exit 0, unit-tests 2145/2145 \\u2014 against baseline edb8410 2141/2141; the +4 delta is exactly the four new pin cases, so no case was lost and no new diagnostic appeared; the diff touches no config file and the C6 mutation proof (discovery pattern narrowed to test_sofa*.py) failed under mutation, keeping the full-unfiltered-suite gate armed. Guard-file absence contingency did not trigger: the file exists at head (diff applies; its cases appear in the head inventory).\", \"findings\": [], \"retrospective\": {\"fit\": \"right-sized: a two-file test-only diff with two criteria; every scenario was checkable from the diff, the pin file source and the runner-executed records.\", \"missing\": \"no shell \\u2014 I could not re-run the matcher or the mutation myself; everything rests on runner-executed checks, proofs and the head test inventory. The unchanged bodies of the guard file's sibling methods are known only via the sibling literal pin and suite green, not by direct read.\", \"wanted\": \"the full current text of tests/sofa/test_bindings_stamp_guard.py attached beside the diff, so the unchanged sibling methods could be read directly instead of inferred from pins and green results.\", \"cost\": \"effort went into walking _chain_end against synthetic shapes (zero-call, .encode(args), keyword args, error paths) and reconciling the 2141\\u21922145 count delta; no retries needed.\", \"friction\": \"criterion C6 is prose inside an executable-criterion slot, producing a not-run record that must be reconciled against the runner's checks block \\u2014 the same reconciliation the verify step already performed.\", \"cheaper\": \"unsure\", \"notes\": \"the C5 mutation proof is the load-bearing evidence: it shows the accept pin fails exactly when the relaxation is reverted, which is what distinguishes a real guard from a green-by-construction pin. No findings filed; the zero-call-chain boundary was resolved as documented intent covered by independent value pins, not a defect.\"}, \"handover\": {\"done\": \"review-test-evidence pass on task sofa-0490d1b9edb6425ba2b4d272cc9b7f94 at head 51b3a1a: C5 relaxation verified accept-set (3 shapes via real matcher), reject-set (list drift, return-position reorder) and kept pins; C6 verified from runner-executed lint/types exit 0 and 2145/2145 at head vs 2141/2141 baseline, delta exactly the 4 new pin cases; both mutation proofs discriminating and passing; verdict LGTM, zero findings, change_risk low.\", \"remains\": \"nothing for this perspective. Pipeline continues per the verify handover: review-prepare \\u2192 referee \\u2192 risk-audit \\u2192 adversarial-review \\u2192 merge.\", \"next\": \"merge the remaining perspectives' reports into the coordinator verdict; if reading the evidence, start at tests/sofa/test_stamp_guard_relaxation_pin.py (accept/reject pins) and the _chain_end hunk in tests/sofa/test_bindings_stamp_guard.py.\", \"decided\": \"LGTM over reject: the only over-acceptance found (zero-call chain digest([t,o,v])) is the helper's documented intent, within the criterion's demanded relaxation, runtime-impossible and caught by the untouched stamp value pins \\u2014 demanding rejection would invent a criterion the change was not asked to satisfy; rejected filing it as trivial. C6 scored satisfied from the executed checks block despite the not-run criterion record; rejected unverifiable \\u2014 the identical three commands have runner-executed results at the same head.\", \"invariants\": \"src/sofa/project_planner.py and tests/sofa/test_stamp_bytes_value.py stay untouched; the guard keeps the List elts pin, digest-return-position pin and both [:5] unpack pins; check commands stay pinned by ProcessCheckCommandsGuard with the unfiltered 'test_*.py' discover pattern; the pin file keeps executing the real matcher, never a copy.\", \"verified\": \"runner-executed at head 51b3a1a: ruff exit 0, mypy exit 0, unittest 2145/2145; both declared mutation proofs pass at that head (C5 accept-pin, C6 check-commands guard); baseline edb8410 2141/2141 with empty diagnostics. Diff and full 83-line pin file read directly.\", \"assumed\": \"the unchanged sibling methods of BindingsStampGuard still assert what their names and the sibling literal pin claim (verified only by presence pins and suite green); the intermediate commits between edb8410 and 51b3a1a contain nothing beyond the two shown files (the count delta and diff index support this but I did not enumerate commits).\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },
   "acceptance_criteria": "Guard relaxation: argument-chain assertion accepts digest(...encode()) direct OR through a single-argument call chain ending in the [template, op, versions] List. File absent at 3b7a959 (grep rc=1), so deferred to revision carrying guard (main 506ae15). -> Guard still rejects list drift and return-position reorder; inline stamp_bytes no longer false-fails.\nProject build at candidate revision (config/process/process.sofa.yaml:330-334). Lint select E4,E9,F (pyproject.toml:20); mypy py3.10, untyped bodies unchecked (pyproject.toml:25-32); full unfiltered suite. -> All three exit 0; no new ruff/mypy diagnostic; suite passes on same revision.",
   "master_sha256": "71d282b501cdc8a26dc742fcdfa4cee339d7251589a4a1d5e97b16a402ff0204",
-  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }
