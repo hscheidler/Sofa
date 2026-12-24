@@ -1182,6 +1182,15 @@ class Worker:
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
         bundle["prompt"] += operator_boundary_note(meta)
+        directive = context.get("referee_directive")
+        if isinstance(directive, dict):
+            bundle["prompt"] += (
+                "\n\nREFEREE DIRECTIVE — MANDATORY INSTRUCTION, NOT OPTIONAL METADATA:\n"
+                + encode(dict(directive))
+                + "\nFollow this directive exactly in this step; do not repeat the previous attempt unchanged. "
+                  "If carrying it out requires an operation this step cannot perform, make the closest permitted "
+                  "edits and state the limitation clearly. Returning the same failed state will be treated as "
+                  "a process failure and escalated.\n")
         if step in ("related-tasks", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose

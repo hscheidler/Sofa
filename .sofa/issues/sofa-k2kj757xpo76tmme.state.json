@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-k2kj757xpo76tmme",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0b924f52a80eb8b206c08a4f",
+    "expires": 1798104472.1702652
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:27:19Z",
+  "updated": "2026-12-24T08:28:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,19 @@
         "command": "unittest tests/sofa/test_report_corrupt_ledger.py",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "tests/sofa/test_report_corrupt_ledger.py pins str(exc) == 'file is not a database'. That string is SQLite-version/build dependent, so an unrelated SQLite bump breaks a protected test (the module header states the implementing step may not edit it)."
-      }
+      },
+      "duplicate_sources": {
+        "sofa-mamxbnk5wd3nwpqj": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes\nObserved: Exact equality on SQLite's error text and a hand-crafted corrupt header.\nExpected: Assert the exception type (sqlite3.DatabaseError) and read-only behavior; do not depend on the exact message string beyond a coarse marker.\nEvidence: `self.assertEqual(str(raised.exception), \"file is not a database\")` in two tests; module docstring records the header probe was build-specific ('Probe-confirmed on this build').\nSuggested change: Replace the `assertEqual(str(exc), ...)` with a type assertion (already present) and a loose check such as `'database' in str(exc).lower()`, or drop the message check in favour of the bytes-unchanged assertion.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: tests/sofa/test_report_corrupt_ledger.py under a different SQLite build / `python -c 'import sqlite3; print(sqlite3.sqlite_version)'`\nAffected paths: tests/sofa/test_report_corrupt_ledger.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe corrupt-ledger guards assert `str(raised.exception) == \"file is not a database\"` for both `report._ledger` and `report.recent_runs`, and the fixture is a hand-crafted header (`b\"SQLite format 3\\x00\" + b\"\\xff\"*84`) whose parse failure message depends on the SQLite build. That pins an implementation detail rather than the contract (the read raises `sqlite3.DatabaseError` and leaves the bytes unchanged). Asserting type plus a substring/behavior keeps the same guarantee and stops the test from breaking on a different SQLite version.\nFinding key: corrupt-ledger-sensitive-equality",
+        "sofa-b7xfljlcktkpmm6c": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests and tests/sofa/test_report_ledger_shape_surface.py\nObserved: Tests pin message text and rendered strings that belong to SQLite and the renderer, not to the ledger reader's contract, and several cases assert the same cluster with no discriminating check.\nExpected: Tests assert exception type/semantics (sqlite3.DatabaseError raised, bytes unchanged, structured fields empty) and the dashboard's structured `ledger_error`, with rendering format covered by at most one case.\nEvidence: Smells recorded: 'sensitive equality' \u2014 `self.assertEqual(str(raised.exception), \"file is not a database\")` asserted in both test_ledger_raises_on_corrupt_bytes and test_recent_runs_raises_on_corrupt_bytes; 'flaky test' \u2014 CORRUPT_BYTES is a hand-crafted header `b\"SQLite format 3\\x00\" + b\"\\xff\" * 84` relying on parser/build behaviour; 'sensitive equality' \u2014 assertions on rendered fragments \"spend: 0.0\" / \"ledger unreadable\" rather than structured ledger fields; 'duplicate assertion' \u2014 the same `spend==0.0, failed==0, retries==0` + marker absence cluster repeated across three cases; 'eager test' in test_c6/test_c7 combining two behaviours.\nSuggested change: Relax exact-message equality to type + non-empty-message assertions, keep the byte-unchanged check, and collapse the repeated zero-figure cluster into one structured-field assertion with a single render-format case.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Replace `assertEqual(str(exc), ...)` with `assertIsInstance(exc, sqlite3.DatabaseError)` plus a non-empty-message check, and re-run tests/sofa/test_report_corrupt_ledger.py and test_report_ledger_shape_surface.py on the target SQLite build.\nAffected paths: tests/sofa/test_report_corrupt_ledger.py, tests/sofa/test_report_ledger_shape_surface.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nCorrupt-ledger tests assert the exact SQLite message and hand-crafted corrupt bytes, and rendered-output fragments, which couples the ledger's read-only error contract to a specific SQLite build and report format. Refactoring the reader or upgrading SQLite would break tests for reasons unrelated to the contract.\nFinding key: ledger-corrupt-contract-tests"
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes and test_recent_runs_raises_on_corrupt_bytes both assert type plus self.assertEqual(str(raised.exception), \"file is not a database\"). Fixture CORRUPT_BYTES is a hand-crafted header b\"SQLite format 3\\x00\" + b\"\\xff\"*84, noted in module comment as \"Probe-confirmed on this build\" \u2014 build-dependent. Contract tests (type, bytes unchanged, dashboard degrade) exist separately and do not need the message pin. tests/sofa/test_report_ledger_shape_surface.py test_c7_other_error_mapping_keeps_the_unreadable_marker supplies the literal message only as stub input, not as a real-parse assertion, so unaffected. Module header claims protected/non-editable set; no registry grepping the filename was found, and the change preserves assertions' intent. Work is test-only relaxation: refactoring by class (structure/quality, no behavior change), not a product defect; not ktlo (no dependency bump requested).",
+      "step_runs": [
+        "27390b500d9f4597b0f7720d26da7e2c"
+      ],
+      "last_step_run": "92d55aeea09b430ebb9545ae3370439d",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "4052267d453aa023189c66c7d4ef0979db80ec2aa4543bc21b2ffe41fe53525f"

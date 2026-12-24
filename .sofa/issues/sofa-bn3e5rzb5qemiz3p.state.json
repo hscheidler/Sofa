@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-bn3e5rzb5qemiz3p",
-  "rev": 3,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "65070daadb78087cc344f69d",
-    "expires": 1798102119.2136426
+    "token": "0fe57016e86935176cbe1f29",
+    "expires": 1798103979.22649
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-24T07:49:41Z",
+  "updated": "2026-12-24T08:21:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,12 +67,97 @@
       "disposition": "assessed",
       "evidence": "src/diwan/__init__.py:30 def units(usd) returns int pico-dollars; docstring 'Integer pico-dollars.' Callers: src/sofa/experiment.py:18, src/sofa/chufu.py:24 (import units), tests/sofa/test_runner.py:11; internal uses src/diwan/__init__.py:85,234,493,494,515. Item's cited tests tests/diwan/test_ledger_reported_cost.py and test_ledger_set_budget.py absent at revision (tests/diwan holds only test_ledger_max_input_units.py); stale-evidence note, not a scope question. Name-only change, behavior unchanged -> refactoring. Alias decision (keep units= as deprecated alias vs rename only) is internal migration choice; recommend keeping alias since units is imported across src/sofa and tests.",
       "step_runs": [
-        "a45fdc0bd2414970a6d19e0fac69ac2e"
+        "a45fdc0bd2414970a6d19e0fac69ac2e",
+        "e0d338b5f19d4a3ca88edc0096c4d0a8",
+        "be10c740fa4b4654808f80186e0d72a6"
       ],
-      "last_step_run": "a36bbe14b4b64b108c0c54432414faf2",
-      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
-      "next_step": "dedupe"
+      "last_step_run": "32eb8b21f7724f8d9457e049c22ecd08",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. Item: rename `units()` to state unit (`src/diwan/__init__.py:30`, `def units(usd)` -> pico-dollars). Closest sofa-ftrvbnciemd3z5px shares symbol but asks named constants `PICO_PER_USD`/`PICO_MAX` for `10**12` and `2**62`; renaming `units` does not resolve magic numbers and vice versa. sofa-f545mk3o7kinpbex asks module docstring contract (schema, states, errors); different change. sofa-3ghszalzl6jifaxs asks centralized validation across settle/set_budget/units; different root problem. sofa-xryzhxfw4mtkmjmc asks error contract and pending-request preservation in `Ledger.settle`; rename does not fix ValueError semantics. sofa-c4oefyejsodqvtg4 is `Ledger.settle` positional token params; unrelated signature. sofa-wyt527ma7b4qywsm is pause-token literal constant; unrelated. sofa-h7ixy56vuiuu33lp / sofa-car7a4jgq4lwallw concern `unsettled_reservations` alias and raw rows, not `units` naming. sofa-6hai2dwzmqphkdtz, sofa-ecz6776lv5m5ufgw, sofa-jhdp6rh6c6gxogfr, sofa-attgkqle4nxwcmel, sofa-uzrkkg2chqtxn7h4 each target different components/methods (schema ownership, Ledger decomposition, stale comment, pin shape, decisions.Store).",
+        "compared": [
+          "sofa-27tvccxnqbdoycul",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-3ghszalzl6jifaxs",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-c4oefyejsodqvtg4",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-fprj3wd5b2grnt4b",
+          "sofa-ftrvbnciemd3z5px",
+          "sofa-h7ixy56vuiuu33lp",
+          "sofa-jhdp6rh6c6gxogfr",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-xryzhxfw4mtkmjmc"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:units",
+          "sensor": "grep -rn 'units(' src tests | head; tests/diwan/test_ledger_set_budget.py still passes with the renamed call",
+          "expected": "Name states the unit (e.g. `pico_usd`) or keep `units` as a deprecated alias during migration.",
+          "observed": "Function name does not convey the unit or the conversion.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`units(usd)` converts a USD amount to integer pico-dollars, but the name says neither the target unit nor that it is a conversion, so callers and error paths (`'USD amount outside the ledger's exact precision/range'`) must be read to learn what it returns. The function is part of the module's public surface (exported and used by tests). A name like `pico_usd(usd)` makes the unit part of the API contract."
+        }
+      },
+      "assessment": {
+        "basis": "Rename `units` to `pico_usd`. Guard is existing tests. `src/sofa/experiment.py:212`, `src/sofa/chufu.py:140`, `tests/sofa/test_runner.py:631,2232,2239` import and call `units`; a bare rename breaks those imports. Keep `units = pico_usd` alias or update all 5 caller files. No behavior change at runtime; renaming is internal only. Rejected: rename only without alias. That touches more files and adds breakage risk for no benefit; alias keeps compatibility. Item is pure rename with no observed downstream defect, so trivial severity. Priority low: localized optional cleanup, no known blocker. Value factors: local reasoning improved slightly; later-work cost lower only at first read; component carriers: `units` has ~11 call sites across 5 files; confusion cost low (docstring states unit); spread low (alias discourages copying); fix risk low (alias preserves behavior, existing tests pin).",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": ":units is exported and called in 5 files (`src/diwan/__init__.py:30,85,234,493,494,515`; `src/sofa/experiment.py:212`; `src/sofa/chufu.py:140`; `tests/sofa/test_runner.py:631,2232,2239`). No current usage in tests/diwan.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "`git revert` of single commit restores `units`; alias means no consumer change needed; no data or stored format affected.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: gains small. Reader of `units(...)` must read body (`Decimal * 10**12`, pico-dollars) to learn unit. Cost: one read per new caller. No other factor engaged."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Name states the unit (e.g. `pico_usd`) or keep `units` as a deprecated alias during migration.\",\"location\":\"src/diwan/__init__.py:units\",\"observed\":\"Function name does not convey the unit or the conversion.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`units(usd)` converts a USD amount to integer pico-dollars, but the name says neither the target unit nor that it is a conversion, so callers and error paths (`'USD amount outside the ledger's exact precision/range'`) must be read to learn what it returns. The function is part of the module's public surface (exported and used by tests). A name like `pico_usd(usd)` makes the unit part of the API contract.\",\"sensor\":\"grep -rn 'units(' src tests | head; tests/diwan/test_ledger_set_budget.py still passes with the renamed call\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "grep -rn 'units(' src tests | head; tests/diwan/test_ledger_set_budget.py still passes with the renamed call",
+          "expected": "Name states the unit (e.g. `pico_usd`) or keep `units` as a deprecated alias during migration. (observed: Function name does not convey the unit or the conversion.)",
+          "artifact": "grep"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Rename units() to something that states the unit conversion",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:units\nObserved: Function name does not convey the unit or the conversion.\nExpected: Name states the unit (e.g. `pico_usd`) or keep `units` as a deprecated alias during migration.\nEvidence: `def units(usd)` returns `int(Decimal(str(usd)) * 10**12)`; tests/diwan/test_ledger_reported_cost.py and test_ledger_set_budget.py call `units(...)` to compute expected stored integers.\nSuggested change: Rename to `pico_usd` and update callers/tests; optionally keep `units = pico_usd` as a compatibility alias.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: grep -rn 'units(' src tests | head; tests/diwan/test_ledger_set_budget.py still passes with the renamed call\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`units(usd)` converts a USD amount to integer pico-dollars, but the name says neither the target unit nor that it is a conversion, so callers and error paths (`'USD amount outside the ledger's exact precision/range'`) must be read to learn what it returns. The function is part of the module's public surface (exported and used by tests). A name like `pico_usd(usd)` makes the unit part of the API contract.\nFinding key: ledger-units-mysterious-name\n\nPinned intake evidence: {\"expected\":\"Name states the unit (e.g. `pico_usd`) or keep `units` as a deprecated alias during migration.\",\"location\":\"src/diwan/__init__.py:units\",\"observed\":\"Function name does not convey the unit or the conversion.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`units(usd)` converts a USD amount to integer pico-dollars, but the name says neither the target unit nor that it is a conversion, so callers and error paths (`'USD amount outside the ledger's exact precision/range'`) must be read to learn what it returns. The function is part of the module's public surface (exported and used by tests). A name like `pico_usd(usd)` makes the unit part of the API contract.\",\"sensor\":\"grep -rn 'units(' src tests | head; tests/diwan/test_ledger_set_budget.py still passes with the renamed call\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-824d5020d681ed1c713381b1b255b316"
+      ]
     }
   },
-  "master_sha256": "714d7a072e9c74432d06b39ecaa96370ab56895d1eb40c8559ef096dc969fbc5"
+  "master_sha256": "714d7a072e9c74432d06b39ecaa96370ab56895d1eb40c8559ef096dc969fbc5",
+  "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
 }

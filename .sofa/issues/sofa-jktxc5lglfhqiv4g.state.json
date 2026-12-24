@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-jktxc5lglfhqiv4g",
-  "rev": 1,
+  "rev": 5,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d5e60c83073f0d3da44e561d",
+    "expires": 1798103995.811257
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:25:19Z",
+  "updated": "2026-12-24T08:21:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,8 +68,17 @@
         "command": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface -- after extracting a shared fixture, grep for 'CREATE TABLE runs' should find it in one place.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Four test modules each hand-write LEDGER-shaped SQLite DDL with different and sometimes stale columns, so the tests document conflicting pictures of the ledger schema: test_report_foreign_ledger_gate.py creates runs(id, item, step, state, timestamp, error, error_class); test_report_ledger_column_contract.py declares RUNS_DDL with id INTEGER and RUNS_COLUMNS; test_report_ledger_shape.py creates requests(route, input, output, cost); test_report_ledger_shape_surface.py creates a different runs(id, issue, state, error_class) (column `issue`, not `item`). None of them reference the real Ledger.create schema, so a reader cannot tell which shape is authoritative and the fixtures drift silently."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observation confirmed: four test modules hand-write runs/requests DDL. tests/sofa/test_report_foreign_ledger_gate.py creates runs(id TEXT, item TEXT, step, state, timestamp, error, error_class). tests/sofa/test_report_ledger_column_contract.py defines RUNS_DDL with id INTEGER plus RUNS_COLUMNS. tests/sofa/test_report_ledger_shape.py declares requests(route, input, output, cost) and degraded runs(id INTEGER). tests/sofa/test_report_ledger_shape_surface.py declares runs(id TEXT PRIMARY KEY, issue TEXT, state TEXT, error_class TEXT), using column `issue` not `item`. Canonical schema checked: src/diwan/__init__.py Ledger.create declares runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step, pin, ... error_class TEXT, progress INTEGER) and requests(id TEXT, run TEXT, route TEXT, max_input, max_output, state, receipt, actual, input, output, cost). Column contract checked: src/sofa/report.py _ledger reads runs.state and optional runs.progress plus requests route/input/output/cost; recent_runs selects runs(id, item, step, state, timestamp, error, error_class). So surface-test `issue` column is stale vs canonical `item`, and column_contract RUNS_DDL id INTEGER diverges from id TEXT. Change is test-fixture deduplication and contract comments: behavior-preserving, hence refactoring. Scope settled by repo evidence; no operator question. Next step verifies suite green before/after extraction; not run here.",
+      "step_runs": [
+        "e663b938013e4475b371d55bef1c108a"
+      ],
+      "last_step_run": "936b75ac24164e66b08ce75e36832cd2",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "ea5d77a1e8ea47cdef3b710044ff70369a0c2f28ed2a7d352a37aca63476d5d0"
+  "master_sha256": "ea5d77a1e8ea47cdef3b710044ff70369a0c2f28ed2a7d352a37aca63476d5d0",
+  "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
 }

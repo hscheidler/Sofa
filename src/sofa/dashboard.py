@@ -1417,48 +1417,46 @@ EVENT_COLORS = {
 }
 
 
-def _render_snapshot_section(snapshot: Mapping[str, Any]) -> list[str]:
-    """Render the status snapshot fields; issue titles and errors pass through ``_esc``."""
-    lines: list[str] = ['<section class="card"><div class="card-head"><div><h2>Live snapshot</h2>'
-                        '<div class="card-sub">Store, controller and ledger fields, read fresh per request.</div>'
-                        '</div></div><div class="snapshot-grid">']
-    titles = _issue_titles(snapshot)
-    for key in sorted(snapshot, key=str):
-        if key in ("items", "decisions", "active_steps", "recent") or key in M3_SNAPSHOT_KEYS:
-            continue
-        value = snapshot[key]
-        label = SNAPSHOT_LABELS.get(key, key)
-        heading = f"<h2>{_esc(label)}</h2>"
-        lines.append('<section class="snapshot-block">')
-        if key == "recent" and isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-            lines.append(heading)
-            lines.append("<table><thead><tr><th>title</th><th>state</th><th>step</th>"
-                         "<th>timestamp</th></tr></thead>")
-            for run in value:
-                if not isinstance(run, Mapping):
-                    continue
-                ident = str(run.get("item") or run.get("issue") or "")
-                title = run.get("title") or titles.get(ident) or "(untitled)"
-                cells = [title, run.get("state", ""), run.get("step", ""), run.get("timestamp", "")]
-                lines.append("<tr>" + "".join(
-                    f"<td>{_esc(_text(cell))}</td>" for cell in cells) + "</tr>")
-            lines.append("</table>")
-        elif isinstance(value, Mapping):
-            lines.append(heading)
-            lines.append("<table><thead><tr><th>field</th><th>value</th></tr></thead>")
-            for name in sorted(value, key=str):
-                lines.append(f"<tr><td>{_esc(name)}</td>{_table_cell(str(name), value[name])}</tr>")
-            lines.append("</table>")
+STATUS_FACT_CARDS = (
+    ("health", "Health"),
+    ("ledger", "Ledger Summary"),
+    ("pull_requests", "Pull Requests"),
+    ("queues", "Work Items by Queue"),
+    ("steps", "Work Item by next step"),
+)
+
+
+def _render_status_facts(snapshot: Mapping[str, Any]) -> list[str]:
+    """Render only the useful operational fact cards as separate sections."""
+    lines: list[str] = []
+    for key, title in STATUS_FACT_CARDS:
+        value = snapshot.get(key)
+        lines.append('<section class="card"><div class="card-head"><div>'
+                     f'<h2>{_esc(title)}</h2>'
+                     '<div class="card-sub">Read fresh from the current snapshot.</div>'
+                     '</div></div>')
+        if isinstance(value, Mapping):
+            if value:
+                lines.append('<div class="table-scroll"><table><thead><tr><th>field</th><th>value</th>'
+                             '</tr></thead><tbody>')
+                for name in sorted(value, key=str):
+                    lines.append(f"<tr><td>{_esc(name)}</td>{_table_cell(str(name), value[name])}</tr>")
+                lines.append("</tbody></table></div>")
+            else:
+                lines.append('<div class="empty-state">No data recorded.</div>')
         elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-            lines.append(heading)
-            lines.append("<table>")
-            lines.extend(_rows(value))
-            lines.append("</table>")
+            if value:
+                lines.append('<div class="table-scroll"><table>')
+                lines.extend(_rows(value))
+                lines.append("</table></div>")
+            else:
+                lines.append('<div class="empty-state">No data recorded.</div>')
+        elif value is None or value == "":
+            lines.append('<div class="empty-state">No data recorded.</div>')
         else:
             shown = _format_count(value) if _is_number(value) else _text(value)
-            lines.append(f"<p class=\"snapshot-scalar\">{_esc(label)}: {_esc(shown)}</p>")
+            lines.append(f'<p class="snapshot-scalar">{_esc(shown)}</p>')
         lines.append("</section>")
-    lines.extend(["</div>", "</section>"])
     return lines
 
 
@@ -2719,7 +2717,21 @@ def _render_metric_cards(snapshot: Mapping[str, Any]) -> list[str]:
     alarm_open = alarms.get("open", 0) or 0
     raw_prs = snapshot.get("pull_requests")
     pull_requests = [row for row in raw_prs if isinstance(row, Mapping)] if isinstance(raw_prs, Sequence) and not isinstance(raw_prs, (str, bytes)) else []
+    health = _mapping_of(snapshot.get("health"))
+    checks = [(str(name), check) for name, check in health.items()
+              if str(name) != "interrupted_or_failed" and isinstance(check, Mapping)
+              and "ok" in check]
+    failing_checks = [name for name, check in checks if check.get("ok") is False]
+    if not checks:
+        component_value, component_sub, component_tone = "—", "no health data", ""
+    elif failing_checks:
+        component_value = f"{_format_count(len(failing_checks))} failing"
+        component_sub = f"{len(checks) - len(failing_checks)}/{len(checks)} healthy"
+        component_tone = "bad"
+    else:
+        component_value, component_sub, component_tone = "OK", f"all {len(checks)} components healthy", "good"
     cards = [
+        _metric_card("Components", _esc(component_value), component_sub, component_tone),
         _metric_card("Work items", _esc(_format_count(issue_count)), "all statuses in the store", "accent"),
         _metric_card("In progress", _esc(_format_count(in_progress)), f"{_format_count(waiting)} waiting for input"),
         _metric_card("Runs done", _esc(_format_count(done)), f"{_format_count(failed)} failed all time", "good"),
@@ -2856,7 +2868,7 @@ def _render_status_page(snapshot: Mapping[str, Any], token: str,
     lines.extend(_render_active_steps_card(snapshot, query, sort, order))
     lines.extend(_render_recent_card(snapshot, query, sort, order))
     lines.extend(_render_alarms_card(snapshot, query, sort, order))
-    lines.extend(_render_snapshot_section(snapshot))
+    lines.extend(_render_status_facts(snapshot))
     return lines
 
 

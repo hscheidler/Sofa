@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-2aqdcpq42babpk3s",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "621cf9deb7c34ce1b7e5a49a",
+    "expires": 1798104587.9712455
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:30:45Z",
+  "updated": "2026-12-24T08:31:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,7 +70,15 @@
       },
       "duplicate_sources": {
         "sofa-gvpcezezyqikfpcn": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_foreign_ledger_gate.py:_Store; tests/sofa/test_report_ledger_shape_surface.py:_Store; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:_seed\nObserved: The runs-only ledger fixture and the stub store are copied into four test modules with slight variations (e.g. `list() -> []` vs `list(**kwargs) -> []`).\nExpected: One shared test helper module providing the runs-only/well-formed ledger factory and a minimal stub Store, imported by the four report test modules.\nEvidence: Four independent runs-table DDL definitions appear across the four files; `_Store` and `_FakeStore` stubs with `list()`/`ready()`/`health()` are declared in test_report_foreign_ledger_gate.py and test_report_ledger_shape_surface.py, and `_FakeStore` is re-declared verbatim inside two methods of the shape-surface file.\nSuggested change: Create a shared tests/sofa/ledger_fixtures.py exposing `runs_only_ledger(tmpdir)`, `well_formed_ledger(tmpdir)` and a `StubStore` class (list/ready/health), then have the four report test modules import and reuse them.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Refactor then run `python -m unittest discover -s tests/sofa -p 'test_report_*.py'`; assert no duplicate CREATE TABLE runs DDL remains across those files.\nAffected paths: tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_shape_surface.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe runs/requests DDL and the create-connect-commit-close fixture dance are re-implemented in four report test modules: `test_report_foreign_ledger_gate.py` inlines `CREATE TABLE runs (id,item,step,state,timestamp,error,error_class)`, `test_report_ledger_column_contract.py` defines RUNS_DDL/RUNS_COLUMNS plus `_ledger_file`/`_runs_only_ledger`, `test_report_ledger_shape.py` defines `_seed(path, statements)` with the same two CREATE TABLE statements, and `test_report_ledger_shape_surface.py` inlines a fourth runs-table DDL in setUp. Each stub `_Store` class is also near-identical across the modules and duplicated verbatim inside two methods. This quadruples maintenance of the fixture contract that the report reader depends on and lets one module's fixture drift from the others while all still claim to test the same ledger shape.\nFinding key: report-test-fixture-duplication"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Duplication confirmed by reading tests at revision f80fa52.\ntests/sofa/test_report_foreign_ledger_gate.py:_Store stub (list/ready) plus inline CREATE TABLE runs DDL.\ntests/sofa/test_report_ledger_shape_surface.py:_Store (list only), inline runs DDL in setUp, _FakeStore defined twice (c6/c7 methods).\ntests/sofa/test_report_ledger_column_contract.py:RUNS_DDL, _ledger_file, _runs_only_ledger, _well_formed_ledger.\ntests/sofa/test_report_ledger_shape.py:_seed helper plus runs/requests DDL forced into tests.\ntests/sofa/test_report_missing_requests_table.py:RUNS_DDL also present (5th copy).\nColumns differ slightly across DDL (id INTEGER vs TEXT) - nuance for shared builder; still consolidation possible.\nEmpty-shape quad (cost [], requests 0, spent_pico_usd 0) asserted in gate, shape_surface, column_contract, shape tests.\nIntended behavior unchanged: refactoring.\nCheck not run: sensor command python -m unittest discover ... not executed this step.",
+      "step_runs": [
+        "a5f9665811114b06bc9053f82c7f5d08"
+      ],
+      "last_step_run": "1989c4f6d5fa44beaf06875884f7839e",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "636b2f78d0cd7b8cd360b9a748c1df0d9725556efceeb3e8061b1555cbaff697"
