@@ -26,8 +26,8 @@ source:
   file: TODO.md
 classification:
   dispositions:
-    clarification-needed: Two plausible intents, contracts, or scopes change a rating or whether work exists. Record the deciding question and withhold only the affected ratings.
-    evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. Record the check, not a speculative rating.
+    clarification-needed: Only an operator-owned intent, contract, or product-scope choice that repository evidence and project rules cannot settle. Code facts, measurements, test coverage, cost-band tradeoffs and internal design choices are resolved by the model itself; record the best-supported assessment and the rejected alternative.
+    evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. The model runs the check itself when it has the tools; record the check and result, never a speculative rating.
     assessed: The evidence supports the triage decision for the stated scope. This does not make the item ready for implementation.
     context-only: Historical explanation or context with no standalone change or open decision. Record the reason and leave priority unknown.
   # Export "<rank>-<localized display>"; never persist these strings as vocabulary keys.
@@ -114,6 +114,8 @@ steps:
   diagnostic-coverage: { mechanism: model, role: work, skill: diagnostic-improvements,
                          requires: [reproduction, reproduction.diagnostic_gaps],
                          emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s }
+  group-operations:    { mechanism: model, role: work, skill: group-operations,
+                         requires: [item, operations_tasks, source_defect, project_vocabulary], cost: s }
   classify:            { mechanism: model, role: route, skill: classify-work-items,
                          requires: [item, reproduction, project_vocabulary.severity, project_vocabulary.priority, project_vocabulary.risk, project_vocabulary.cost_bands],
                          cost: s, retry: { max: 3, delays: [1m, 5m] } }
@@ -223,7 +225,6 @@ processes:
     out: ready-for-implementation
     routes:
       reproduce: { not-reproduced: unreproducible-defects }
-      classify: { clarification-needed: human-gate }
   - name: unreproducible               # 1d without an external reporter
     in: unreproducible-defects
     graph: diagnostic-coverage
@@ -231,23 +232,23 @@ processes:
   - name: enhancement
     in: internal-enhancements
     graph: classify -> define-done -> plan-tasks
-    routes:
-      classify: { clarification-needed: human-gate }
     out: ready-for-implementation
   - name: imported-refactoring
     in: refactoring
     graph: classify-indirect -> define-done -> plan-tasks
-    routes:
-      classify-indirect: { clarification-needed: human-gate }
     out: ready-for-implementation
   - name: imported-ktlo                # a directly filed ktlo item: same processing as refactoring
     in: ktlo
     graph: classify-indirect -> define-done -> plan-tasks
-    routes:
-      classify-indirect: { clarification-needed: human-gate }
     out: ready-for-implementation
+  - name: operations-planning          # diagnostic tasks: dedupe, group, prioritize, define done
+    in: operations
+    graph: dedupe -> group-operations -> classify -> define-done
+    out: ready-for-implementation
+    routes:
+      dedupe: { duplicate: closed-duplicate, unresolved: human-gate }
   - name: implement                    # 1f
-    in: [ready-for-implementation, operations, rework]
+    in: [ready-for-implementation, rework]
     graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
            -> verify-done -> verify-quality -> review-prepare -> referee
     out: pull-request
@@ -275,7 +276,7 @@ processes:
     routes:
       adversarial-review: { fail: rework, blocked: human-gate }
       merge: { fail: rework }
-    before_merge: human-gate            # human_gate.applies_to; fires when severity.effect.human_gate
+    before_merge: human-gate            # legacy key required by profile validation; runtime escalations route through referee
                                         # or risk.effect.human_gate is required, or §1g's path/size rule
     on_correction_limit: failed-work
     merge_queue: absent                 # No forge operation or hosted CI in this metric.
@@ -427,12 +428,12 @@ absent:
     sanitize and quarantine: there is no external tracker adapter, TODO.md items are
     imported into internal-issues for classification and deduplication
   - >-
-    scheduled KTLO and Refactoring producers; imported refactoring uses the shared budget.
-    The steps they would use (`assess-finding`, `group-updates`, `generate-refactoring`,
-    `understand-problem`, `design`, `bisect-blame`) and the full-factory `review-prediction`
-    and `observer-retrospective` have drafts in Process Skill Drafts but bind nothing here
+    scheduled KTLO producer (an intentional gap for now) and retired standalone refactoring
+    producer; imported refactoring uses the shared budget. The steps they would use
+    (`assess-finding`, `group-updates`, `generate-refactoring`, `understand-problem`, `design`,
+    `bisect-blame`) and the full-factory `review-prediction` and legacy `observer-retrospective`
+    have drafts in Process Skill Drafts but bind nothing here
   - >-
-    merge queue (Gap G3, deferred at this stage): serialization, rebase onto the current
-    target, re-verify and bisect of a failing batch; `merge` runs one change at a time
+    merge queue: not needed for Sofa's size; `merge` runs one validated change at a time
   - >-
     hosted CI gate (Gap G4): check-build and merge run the local project checks in the container

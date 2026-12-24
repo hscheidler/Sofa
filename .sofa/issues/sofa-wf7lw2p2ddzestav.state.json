@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "sofa-wf7lw2p2ddzestav",
+  "rev": 11,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:1"
+  ],
+  "updated": "2026-12-23T18:53:36Z",
+  "closed": {
+    "at": "2026-12-23T18:53:36Z",
+    "reason": "Duplicate of sofa-7mtbdda5ofwoqduh: Source confirms hand-rolled parsing in quality_scan.main: `if \"--scan\" in argv:` (line 30) precedes `if \"--review\" in argv:` (line 35); `argv.index(\"--review\")` blindly consumes next token; unknown args ignored; duplicated usage string at lines 43/48; no argparse or --help. Candidate sofa-7mtbdda5ofwoqduh (open) describes same root problem in same component/file: ambiguous mutually exclusive CLI, duplicated usage string, ignored unknown arguments, expected single declarative argument definition with mutually exclusive --scan/--review {project,daily}, one usage message, explicit unknown handling. One fix (introduce argparse.ArgumentParser with mutually exclusive group) resolves both. Candidate sofa-zdmblnrs4doyhls5 is test-evidence variant of same parser issue (overlapping, but primary original is sofa-7mtbdda5ofwoqduh). Candidate sofa-wnvza3pggxfygwyw is documentation variant of same parser behavior. No distinct extra detail in primary item beyond existing candidate coverage: both cite quality_scan.py main, same observed conflict behavior, same affected file; item adds no unique reproduction or environment not already mirrored in candidate descriptions."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "8a7fec4cf6feaad4a25d2784aadfdb32e2766109981c7bab253d4163f19b2456"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-validated-flags"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-validated-flags",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "`quality_scan.py --review project --scan` runs a scan; `quality_scan.py --review daily --json` silently ignores `--json`; conflicts and missing values are not consistently rejected.",
+        "expected": "A shared argparse/command contract for scan/review with mutually exclusive flags, rejected unknown arguments, and a discoverable `--help`.",
+        "evidence": "`if \"--scan\" in argv:` precedes `if \"--review\" in argv:`; `index = argv.index(\"--review\"); mode = argv[index + 1] if ... else \"\"`; there is no help handling and unknown tokens are ignored; the usage string is duplicated in two branches. `tests/sofa/test_quality.py:QualityCliTests` exercises the on-demand CLI's JSON/report surface instead.",
+        "sensor": "CLI test invoking `quality_scan.py --review project --scan` expects usage error/exit 2; current code performs a scan.",
+        "suggested_change": "Replace manual parsing with argparse (or delegate to the on-demand quality CLI), make `--scan` and `--review` a required mutually exclusive group, validate review mode choices, and centralize usage text.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:main",
+        "expected": "A shared argparse/command contract for scan/review with mutually exclusive flags, rejected unknown arguments, and a discoverable `--help`.",
+        "observed": "`quality_scan.py --review project --scan` runs a scan; `quality_scan.py --review daily --json` silently ignores `--json`; conflicts and missing values are not consistently rejected.",
+        "command": "CLI test invoking `quality_scan.py --review project --scan` expects usage error/exit 2; current code performs a scan.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The scheduled entry point hand-rolls flag parsing: `--scan` wins over `--review`, `--review` blindly consumes the next token, and unknown arguments are ignored. Consumers launching or documenting the CLI can silently run the wrong operation, and its flag surface diverges from the on-demand quality CLI."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source/src/sofa/quality_scan.py:main: hand-rolled argv parsing with no argparse and no --help handling; `if \"--scan\" in argv:` at line 30 precedes `if \"--review\" in argv:` at line 35, so `--scan` silently wins; lines 36-37 do `index = argv.index(\"--review\"); mode = argv[index + 1] if index + 1 < len(argv) else \"\"`, blindly consuming the next token; unknown tokens (e.g. `--json`) are ignored; usage string `usage: quality_scan.py --scan | --review project|daily` is duplicated at lines 43 and 48; exit 2 only for missing SOFA_PROJECT_ROOT or unknown/missing review mode. tests/sofa/test_quality.py has QualityCliTests (line 423) covering the on-demand controller CLI and at line 514 referencing the quality_scan.py command spec, with no direct argv-validation test for quality_scan.main. The item's observed/expected match the source. Change is internal CLI structure with validation tightening; classification refactoring as stated. No missing measurement: the Check/sensor command (`quality_scan.py --review project --scan` expecting exit 2) would clearly fail today because line 30 matches `--scan` first, but was not run (read-only inspection only).",
+      "step_runs": [
+        "6b8c0ace04a24309b2364cd752f76b70",
+        "d0905cdf44584aa0b974d8804a72e986"
+      ],
+      "last_step_run": "e409132a1abc4990a49968a510719f97",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-f4gfi6el7zlwhnkv": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality_scan.py:main\nObserved: `--review project --scan` runs the scan; `--review --scan` reads `--scan` as the mode; unknown flags are accepted silently; an unexpected exception (e.g. KeyError from a malformed snapshot) exits with a traceback rather than exit code 1.\nExpected: A single declared CLI contract: mutually exclusive --scan/--review choices, unknown arguments rejected with exit 2 and one usage constant, and a documented exit-code mapping for all failure classes the subprocess caller can observe.\nEvidence: `if \"--scan\" in argv:` is checked before `if \"--review\" in argv:`; `index = argv.index(\"--review\"); mode = argv[index + 1] if index + 1 < len(argv) else \"\"`; `print(\"usage: quality_scan.py --scan | --review project|daily\", file=sys.stderr)` appears both in the invalid-mode branch and the no-command branch; `except (QualityError, OSError, ValueError) as exc:` is the only catch; module import executes `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))`.\nSuggested change: Use argparse with a required, mutually exclusive --scan/--review {project,daily}, factor the usage string into one constant, and widen the top-level exception handling to convert any unexpected error into a clear stderr message plus exit 1 while keeping the entry-point import side effect documented.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_quality -v, plus new cases: main([\"--review\",\"project\",\"--scan\"]) -> 2, main([\"--scan\",\"--bogus\"]) -> 2, and a forced unexpected exception -> 1.\nAffected paths: src/sofa/quality_scan.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nquality_scan.py parses arguments by membership/index tests: `--scan` wins over `--review` regardless of order, `--review` takes the next token as the mode, and unknown or extra arguments are ignored when a known flag is present. The usage line is duplicated verbatim, and only QualityError/OSError/ValueError are converted to the documented exit codes, so other failures escape as tracebacks instead of the 0/1/2 contract the subprocess caller relies on.\nFinding key: quality-scan-cli-ambiguous-argv"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Source confirms hand-rolled parsing in quality_scan.main: `if \"--scan\" in argv:` (line 30) precedes `if \"--review\" in argv:` (line 35); `argv.index(\"--review\")` blindly consumes next token; unknown args ignored; duplicated usage string at lines 43/48; no argparse or --help. Candidate sofa-7mtbdda5ofwoqduh (open) describes same root problem in same component/file: ambiguous mutually exclusive CLI, duplicated usage string, ignored unknown arguments, expected single declarative argument definition with mutually exclusive --scan/--review {project,daily}, one usage message, explicit unknown handling. One fix (introduce argparse.ArgumentParser with mutually exclusive group) resolves both. Candidate sofa-zdmblnrs4doyhls5 is test-evidence variant of same parser issue (overlapping, but primary original is sofa-7mtbdda5ofwoqduh). Candidate sofa-wnvza3pggxfygwyw is documentation variant of same parser behavior. No distinct extra detail in primary item beyond existing candidate coverage: both cite quality_scan.py main, same observed conflict behavior, same affected file; item adds no unique reproduction or environment not already mirrored in candidate descriptions.",
+        "compared": [
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-7mtbdda5ofwoqduh",
+          "sofa-aabwnsxf7hogcq62",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-dewsgnmmdwj2hiab",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-rb76bez6opwnfhzx",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wnvza3pggxfygwyw",
+          "sofa-zdmblnrs4doyhls5"
+        ]
+      },
+      "duplicate_of": "sofa-7mtbdda5ofwoqduh"
+    }
+  },
+  "master_sha256": "13dfd38150e8d207dd630ab1ff3de754e353fff89cc22543d7bf5c8c492a9448",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
+}

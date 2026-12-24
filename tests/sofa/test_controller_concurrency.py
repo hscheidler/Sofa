@@ -87,7 +87,7 @@ class SingleScanDispatchTests(unittest.TestCase):
                              labels=["sofa:q-" + queue, "sofa:next-" + cursor])
             with (mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
                   mock.patch("sofa.controller.activity"),
-                  mock.patch("sofa.project_planner.health", return_value=("strata", None, [], None)),
+                  mock.patch("sofa.project_planner.health", return_value=("subquadratic/subq-savant-1.5", None, [], None)),
                   mock.patch("sofa.controller.subprocess.Popen")):
                 c = controller.Controller(root, {"SOFA_MAX_WORKERS": "4",
                                                  "SOFA_STEP_LOG_DIR": str(root)}, steps)
@@ -132,6 +132,98 @@ class SingleScanDispatchTests(unittest.TestCase):
                 rows = {r["id"]: r for r in store.list()}
                 self.assertEqual(sum(1 for r in rows.values() if r["status"] == "in_progress"), 1)
                 self.assertEqual(sum(1 for r in rows.values() if r["status"] == "open" and not r["assignee"]), 1)
+
+
+class WipPriorityDispatchTests(unittest.TestCase):
+    """Open pull requests are current work: finish them before starting new tasks."""
+
+    def test_starts_new_work_names_only_planning_producers_and_worktree(self):
+        self.assertTrue(controller.starts_new_work(
+            "internal-intake.separate-defects",
+            dict(process="internal-intake", cursor="separate-defects", queue="internal-issues")))
+        self.assertTrue(controller.starts_new_work(
+            "implement.worktree",
+            dict(process="implement", cursor="worktree", delivery=True)))
+        self.assertTrue(controller.starts_new_work(
+            "self-improvement.scan-retrospectives",
+            dict(process="self-improvement")))
+        for name, spec in (
+            ("validate-and-merge.adversarial-review",
+             dict(process="validate-and-merge", cursor="adversarial-review", delivery=True)),
+            ("validate-and-merge.merge",
+             dict(process="validate-and-merge", cursor="merge", delivery=True)),
+            ("implement.protect-tests",
+             dict(process="implement", cursor="protect-tests", delivery=True)),
+            ("implement.implement",
+             dict(process="implement", cursor="implement", delivery=True)),
+        ):
+            self.assertFalse(controller.starts_new_work(name, spec), name)
+
+    def test_pull_request_backlog_counts_actionable_pr_work_only(self):
+        records = [
+            {"id": "queued", "status": "open", "labels": ["sofa:q-pull-request"]},
+            {"id": "active", "status": "in_progress", "labels": ["sofa:q-pull-request"]},
+            {"id": "waiting", "status": "open", "labels": ["sofa:q-pull-request", "sofa:waiting"]},
+            {"id": "held", "status": "open", "labels": ["sofa:q-pull-request", controller.HOLD]},
+            {"id": "done", "status": "closed", "labels": ["sofa:q-pull-request"]},
+        ]
+        self.assertEqual(controller.pull_request_backlog(records), 2)
+
+    def test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp).resolve()
+            store = controller._store(root)
+            store.create(id="item-pr", title="review me", issue_type="task",
+                         labels=["sofa:q-pull-request", "sofa:next-adversarial-review"])
+            store.create(id="item-protect", title="finish started task", issue_type="task",
+                         labels=["sofa:q-ready", "sofa:next-protect-tests"])
+            store.create(id="item-worktree", title="start new task", issue_type="task",
+                         labels=["sofa:q-ready", "sofa:next-worktree"])
+            store.create(id="item-plan", title="plan more work", issue_type="chore",
+                         labels=["sofa:q-internal-issues", "sofa:next-separate-defects"])
+            steps = {
+                "internal-intake.separate-defects": dict(
+                    type="chore", queue="internal-issues", cursor="separate-defects",
+                    process="internal-intake", timeout_seconds=60, model="subquadratic/subq-savant-1.5"),
+                "implement.worktree": dict(
+                    type="task", queue="ready", cursor="worktree", process="implement",
+                    delivery=True, timeout_seconds=60),
+                "implement.protect-tests": dict(
+                    type="task", queue="ready", cursor="protect-tests", process="implement",
+                    delivery=True, timeout_seconds=60, model="subquadratic/subq-savant-1.5"),
+                "validate-and-merge.adversarial-review": dict(
+                    type="task", queue="pull-request", cursor="adversarial-review",
+                    process="validate-and-merge", delivery=True, timeout_seconds=60,
+                    model="subquadratic/subq-savant-1.5"),
+            }
+            with (mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
+                  mock.patch("sofa.controller.activity"),
+                  mock.patch("sofa.project_planner.health", return_value=("subquadratic/subq-savant-1.5", None, [], None)),
+                  mock.patch("sofa.controller.subprocess.Popen")):
+                c = controller.Controller(root, {"SOFA_MAX_WORKERS": "8",
+                                                 "SOFA_STEP_LOG_DIR": str(root)}, steps)
+                c.decisions_at = c.cursor_at = c.reviews_at = float("inf")
+                c.advance()
+            # Reviews and started implementation work continue; new tasks and planning wait.
+            self.assertIn("item-pr", c.workers)
+            self.assertIn("item-protect", c.workers)
+            self.assertNotIn("item-worktree", c.workers)
+            self.assertNotIn("item-plan", c.workers)
+            self.assertEqual(store.issue("item-worktree")["status"], "open")
+            self.assertEqual(store.issue("item-plan")["status"], "open")
+
+            # Once the actionable PR backlog is gone, new work is claimable again.
+            store.close("item-pr", "merged")
+            with (mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
+                  mock.patch("sofa.controller.activity"),
+                  mock.patch("sofa.project_planner.health", return_value=("subquadratic/subq-savant-1.5", None, [], None)),
+                  mock.patch("sofa.controller.subprocess.Popen")):
+                c2 = controller.Controller(root, {"SOFA_MAX_WORKERS": "8",
+                                                  "SOFA_STEP_LOG_DIR": str(root)}, steps)
+                c2.decisions_at = c2.cursor_at = c2.reviews_at = float("inf")
+                c2.advance()
+            self.assertIn("item-worktree", c2.workers)
+            self.assertIn("item-plan", c2.workers)
 
 
 class ProfileResolutionTests(unittest.TestCase):

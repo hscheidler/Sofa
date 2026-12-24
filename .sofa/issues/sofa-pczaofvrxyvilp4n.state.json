@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "sofa-pczaofvrxyvilp4n",
+  "rev": 13,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-21T08:08:11Z",
+  "closed": {
+    "at": "2026-12-21T07:30:20Z",
+    "reason": "Duplicate of sofa-l7jz4q5szsinwljj: Compared candidates from search_issues (8 matches) with item sofa-pczaofvrxyvilp4n. sofa-l7jz4q5szsinwljj read via read_issue: same location src/sofa/delivery.py:check_verification, same observation 'Three functions interpret the same reply contract with no shared type or parser', same expected 'One parsed verification reply ... consumed by the gate, the failure list and the park rule', same suggested change parse-once, same affected paths and revision f80fa52. One fix (shared parse of integrity/criteria/records) resolves both, so duplicate, not merely related. sofa-nsbwu2vnupglbjwh is a third restatement of the same work (one parser for src/sofa/delivery.py:check_verification, src/sofa/delivery.py:criterion_failures, src/sofa/delivery.py:verification_unverifiable) but only one original field is allowed, so it is reported as supporting evidence, not the chosen original. Rejected as non-duplicates: sofa-fri7g577ueklmhox (failure-mode typing False vs Refused vs KeyError, a behavior change, not parse unification), sofa-nxk6pittrpc3scpe (records argument optionality at src/sofa/delivery.py:check_verification), sofa-c2syapaalam3r53s (head binding in Delivery._advance), sofa-dxuazeszwpxcgtfh (ACCEPTS_RECORDS at tests/sofa/test_delivery_records.py:23), sofa-l23gyitstdwc2ase (docstring for src/sofa/delivery.py:Delivery), sofa-wm2zgsqcbjkvye3j and sofa-xcfidnlzjjbhckxy (src/sofa/delivery.py:optional_edits, src/sofa/delivery.py:parse_scope_expansion, different field), sofa-ibia5kfs63x2hasw (test guard in tests/sofa/test_delivery_records_guards.py). Source confirms the triplication already recorded: src/sofa/delivery.py:check_verification loops rows and builds a contradicted set, src/sofa/delivery.py:criterion_failures re-reads integrity and rows with the same executed-record test (status == 'executed' and exit not in (0, None)), src/sofa/delivery.py:verification_unverifiable rescans rows. No close/link action was executed in this step."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "7dba00385fffe72f6b03ba9921658d19627c0665a69daeb3a72c313ff38b4605"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification,criterion_failures,verification_unverifiable",
+        "finding_key": "verify-reply-triplicate"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification,criterion_failures,verification_unverifiable",
+        "finding_key": "verify-reply-triplicate",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "One reply shape is normalized/validated by three helpers with separate rules.",
+        "expected": "One normalizer/validator should produce a canonical verification result, and gate/park helpers should consume that result.",
+        "evidence": "Recorded observation: check_verification() validates integrity/criteria/records, criterion_failures() traverses output['criteria'] and integrity again, and verification_unverifiable() scans the same criteria rows for unverifiable verdicts.",
+        "sensor": "Table/property test feeding the same reply (missing integrity, empty criteria, pass with nonzero record, unverifiable only) through all three helpers and asserting consistent classification; run the existing tests/sofa/test_delivery_records.py cases after refactoring.",
+        "suggested_change": "Introduce one canonical verification-result parser and have check_verification, criterion_failures, and verification_unverifiable consume its output instead of re-reading the reply.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification,criterion_failures,verification_unverifiable",
+        "expected": "One normalizer/validator should produce a canonical verification result, and gate/park helpers should consume that result.",
+        "observed": "One reply shape is normalized/validated by three helpers with separate rules.",
+        "command": "Table/property test feeding the same reply (missing integrity, empty criteria, pass with nonzero record, unverifiable only) through all three helpers and asserting consistent classification; run the existing tests/sofa/test_delivery_records.py cases after refactoring.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "check_verification, criterion_failures, and verification_unverifiable each independently walk the verify-done reply's integrity/criteria fields. A change to one interpretation can make the gate and park decision disagree."
+      },
+      "research_carry": "- `grep -n \"def check_verification\\|def criterion_failures\\|def verification_unverifiable\" src/sofa/delivery.py; wc -l src/sofa/delivery.py tests/sofa/test_delivery_records.py` -> 315:def check_verification(output, defined, records=None): 342:def criterion_failures(output, records=None): 372:def verification_unverifiable(output): 1087 src/sofa/delivery.py 699 tests/sofa/test_delivery_records.py 1786 total\n- `cd /source && git rev-parse HEAD && git log --oneline -3` -> f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 f80fa52 Save the live work-item store 6f45107 Open human gates for operator-judgment work 3cc8e12 Report active quality scans in status and reconcile README guards\n- `cd /source && sed -n 300,400p src/sofa/delivery.py` -> snapshot = index(\"write-tree\") rev = git(tree, \"-c\", \"user.name=Sofa\", \"-c\", \"user.email=runner@localhost\", \"commit-tree\", snapshot, \"-p\", head, \"-m\", \"Protect acceptance sensors\" if guards else \"Implement linked criteria\") from .recovery import current_operation if op := current_operation.get(): rev = op.edit(tree, head, rev, digest(edits)) git(tree, \"checkout\", \"--quiet\", \"--detach\", rev) return\n- `cd /source && grep -rn \"check_verification\\|criterion_failures\\|verification_unverifiable\" --include=*.py . | head -40` -> ./tests/sofa/test_delivery_records_guards.py:7:forwards those stored records to ``check_verification``, so a verdict ./tests/sofa/test_delivery_records_guards.py:14:\"check_verification(out, defined, records=records)\"; the runner ./tests/sofa/test_delivery_records_guards.py:60: def test_verify_done_forwards_stored_records_to_check_verification(self): ./tests/sofa/test_delivery_records_guards.py:62:\n- `cd /source && grep -rn \"criterion_failures(\\|verification_unverifiable(\\|check_verification(\" src/sofa/*.py | grep -v \"^src/sofa/delivery.py:3[1-9][0-9]\" | head -30; echo ---; grep -n \"def verification_failures\" -A 25 src/sofa/implement.py | head -50` -> src/sofa/delivery.py:741: and check_verification(d[\"verification\"], criteria(m[\"done_criteria\"]), records.get(\"records\")) src/sofa/delivery.py:983: if not check_verification(out, defined, records=records): src/sofa/delivery.py:984: reason = criterion_failures(out, records) src/sofa/delivery.py:985: if verification_unverifiable(out): src/sofa/implement.py:2794: if check_verification(out, criteria(m\n- `cd /source && sed -n 55,135p tests/sofa/test_delivery_records_guards.py` -> class VerifyDoneForwardsRecords(unittest.TestCase): \"\"\"c7: verify-done forwards the stored criterion records to the verification gate, so a contradicted verdict routes to correct/park and never to verify-quality.\"\"\" def test_verify_done_forwards_stored_records_to_check_verification(self): block = _branch('step == \"verify-done\"', 'step == \"verify-quality\"') calls = re.findall(r\"check_verification\\(\n- `cd /source && grep -n \"def contradicted_records\" -A 12 src/sofa/delivery.py; echo ---; sed -n 975,995p src/sofa/delivery.py; echo ---; sed -n 15,40p tests/sofa/test_delivery_records.py` -> --- records = (d.get(\"criterion_records\") or {}).get(\"records\") if (d.get(\"criterion_records\") or {}).get(\"head\") != head: # Records bound to another revision describe a run that is not this head. Treat them as the # absent records a caller with no run holds, so a stale cross-check never decides this revision. records = None context.update(checks=d[\"precheck\"], guards=d[\"guards\"], criterion_record\n- `cd /source && grep -rn \"def contradicted_records\" -A 10 src/sofa/*.py | head -20` -> src/sofa/implement.py:981:def contradicted_records(out, records=None): src/sofa/implement.py-982- \"\"\"The pass or unverifiable verdicts the executed criterion run behind them contradicts. src/sofa/implement.py-983- src/sofa/implement.py-984- check-build executes the done criteria at the revision it verified. A record that exited nonzero is src/sofa/implement.py-985- evidence against a verdict claim\n- `cd /source && grep -c \"def test\" tests/sofa/test_delivery_records.py tests/sofa/test_delivery.py tests/sofa/test_delivery_records_guards.py` -> tests/sofa/test_delivery_records.py:30 tests/sofa/test_delivery.py:25 tests/sofa/test_delivery_records_guards.py:2",
+      "disposition": "assessed",
+      "evidence": "src/sofa/delivery.py:check_verification requires integrity in (sensors-intact, sensors-touched, out-of-scope), seq(output[\"criteria\"]), per-row verdict/evidence checks, then builds contradicted set from records. src/sofa/delivery.py:criterion_failures re-reads output.get(\"integrity\") and re-loops output.get(\"criteria\") with its own executed-record test (status == \"executed\" and exit not in (0, None)). src/sofa/delivery.py:verification_unverifiable scans output.get(\"criteria\") again for integrity == sensors-intact plus any unverifiable row. Confirms reporter claim: three separate parses of one reply shape, duplicate contradicted-record rule. Caller src/sofa/delivery.py verify-done block calls all three in sequence on same out (check_verification, then criterion_failures, then verification_unverifiable). Item asks only for one canonical parser consumed by gate/park helpers; no behavior change requested, so refactoring not defect. tests/sofa/test_delivery_records.py imports check_verification and verification_unverifiable, asserts records keyword via inspect.signature, and asserts verdict tables; tests/sofa/test_delivery_records_guards.py greps literal source text \"check_verification(out, defined, records=records)\" and \"verification_unverifiable(out)\", so a refactor must keep those call sites or update those guards. Unknown: no tests were run; tests/sofa/test_delivery.py coverage of criterion_failures not read.",
+      "step_runs": [
+        "7b81f69a7ee74f78a8e988fd45ce2113",
+        "0e5f814adac94eeb8e687d4f8eb32598"
+      ],
+      "last_step_run": "10f0b0315e1d46129374fddee97c4a42",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Compared candidates from search_issues (8 matches) with item sofa-pczaofvrxyvilp4n. sofa-l7jz4q5szsinwljj read via read_issue: same location src/sofa/delivery.py:check_verification, same observation 'Three functions interpret the same reply contract with no shared type or parser', same expected 'One parsed verification reply ... consumed by the gate, the failure list and the park rule', same suggested change parse-once, same affected paths and revision f80fa52. One fix (shared parse of integrity/criteria/records) resolves both, so duplicate, not merely related. sofa-nsbwu2vnupglbjwh is a third restatement of the same work (one parser for src/sofa/delivery.py:check_verification, src/sofa/delivery.py:criterion_failures, src/sofa/delivery.py:verification_unverifiable) but only one original field is allowed, so it is reported as supporting evidence, not the chosen original. Rejected as non-duplicates: sofa-fri7g577ueklmhox (failure-mode typing False vs Refused vs KeyError, a behavior change, not parse unification), sofa-nxk6pittrpc3scpe (records argument optionality at src/sofa/delivery.py:check_verification), sofa-c2syapaalam3r53s (head binding in Delivery._advance), sofa-dxuazeszwpxcgtfh (ACCEPTS_RECORDS at tests/sofa/test_delivery_records.py:23), sofa-l23gyitstdwc2ase (docstring for src/sofa/delivery.py:Delivery), sofa-wm2zgsqcbjkvye3j and sofa-xcfidnlzjjbhckxy (src/sofa/delivery.py:optional_edits, src/sofa/delivery.py:parse_scope_expansion, different field), sofa-ibia5kfs63x2hasw (test guard in tests/sofa/test_delivery_records_guards.py). Source confirms the triplication already recorded: src/sofa/delivery.py:check_verification loops rows and builds a contradicted set, src/sofa/delivery.py:criterion_failures re-reads integrity and rows with the same executed-record test (status == 'executed' and exit not in (0, None)), src/sofa/delivery.py:verification_unverifiable rescans rows. No close/link action was executed in this step.",
+        "compared": [
+          "sofa-45is7ccd2zauqihk",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-894c05f1bd26df0a872c59446b1fafdb",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-c2syapaalam3r53s",
+          "sofa-dxuazeszwpxcgtfh",
+          "sofa-fri7g577ueklmhox",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-l7jz4q5szsinwljj",
+          "sofa-nsbwu2vnupglbjwh",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-wm2zgsqcbjkvye3j",
+          "sofa-xcfidnlzjjbhckxy"
+        ]
+      },
+      "duplicate_of": "sofa-nsbwu2vnupglbjwh"
+    }
+  },
+  "master_sha256": "52e5643ef9cf18bd1b758283dc7f20b1c5eede4d793c6aa10f2f5a115b2ace3d",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
+}

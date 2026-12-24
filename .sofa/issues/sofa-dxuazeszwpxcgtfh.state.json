@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "sofa-dxuazeszwpxcgtfh",
+  "rev": 10,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T00:28:33Z",
+  "closed": {
+    "at": "2026-12-21T07:43:02Z",
+    "reason": "Duplicate of sofa-mdreb243lrxbifbx: Dupe of sofa-mdreb243lrxbifbx (open, same component delivery).\nSame file tests/sofa/test_delivery_records.py, same symbol `ACCEPTS_RECORDS` (path:line 23), same root problem.\nBoth observed: flag computed at import, `VerifyRecords` cases branch `if ACCEPTS_RECORDS` / `else` so polarity changes with shipped signature.\nBoth expected: pin current contract unconditionally, split or explicit skip for pre-change compatibility.\nSame sensor: strip `records` from check_verification, case must go red or skip, not invert.\nOne fix (rewrite `VerifyRecords`) resolves both; no component difference.\nRejected sofa-nxk6pittrpc3scpe: requires production change in src/sofa/delivery.py `check_verification(output, defined, records=None)` making records required; different deliverable, test-only fix does not close it. Related, not dupe.\nRejected sofa-fri7g577ueklmhox: bundles failure-mode unification of False/Refused/KeyError plus records; production redesign, not same fix.\nRejected sofa-fpst3nbd6g4b3whm and sofa-oei7dvh6zaq2blgk: broad exception expectations in accept/review_result, different guards.\nRejected sofa-ibia5kfs63x2hasw: regex `any(\"records=\" in call ...)` sensor in test_delivery_records_guards.py, distinct defect.\nRejected sofa-l7jz4q5szsinwljj, sofa-vdaga4dgxni4qpii: production helper dedupe/refusal cause, not test polarity.\nUnique metadata not in sofa-mdreb243lrxbifbx, merge as evidence into original: polarity actually flips in exactly one case (`test_pass_contradicted_by_nonzero_exit` asserts False with records, else True); `test_unverifiable_on_executed_record_is_not_pass`, `test_records_argument_is_optional`, `test_pass_on_executed_zero_exit_and_not_run` assert same value on both branches, so vacuous when parameter gone. Module docstring path:lines 1-11 rationale \"green before the change\" is stale after landing. `python -m unittest tests.sofa.test_delivery_records` -> Ran 30 tests, OK with records present. Scratch-copy mutation not reproduced (three temp-tree copy attempts failed); mutation still unverified.\nSearch coverage: search_issues full-text 'ACCEPTS_RECORDS conditional test asserts opposite outcomes records parameter' -> 8 matches (reported total 8, truncated false, window 2592000s); search_issues path 'tests/sofa/test_delivery_records.py' -> 0 matches (path field not indexed), so candidates from wording plus source grep `grep -n ACCEPTS_RECORDS -r tests src` (5 hits, all in test_delivery_records.py). Known unknown: pool not exhaustively enumerated by symbol; closed items in window only reachable by text."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "7b4959d038db25f2204199272bf73fadba194e975cbda713b57c6678a71b0694"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS and VerifyRecords cases",
+        "finding_key": "accepts-records-conditional"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS and VerifyRecords cases",
+        "finding_key": "accepts-records-conditional",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The same test body asserts opposite expected results based on the implementation signature, so it can pass while the wrong contract ships.",
+        "expected": "Test the current documented contract unconditionally, or split pre/post-change tests and fail if the records parameter is absent where required.",
+        "evidence": "`ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters`; then `if ACCEPTS_RECORDS: self.assertFalse(check_verification(..., records=records))` / `else: self.assertTrue(check_verification(out, {\"c1\"}))`.",
+        "sensor": "Remove records from check_verification's signature in a scratch copy and run the file; the case should fail or be explicitly skipped, not flip to assertTrue.",
+        "suggested_change": "Make the records cases unconditional for the current contract and keep any version compatibility in a separate, explicitly skipped test.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_records.py",
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS and VerifyRecords cases",
+        "expected": "Test the current documented contract unconditionally, or split pre/post-change tests and fail if the records parameter is absent where required.",
+        "observed": "The same test body asserts opposite expected results based on the implementation signature, so it can pass while the wrong contract ships.",
+        "command": "Remove records from check_verification's signature in a scratch copy and run the file; the case should fail or be explicitly skipped, not flip to assertTrue.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "tests/sofa/test_delivery_records.py computes ACCEPTS_RECORDS at import and branches each records case so expected polarity flips with the shipped signature. A missing records parameter makes the test assert True where it asserts False when present; a red run does not identify which contract is violated."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source rev f80fa52 by reading, not just the item's text.\n\n- tests/sofa/test_delivery_records.py:23 `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` exists as claimed.\n- Four guards under `class VerifyRecords` branch on it (ACCEPTS_RECORDS hits at 345, 355, 364, 371).\n- Polarity actually flips in exactly one: `test_pass_contradicted_by_nonzero_exit` asserts False with `records=records`, else `assertTrue(check_verification(out, {\"c1\"}))`.\n- `test_unverifiable_on_executed_record_is_not_pass` asserts False on both branches, so it is vacuous under a removed parameter, not flipped.\n- `test_records_argument_is_optional` and `test_pass_on_executed_zero_exit_and_not_run` assert True on both branches, also vacuous when the parameter is gone.\n- Net effect: deleting `records` from `check_verification` leaves VerifyRecords green while asserting the pre-change contract. Reporter's observation confirmed by reading.\n- src/sofa/delivery.py:315 `def check_verification(output, defined, records=None)` currently carries the parameter; docstring at 316-320 documents the records cross-check as the contract, so the current contract is the three-argument one.\n- Module docstring (lines 1-11) states the guards were written to be \"green before the change\", which is the origin of the branch; that rationale is now stale because the change has landed.\n- Ran the file: `python -m unittest tests.sofa.test_delivery_records` -> Ran 30 tests, OK (with records present).\n\nClass: the deliverable rewrites test structure to pin one contract unconditionally. No production behavior changes. Hence refactoring, not defect; the defect reading was rejected because nothing in shipped behavior is wrong, only the guard's tolerance of a wrong contract.\n\nNot reproduced by me: the reporter's scratch-copy check. Three attempts to copy /source/src to a temp tree failed (see retrospective); the conclusion rests on reading plus the green run.",
+      "step_runs": [
+        "57c9a4b6344143cd908b9c9426999acd",
+        "a68aea372f684359a28c132a88e95eae"
+      ],
+      "last_step_run": "fe8e1141d1e44fcd94f441da0d617ffa",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Dupe of sofa-mdreb243lrxbifbx (open, same component delivery).\nSame file tests/sofa/test_delivery_records.py, same symbol `ACCEPTS_RECORDS` (path:line 23), same root problem.\nBoth observed: flag computed at import, `VerifyRecords` cases branch `if ACCEPTS_RECORDS` / `else` so polarity changes with shipped signature.\nBoth expected: pin current contract unconditionally, split or explicit skip for pre-change compatibility.\nSame sensor: strip `records` from check_verification, case must go red or skip, not invert.\nOne fix (rewrite `VerifyRecords`) resolves both; no component difference.\nRejected sofa-nxk6pittrpc3scpe: requires production change in src/sofa/delivery.py `check_verification(output, defined, records=None)` making records required; different deliverable, test-only fix does not close it. Related, not dupe.\nRejected sofa-fri7g577ueklmhox: bundles failure-mode unification of False/Refused/KeyError plus records; production redesign, not same fix.\nRejected sofa-fpst3nbd6g4b3whm and sofa-oei7dvh6zaq2blgk: broad exception expectations in accept/review_result, different guards.\nRejected sofa-ibia5kfs63x2hasw: regex `any(\"records=\" in call ...)` sensor in test_delivery_records_guards.py, distinct defect.\nRejected sofa-l7jz4q5szsinwljj, sofa-vdaga4dgxni4qpii: production helper dedupe/refusal cause, not test polarity.\nUnique metadata not in sofa-mdreb243lrxbifbx, merge as evidence into original: polarity actually flips in exactly one case (`test_pass_contradicted_by_nonzero_exit` asserts False with records, else True); `test_unverifiable_on_executed_record_is_not_pass`, `test_records_argument_is_optional`, `test_pass_on_executed_zero_exit_and_not_run` assert same value on both branches, so vacuous when parameter gone. Module docstring path:lines 1-11 rationale \"green before the change\" is stale after landing. `python -m unittest tests.sofa.test_delivery_records` -> Ran 30 tests, OK with records present. Scratch-copy mutation not reproduced (three temp-tree copy attempts failed); mutation still unverified.\nSearch coverage: search_issues full-text 'ACCEPTS_RECORDS conditional test asserts opposite outcomes records parameter' -> 8 matches (reported total 8, truncated false, window 2592000s); search_issues path 'tests/sofa/test_delivery_records.py' -> 0 matches (path field not indexed), so candidates from wording plus source grep `grep -n ACCEPTS_RECORDS -r tests src` (5 hits, all in test_delivery_records.py). Known unknown: pool not exhaustively enumerated by symbol; closed items in window only reachable by text.",
+        "compared": [
+          "sofa-3gro5ww6rujdvrkk",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-c2syapaalam3r53s",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-fpst3nbd6g4b3whm",
+          "sofa-fri7g577ueklmhox",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-itl6cnlryskdc46b",
+          "sofa-l7jz4q5szsinwljj",
+          "sofa-mdreb243lrxbifbx",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-yqk67vgpnz34owrc"
+        ]
+      },
+      "duplicate_of": "sofa-nxk6pittrpc3scpe"
+    }
+  },
+  "master_sha256": "82ba310edddec1ca5e44edc1de07053515b8e1ac1ffc4eac28899ab4d61d07bb"
+}

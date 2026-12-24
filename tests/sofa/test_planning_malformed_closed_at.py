@@ -22,8 +22,12 @@ class MalformedClosedAtTests(unittest.TestCase):
                             metadata={"sofa": {"source": {"path": "internal"}}})
 
     def _closed_row(self, store, title, closed_at):
+        # A corruption already on disk is seeded through the raw tracker, not Store.update: the write boundary
+        # (src/sofa/storage.py:157-166) now refuses a malformed, naive or None closed_at (task criteria C2-C4),
+        # while this case pins the tolerant reader that must still survive such a stored row. Assertions below
+        # are unchanged; only the seed route moves.
         row = self._row(store, title)
-        store.update(row["id"], set={"status": "closed", "closed_at": closed_at})
+        store.tracker.update(row["id"], set={"status": "closed", "closed_at": closed_at})
         return row["id"]
 
     def _pool_ids(self, store, item_id):
