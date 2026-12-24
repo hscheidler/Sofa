@@ -2889,6 +2889,16 @@ class Worker:
                 impl["referee_request"] = None
                 resume = (req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee"
                           else "implement")
+                combined = (root_cause + " " + instruction).lower()
+                process_terms = ("process review", "process escalation", "repeated loop", "repeated shared",
+                                 "repeated shared-main", "shared repository breakage", "shared-main",
+                                 "shared main", "no progress", "repeated shared-breakage")
+                if any(term in combined for term in process_terms):
+                    self.log("implement.referee_process_review", issue=task.get("id"),
+                             reason=root_cause[:300])
+                    return self.escalate_process_review(
+                        task, m, question=f"referee park: {instruction}",
+                        reason=f"{root_cause} {instruction}", resume=resume)
                 question = (f"Referee requests an operator decision for {task.get('id')}. Needed input: "
                             f"{instruction[:900]}. Root cause: {root_cause[:700]}. Resume cursor: {resume}. "
                             "Approve with the needed input to resume this step, or deny to park the task.")

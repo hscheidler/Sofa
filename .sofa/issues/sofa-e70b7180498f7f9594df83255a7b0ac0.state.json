@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-e70b7180498f7f9594df83255a7b0ac0",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "baa5ea59a76cde1b3563de5d",
+    "expires": 1798155593.7923846
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-e70b7180498f7f9594df83255a7b0ac0",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-24T22:40:04Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "53d8b39ae70c4d12bb52b2e71d55fd2e",
+      "parent": "sofa-3tze65btaa765g36",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Ledger.__init__ resolves New-file mode: Ledger.create uses Path.touch(mode=0o600) so new files already get 0o600; open() not atomic but exist_ok=False. Existing-file check The codebase does not validate pre-existing files: the comment says \"mode=rw: losing the DB never creates an empty pool and fresh spending authority.\" but never checks ownership/mode/symlinks; `connection()` opens a second sqlite3.connect on the same URI (TOCTOU shape). The finding describes expected behavior, and its repair is code-level; the severity is minor. The main risk is the window in which the ledger is not validated. The suggested fix is a path validation helper used before any connection. This is a real defect, but the repair is code-level. The suggested change is small and localized. The impact is degraded and the likelihood is rare, so the severity is minor. The cost band is M (one component, tests extended). The priority is normal: the documented benefit to a supported workflow is the trust boundary, but there is no blocked workflow. The change risk is medium because it is confined to one component with test extensions. The reversibility is readily reversible, since it touches only local code and leaves no on-disk format change. The evidence strength is static-reasoning: the code confirms the unvalidated second open, but the attack scenario is not reproduced. The measurement is null because this is not a performance-only item.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert single helper and its two call sites in src/diwan/__init__.py; no data migration or on-disk format change.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Ledger trusts caller-supplied DB path; sibling components (backup.py, project_config.py, activity.py, gateway_admin.py) validate owner/mode/regularity."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "A unit test that creates a pre-existing world-writable ledger or a symlink at the ledger path and asserts Ledger(...) refuses (or hardens the mode) rather than running migrations through it.",
+          "expected": "The ledger file is created 0600, existing files are checked for ownership/regularity/symlink before migration, and migration and operation use the same validated target. (observed: Path is opened twice (probe/migration then per-thread) with no ownership, symlink or mode validation.)",
+          "artifact": "A"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-3tze65btaa765g36",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/diwan/__init__.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "53d8b39ae70c4d12bb52b2e71d55fd2e",
+      "approval_required": false,
+      "impl": {
+        "base": "33e6fac1cb20fb3a3527986214628323a2690b2f",
+        "branch": "sofa/task-sofa-e70b7180498f7f9594df83255a7b0ac0",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-e70b7180498f7f9594df83255a7b0ac0",
+        "head": "33e6fac1cb20fb3a3527986214628323a2690b2f"
+      }
+    }
+  },
+  "acceptance_criteria": "A unit test that creates a pre-existing world-writable ledger or a symlink at the ledger path and asserts Ledger(...) refuses (or hardens the mode) rather than running migrations through it. -> The ledger file is created 0600, existing files are checked for ownership/regularity/symlink before migration, and migration and operation use the same validated target. (observed: Path is opened twice (probe/migration then per-thread) with no ownership, symlink or mode validation.)",
+  "master_sha256": "4d0829655f4846237882242e28b4e997834e1e057e0d93c08ff98ec0d81a9ff4"
+}

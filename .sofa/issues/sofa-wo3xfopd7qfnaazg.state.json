@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-wo3xfopd7qfnaazg",
-  "rev": 4,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 7,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b24ced5d284432fe401dce68",
+    "expires": 1798155604.585118
+  },
   "priority": 2,
   "labels": [
     "sofa:q-internal-issues",
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T21:13:57Z",
+  "updated": "2026-12-24T22:40:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,11 +68,38 @@
       "disposition": "assessed",
       "evidence": "Checkout is at the item revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. The ledger has no size or type bound on stored pin or receipt/actual JSON: `Ledger.admit` checks only that tokens/iterations are positive ints, and the pin is persisted via `encode(pin)` with `INSERT INTO runs(...)`, while `Ledger.settle` bounds only the metering receipt string length (receipt.strip) and not the receipt or actual JSON size. There is no `decode_prior_runs` symbol in src/diwan/__init__.py; the repeated decode pattern is `json.loads(...)` on the pin in `Ledger.admit` (active lookup), `Ledger.defer_local_attempt`, `Ledger.retire_local_attempt`, `Ledger.begin_request`, `Ledger.settle`, `Ledger.reserved_with_pending`, and `report()`. In `Ledger.retire_local_attempt`, the pre-read catches TypeError/ValueError around `json.loads(row[\"pin\"])`, but the later read is deliberately unguarded (`pin = json.loads(r[\"pin\"]) if r else {}`), and malformed pin members reach the sweep: `tests/sofa/test_ledger_wedge_sweep.py::test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep` mutates stored pin item/family to non-strings and the sweep tolerates them. `MAX_ERROR_CHARS` is imported from src/sofa/failure.py, but only text from `clean()` is bounded; pin, route, receipt and actual JSON have no cap. Not verified: no test was run, and `decode_prior_runs` named in metadata does not exist at this revision.",
       "step_runs": [
-        "ca6ce6565ce945199bd305cda698f95f"
+        "ca6ce6565ce945199bd305cda698f95f",
+        "6156448bd6d4463fb774c0103c57b92a"
       ],
-      "last_step_run": "e35aae5524664dd8acc835aa58fb6c1b",
+      "last_step_run": "fe55ede9f11a4359a8f1488ad7ccaf24",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "dedupe": {
+        "decision": "unresolved",
+        "evidence": "Item scope includes size bounds, absent from candidates.\n- src/diwan/__init__.py:Ledger.admit: persists encode(pin) unchecked (except tokens/iterations positive ints).\n- Ledger.settle: receipt must be non-empty string; no length cap on receipt/actual JSON.\n- Only MAX_ERROR_CHARS (src/sofa/failure.py:17 = 2000) bounds error text.\n- Candidates sofa-2ht2c5dnx4uukbde and sofa-pukvp4juahhb46mr cover pin decode reuse/typed accessor but not size caps.\n- No candidate covers pin/receipt JSON length bounds at admission/settlement.",
+        "compared": [
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-2jhxfummpczobqlu",
+          "sofa-2zaumhj7hcahfd5v",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-m2x4tvab4ac7e2id",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-spabfqykuyior4xi",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zedvkaez6qp2t7jq",
+          "sofa-zqjmf4n6bugclg6a"
+        ]
+      },
+      "classification_referee_rounds": 1,
+      "classification_referee_question": "Does bounded-size work (pin/receipt/actual length caps) belong to sofa-2ht2c5dnx4uukbde or sofa-pukvp4juahhb46mr, or is it distinct from their decode-centralization scope?",
+      "classification_referee_resume": "dedupe",
+      "classification_referee_history": [
+        "Does bounded-size work (pin/receipt/actual length caps) belong to sofa-2ht2c5dnx4uukbde or sofa-pukvp4juahhb46mr, or is it distinct from their decode-centralization scope?"
+      ]
     }
   },
   "master_sha256": "26b85c201205febaaf2ccd1c6a05845f8aa19e98e2b7b35d901828fc91b1963f"

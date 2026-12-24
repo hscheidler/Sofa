@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
-  "rev": 69,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 70,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "3b26e4e9f1aaa86fb4a30f72",
@@ -14,10 +14,10 @@
     "sofa:task-sofa-3019036ddcc36165dab7b6a2f20ef9ac",
     "sofa:planning-rerun:operations-planning.define-done:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:5"
+    "sofa:deferred:implement.implement:5",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-24T22:23:33Z",
+  "updated": "2026-12-24T22:24:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -131,7 +131,7 @@
         "tests/sofa/test_report.py",
         "tests/sofa/test_report_digest.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "8c34bc17f3da42659ae3190aded47a29",
       "approval_required": false,
       "source": {
@@ -3293,7 +3293,51 @@
             "head": "9828e4919b3d843d27207944abec3eb33ea706d9",
             "at": "2026-12-24T22:02:32Z"
           }
-        ]
+        ],
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C1",
+              "evidence": "src/sofa/report.py _source_audit appends {\"id\": issue.get(\"id\"), \"recorded\": recorded, \"computed\": computed} when recorded != computed"
+            },
+            {
+              "id": "C2",
+              "evidence": "src/sofa/report.py _source_audit returns mismatches [] and missing [] when every trusted record's entry_sha256 equals _source_digest"
+            },
+            {
+              "id": "C3",
+              "evidence": "src/sofa/report.py _source_audit: recorded not a nonempty str -> missing.append(issue.get(\"id\"))"
+            },
+            {
+              "id": "C4",
+              "evidence": "src/sofa/report.py render() emits \"TRUSTED RECORD DIGESTS (metadata.sofa.source entry_sha256 vs stored body)\" with record id, recorded and computed digests"
+            },
+            {
+              "id": "C5",
+              "evidence": "src/sofa/project.py report branch calls report_module.build(store, ledger_path(repo), state_dir(repo), project) then json.dumps(data) or report_module.render(data)"
+            },
+            {
+              "id": "C6",
+              "evidence": "src/sofa/report.py build(): reproduce=sum(1 for r in entries if r[\"status\"] != \"closed\" and _meta(r).get(\"next_step\") == \"reproduce\")"
+            },
+            {
+              "id": "C7",
+              "evidence": "src/sofa/report.py build(): same closed-excluded reproduce count over entries"
+            },
+            {
+              "id": "C8",
+              "evidence": "src/sofa/report.py render(): new TRUSTED RECORD DIGESTS block guarded by `if mismatches or missing:` so existing sections unchanged when no source_audit"
+            },
+            {
+              "id": "C9",
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa: lint `python -m ruff check .` and types `python -m mypy src/sofa src/ottoman src/diwan`"
+            },
+            {
+              "id": "C10",
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa unit-tests cmd `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`"
+            }
+          ]
+        }
       },
       "research_carry": "9987ac1a9832088b3124c.jsonl D .sofa/history/sofa-0143e3f9f68f46400d2d224407bc513d.jsonl D .sofa/history/sofa-02815a20f7f50746edc9dda2824c89b4.jsonl D .sofa/history/sofa-038ca2edf6e0761bc7a9e0aec4f56f67.jsonl D .sofa/history/sofa-03d8a9239d56a643548496c189f1d5ec.jsonl D .sofa/history/sofa-05f337264b7a661446e1d8c668\n- `printf '%s\\n' '--- digest tests ---'; sed -n '1,280p' tests/sofa/test_report_digest.py; printf '%s\\n' '--- reproduce closed tests ---'; sed -n '1,260p' tests/sofa/test_report_reproduce_closed.py; printf '%s\\n' '--- report test build calls ---'; grep -nE 'build\\(|reproduce|source_audit|render\\(' tests/sofa/test_report.py | head -100` -> --- digest tests --- sed: can't read tests/sofa/test_report_digest.py: No such file or directory --- reproduce closed tests --- sed: can't read tests/sofa/test_report_reproduce_closed.py: No such file or directory --- report test build calls --- 14: self.assertEqual(outcome({\"close_reason\": \"Not reproduced: no scenario\"}), \"not-reproducible\") 62: data = report.build(Store(), Path(tmp) / \"ledger.db\n- `read_issue` -> \n- `read_memory` -> \n- `printf '%s\\n' '--- revisions ---'; git rev-parse HEAD; git rev-parse --verify --quiet origin/sofa/task-sofa-3019036ddcc36165dab7b6a2f20ef9ac || printf '%s\\n' 'task branch ref absent'; printf '%s\\n' '--- report build/render ---'; grep -nE '^(def |class )|source_audit|reproduce=|TRUSTED RECORD|store\\.list|issues =' src/sofa/report.py; sed -n '1,360p' src/sofa/report.py; printf '%s\\n' '--- storage ---'; grep -nE '^class Store|^    def (issue|list|_shape)|description|entry_sha256' src/sofa/storage.py; printf '%s\\n' '--- project routing ---'; grep -nE 'report_module|dashboard_module|controller\\.lifecycle|args\\.command|add_parser\\(\"(report|status|dashboard)' src/sofa/project.py` -> --- revisions --- 61d8ccfac1180209d84c67dfd50bc4585ad02240 task branch ref absent --- report build/render --- 24:def _meta(issue): 28:def _labels(issue): 46:def failure_class(error): 50:def _reason(error): 54:def _close_reason(issue): 72:def outcome(issue): 87:def _active_log(log_dir): 98:def _failures(log_dir): 120:def _read_only(path): 130:def _ledger(path): 144:def queue_groups(issues): 162:def\n- `printf '%s\\n' '--- test files ---'; ls tests/sofa/test_report*.py; printf '%s\\n' '--- test_report.py ---'; sed -n '1,180p' tests/sofa/test_report.py; printf '%s\\n' '--- protected/report guards ---'; grep -nE 'build\\(|render\\(|key|set\\(|report|reproduce' tests/sofa/test_report_protection.py tests/sofa/test_report_regression_guard.py tests/sofa/test_report_render_parity.py tests/sofa/test_report_render_normalization.py | head -180; printf '%s\\n' '--- reproduction sensor presence ---'; git ls-files tests/sofa/test_alarm_trusted_record_idiom.py tests/sofa/test_report_digest.py tests/sofa/test_report_reproduce_closed.py; printf '%s\\n' '--- check config ---'; grep -nA12 -B3 '\\[tool.ruff\\]\\|\\[tool.mypy\\]' pyproject.toml; grep -R -n 'python -m unittest discover\\|python -m ruff\\|python -m mypy' README.md docs/design .sofa 2>/dev/null | head -60` -> --- test files --- tests/sofa/test_report.py tests/sofa/test_report_protection.py tests/sofa/test_report_regression_guard.py tests/sofa/test_report_render_normalization.py tests/sofa/test_report_render_parity.py --- test_report.py --- \"\"\"The read-only status report: output classification, failure class and queue-structured rendering.\"\"\" import json import tempfile import unittest from pathlib impo\n- `search_issues` -> \n- `read_memory` -> \n- `read_memory` -> \n- `for rev in 9d86eb205672688b5db48efb70bf7ec2f68e619e 9828e4919b3d843d27207944abec3eb33ea706d9 2663395b5317b76a91c3c12429be1312af9d9c62; do printf '\\n--- %s ---\\n' \"$rev\"; git cat-file -t \"$rev\" 2>&1; done; printf '%s\\n' '--- storage shape ---'; sed -n '1,150p' src/sofa/storage.py; printf '%s\\n' '--- project report dispatch ---'; grep -n -A18 -B12 'report_module.build\\|report_module.render\\|args.command == \"report\"\\|\"report\"' src/sofa/project.py | head -180; printf '%s\\n' '--- render rest ---'; sed -n '293,390p' src/sofa/report.py` -> --- 9d86eb205672688b5db48efb70bf7ec2f68e619e --- fatal: git cat-file: could not get object info --- 9828e4919b3d843d27207944abec3eb33ea706d9 --- fatal: git cat-file: could not get object info --- 2663395b5317b76a91c3c12429be1312af9d9c62 --- fatal: git cat-file: could not get object info --- storage shape --- \"\"\"The sofa store seam. The sofa layer talks to ``ottoman.Tracker`` through this adapter, \n- `printf '%s\\n' '--- configured checks ---'; grep -R -n -A20 -B5 'project_checks' config/process config/workflows 2>/dev/null | head -120; printf '%s\\n' '--- report CLI tests elsewhere ---'; grep -R -n 'sofa.project report\\|\"report\".*--json\\|report.*--json\\|report_module.build' tests/sofa | head -100; printf '%s\\n' '--- source digest contract ---'; grep -R -n 'entry_sha256' src/sofa tests/sofa/test_project_file.py tests/sofa/test_storage.py | head -140` -> --- configured checks --- config/process/process.mvp.yaml-105- cost: s, retry: { max: 3, delays: [1m, 5m] } } config/process/process.mvp.yaml-106- dedupe: { mechanism: model, role: route, skill: identify-duplicates, config/process/process.mvp.yaml-107- requires: [item, items-in-recent-window], recent_window: operator.recent_closed_window, config/process/process.mvp.yaml-108- cost: s, retry: { max:\n- `read_memory` -> \n- `search_issues` -> \n- `read_issue` -> \n- `read_issue` -> \n- `grep -n -A45 -B5 'project_checks:' config/process/process.sofa.yaml | tail -60; sed -n '250,345p' tests/sofa/test_dashboard.py; sed -n '55,100p' src/sofa/project.py; sed -n '450,490p' src/sofa/runner.py` -> 314-# `check-build` is the project's own build with every check enabled, run in the 315-# Linux container. Sofa is a Python project with no linter or CI configured in 316-# the repository yet, so this profile adds ruff and mypy alongside the unit 317-# suite. `candidate_checks` generalizes over these names; the Chufu commands stay 318-# in process.mvp.yaml. 319:project_checks: 320- sofa: 321- cont"
     }
