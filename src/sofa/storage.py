@@ -295,6 +295,10 @@ class Store:
                 result = _shape(self.tracker.update(item, metadata=data))
         return result
 
+    def reopen(self, item, actor=None):
+        """Reopen a closed item through the tracker's own transition event."""
+        return _shape(self.tracker.reopen(item, actor))
+
     def close(self, item, reason=None):
         # Unwind a waiting decision first, so a closed waiter never leaves its native gate open. The unwind does
         # not take the writer flock -- flock is not re-entrant, and this method is reached from inside

@@ -1,20 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-yryvonmol3xwikif",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "b7919c0262ea804a9cbab70a",
-    "expires": 1798040128.2276618
-  },
+  "rev": 27,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T14:35:28Z",
-  "closed": null,
+  "updated": "2026-12-23T20:30:27Z",
+  "closed": {
+    "at": "2026-12-23T17:33:11Z",
+    "reason": "Duplicate of sofa-isdnjgfrgvxpi76s: Original sofa-isdnjgfrgvxpi76s covers same item: same file src/sofa/quality.py, same symbols active_scan_status/_pid_alive/SCAN_STATUS_FILE/scan_project, same expected fix (owner token/scan id plus lock, live/dead/unknown liveness). Source verified: _pid_alive returns False on non-POSIX and type(pid) is not int; PermissionError -> True; active_scan_status returns None on QualityError and dead pid; scan_project rewrites status each tick, finish_status unlinks only by pid match, no token/lock. One detail from this item adds: writes already atomic via _write_json -> _atomic_write (mkstemp + os.replace), no lock or owner token. Multiple other open duplicates exist (sofa-v5cdt476u6l6dyqd, sofa-k5bsqnj6tcns6ufn, sofa-iiyy53i5ygksuvuz, sofa-pildrkfnv3llhamx, sofa-rb76bez6opwnfhzx, sofa-k2uvd4fd6epqczsj, sofa-4ii7tyaytlzcmhlq); all currently open, none closed in window."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -62,8 +62,41 @@
         "command": "python -m unittest tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records; add tests for unreadable record and concurrent scan record ownership.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "scan_project rewrites .sofa/quality/scan-status.json on every progress tick via _write_json, while active_scan_status reads it from another process; there is no lock or owner token, so concurrent CLI and scheduled scans overwrite each other's record and a recycled PID can make a stale record look live. _pid_alive returns False for int subclasses and every non-POSIX host, maps PermissionError to True and other OSError to False, and active_scan_status returns None both for dead process and unreadable JSON, so callers cannot distinguish dead from unknown."
-      }
+      },
+      "research_carry": "rn \"refactoring\" docs/design/*.md | head -40` -> docs/design/process-definition.md:38:| `refactoring` | `refactoring-producer`, file-memory and low-value-candidate promotions, `internal-intake` distinct refactors | `imported-refactoring` | empty | docs/design/process-definition.md:139:| `classify-indirect` | Classify work with indirect customer value | model \u00b7 route | `classify-indirect` | `s` | same assessment fields for refactoring/ktlo/operat\n- `cd /source && grep -rn \"fcntl\\|flock\\|lock\" src/sofa/quality.py | head -20; echo ----; grep -rn \"_atomic_write\\|_write_json\" src/sofa/quality.py | head -20` -> 127: \"package-lock.json\", \"yarn.lock\", \"pnpm-lock.yaml\", \"poetry.lock\", \"Cargo.lock\", 128: \"Pipfile.lock\", \"composer.lock\", 889: blocks = [] 891: blocks.append(f\"--- FILE {entry['path']} ({entry['lines']} nonblank lines) ---\\n{entry['text']}\") 892: return \"\\n\\n\".join(blocks) 1713: blocks = [] 1722: block = f\"--- FILE {path} ---\\n{text}\" 1723: if total + len(block) > max_chars: 1726: blocks.append(\n- `cd /source && PYTHONPATH=src timeout 60 python -m unittest tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records 2>&1 | tail -5` -> ---------------------------------------------------------------------- Ran 2 tests in 0.005s FAILED (errors=2)\n- `cd /source && PYTHONPATH=src timeout 60 python -m unittest tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records 2>&1 | head -40` -> EE ====================================================================== ERROR: test_scan_writes_an_active_scan_status_for_status_reporting (tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting) ---------------------------------------------------------------------- Traceback (most recent call last): File \"/source/tests/sofa/test_quality.py\", line 15\n- `cd /source && mkdir -p /home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-a9f8d0ceacd846278fa28d4bb492d605-0/sofa-opencode-v2/tmp/opencode/qtest && TMPDIR=/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-a9f8d0ceacd846278fa28d4bb492d605-0/sofa-opencode-v2/tmp/opencode/qtest PYTHONPATH=src timeout 60 python -m unittest tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records 2>&1 | tail -8` -> mkdir: cannot create directory '/home/vscode/devtools/state': Read-only file system\n- `cd /source && sed -n '265,285p;315,330p;525,540p;660,680p' docs/design/process-definition.md` -> If external intake is added later, sanitization is one step per item, not one per batch; batching belongs to the runner, intake is rate-limited per reporter with its own budget, and reporter-originated text and attachments keep the untrusted marker in every later step. ### 1b. External defect or enhancement processing \u2014 absent; internal intake runs ``` internal-intake (in internal-issues): separat\n- `cd /source && sed -n '1900,1930p;1960,2030p' src/sofa/quality.py` -> def _find_existing_quality_issue(store, title, description, location): from .planning import _similar, already_filed found = already_filed(store, title, description, location=location) if found: return found try: rows = store.list(status=\"open\") except Exception: try: rows = store.list() except Exception: rows = [] for row in rows or []: if row.get(\"status\", \"open\") != \"open\": continue labels = se\n- `cd /source && grep -rn \"quality-review\\|quality_review\\|q-refactoring\\|work_class.*refactoring\" tests/sofa/test_quality.py | head -30; echo ----; grep -rn \"classify-indirect\\|work_class\" config/process/*.yaml | head -30` -> 319: self.assertEqual(sofa[\"work_class\"], \"refactoring\") 320: self.assertEqual(sofa[\"origin\"][\"kind\"], \"quality-review\") 368: meta = {\"work_class\": \"refactoring\", \"intake_evidence\": evidence} 393: \"processes\": [\"quality-review-scan\"], \"note\": \"daily until next heatmap\"}, 395: processes = [\"code-quality-heatmap\", \"cross-cutting-review-scan\", \"quality-review-scan\"] 412: \"sofa:step:quality-review-sca\n- `cd /source && sed -n '1,120p' src/sofa/quality.py` -> \"\"\"Monthly smell scan, per-component quality scores and the human-readable heatmap report. The scan is project-relative by design: it identifies ownership units (\"components\") in the checked out repository, invokes the existing smell-mapping skills against bounded slices, and turns the returned observations into raw smell density plus a 0-100 score normalized against the active project's own compo\n- `cd /source && tmp=$(mktemp -d) 2>&1; echo \"dir=$tmp\"; git -C \"$tmp\" init -q 2>&1; echo \"rc=$?\"; rm -rf \"$tmp\" 2>/dev/null; python - <<'EOF'\nimport os, tempfile\nprint(\"cwd writable:\", os.access(\"/source\", os.W_OK))\ntry:\n    open(\"/tmp/sofa_probe\",\"w\").write(\"x\"); print(\"/tmp writable\")\nexcept Exception as e: print(\"tmp fail\", e)\nEOF` -> dir=/tmp/tmp.bU8ApmXiZi /git/hooks/: Read-only file system rc=1 cwd writable: False /tmp writable\n- `cd /source && mkdir -p /tmp/emptygit && GIT_TEMPLATE_DIR=/tmp/emptygit PYTHONPATH=src timeout 90 python -m unittest tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records 2>&1 | tail -8` -> File \"/usr/lib/python3.13/subprocess.py\", line 419, in check_call raise CalledProcessError(retcode, cmd) subprocess.CalledProcessError: Command '['git', '-C', '/tmp/tmprjji8ion/repo', 'init', '-q']' returned non-zero exit status 128. ---------------------------------------------------------------------- Ran 2 tests in 0.026s FAILED (errors=2)",
+      "disposition": "assessed",
+      "evidence": "Verified in /source/src/sofa/quality.py: _pid_alive (line 182) returns False for `type(pid) is not int or pid <= 0 or os.name != \"posix\"`; PermissionError -> True; other OSError -> False; ProcessLookupError -> False. active_scan_status (line 197) reads `_quality_root(repo) / SCAN_STATUS_FILE` (SCAN_STATUS_FILE = \"scan-status.json\", line 39), catches QualityError -> None, then returns None when `not _pid_alive(value.get(\"pid\"))`; dead PID and unreadable JSON both yield None. scan_project (line 1466+) writes status via `report()` on every progress tick; finish_status unlinks only when `current.get(\"pid\") == os.getpid()`; no lock or owner token present (grep for fcntl/flock found none in quality.py). Contrary to 'no atomic write': _write_json (line 227) delegates to _atomic_write (line 217), which uses tempfile.mkstemp + os.replace \u2014 writes are already atomic; missing piece is lock/owner token and liveness-state distinction. Reporter-observed and now source-verified: no owner token, no concurrency guard, ambiguous None, non-POSIX treated as dead, pid-only ownership. User-visible scan behavior and status output stay unchanged; this is internal coordination structure plus a clearer internal liveness result, so refactoring. Check sensor not rerun (sandbox /source read-only, git init fails: 'Read-only file system'); no behavioral reproduction run, only source read. Remaining unknown: exact caller expectations outside quality.py and whether `sofa status` needs the unknown state surfaced.",
+      "step_runs": [
+        "8d777d371550428aa911451101ba9941",
+        "5531cdf35700422d8c6d5d4680004d03"
+      ],
+      "last_step_run": "b98ce34a36264329a9e9e2e0e0b83ade",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-ctnnudw2ypnccq2t": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:active_scan_status\nObserved: A second scan can overwrite the first scan's status record; a stale file with a recycled PID is reported as active; malformed status JSON is indistinguishable from no active scan; on non-POSIX systems recorded scans always appear dead.\nExpected: Only the current owning scan is reported as active, concurrent scans do not silently overwrite one another, and stale/recycled PIDs or unreadable records are not mistaken for a live scan; unknown status is distinguishable from no scan.\nEvidence: `active_scan_status` reads a single `_quality_root(repo) / SCAN_STATUS_FILE` and returns the record when `_pid_alive(value.get(\"pid\"))` is true. `_pid_alive` rejects non-int or non-positive pids and returns False when `os.name != \"posix\"`; `active_scan_status` catches `QualityError` and returns None. Observation notes `scan_project` rewrites pid/message on every progress tick via `_write_json` with no lock or owner token, and the existing test only exercises one in-process scan.\nSuggested change: Extend the scan status record with an owner token and started timestamp, validate those alongside the PID, and either serialize status updates or use per-scan records; return an explicit unknown status for unreadable or incompatible records.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add tests with two simulated status writers, a stale/recycled-pid record, and a malformed status file, asserting the reader reports only the current owner and preserves an unknown/error distinction; run `tests/sofa/test_quality.py::QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting` and the new cases.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nScan status is stored in one shared `.sofa/quality/scan-status.json`, and `active_scan_status` treats any record with a live PID as the current scan. There is no owner token or lock, so concurrent on-demand and scheduled scans can overwrite each other's status, and a stale record whose PID was recycled can look live. Unreadable status JSON and non-POSIX hosts are also collapsed into 'no active scan'.\nFinding key: scan-status-owner-validation"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Original sofa-isdnjgfrgvxpi76s covers same item: same file src/sofa/quality.py, same symbols active_scan_status/_pid_alive/SCAN_STATUS_FILE/scan_project, same expected fix (owner token/scan id plus lock, live/dead/unknown liveness). Source verified: _pid_alive returns False on non-POSIX and type(pid) is not int; PermissionError -> True; active_scan_status returns None on QualityError and dead pid; scan_project rewrites status each tick, finish_status unlinks only by pid match, no token/lock. One detail from this item adds: writes already atomic via _write_json -> _atomic_write (mkstemp + os.replace), no lock or owner token. Multiple other open duplicates exist (sofa-v5cdt476u6l6dyqd, sofa-k5bsqnj6tcns6ufn, sofa-iiyy53i5ygksuvuz, sofa-pildrkfnv3llhamx, sofa-rb76bez6opwnfhzx, sofa-k2uvd4fd6epqczsj, sofa-4ii7tyaytlzcmhlq); all currently open, none closed in window.",
+        "compared": [
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-4ii7tyaytlzcmhlq",
+          "sofa-aabwnsxf7hogcq62",
+          "sofa-fvlilrxxnwlafhvz",
+          "sofa-iiyy53i5ygksuvuz",
+          "sofa-isdnjgfrgvxpi76s",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-nmsrhdktyeapmvz5",
+          "sofa-pildrkfnv3llhamx",
+          "sofa-rb76bez6opwnfhzx",
+          "sofa-v5cdt476u6l6dyqd"
+        ]
+      },
+      "duplicate_of": "sofa-b3guhaq7vbb6em5v"
     }
   },
-  "master_sha256": "cb6ca575f31f99c14f8139d26484e1446ea12a4f979db5aad56f3cb68e783bd7"
+  "master_sha256": "0adbf97b86215536549a9c53574123bfd310661cab81d86f71810d642583b39c",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
 }

@@ -1,10 +1,8 @@
 # Model-pool registry, read only through src/sofa/model_pools.py.
 #
-# Why one document: a pool decides which provider, endpoint and upstream model a
-# step's model id routes through. The model ids below are the alias strings the
-# SQLite ledger and planner-timing.json already carry, so a pool can be
-# retargeted without rewriting recorded history, and an undeclared id cannot be
-# used by accident.
+# Why one document: a pool decides which provider, endpoint and model a step
+# routes through. Model ids are the provider's real model names; a pool id must
+# match the model it calls so recorded requests never hide the served model.
 #
 # A null is 'not pinned in this repository yet', never 'free' or 'unlimited':
 # measured prices, ceilings and context windows come from the provider catalog.
@@ -28,37 +26,12 @@ providers:
     key_ref: env:OPENROUTER_API_KEY
 
 models:
-  strata:
-    provider: strata
-    upstream: strata
-    input_rate: null
-    output_rate: null
-    max_price: null
-    # equals scheduling.concurrency.per_provider.strata in the process profile;
-    # tests/sofa/test_concurrency_limit_single_source.py pins the match, so a
-    # change here without the same profile change fails the suite
-    max_parallel_requests: 4
-    context_tokens: null
-  deepseek/deepseek-v4.1-flash-1017:
+  subquadratic/subq-savant-1.5:
     provider: openrouter
-    # Kept as the historical planner/implementer alias carried by the ledger,
-    # planner-timing.json and project bindings; it now routes to DeepSeek V4.1
-    # Flash 1214.
-    upstream: deepseek/deepseek-v4.1-flash-1214
-    input_rate: null
-    output_rate: null
-    max_price: null
-    # equals the installed catalog's litellm_params.max_parallel_requests for
-    # this model_name; tests/sofa/test_concurrency_limit_single_source.py pins it
-    max_parallel_requests: 8
-    context_tokens: null
-  z-ai/glm-5.3-flash:
-    provider: openrouter
-    # Kept as the historical verifier alias carried by the ledger and
-    # planner-timing.json; it now routes to Subquadratic: SubQ Savant 1.5.
     upstream: subquadratic/subq-savant-1.5
-    input_rate: null
-    output_rate: null
+    # OpenRouter list price per token (USD / 1M: $0.05 input, $0.25 output).
+    input_rate: 5.0e-08
+    output_rate: 2.5e-07
     max_price: null
     # equals the installed catalog's litellm_params.max_parallel_requests for
     # this model_name; tests/sofa/test_concurrency_limit_single_source.py pins it
@@ -74,33 +47,31 @@ models:
     max_parallel_requests: 8
     context_tokens: null
 
-# The first member is the pool default. Members hold both providers so a pool
-# is never a single-vendor list.
+# The first member is the pool default.
 pools:
   classification:
-    - strata
-    - deepseek/deepseek-v4.1-flash-1017
+    - subquadratic/subq-savant-1.5
+    - deepseek/deepseek-v4.1-flash-1214
   decision:
-    - strata
-    - z-ai/glm-5.3-flash
+    - subquadratic/subq-savant-1.5
+    - deepseek/deepseek-v4.1-flash-1214
   implementation:
-    - deepseek/deepseek-v4.1-flash-1017
-    - z-ai/glm-5.3-flash
+    - deepseek/deepseek-v4.1-flash-1214
+    - subquadratic/subq-savant-1.5
   verification:
-    - z-ai/glm-5.3-flash
-    - strata
+    - subquadratic/subq-savant-1.5
+    - deepseek/deepseek-v4.1-flash-1214
 
 # Operator-tool pools. They are outside `pools` because the four workflow-role pools are pinned
 # as the project workflow contract; model_pools.pools() and resolve() expose both alongside them.
 planner_pool:
-  - deepseek/deepseek-v4.1-flash-1017
+  - deepseek/deepseek-v4.1-flash-1214
 assistant_pool:
   - deepseek/deepseek-v4.1-flash-1214
 
-# Retarget history for shared ledger ids. A model id stays stable in recorded requests while the
-# upstream model and billing provider behind it change; Provider spend matches the per-request
-# route rates so historical spend keeps the model that actually served it. `input_rate`/`output_rate`
-# are USD per token, the same scale the ledger route records.
+# Previous ledger route ids kept only for attributing already-recorded spend to
+# the provider and model that actually served it. New calls must never use
+# these names; they are not declared models and cannot be routed.
 model_history:
   strata:
     - provider: strata
@@ -115,3 +86,13 @@ model_history:
       upstream: subquadratic/subq-savant-1.5
       input_rate: 5.0e-08
       output_rate: 2.5e-07
+  z-ai/glm-5.3-flash:
+    - provider: openrouter
+      upstream: subquadratic/subq-savant-1.5
+      input_rate: 5.0e-08
+      output_rate: 2.5e-07
+  deepseek/deepseek-v4.1-flash-1017:
+    - provider: openrouter
+      upstream: deepseek/deepseek-v4.1-flash-1214
+      input_rate: 3.4e-08
+      output_rate: 6.0e-07

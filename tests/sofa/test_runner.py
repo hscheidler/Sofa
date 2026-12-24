@@ -1853,9 +1853,9 @@ class AccountingTests(unittest.TestCase):
         from sofa.project_config import project_models
         # Extra classifiers must be a zero-price `:free` OpenRouter route, and daily_requests may only name
         # those. The catalog ships no `:free` route now, so classifiers and daily_requests must be empty here.
-        models = dict(planner="local", providers={"openrouter": ["z-ai/glm-5.3-flash"]})
+        models = dict(planner="local", providers={"openrouter": ["subquadratic/subq-savant-1.5"]})
         self.assertEqual(project_models(Path("."), models), models)
-        for bad in ({"z-ai/glm-5.3-flash": 50}, {"other:free": 50}, ["x"]):
+        for bad in ({"subquadratic/subq-savant-1.5": 50}, {"other:free": 50}, ["x"]):
             with self.assertRaisesRegex(ValueError, "daily_requests"):
                 project_models(Path("."), {**models, "daily_requests": bad})
 

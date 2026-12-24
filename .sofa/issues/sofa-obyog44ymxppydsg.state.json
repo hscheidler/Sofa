@@ -1,15 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-obyog44ymxppydsg",
-  "rev": 1,
+  "rev": 11,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-23T10:56:27Z",
+  "updated": "2026-12-23T21:14:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +20,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "a4b7936362c7481edf25188371f64b230df0a317374d5032e098427849d25aed"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,8 +60,100 @@
         "command": "Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The quality scanner enumerates repository paths and then reads their contents for smell and review prompts. A repository can contain a tracked symlink pointing outside the checkout, so following such paths can expose host files to the model and to generated reports or issues. The scan should read only regular files whose resolved paths remain inside the repository."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 in /source.\n- src/sofa/quality.py `list_repo_files` (line 284) runs `git ls-tree -r --name-only -z HEAD` (line 288), discards file modes, returns path names filtered only by `_is_owned`. Consumers: `discover_components` (line 794), `scan_project` (line 1463), `run_project_review` (line 2118), `run_daily_review` (line 2184). Fallback `root.rglob(\"*\")` uses `path.is_file()` (line 296), which follows symlinks.\n- Contradicts item's \"no visible is_symlink check\": `_read_text` (line 301) already has `if full.is_symlink() or not full.is_file(): return None` at line 303. All read sites go through `_read_text`: `_chunk_files` (line 869), coverage (lines 1000, 1057), component size (line 1146), `_review_files_bundle` (line 1718).\n- Reproduced direct tracked symlink (temp repo, PYTHONPATH=/source/src): `git ls-tree -r HEAD` shows `120000 blob ... src/alpha/secret.py`; `quality.list_repo_files(repo)` returns `['src/alpha/a.py', 'src/alpha/secret.py', 'tests/test_a.py']`; `quality._read_text(repo, 'src/alpha/secret.py')` returns `None`; `_chunk_files` paths are `[['src/alpha/a.py', 'tests/test_a.py']]`. Direct symlink content is not read; only its path name is enumerated.\n- Reproduced missing containment check (parent directory swapped to symlink outside checkout, tracked path `src/alpha/a.py`): `quality._read_text(repo, 'src/alpha/a.py')` returns `'SECRET_VIA_PARENT_SYMLINK = 1\\n'`; `_chunk_files` includes it. `full.is_symlink()` is False and `full.is_file()` is True through the symlinked parent, and no `resolve()`/`realpath()` containment check exists (only `.resolve()` in quality.py is line 1596 for fire keys). So expected behavior \"regular files whose resolved real path is inside the scanned repository\" is not met, and `list_repo_files` does not skip mode 120000 entries as the expected behavior requires.\n- tests/sofa/test_quality.py has `ComponentDiscoveryTests` (line 74) and `QualityScanTests` (line 119), no symlink test (`grep -rn \"symlink\" tests/sofa/test_quality.py` found none). `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests` could not run in this sandbox: fixture `make_repo` -> `_git(repo, \"init\", \"-q\")` exited 1 because sandbox `GIT_DIR=/git` with read-only `/git/config`; environment failure, not code.\n- Direct evidence is verified by running Python snippets; test suite execution is not verified. The issue is a behavior-vs-contract defect (security input handling), not pure refactoring.",
+      "step_runs": [
+        "350f5126b4584f80bf4bd5b4a5583c7d",
+        "442ffe85db1746bcb3f17e10f0889021",
+        "107a2f61ed6e4f04b63a14769ba69d4f"
+      ],
+      "last_step_run": "0d4939d7716d41af9bcd0553a1cb95f4",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates rejected: sofa-vm4ds4rtfnopgnwv and sofa-g5zp56vv3fuvhpni bound file/read sizes, not containment; sofa-6vn7nlaagjjqy54v and sofa-ksbtta7yjnopyqp5 guard writes under .sofa/quality; sofa-yvns7sapbpjzy435 fixes runner test portability; sofa-hhmfun4annbutnst governs dirty-worktree provenance. No candidate addresses path containment in quality scanner reads. Source check: src/sofa/quality.py:list_repo_files runs `git ls-tree -r --name-only -z HEAD` and drops modes; fallback `root.rglob(\"*\")` uses `path.is_file()` which follows symlinks. `_read_text` at line 303 refuses direct `full.is_symlink()`, but has no resolved-path containment check (`is_relative_to`/`realpath` absent); only other `.resolve()` is line 1596 for fire key. Thus a symlinked parent directory can lead `_read_text` outside the repo, and list_repo_files does not filter git mode 120000. tests/sofa/test_quality.py has 0 `symlink` mentions.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-hhmfun4annbutnst",
+          "sofa-hz62kv76jn3sqg6r",
+          "sofa-iiyy53i5ygksuvuz",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-nar4kawcwipppmue",
+          "sofa-nmix7bzxpkzzfb4y",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-vm4ds4rtfnopgnwv",
+          "sofa-xgduwp66dfxbj64r",
+          "sofa-yvns7sapbpjzy435"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:list_repo_files/_chunk_files/_read_text",
+          "sensor": "Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.",
+          "expected": "Only regular files whose resolved real path is inside the scanned repository are read; symlink entries (git mode 120000) and other non-regular entries are skipped or rejected.",
+          "observed": "A tracked symlink such as `src/example.py -> /home/user/.ssh/id_rsa` or `-> /etc/passwd` is indistinguishable from a normal blob after `--name-only` enumeration and can be read as repository source.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The quality scanner enumerates repository paths and then reads their contents for smell and review prompts. A repository can contain a tracked symlink pointing outside the checkout, so following such paths can expose host files to the model and to generated reports or issues. The scan should read only regular files whose resolved paths remain inside the repository."
+        }
+      },
+      "research_carry": "- `cd /source && sed -n '275,330p' src/sofa/quality.py && echo ---- && grep -n \"list_repo_files\\|_read_text\\|_chunk_files\\|resolve()\\|is_symlink\\|is_relative_to\" src/sofa/quality.py` -> def _is_owned(path): return not _ignored(path) and PurePosixPath(path).suffix.lower() in OWNED_EXTENSIONS def _is_scannable(path): return _is_owned(path) def list_repo_files(repo): \"\"\"Tracked non-ignored files of the checkout, in stable POSIX order.\"\"\" try: raw = subprocess.check_output( [\"git\", \"-C\", str(repo), \"ls-tree\", \"-r\", \"--name-only\", \"-z\", \"HEAD\"], stderr=subprocess.DEVNULL, ) files = [e\n- `cd /source && grep -n \"class .*Tests\\|symlink\" tests/sofa/test_quality.py | head -50 && git log --oneline -3` -> 74:class ComponentDiscoveryTests(unittest.TestCase): 116:class QualityScanTests(unittest.TestCase): 295:class ReviewHookupTests(unittest.TestCase): 423:class QualityCliTests(unittest.TestCase): 494:class QualitySchedulingTests(unittest.TestCase): f80fa52 Save the live work-item store 6f45107 Open human gates for operator-judgment work 3cc8e12 Report active quality scans in status and reconcile REA\n- `cd /home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/a6121c2ea87584614d92c5087ec638d4 2>/dev/null || true\nTMP=$(mktemp -d)\nmkdir -p \"$TMP/repo/src/alpha\" \"$TMP/outside\"\necho 'SECRET = 1' > \"$TMP/outside/secret.py\"\ncd \"$TMP/repo\"\ngit init -q\nprintf 'x = 1\\n' > src/alpha/a.py\nprintf 'y = 2\\n' > tests_placeholder.py\ngit add src/alpha/a.py\ngit -c user.email=a@b -c user.name=a commit -q -m init\nrm -rf src/alpha && ln -s \"$TMP/outside\" src/alpha\nPYTHONPATH=/source/src python -c \"\nfrom sofa import quality\nprint('tracked:', quality.list_repo_files('$TMP/repo'))\nprint('read:', repr(quality._read_text('$TMP/repo', 'src/alpha/secret.py')))\nprint('chunks:', quality._chunk_files('$TMP/repo', ['src/alpha/secret.py']))\n\"\ncd /source && grep -n \"def _chunk_files\" -A 12 src/sofa/quality.py` -> /git/hooks/: Read-only file system fatal: Unable to create '/git/index.lock': Read-only file system fatal: Unable to create '/git/index.lock': Read-only file system tracked: ['config/gateway/strata.yaml', 'config/models/models.yaml', 'config/operator.example.yaml', 'config/process/estimate-bands.yaml', 'config/process/priority.yaml', 'config/process/process.mvp.yaml', 'config/process/process.sofa.",
+      "assessment": {
+        "basis": "> Work class: defect, not refactoring. > Expected behavior requires regular files whose resolved path stays inside repo; direct symlink is skipped by _read_text, but resolved-path containment is absent and parent symlink reads outside repo. > Impact: wrong-result. Host file contents can enter model prompts/reports. > Likelihood: regular. Multiple read call sites; condition triggers whenever tracked path resolves through symlinked parent. > Severity: major. Primary scanning use case produces wrong/exposed input; no b-tree corruption; not universal normal use. Confirmed: multiple caller sites (list_repo_files consumers, _read_text callers). Boundary: not critical because no data corruption and trigger requires symlink setup. Not minor because blast radius is host data exposure. > Risk: high. Thin/missing symlink test coverage; change touches path enumeration and multiple read paths. Rollback: readily reversible code revert. > Cost: s. <=3 touchpoints: src/sofa/quality.py list_repo_files/_read_text, tests/sofa/test_quality.py; no API or test rewrite. > Priority: normal. Real security benefit, small fix, no currently blocked workflow. Not urgent (not critical), not high (no blocked primary workflow), not low (security exposure across multiple callers).",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "measurement": "> null\n\n> Evidence:\n> - src/sofa/quality.py `list_repo_files` runs `git ls-tree -r --name-only -z HEAD`, discards modes, filters only `_is_owned`; fallback `root.rglob(\"*\")` uses `path.is_file()` which follows symlinks.\n> - src/sofa/quality.py `_read_text` already checks `if full.is_symlink() or not full.is_file(): return None`; reporter's \"no visible is_symlink\" claim is contradicted.\n> - `_read_text` has no resolved-path containment check; only `.resolve()` in quality.py is for fire keys.\n> - Direct tracked symlink was not read in reproduction; path was enumerated.\n> - Parent-directory symlink reproduction returned outside content `'SECRET_VIA_PARENT_SYMLINK = 1\\n'` via `_read_text` and included path in `_chunk_files`.\n> - All read sites route through `_read_text`: `_chunk_files`, coverage paths, component size, `_review_files_bundle`.\n> - `tests/sofa/test_quality.py` has `ComponentDiscoveryTests` and `QualityScanTests`, no `symlink` mentions.\n> - `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests` could not run: sandbox `GIT_DIR=/git` with read-only `/git/config` caused fixture `make_repo` git init failure. Direct Python reproductions succeeded.\n\n> Criteria applied:\n> - Severity major: primary use case wrong-result-producing; multiple caller-site pattern; no documented workaround established.\n> - Risk high: existing coverage around changed behavior is thin or missing.\n> - Cost s: <=3 touchpoints, no test rewrite, no API change.\n> - Priority normal: documented security benefit, small effort, high but localized risk.\n\n> Open questions:\n> - Whether all external consumers treat `list_repo_files` output as safe paths; evidence shows `discover_components`, `scan_project`, `run_project_review`, `run_daily_review` consume it.\n> - Test command remains unrun due sandbox git environment.\n\n> Coverage:\n> - Read: `src/sofa/quality.py` around `list_repo_files`, `_read_text`, `_chunk_files`, read-site grep; `tests/sofa/test_quality.py` class/test grep; prior reproduction outputs.\n> - Not run: full unit test suite; blocked by sandbox `GIT_DIR=/git` read-only `/git/config`.\n> - Not checked: git history beyond supplied metadata; no need for classification.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "> Revert the code change in src/sofa/quality.py; no schema, migration, or persisted state changes. > Existing tests and scans continue with prior behavior. > Evidence: change is local Python logic and test addition.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Security containment defect in repository scanning; fix prevents host files being read into model prompts and generated reports. Expected benefit exceeds measured overhead floor ($0.02755 median per completed item)."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Only regular files whose resolved real path is inside the scanned repository are read; symlink entries (git mode 120000) and other non-regular entries are skipped or rejected.\",\"location\":\"src/sofa/quality.py:list_repo_files/_chunk_files/_read_text\",\"observed\":\"A tracked symlink such as `src/example.py -> /home/user/.ssh/id_rsa` or `-> /etc/passwd` is indistinguishable from a normal blob after `--name-only` enumeration and can be read as repository source.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The quality scanner enumerates repository paths and then reads their contents for smell and review prompts. A repository can contain a tracked symlink pointing outside the checkout, so following such paths can expose host files to the model and to generated reports or issues. The scan should read only regular files whose resolved paths remain inside the repository.\",\"sensor\":\"Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.",
+          "expected": "Only regular files whose resolved real path is inside the scanned repository are read; symlink entries (git mode 120000) and other non-regular entries are skipped or rejected. (observed: A tracked symlink such as `src/example.py -> /home/user/.ssh/id_rsa` or `-> /etc/passwd` is indistinguishable from a normal blob after `--name-only` enumeration and can be read as repository source.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Reject tracked symlinks before reading repository text into quality prompts",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component quality \u00b7 function level\nLocation: src/sofa/quality.py:list_repo_files/_chunk_files/_read_text\nObserved: A tracked symlink such as `src/example.py -> /home/user/.ssh/id_rsa` or `-> /etc/passwd` is indistinguishable from a normal blob after `--name-only` enumeration and can be read as repository source.\nExpected: Only regular files whose resolved real path is inside the scanned repository are read; symlink entries (git mode 120000) and other non-regular entries are skipped or rejected.\nEvidence: `list_repo_files` runs `git ls-tree -r --name-only -z HEAD` and returns only path names, discarding file modes; downstream `_chunk_files` calls `_read_text(repo, path)` for those names. The observed read path only detects binary content via `b\"\\0\" in raw[:4096]` and has no visible `is_symlink`/`resolve()` containment check.\nSuggested change: Use `git ls-tree -r -z --long` or `--format` to capture file modes and skip mode `120000`, and additionally verify with `lstat()`/`realpath()` that each path is a regular file contained under `Path(repo).resolve()` before opening it.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe quality scanner enumerates repository paths and then reads their contents for smell and review prompts. A repository can contain a tracked symlink pointing outside the checkout, so following such paths can expose host files to the model and to generated reports or issues. The scan should read only regular files whose resolved paths remain inside the repository.\nFinding key: quality-tracked-symlink-read\n\nPinned intake evidence: {\"expected\":\"Only regular files whose resolved real path is inside the scanned repository are read; symlink entries (git mode 120000) and other non-regular entries are skipped or rejected.\",\"location\":\"src/sofa/quality.py:list_repo_files/_chunk_files/_read_text\",\"observed\":\"A tracked symlink such as `src/example.py -> /home/user/.ssh/id_rsa` or `-> /etc/passwd` is indistinguishable from a normal blob after `--name-only` enumeration and can be read as repository source.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The quality scanner enumerates repository paths and then reads their contents for smell and review prompts. A repository can contain a tracked symlink pointing outside the checkout, so following such paths can expose host files to the model and to generated reports or issues. The scan should read only regular files whose resolved paths remain inside the repository.\",\"sensor\":\"Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-8a283eafe9a69d55feb56664e56a2f8e"
+      ]
     }
   },
-  "master_sha256": "3cef904cfdc31817e885826e8f42dd9eb546cef765af148ba5ac83d2799ad4b6"
+  "master_sha256": "3cef904cfdc31817e885826e8f42dd9eb546cef765af148ba5ac83d2799ad4b6",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
 }

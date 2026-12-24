@@ -1,19 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
-  "rev": 10,
-  "status": "open",
+  "rev": 26,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:task-sofa-f1b3f24a98e3c7d6b677b85ca7785d90"
   ],
-  "updated": "2026-12-23T03:11:44Z",
-  "closed": null,
+  "updated": "2026-12-23T23:48:47Z",
+  "closed": {
+    "at": "2026-12-23T23:48:47Z",
+    "reason": "Grouped into sofa-fc582b0f166cd24a869f927c0b3b486b: Both tasks edit Worker.git at src/sofa/implement.py:662 (empty-argv guard and spawn-exception normalization in same method). sofa-f1b3f24a changes the same function's refusal paths and tests in tests/sofa/test_implement.py; one guard/refusal implementation satisfies both. Other candidates touch different methods (collectors :975-1053, forge_token, model_turn, inventory, dashboard)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -22,7 +22,7 @@
       "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/implement.py:600 signature accepts zero args; :604 indexes args[0] inside Refused, so Refused is never constructed. Confirmed src/diwan/__init__.py:14 Refused(RuntimeError) and `except Refused` at implement.py:580,730,747,812,852,864 and promote.py:487,492,505,509,560. Runner unit run at base b0ad433f: 790 passed, 1 error `IndexError: tuple index out of range` in test_zero_arg_git_raises_refused; ruff and mypy both exit 0, so the mismatch is invisible to lint/types. Likelihood rare: every visible call site passes args (implement.py:613-619,654,661-662,724-725,834-835,851,863,884-888,1112-1174; promote.py:113-116,271,381,486-520,559); trigger is a future caller. No guard exists (`grep args[0]` in src/ finds only implement.py:604 and storage.py:51).",
+        "basis": "src/sofa/implement.py:600 `def git(self, cwd, *args)` accepts zero args; :604 `raise Refused(\"git %s exited %s: %s\" % (args[0], ...))` indexes args[0] inside the format expression, so Refused is never constructed and IndexError escapes. Confirmed src/diwan/__init__.py:14 `class Refused(RuntimeError)` and `except Refused` handlers at implement.py:489,580,730,747,812,852,864,1048,1116,1328,1384 and promote.py:487,492,505,509,560. Runner observation: minimal scenario `Worker.git(cwd)` with bare git exits 1 (usage on stderr), reaches the raise, and raises `IndexError: tuple index out of range`; repeats every run; reproduction status reproduced via tests/sofa/test_worker_git_no_args.py. Likelihood rare: every visible call site passes args (implement.py:613-619,654,661-662,724-725,834-835,851,863,884-888,1112-1174; promote.py:113-116,271,381,486-520,559); trigger is a future caller. No guard exists. Severity minor: diagnostics defect (wrong traceback, never-produced message), workaround exists, localized blast radius, no wrong results. Priority normal: operations class default normal (priority vocabulary overrides), indirect diagnostic value, small cost. work_class operations: product is the factory's own diagnostic/refusal behavior, not a customer-facing defect. Cost band s: two hunks in src/sofa/implement.py (empty-args guard before subprocess.run, argv-join message build) plus tests in tests/sofa/test_implement.py; \u22643 touchpoints, no API change, no test rewrite. Change risk low: one function, two local hunks, no public API change, existing Refused contract and 200-char excerpt preserved. Reversibility: revert the two hunks and delete the added tests; no data, ledger, or on-disk state written. Rejected reading: classifying as a general spawn/timeout hardening (that is a separate item sofa-aef01ca09f79768c78096fe5810c5966); this item is solely the zero-arg IndexError guard. performance_only false: no performance claim; measurement null. scope_changes_cost false: no new behavior beyond refusal contract.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -33,14 +33,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the two edited hunks in src/sofa/implement.py (the empty-args guard and the message build) and delete GitNoArgsTests; no data, ledger or on-disk state is written by this change.",
+        "rollback": "Revert the two edited hunks in src/sofa/implement.py (empty-args guard and argv-join message build) and delete the added zero-arg tests; no data, ledger or on-disk state is written by this change.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
         "value": "zero-argument Worker.git fails as Refused with cwd and \"no command\" instead of an IndexError from inside the Refused format expression"
       },
       "pool": "chufu",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_implement.py::GitNoArgsTests.test_zero_arg_git_is_refused",
@@ -62,6 +62,20 @@
           "expected": "Non-zero exit with arguments keeps its existing `Refused` shape and message facts.",
           "id": "c3-present-args-unchanged",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Construct Worker with PATH lacking git and call worker().git(repo, \"rev-parse\", \"HEAD\"); assert Refused is raised with reason naming spawn failure and the git binary, not an OSError, not an empty-argv refusal.",
+          "expected": "Refused raised; str(exc) contains 'git: spawn' and the argv[0] command and 'ENOENT' or 'missing binary'; no OSError escapes.",
+          "id": "810c5966-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Construct Worker with PATH lacking git and call worker().test_inventory(tmp_tree); assert the wide OSError catch is reached as a Refused, and the returned sentinel is [] plus a log record naming spawn.",
+          "expected": "test_inventory returns []; log callable received a record whose event names git spawn failure and the reason; no traceback raised.",
+          "id": "810c5966-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -70,8 +84,11 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/implement.py",
+        "tests/sofa/test_implement.py"
+      ],
+      "next_step": "define-done",
       "released_by": "b5beb8a7f3754ff08119dc6db8220e2b",
       "approval_required": false,
       "source": {
@@ -106,11 +123,69 @@
         ]
       },
       "step_runs": [
-        "240255c7dcd84f9ab3ee21b34c8b0e84"
+        "240255c7dcd84f9ab3ee21b34c8b0e84",
+        "3b3f24f664824719accd7879dcf22362",
+        "00ddd8f57922431ca51993365ff4a5ac"
       ],
-      "last_step_run": "437822948bf142c2bc112725f1c14b76"
+      "last_step_run": "7263c72d44f846d281207f5279fe252a",
+      "grouped_tasks": [
+        {
+          "id": "sofa-aef01ca09f79768c78096fe5810c5966",
+          "title": "Make Worker.git report a spawn failure as Refused, not an escaping OSError",
+          "description": "src/sofa/implement.py:660-667 Worker.git calls subprocess.run([\"git\",...]) unwrapped, no timeout. Missing git binary raises OSError/ENOENT past every `except Refused` call site; a hung git blocks with no timeout and no SubprocessError. Decide at the helper whether to catch the spawn failure and re-raise as Refused with a reason naming 'spawn' and the binary, leaving argv-refusal (:662) and exit-refusal (:666) intact; a lazy per-Worker `git --version` probe may classify, but state its cost (one extra subprocess per Worker, not per call). Do not widen the catch in a caller for this.",
+          "parent": "sofa-wop32zb54sngsuhs",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Construct Worker with PATH lacking git and call worker().git(repo, \"rev-parse\", \"HEAD\"); assert Refused is raised with reason naming spawn failure and the git binary, not an OSError, not an empty-argv refusal.",
+              "expected": "Refused raised; str(exc) contains 'git: spawn' and the argv[0] command and 'ENOENT' or 'missing binary'; no OSError escapes.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Construct Worker with PATH lacking git and call worker().test_inventory(tmp_tree); assert the wide OSError catch is reached as a Refused, and the returned sentinel is [] plus a log record naming spawn.",
+              "expected": "test_inventory returns []; log callable received a record whose event names git spawn failure and the reason; no traceback raised.",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ":661-662 Refused only on empty argv; :663-664 subprocess.run unwrapped with no timeout; :666 Refused on nonzero returncode; inventory metadata blame: subprocess.run body from a3162cc. Missing: no executed fault injection.",
+            "change_risk": "medium",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ":663-664 no timeout argument; :975 sentinel path only reached for a completed nonzero-exit git, not for spawn failure.",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ":662 argv guard lands first from 6bff4a12, so dropping the version probe restores prior state without caller change; no data touched.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "A helper-level failure-class label makes every git degrade path attributable to a spawn failure, not only the collectors that say so."
+          },
+          "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7"
+        }
+      ],
+      "grouping": {
+        "evidence": "Same helper src/sofa/implement.py Worker.git refusal path: zero-arg guard before subprocess.run, spawn-failure catch to Refused; tests/sofa/test_implement.py covers both. Other candidates touch unrelated implement.py areas.",
+        "members": [
+          "sofa-aef01ca09f79768c78096fe5810c5966"
+        ],
+        "run": "19fd7ff6bc9e48d5ac66644ac9ec1e9c"
+      },
+      "research_carry": "- `sed -n '596,612p' src/sofa/implement.py; echo ---; sed -n '1,30p' src/diwan/__init__.py; echo ---; grep -rn \"def git(\" src/sofa/implement.py; grep -rn \"\\.git(\" src/sofa/ | head -25; echo ---; grep -rn \"GitNoArgs\\|zero_arg\\|test_zero_arg\" tests/sofa/test_implement.py tests/sofa/test_worker_git_no_args.py 2>/dev/null | head -20` -> self.log(\"implement.trace_failed\", run=run, error=str(exc)) self.ledger.published(run) # --- git and checks ------------------------------------------------------------------ def git(self, cwd, *args): p = subprocess.run([\"git\", \"-c\", \"core.hooksPath=/dev/null\", \"-c\", \"commit.gpgSign=false\", \"-C\", str(cwd), *args], capture_output=True, text=True, errors=\"replace\") if p.returncode: raise Refused(\"g\n- `sed -n '640,670p' src/sofa/implement.py; echo ---; grep -n \"subprocess.run\\|SubprocessError\\|ENOENT\\|spawn\" src/sofa/implement.py | head -20; echo ---; wc -l tests/sofa/test_implement.py; grep -c \"def test\" tests/sofa/test_implement.py; echo ---; git rev-parse --verify --quiet origin/sofa/task-sofa-f1b3f24a98e3c7d6b677b85ca7785d90; echo \"branch-rc=$?\"` -> existing = {} for edit in edits: path = safe_path(edit[\"path\"]) fp = tree / path if path not in existing: existing[path] = fp.read_text(encoding=\"utf-8\") if fp.is_file() and not fp.is_symlink() else None updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits, allow_ambiguous=allow_ambiguous) for path in {safe_path(e[\"path\"]) for e in edits}: fp = tree / path fp.parent.mk",
+      "disposition": "assessed",
+      "grouped_into": "sofa-fc582b0f166cd24a869f927c0b3b486b"
     }
   },
   "acceptance_criteria": "Test declares a Worker (repo/state in a temp dir, FakeStore) and calls `Worker.git(tempdir)` with zero command args inside `assertRaises(Refused)`; it also patches `sofa.implement.subprocess.run` and asserts the mock was never called. -> `Refused` is raised, `IndexError` is not, and no git subprocess is spawned.\nSame zero-arg call; assert the `Refused` message contains the cwd string and the words \"no command\", and does not contain \"tuple index\". -> Refusal text names the cwd and states git received no command, so a caller's `except Refused` report stays actionable.\nCall `Worker.git(tempdir, \"rev-parse\", \"no-such-ref\")` in a temp dir and `assertRaisesRegex(Refused, \"git\")`; assert the message still carries the exit code and a stderr excerpt. -> Non-zero exit with arguments keeps its existing `Refused` shape and message facts.",
-  "master_sha256": "3dca32588db7ccaf3ac1b1b02cfa13989f3ed3aa519a4b7dfc0af96f63aca422"
+  "master_sha256": "f16d7167e6f4590cdae1f4f3c942cfb68e17bfcfd4e5fbc9636a9226e8fa7f5d",
+  "notes": "Sofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step operations-planning.classify exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done"
 }

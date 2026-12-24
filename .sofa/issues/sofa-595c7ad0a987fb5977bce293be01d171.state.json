@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "sofa-595c7ad0a987fb5977bce293be01d171",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-595c7ad0a987fb5977bce293be01d171",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T15:14:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5b0684c71cc94fd3ac8f3a215c7c0f20",
+      "parent": "sofa-655bgcrfbupbshrp",
+      "base": "e7efaa2122bc721f5bf82e3d0d0cda22d33e3afe",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Reporter asks for line-numbered excerpts and an anchor index for review/verify context. Confirmed in code: src/sofa/delivery.py `Delivery._advance` sets `context[\"sources\"]` from `git(tree, \"cat-file\", \"blob\", blobs[p][1])` and `context[\"base_sources\"] = source_bodies(...)`, raw unnumbered text; no anchor_index or source_excerpts key exists. src/sofa/research.py line 33 defines `\"name\": \"inspect_source\"` as the only research tool (dispatch at `if function.get(\"name\") != \"inspect_source\"`), so review/verify has no bounded anchor tool. This is a new capability (not a bug: no expected behavior is violated) and not `ktlo` (not a dependency/CVE/upstream contract). Retrospective memories consistently cite line counting and exact-substring matching as dominant cost; this is a documented benefit to a supported workflow, not a performance-only change. Severity: impact degraded (work is slower but still completable by hand), likelihood always in review/verify turns -> minor-to-major boundary; chose minor because no primary workflow is broken and a manual workaround exists. Risk: additive context keys and a new tool touch delivery, research and possibly implement/prompts plus tests; design itself notes private tests may pin context shape; reversibility readily-reversible (additive fields, no persistent format). Cost l: several components, test extensions/rewrite likely, API-compatible additions. Priority normal: useful workflow improvement with no blocked workflow; not backlog because it is not performance-only and has identified recurring beneficiaries.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "always",
+        "measurement": "ledger-median-completed-item median_cost_usd 0.038614, median_requests 19, sample_items 1113",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Expected benefit clearly exceeds the small median-item overhead floor: ~49 retrospective memories cite this friction; change spans delivery/research/prompts/tests and is classified normal priority.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the additive context keys (`anchor_index`, `source_excerpts`) and the new read-only tool registration; raw `sources` stays unchanged so prior behavior restores by removing the new keys and tool allowlist entry. No data migration or persistent format involved.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Review/verify runs get numbered source excerpts, an anchor index and one bounded anchor request instead of manual line counting and substring hunting. No runtime hot-path cost."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/research.py inspect tool dispatch and new read_source_anchor handler; src/sofa/research.py CAP and truncation helpers",
+          "check": "New unit test in tests/sofa/test_research.py calls research.inspect with function name `read_source_anchor` (and with `inspect_source`) to request (a) an indexed path/range, (b) a path outside the supplied/cited/guard set, (c) an absolute or `..` path, and (d) a range over the output cap. Run with `PYTHONPATH=src python3 -m unittest tests.sofa.test_research`.",
+          "expected": "Exit 0; allowed request returns `{path,start,end,text,numbered_text,sha256}` with text matching the pinned blob and a correct sha256; disallowed paths return explicit Refused/error naming allowed anchors and never read the filesystem; oversized range is truncated with the existing explicit marker.",
+          "id": "C2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-655bgcrfbupbshrp",
+          "parent-child"
+        ],
+        [
+          "sofa-9920bacb0482d2f97032e9a60a73fddd",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/research.py inspect",
+        "src/sofa/research.py inspect_source",
+        "src/sofa/research.py CAP",
+        "tests/sofa/test_research.py"
+      ],
+      "next_step": "referee",
+      "released_by": "5b0684c71cc94fd3ac8f3a215c7c0f20",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for add bounded read_source_anchor research tool? rollback: revert the additive context keys (`anchor_index`, `source_excerpts`) and the new read-only tool registration; raw `sources` stays unchanged so prior behavior restores by removing the new keys and tool allowlist entry. no data migration or persistent format involved."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Add bounded read_source_anchor research tool? Rollback: Revert the additive context keys (`anchor_index`, `source_excerpts`) and the new read-only tool registration; raw `sources` stays unchanged so prior behavior restores by removing the new keys and tool allowlist entry. No data migration or persistent format involved.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "New unit test in tests/sofa/test_research.py calls research.inspect with function name `read_source_anchor` (and with `inspect_source`) to request (a) an indexed path/range, (b) a path outside the supplied/cited/guard set, (c) an absolute or `..` path, and (d) a range over the output cap. Run with `PYTHONPATH=src python3 -m unittest tests.sofa.test_research`. -> Exit 0; allowed request returns `{path,start,end,text,numbered_text,sha256}` with text matching the pinned blob and a correct sha256; disallowed paths return explicit Refused/error naming allowed anchors and never read the filesystem; oversized range is truncated with the existing explicit marker.",
+  "master_sha256": "975698e1346b95ecc298594ec85fd289d198031a4b14fa4c310f7305dd5a18b7"
+}

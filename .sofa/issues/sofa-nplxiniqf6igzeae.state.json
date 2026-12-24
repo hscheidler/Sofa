@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-nplxiniqf6igzeae",
-  "rev": 2,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T10:34:54Z",
-  "closed": null,
+  "updated": "2026-12-23T17:42:14Z",
+  "closed": {
+    "at": "2026-12-23T17:42:14Z",
+    "reason": "Duplicate of sofa-rabfciijpttqvdtk: Both items same root problem, same component, same fix. Item: _load_history injects `snapshot[\"_snapshot_path\"] = path.name`; _strip_private removes `_`-prefixed keys later; ask return path separately, remove injection and _strip_private. Candidate sofa-rabfciijpttqvdtk: same _load_history/_strip_private injection in src/sofa/quality.py; expected path metadata alongside, not inside, snapshot; same suggested change (return pair/HistoryEntry, delete _strip_private). Verified source: src/sofa/quality.py:_load_history at `snapshot[\"_snapshot_path\"] = path.name`, _strip_private, scan_project calls lines 1503-1504. No tests reference these symbols. One fix resolves both; only differing detail is stated impact scenario (report/HTML re-serialization vs on-disk equality), not distinct work."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,9 +61,42 @@
         "command": "Unit test that _load_history returns entries whose snapshot equals the file JSON and whose source path is exposed separately; assert no key starting with '_' appears in snapshots passed to render/statistics.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_load_history mutates each snapshot dict loaded from disk by adding a private `_snapshot_path` key, and `_strip_private` exists solely to remove injected keys later. This breaks the invariant that a loaded snapshot matches persisted history and mixes transport metadata with domain data. Return the source path alongside the snapshot instead of mutating the snapshot."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/quality.py:_load_history injects synthetic key: `snapshot[\"_snapshot_path\"] = path.name` after `_read_json(path)`. Injected key is never read; `_snapshot_path` appears only at that assignment. `_strip_private` (src/sofa/quality.py:1446) exists only to remove `_`-prefixed keys, called at scan_project lines 1503-1504 on `_previous_snapshot` result and every history item. `_previous_snapshot` returns `history[-1]` from `_load_history`, so `previous` also carries the private key until stripped. Consumers currently strip before `render_report`, and `_save_snapshot`/`statistics_for_review` use fresh/latest snapshot, so no existing user-visible output changes; this is internal representation cleanup, not an observed external behavior contract violation. Tests in tests/sofa/test_quality.py cover scan/report/trends (`test_scan_scores_components_relative_to_the_project`, `test_changes_and_trends_appear_after_three_snapshots`) but none call `_load_history` or assert absence of `_` keys. No test run performed; source inspection only.",
+      "step_runs": [
+        "ccb2511a667a43dc9e407081d5014720",
+        "017b9efac2b849b1bdf38496b7e42150"
+      ],
+      "last_step_run": "ffd0c1f94b174b3abed1fae9551d8309",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Both items same root problem, same component, same fix. Item: _load_history injects `snapshot[\"_snapshot_path\"] = path.name`; _strip_private removes `_`-prefixed keys later; ask return path separately, remove injection and _strip_private. Candidate sofa-rabfciijpttqvdtk: same _load_history/_strip_private injection in src/sofa/quality.py; expected path metadata alongside, not inside, snapshot; same suggested change (return pair/HistoryEntry, delete _strip_private). Verified source: src/sofa/quality.py:_load_history at `snapshot[\"_snapshot_path\"] = path.name`, _strip_private, scan_project calls lines 1503-1504. No tests reference these symbols. One fix resolves both; only differing detail is stated impact scenario (report/HTML re-serialization vs on-disk equality), not distinct work.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-dhynymvehitbmdrc",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-hhmfun4annbutnst",
+          "sofa-jtubtq6x6ehzbiqj",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-x3tsjvaiyddffqzk"
+        ]
+      },
+      "duplicate_of": "sofa-rabfciijpttqvdtk"
     }
   },
-  "master_sha256": "05efe7bef194fb813006fab805c15af215f462afc125df72e38be840e3fcbe46",
+  "master_sha256": "6520228b54d27b7dc015a7df46927c6b30975e8f830be7bedbebef857d90bdfe",
   "notes": "Re-observed by quality daily review (review-data-durability) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component quality \u00b7 class level\nLocation: src/sofa/quality.py:_load_history\nObserved: Snapshots loaded from `.sofa/quality/heatmaps` are contaminated with `_snapshot_path`; any consumer or writer path that forgets `_strip_private` can persist that key into immutable history or expose it through report generation.\nExpected: Loaded snapshot documents remain unmodified schema data; the source path is carried in a separate wrapper or local variable, and persisted JSON contains only declared snapshot fields.\nEvidence: Recorded smell evidence: `_load_history` mutates each snapshot dict loaded from disk by setting `snapshot[\"_snapshot_path\"] = path.name`, and `_strip_private` exists solely to remove keys starting with `_` later.\nSuggested change: Replace mutation with a wrapper such as `(snapshot, path)` or a non-mutating copy; remove `_strip_private` reliance and validate that persisted snapshot dicts contain only schema keys.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a round-trip test that loads history, passes the snapshot through the normal snapshot writer, and asserts no key starts with `_` and that the serialized document equals the original JSON; also assert `_snapshot_path` never appears in rendered report text.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nHistory loading mutates the persisted snapshot dict by adding private metadata, then relies on a separate `_strip_private` pass before writing. This couples transport metadata to the durable JSON format and risks leaking synthetic keys into heatmap files or report output.\nFinding key: quality-snapshot-private-path-injection"
 }

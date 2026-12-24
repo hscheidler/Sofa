@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-6d681dea171b3da58eb0c4225cb37978",
-  "rev": 109,
+  "rev": 113,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-6d681dea171b3da58eb0c4225cb37978",
-    "sofa:deferred:implement.implement:2"
+    "sofa:deferred:implement.implement:2",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-20T04:00:08Z",
+  "updated": "2026-12-24T02:26:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -99,7 +101,7 @@
         "config/gateway/strata.yaml (price_floors read-only)",
         "tests/sofa/test_report_protection.py:1-40 (style reference)"
       ],
-      "next_step": "referee",
+      "next_step": "protect-tests",
       "released_by": "1f84b91217404365b03261df0b15ee8e",
       "approval_required": false,
       "impl": {
@@ -1377,6 +1379,17 @@
             "allowed_paths": [],
             "request": "Correction limit 2 reached: guard proof failed: C3 routing cap stays at or above the declared rate and strictly above the price_floors list price, so routing is capped but never blocked (test_cap_above_rate_and_floor, config/gateway/strata.yaml): the suite failed, but not on the guard's own case",
             "at": "2026-12-16T00:07:40Z"
+          },
+          {
+            "round": 2,
+            "kind": "guard_repair_stalled",
+            "decision": "retry",
+            "root_cause": "Criterion C5 has no executed guard proof. C5 is the full unfiltered unit-suite check tied to config/process/process.sofa.yaml:333, but the recorded guard proofs cover only C1, C2, C3, C4 and C7. The existing guard case tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite already pins the exact LINT/TYPES/UNIT lines (C4 evidence), so C5 can be proved mechanically by mutating the unit-tests entry and showing that assertion fails; no product decision or extra path is needed.",
+            "instruction": "At protect-tests, leave existing tests and the C1/C2/C3/C4/C7 proofs unchanged, and add an executed guard proof for C5 using tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite: mutate the unit-tests entry in config/process/process.sofa.yaml (the `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` check) by altering or removing the `-p 'test_*.py'` argument so the case fails, revert cleanly, record the mutation proof for C5, and re-run the full unfiltered suite plus test_gateway_admin, test_model_timing and test_gateway_context to confirm head is green.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Guard/test repair made no progress for sofa-6d681dea171b3da58eb0c4225cb37978; a human must decide. Resume cursor: protect-tests. Last failure: criterion C5 has no executed guard proof",
+            "at": "2026-12-24T01:25:57Z"
           }
         ],
         "test_inventory_revision": "39a9c32b063f54e5e08f61ae2b26afb32e517159",
@@ -1594,11 +1607,11 @@
         "referee_questions": [
           "guard_repair_stalled | protect-tests | guard/test repair made no progress for sofa-6d681dea171b3da58eb0c4225cb37978; a human must decide. resume cursor: protect-tests. last failure: criterion c5 has no executed guard proof"
         ],
-        "referee_request": {
-          "kind": "guard_repair_stalled",
-          "reason": "Guard/test repair made no progress for sofa-6d681dea171b3da58eb0c4225cb37978; a human must decide. Resume cursor: protect-tests. Last failure: criterion C5 has no executed guard proof",
-          "resume": "protect-tests",
-          "round": 2
+        "referee_directive": {
+          "root_cause": "Criterion C5 has no executed guard proof. C5 is the full unfiltered unit-suite check tied to config/process/process.sofa.yaml:333, but the recorded guard proofs cover only C1, C2, C3, C4 and C7. The existing guard case tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite already pins the exact LINT/TYPES/UNIT lines (C4 evidence), so C5 can be proved mechanically by mutating the unit-tests entry and showing that assertion fails; no product decision or extra path is needed.",
+          "instruction": "At protect-tests, leave existing tests and the C1/C2/C3/C4/C7 proofs unchanged, and add an executed guard proof for C5 using tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite: mutate the unit-tests entry in config/process/process.sofa.yaml (the `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` check) by altering or removing the `-p 'test_*.py'` argument so the case fails, revert cleanly, record the mutation proof for C5, and re-run the full unfiltered suite plus test_gateway_admin, test_model_timing and test_gateway_context to confirm head is green.",
+          "decision": "retry",
+          "paths": []
         }
       },
       "remediation": {

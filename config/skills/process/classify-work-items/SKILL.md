@@ -81,6 +81,18 @@ and report a configuration error instead of choosing.
    path is not in itself proof of irreversible effects. Higher risk means
    more verification gates.
 
+   Rate this task's own change, not its parent design or a sibling task. Each
+   task in a batch has its own touchpoints, criteria and tests: never copy a
+   sibling's risk basis, rollback text or risk level onto another task. A
+   small additive change confined to one component with its tests extended and
+   a readily reversible rollback is medium at most even when it adds an internal
+   helper, an operator read path, or a route on the local dashboard; high and
+   extreme are reserved for externally consumed wire/API or format contracts,
+   coordinated migrations, or genuinely thin coverage across several
+   components. The project's high/extreme risk routes through the referee
+   approval gate, so over-rating a simple task creates an unnecessary referee
+   request the evidence does not need.
+
 5. Estimate implementation cost in the project's bands from scope evidence:
    files or modules affected, tests that must change, and how many related
    tasks share the change. The estimate is a scope reading, not a guess of

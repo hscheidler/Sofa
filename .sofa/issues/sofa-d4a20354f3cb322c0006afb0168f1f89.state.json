@@ -1,19 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-d4a20354f3cb322c0006afb0168f1f89",
-  "rev": 9,
-  "status": "open",
+  "rev": 19,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-d4a20354f3cb322c0006afb0168f1f89",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:deferred:operations-planning.classify:1"
   ],
-  "updated": "2026-12-23T02:51:54Z",
-  "closed": null,
+  "updated": "2026-12-23T18:37:05Z",
+  "closed": {
+    "at": "2026-12-23T18:37:05Z",
+    "reason": "Grouped into sofa-aee3723ea94843cc474d6ffe8a715c61: Current item and sofa-d4a20354 both add machine-readable fields to decisions.py:open_decision's decision record, written into gate metadata, and both add counts to report.py build().internal (human_gate at report.py:285) rendered at report.py:333-336. sofa-08c4b0ef adds step field to same open_decision record plus planning.py:698 call site and reports per-step gate counts in same block, so one extended record shape and one report counter can satisfy all three. Excluded sofa-9e7ac83e: rewrites accuracy of existing live-waiter human_gate semantics, distinct change. Excluded sofa-e5bbed172728136af27c3d7e7e00b26c: removes ref-existence gates via checker, no metadata tagging or reporting."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -22,9 +23,9 @@
       "base": "3b7a95991745356e5bdd93d46339260f875904cd",
       "work_class": "operations",
       "assessment": {
-        "basis": "promote.py:152-158 opens gate with question text only; decisions.py:44 sets approval flag; report.py:285 counts sofa:waiting without cause; four live gates reported.",
+        "basis": "Operations diagnostic: product is factory's own gate/report diagnostics; impact indirect per operations rule. Runner evidence: 4 live gates (sofa-115d644, sofa-b404d1d, sofa-bac9a95, sofa-e6768c5d) show recurring pattern; source defect sofa-rcszqlhmfnvni3t5 expects minor-only growth to route to polish, not a person. Code confirms three touchpoints: src/sofa/promote.py review_convergence returns only 'the open findings grew from %d to %d' or '%d finding(s) survived %d rework rounds without being resolved'; review() builds question text and calls self.open_gate(task, m, question, last_run); open_gate calls open_decision(self.store, task, run or 'review', question, policy, 'pull-request', MERGE), so cause is not structured. src/sofa/decisions.py open_decision builds record = dict(id=gate['id'], run=run, owner=owner, question=question, deadline=deadline, state='waiting', queue=queue, resume=resume, answer=None, actor=None, at=None); gate metadata gets dict(record, waiter=item['id']); release_task also opens approval gates with 'Approve <risk> risk...' question. src/sofa/report.py build sets internal human_gate=sum(1 for r in issues if 'sofa:waiting' in _labels(r)); report.py:336 renders that single number; no per-cause breakdown. Fix is additive metadata: optional cause field on gate decision, default for old gates, report groups counts by cause and total remains sofa:waiting count. Rejected work_class enhancement: code behavior exists as diagnostics feature, and this item is explicitly operations in work item metadata. Rejected cost_band m: open_decision/open_gate are public Python functions needing an optional keyword (API-compatible signature addition, explicit l criterion), plus promote/decisions/report modules and two test modules extended. Rejected change_risk high: signatures keep defaults, old callers/readers ignore added metadata key (decisions.py notes RFC 7386 JSON merge), no persistent format migration; existing tests pin gate and report behavior. Priority: effect is real operator triage value on 4 live gates, but diagnostic only, effort l and risk medium; normal matches operations class default and avoids high without a blocked workflow.",
         "change_risk": "medium",
-        "cost_band": "m",
+        "cost_band": "l",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "indirect",
@@ -34,14 +35,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert commit; gate metadata key ignored by old readers; report returns to total count only.",
+        "rollback": "Revert commit; old readers ignore additive decision/gate metadata cause key. Report falls back to default/unknown cause or prior total-only line; total still equals sofa:waiting count. No migration or data restore; existing gate records unchanged.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Operator sees which gates are count-only growth; recurring wall becomes measurable."
+        "value": "Operator sees which human gates are count-only growth versus survived findings versus review gates; recurring gate wall becomes measurable and triageable."
       },
       "pool": "chufu",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_promote.py",
@@ -68,9 +69,14 @@
         "src/sofa/promote.py:152",
         "src/sofa/decisions.py:44",
         "src/sofa/report.py:285",
-        "tests/sofa/test_promote.py"
+        "tests/sofa/test_promote.py",
+        "src/sofa/promote.py",
+        "src/sofa/promote.py:open_gate",
+        "src/sofa/decisions.py:open_decision",
+        "src/sofa/report.py",
+        "tests/sofa/test_report.py"
       ],
-      "next_step": "group-operations",
+      "next_step": "define-done",
       "released_by": "064e7effd52f4252abccdc1a9e4b9c52",
       "approval_required": false,
       "source": {
@@ -118,11 +124,21 @@
         ]
       },
       "step_runs": [
-        "52768bcf703b4a3896ba5d7d3be01474"
+        "52768bcf703b4a3896ba5d7d3be01474",
+        "07700e9511a54862b7c03aaed5ae806e",
+        "ea172a585e634c629f86be2b7d70e1d4"
       ],
-      "last_step_run": "fcf2bdc8bb0743c99ddd34a508cdfc4f"
+      "last_step_run": "d2c22e2207ae4ad29b4196349a9b1afd",
+      "grouping": {
+        "evidence": "Shared area decision record and human gate count. promote.py open_gate calls open_decision; decisions.py record dict holds question/state only; report.py human_gate counts all sofa:waiting labels. Candidate sofa-aee3723ea94843cc474d6ffe8a715c61 also edits decision record and report gate count but adds question regex tags, not escalation cause; sofa-08c4b0efbee346c1efdb1eacb13c384a adds step key and per-step gate count, different grouping; sofa-b331c87a98b5bd567313b8a04639a0e8 only edits review_convergence reason/log, no decision record or report; sofa-9e7ac83e1c42e39f68f0948419f267c1 scopes count to live waiters, no cause grouping. No candidate shares escalation-cause metadata path.",
+        "members": [],
+        "run": "57d2a429e87b43db9fd7e68f623efff0"
+      },
+      "disposition": "assessed",
+      "grouped_into": "sofa-aee3723ea94843cc474d6ffe8a715c61"
     }
   },
   "acceptance_criteria": "Test opens a gate through open_gate with reason \"the open findings grew from 1 to 3\" (minor newcomers) and reads the stored decision record. -> Decision record carries escalation cause and newcomer severity counts; old gate without the key still reads.\nTest builds a store state with two open gates of different causes and renders report human_gate counts. -> Report shows human gates grouped by cause; total matches sofa:waiting count.",
-  "master_sha256": "835edef34b74b012ac632a492445db98a2ca5c4996fa475f0fdaf848aabb7989"
+  "master_sha256": "24bf39444f653bbeab98b8570189df34c56f4d2c88980e4a764e976ee89260ac",
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

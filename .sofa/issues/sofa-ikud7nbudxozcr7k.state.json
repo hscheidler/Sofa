@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-ikud7nbudxozcr7k",
-  "rev": 1,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T10:54:17Z",
+  "updated": "2026-12-23T21:01:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +19,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "4c48339452102a832e4adde93a2a18d13ed2b1c9d9af487d2d294a13b6a611c7"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +59,103 @@
         "command": "Unit test mocking `subprocess.check_output` to raise OSError/CalledProcessError and asserting the revision failure is surfaced (QualityError or recorded warning), plus a repo with no HEAD returning the explicit no-revision marker.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_git discards stderr and revision_of swallows OSError/SubprocessError, returning \"working-tree\" both for a legitimately commitless HEAD and for a failed probe (missing git binary, repo permission/corruption, unexpected output). Snapshots and scan status then record a plausible-looking revision with no error context, masking the failure."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed in src/sofa/quality.py: `_git` (line 241-243) calls `subprocess.check_output([\"git\", \"-C\", str(repo), *args], text=True, stderr=subprocess.DEVNULL).strip()`; `revision_of` (lines 246-253) does `rev = _git(repo, \"rev-parse\", \"HEAD^{commit}\")`, returns `rev` only if `re.fullmatch(r\"[a-f0-9]{40}\", rev)`, swallows `(OSError, subprocess.SubprocessError)`, and otherwise returns `\"working-tree\"`. Observed behavior (ran with PYTHONPATH=/source/src, GIT_DIR/GIT_WORK_TREE unset): non-git dir -> working-tree; unborn HEAD (fresh `git init`) -> working-tree; committed repo -> 40-hex sha; OSError('git missing') -> working-tree; CalledProcessError(128, stderr='fatal: corrupt') -> working-tree; malformed output 'garbage' -> working-tree; nonexistent path -> working-tree. So failed/malformed/non-repo probes are indistinguishable from a commitless repo, and stderr is discarded. Callers propagate the string: scan_project line 1462 sets `revision = revision_of(repo)` and writes it to scan-status.json (line 1468) and the snapshot via `_score_snapshot(repo, revision, ...)` (line 1499, stored at line 1261); run_project_review line 2115-2117 and the daily review scan line 2200-2202 fall back to `revision_of(repo)` when snapshot revision is not 40 hex, then put it in summary/review state; the report prints `Revision changed: ... -> ...` (line 1316) and run_id (line 1430). `_review_intake_evidence` (lines 1947-1962) only includes revision in evidence if it matches 40 hex, so a bogus \"working-tree\" silently drops revision metadata. Existing tests: tests/sofa/test_quality.py line 169 asserts `active[\"revision\"] == quality.revision_of(repo)`; line 457 creates an empty `git init` repo only to check `report` refuses with \"no quality snapshot\"; no test mocks git failure or malformed output. The documented contract (docs/design/process-definition.md:967) only says scan status carries revision; no code or doc defines \"working-tree\" as the unborn-HEAD marker, so the current behavior mismatches the stated expected behavior (use working-tree only for a genuinely commitless repository; surface probe failures with stderr).",
+      "step_runs": [
+        "bd16b150ac904b428d03ba39e36fc4ff",
+        "db891b0109774b8dbaf353dd4e38707a",
+        "41195aa2a19d4c89bff3967dda0b6a00"
+      ],
+      "last_step_run": "6136e22dcf404b12aeaa59443dc75858",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate shares root problem. Closest is sofa-hhmfun4annbutnst: same function revision_of but dirty-worktree provenance (HEAD sha vs working-tree content); it does not cover swallowed OSError/SubprocessError or discarded stderr. Its fix (read from git object store or label dirty) does not resolve failed-probe misattribution. Verified at /source/src/sofa/quality.py: _git uses stderr=subprocess.DEVNULL; revision_of catches (OSError, subprocess.SubprocessError) and falls through to return \"working-tree\"; callers at scan_project (~1462), run_project_review (~2115-2117), daily review (~2200-2202) use revision_of. Other candidates (gateway json_body, active_scan_status, provider_budget.remaining, Worker.git spawn failure in implement.py) are different components/functions.",
+        "compared": [
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-4knxez4jm3a7tcxv",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-a7zvgqni6lm7bo32",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "sofa-h76tcd3uaq23fte3",
+          "sofa-hhmfun4annbutnst",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-obyog44ymxppydsg",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-vm4ds4rtfnopgnwv",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wop32zb54sngsuhs",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-xgduwp66dfxbj64r"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:revision_of",
+          "sensor": "Unit test mocking `subprocess.check_output` to raise OSError/CalledProcessError and asserting the revision failure is surfaced (QualityError or recorded warning), plus a repo with no HEAD returning the explicit no-revision marker.",
+          "expected": "Use `working-tree` only for a genuinely commitless repository; for git probe failures return an explicit unknown/error result (e.g., raise QualityError or record a warning with captured stderr) so snapshot metadata is not silently misattributed.",
+          "observed": "Any git failure or malformed output yields the same `\"working-tree\"` value as an unborn HEAD, and the stderr detail was already discarded, so callers cannot tell a successful probe from a failed one.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "_git discards stderr and revision_of swallows OSError/SubprocessError, returning \"working-tree\" both for a legitimately commitless HEAD and for a failed probe (missing git binary, repo permission/corruption, unexpected output). Snapshots and scan status then record a plausible-looking revision with no error context, masking the failure."
+        }
+      },
+      "assessment": {
+        "basis": "Defect, not refactoring: observed behavior contradicts expected. src/sofa/quality.py:241 _git runs subprocess.check_output([...], stderr=subprocess.DEVNULL); :246 revision_of returns rev only if re.fullmatch(r'[a-f0-9]{40}', rev), catches (OSError, subprocess.SubprocessError) with pass, and returns 'working-tree' at :253. So missing git, corrupt repo, malformed output, and a truly commitless repo all produce 'working-tree'; stderr is never captured. Callers propagate it: scan_project :1462 writes it to scan-status.json :1468 and snapshot via _score_snapshot :1499; run_project_review :2115-2117 and daily review :2200-2202 fall back to revision_of(repo) when snapshot revision is not 40 hex. tests/sofa/test_quality.py:169 only asserts active['revision'] == quality.revision_of(repo); no test mocks git failure or malformed output. Rejected class refactoring (description header 'Work class: refactoring', metadata work_class defect): the behavior is wrong, not behavior-preserving. Impact wrong-result: snapshot/scan-status metadata records a plausible but false revision, masking probe failure; scanning itself still runs. Likelihood rare: only on git probe failure or non-repo path (empty/unborn HEAD is correct), so minor ('real defect that a workaround covers, with rare occurrence and localized blast radius'). Priority: impact low (metadata only, no blocked workflow; workaround: inspect repo/git manually), effort medium (several call sites plus new failure-path tests), risk high (thin coverage of changed behavior) -> low, not normal: no documented primary-workflow benefit, and no blocked workflow. Cost band m (not s as suggested): >3 touchpoints (_git, revision_of, scan_project, run_project_review, daily review, tests/sofa/test_quality.py); one component; tests extended not rewritten; no signature-breaking public API change. scope_changes_cost true because the item suggested Effort s while the evidence supports m. Risk high: no existing tests pin failure/malformed behavior, change touches 4 callers, and return-contract semantics change; rollback is a code revert (no on-disk schema change; already-written snapshot/status values remain readable because consumers treat any non-40-hex revision as fallback).",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "wrong-result",
+        "likelihood": "rare",
+        "measurement": "runner value_threshold: median_cost_usd 0.027588 (sample 1295); not a performance item, no benchmark measurement applies",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the src/sofa/quality.py patch (restore _git stderr=DEVNULL and revision_of catch/return 'working-tree'). No on-disk schema or migration; existing .sofa/quality snapshot and scan-status JSON keep old string values and consumers at :2115/:2200 already treat any non-40-hex value as needing revision_of fallback, so revert restores prior working state.",
+        "scope_changes_cost": true,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "above-threshold"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Use `working-tree` only for a genuinely commitless repository; for git probe failures return an explicit unknown/error result (e.g., raise QualityError or record a warning with captured stderr) so snapshot metadata is not silently misattributed.\",\"location\":\"src/sofa/quality.py:revision_of\",\"observed\":\"Any git failure or malformed output yields the same `\\\"working-tree\\\"` value as an unborn HEAD, and the stderr detail was already discarded, so callers cannot tell a successful probe from a failed one.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_git discards stderr and revision_of swallows OSError/SubprocessError, returning \\\"working-tree\\\" both for a legitimately commitless HEAD and for a failed probe (missing git binary, repo permission/corruption, unexpected output). Snapshots and scan status then record a plausible-looking revision with no error context, masking the failure.\",\"sensor\":\"Unit test mocking `subprocess.check_output` to raise OSError/CalledProcessError and asserting the revision failure is surfaced (QualityError or recorded warning), plus a repo with no HEAD returning the explicit no-revision marker.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Unit test mocking `subprocess.check_output` to raise OSError/CalledProcessError and asserting the revision failure is surfaced (QualityError or recorded warning), plus a repo with no HEAD returning the explicit no-revision marker.",
+          "expected": "Use `working-tree` only for a genuinely commitless repository; for git probe failures return an explicit unknown/error result (e.g., raise QualityError or record a warning with captured stderr) so snapshot metadata is not silently misattributed. (observed: Any git failure or malformed output yields the same `\"working-tree\"` value as an unborn HEAD, and the stderr detail was already discarded, so callers cannot tell a successful probe from a failed one.)",
+          "artifact": "Unit"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "revision_of silently maps any git probe failure to 'working-tree'",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component quality \u00b7 function level\nLocation: src/sofa/quality.py:revision_of\nObserved: Any git failure or malformed output yields the same `\"working-tree\"` value as an unborn HEAD, and the stderr detail was already discarded, so callers cannot tell a successful probe from a failed one.\nExpected: Use `working-tree` only for a genuinely commitless repository; for git probe failures return an explicit unknown/error result (e.g., raise QualityError or record a warning with captured stderr) so snapshot metadata is not silently misattributed.\nEvidence: `rev = _git(repo, \"rev-parse\", \"HEAD^{commit}\")`; `except (OSError, subprocess.SubprocessError): pass`; non-40-hex output falls through to `return \"working-tree\"`. `_git` calls `subprocess.check_output(..., stderr=subprocess.DEVNULL)`. `test_scan_writes_an_active_scan_status_for_status_reporting` asserts `active[\"revision\"] == quality.revision_of(repo)`.\nSuggested change: Stop discarding stderr in _git; split revision_of into unborn-HEAD handling versus probe failure propagation, and have callers record the failure instead of writing a misleading revision string.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Unit test mocking `subprocess.check_output` to raise OSError/CalledProcessError and asserting the revision failure is surfaced (QualityError or recorded warning), plus a repo with no HEAD returning the explicit no-revision marker.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_git discards stderr and revision_of swallows OSError/SubprocessError, returning \"working-tree\" both for a legitimately commitless HEAD and for a failed probe (missing git binary, repo permission/corruption, unexpected output). Snapshots and scan status then record a plausible-looking revision with no error context, masking the failure.\nFinding key: quality-revision-swallowed\n\nPinned intake evidence: {\"expected\":\"Use `working-tree` only for a genuinely commitless repository; for git probe failures return an explicit unknown/error result (e.g., raise QualityError or record a warning with captured stderr) so snapshot metadata is not silently misattributed.\",\"location\":\"src/sofa/quality.py:revision_of\",\"observed\":\"Any git failure or malformed output yields the same `\\\"working-tree\\\"` value as an unborn HEAD, and the stderr detail was already discarded, so callers cannot tell a successful probe from a failed one.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_git discards stderr and revision_of swallows OSError/SubprocessError, returning \\\"working-tree\\\" both for a legitimately commitless HEAD and for a failed probe (missing git binary, repo permission/corruption, unexpected output). Snapshots and scan status then record a plausible-looking revision with no error context, masking the failure.\",\"sensor\":\"Unit test mocking `subprocess.check_output` to raise OSError/CalledProcessError and asserting the revision failure is surfaced (QualityError or recorded warning), plus a repo with no HEAD returning the explicit no-revision marker.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-3e261a77dc17c296ea1609ebbf2bbf07"
+      ]
     }
   },
   "master_sha256": "661906f88643862901e656f3fac21faf54e12e3a62ad894feac7b724462e1e73"

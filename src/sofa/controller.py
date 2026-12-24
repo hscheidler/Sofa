@@ -627,15 +627,38 @@ def reconcile_cursors(repo, env, steps):
         return 0
     labels = {s["cursor"]: "sofa:next-" + s["cursor"] for s in specs}
     first = {s["cursor"] for s in specs if s.get("first")}
+    by_cursor = {}
+    for spec in specs:
+        cursor = spec.get("cursor")
+        if isinstance(cursor, str) and cursor and cursor not in by_cursor:
+            by_cursor[cursor] = spec
     queues = {"sofa:q-" + s["queue"] for s in specs}
     known = set(labels.values())
     fixed = 0
     for row in _store(repo).list(status="open"):
         row_labels = set(row.get("labels", []))
         present = row_labels & known
-        if not present and not (row_labels & queues):
-            continue
         nxt = ((row.get("metadata") or {}).get("sofa") or {}).get("next_step")
+        if not present and not (row_labels & queues):
+            # An open task with a recorded delivery next_step but no queue label is orphaned:
+            # no controller can ever claim it. Reattach it to its step's queue (and cursor) so it
+            # can progress; leave operator waits, inspection holds and active claims alone.
+            if (isinstance(nxt, str) and nxt in by_cursor and not row.get("assignee")
+                    and "sofa:waiting" not in row_labels
+                    and "sofa:needs-inspection" not in row_labels
+                    and "sofa:q-failed-work" not in row_labels):
+                spec = by_cursor[nxt]
+                queue = spec.get("queue")
+                if isinstance(queue, str) and queue:
+                    added = ["sofa:q-" + queue]
+                    cursor_label = None if nxt in first else labels.get(nxt)
+                    if cursor_label and cursor_label not in row_labels:
+                        added.append(cursor_label)
+                    _store(repo).update(row["id"], add=added)
+                    activity("cursor.reconciled", issue=row["id"], kept=[], removed=[],
+                             requeued=added, next_step=nxt)
+                    fixed += 1
+            continue
         want = None if nxt in first else labels.get(nxt)
         keep = {want} if want else set()
         if present == keep:
@@ -1176,8 +1199,23 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                                    "error": "orphaned claims from a stopped controller: " + ", ".join(ids)}
             if held:
                 ids = [r["id"] for r in held]
-                health["interrupted_or_failed"] = {"ok": False, "issues": ids,
-                                                   "error": "issues held for inspection: " + ", ".join(ids)}
+                items = []
+                for row in held:
+                    notes = [line.strip() for line in str(row.get("notes") or "").splitlines()
+                             if line.strip()]
+                    sofa = ((row.get("metadata") or {}).get("sofa") or {}) if isinstance(row, dict) else {}
+                    reason = notes[-1] if notes else str(sofa.get("park_reason") or "")
+                    items.append({"id": str(row.get("id") or ""),
+                                  "title": str(row.get("title") or row.get("id") or ""),
+                                  "reason": reason})
+                summary = "; ".join(
+                    f"{item['title']} [{item['id']}]" + (f": {item['reason']}" if item["reason"] else "")
+                    for item in items[:3])
+                if len(items) > 3:
+                    summary += f"; and {len(items) - 3} more"
+                health["interrupted_or_failed"] = {
+                    "ok": False, "issues": ids, "items": items,
+                    "error": f"{len(items)} item(s) held for inspection after repeated failures: {summary}"}
         except ERRORS as exc:
             health["queue"] = {"ok": False, "error": str(exc)}
             count = None
@@ -2745,8 +2783,16 @@ def launch(repo, env, profile, step_logs, log, progress):
                         while recover_planning_attempt(repo, env, steps):
                             pass
                         # A forced stop can leave an unreconciled-request pause with nothing to reconcile.
-                        if Ledger(ledger_path(repo)).clear_unreconciled_pause():
+                        ledger = Ledger(ledger_path(repo))
+                        if ledger.clear_unreconciled_pause():
                             progress("Cleared a stale unreconciled-request pause from a previous stop")
+                        paused = ledger.paused_reason()
+                        if isinstance(paused, str) and paused.startswith("provider configuration:"):
+                            # A provider outage/config fault pauses dispatch for operator repair. Once the
+                            # operator fixes the gateway and relaunches, that stale pause must not block the
+                            # repaired route forever; clear it so the controller can probe the route again.
+                            ledger.resume(operator="sofa launch: cleared provider configuration pause after repair")
+                            progress("Cleared stale provider configuration pause after gateway repair")
                         for row in _store(repo).list(status="in_progress", assignee=ACTOR):
                             note = "Orphaned controller step; inspect partial effects before retrying"
                             current = row.get("notes") or ""

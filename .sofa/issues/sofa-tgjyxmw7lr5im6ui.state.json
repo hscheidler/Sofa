@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-tgjyxmw7lr5im6ui",
-  "rev": 4,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "60d66e30742f4c6ce98d97cb",
-    "expires": 1798039909.4571443
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T14:33:46Z",
-  "closed": null,
+  "updated": "2026-12-23T17:31:59Z",
+  "closed": {
+    "at": "2026-12-23T17:31:59Z",
+    "reason": "Duplicate of sofa-pshhg6rgcsthiyaw: Same root problem in same component. Both name src/sofa/quality.py:default_model_call. Both observe direct operator-binding lookup plus request shaping. Quoted code confirms: `from .project_config import bound_models, load_workflow, local_file, project_models, read_json, state_dir`, `read_json(local_file(state, \"operator.json\"))`, `url = base.rstrip(\"/\") + \"/chat/completions\"`, `payload.pop(\"response_format\", None)`. One extraction of binding plus request/retry into gateway or project_config fixes both. Candidate sofa-pshhg6rgcsthiyaw adds a diversity angle (endpoint validation, credentials, audit) but the required fix is the same shared interface. Candidates sofa-jstqm42s6zbo6vry and sofa-t2jtpudwahagd7mg touch same function or module but different root problem (callback payload shape; module split)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -68,13 +65,44 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52 (read /source): src/sofa/quality.py:819-860 `default_model_call(repo)` contains `from .project_config import bound_models, load_workflow, local_file, project_models, read_json, state_dir`; reads `state / \"operator.json\"` via `read_json(local_file(state, \"operator.json\"))`; builds `url = base.rstrip(\"/\") + \"/chat/completions\"`; builds payload with `response_format` and catches HTTPError code 400/422 to `payload.pop(\"response_format\", None)` and retry via `local_json`; nested `call(prompt)` extracts `data[\"choices\"][0][\"message\"][\"content\"]` catching (KeyError, IndexError, TypeError); returns parsed JSON via `_parse_model_json`. Callers at quality.py:1461, 2112, 2166 use `model_call = model_call or default_model_call(repo)` and consume callable `model_call(prompt)`. Parallel duplicate request shaping/retry exists in src/sofa/project_planner.py `StaticModel.infer` (lines ~455-520: `/chat/completions`, `body[\"response_format\"]`, `structured_output_unsupported(exc)` retry with `body.pop(\"response_format\", None)`). src/sofa/gateway.py has `local_json` (line 85) and `LiteLLM` (line 112) but no shared make_model_call/operator-binding interface; src/sofa/project_config.py exposes `bound_models` (577), `project_models` (635), `load_workflow` (399), `state_dir` (47), `local_file` (63), `read_json` (304) as separate helpers. Tests: tests/sofa/test_quality.py only patches `sofa.quality.default_model_call` in QualityCliTests.test_cli_scan_and_report_run_on_demand (line 433); no test injects a fake lower-level model-call boundary; QualityScanTests pass `model_call=` fake throughout. No behavior change requested; the item asks to move internal boundary. Missing check: did not run unittest (no runtime needed to establish structural location); no test for the boundary exists today.",
       "step_runs": [
-        "6a660f5515494c0bb8ed082952ef8ede"
+        "6a660f5515494c0bb8ed082952ef8ede",
+        "11bd2cf60a214333874c5ee3d8852f70"
       ],
-      "last_step_run": "f93776c4ebda4af09501acf17643d2d6",
+      "last_step_run": "14907eef91a74db597c1b19f1e001ee3",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem in same component. Both name src/sofa/quality.py:default_model_call. Both observe direct operator-binding lookup plus request shaping. Quoted code confirms: `from .project_config import bound_models, load_workflow, local_file, project_models, read_json, state_dir`, `read_json(local_file(state, \"operator.json\"))`, `url = base.rstrip(\"/\") + \"/chat/completions\"`, `payload.pop(\"response_format\", None)`. One extraction of binding plus request/retry into gateway or project_config fixes both. Candidate sofa-pshhg6rgcsthiyaw adds a diversity angle (endpoint validation, credentials, audit) but the required fix is the same shared interface. Candidates sofa-jstqm42s6zbo6vry and sofa-t2jtpudwahagd7mg touch same function or module but different root problem (callback payload shape; module split).",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-d5jhce72uj6mh77t",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-jstqm42s6zbo6vry",
+          "sofa-nocwe7xr65ottj3l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-peainksblysky62d",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-pshhg6rgcsthiyaw",
+          "sofa-pzr5u2bnbw7er7nj",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-x3rjoij2qfwkhj3z",
+          "sofa-xcfidnlzjjbhckxy"
+        ]
+      },
+      "duplicate_of": "sofa-pshhg6rgcsthiyaw"
     }
   },
-  "master_sha256": "4bffca25c39e7d4d7ebd85625bfcf933dbdf1c3a4334cacf5ab51d28b5626917",
+  "master_sha256": "4e0beca14fd29bf95e0cc5a6d84366e767b1d526a714823341ec5d568098c1b1",
   "notes": "Re-observed by quality daily review (review-readability) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component quality \u00b7 file level\nLocation: src/sofa/quality.py:default_model_call\nObserved: The quality scanner knows project-config state layout and gateway retry/request shaping; the nested callback is difficult to audit.\nExpected: One owning project_config/gateway interface resolves operator model binding and performs chat-completions calls; quality supplies prompt text and receives parsed content.\nEvidence: Function-local imports pull `bound_models`, `load_workflow`, `local_file`, `project_models`, `read_json` and `state_dir` from .project_config. The function reads state/operator.json, assembles the chat-completions URL (`base.rstrip('/') + '/chat/completions'`) and payload, retries by `payload.pop(\"response_format\")` on HTTP 400/422, then chains dict extraction with three exception types and JSON parsing inside the returned `call(prompt)` closure.\nSuggested change: Add a project_config/gateway helper such as `model_caller_for_project(root)` and have default_model_call delegate; move operator binding and response_format retry into that helper.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: `python -m unittest tests.sofa.test_quality.QualityScanTests` plus gateway/project-config unit tests for operator binding and response_format fallback.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ndefault_model_call reaches into project-config state and gateway request details, then wraps workflow lookup, operator binding, payload construction, retry and parsing in one nested callback. This obscures the boundary between quality scanning and model invocation.\nFinding key: quality-gateway-boundary"
 }

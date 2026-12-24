@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-hawiyi5boo323rr7",
-  "rev": 1,
+  "rev": 18,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:deferred:imported-refactoring.classify-indirect:2"
   ],
-  "updated": "2026-12-23T10:45:23Z",
+  "updated": "2026-12-23T20:23:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,8 +60,95 @@
         "command": "grep -n \"HTML_REPORT_FILE\\|REVIEW_STATE_FILE\\|SCAN_STATUS_FILE\\|report.md\" src/sofa/quality.py; python -m unittest tests.sofa.test_quality_html.WriteHtmlTests.test_writes_report_beside_latest_and_selects_previous_snapshot tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The module docstring enumerates the state under `.sofa/quality` but leaves out files the implementation writes and tests read. Operators and maintainers cannot tell the purpose or lifecycle of the HTML report, review state or scan status from the documentation."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Docstring at src/sofa/quality.py:8-13 lists only components.json, heatmaps/*.json, latest.json and report.md. Module constants define REVIEW_STATE_FILE = \"review-state.json\" (quality.py:38) and SCAN_STATUS_FILE = \"scan-status.json\" (quality.py:39); no HTML_REPORT_FILE or report.html exists anywhere in src/ or tests/ at revision f80fa52. scan_project writes and unlinks .sofa/quality/scan-status.json via status_path = _quality_root(repo) / SCAN_STATUS_FILE and finish_status (quality.py:1466, 1478-1483); active_scan_status reads it (quality.py:203). _review_state_path / _load_review_state / _write_json(_review_state_path(repo), state) persist review-state.json (quality.py:2060-2077), and run_daily_review docstring at quality.py:2157 names .sofa/quality/review-state.json. Tests confirm: tests/sofa/test_quality.py:176, 472 read/write scan-status.json; tests/sofa/test_quality.py:357 reads review-state.json. The report.html claim in the finding is stale (tests/sofa/test_quality_html.py does not exist), but the missing documentation of review-state.json and scan-status.json is confirmed. This is a documentation clarity change with no behavior change, so refactoring.",
+      "step_runs": [
+        "79e3c3f83c53421dbb1c3cf766a770e0",
+        "96e1a375e640437a84c182cbfeb124dc",
+        "64243cbb77b9477b9b92fa8f4012ff95"
+      ],
+      "last_step_run": "22bfa5b409104e63906c55b2b5078634",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "research_carry": "- `sed -n '1,60p' src/sofa/quality.py; echo ---GREP---; grep -rn 'HTML_REPORT_FILE\\|report.html' src/ tests/ || echo 'no hits'; echo ---STATE---; grep -n 'REVIEW_STATE_FILE\\|SCAN_STATUS_FILE\\|REPORT_FILE\\|LATEST_FILE\\|COMPONENTS_FILE\\|HEATMAP_DIR' src/sofa/quality.py | head -40; echo ---TESTS---; ls tests/sofa/ | grep -i quality; echo ---GITLOG---; git log --format='%h %ad %s' --date=short -5 -- src/sofa/quality.py; echo ---CALLERS---; grep -rn 'sofa.quality\\|from .quality\\|import quality' src/ | head -20` -> \"\"\"Monthly smell scan, per-component quality scores and the human-readable heatmap report. The scan is project-relative by design: it identifies ownership units (\"components\") in the checked out repository, invokes the existing smell-mapping skills against bounded slices, and turns the returned observations into raw smell density plus a 0-100 score normalized against the active project's own compo",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. Item sofa-hawiyi5boo323rr7 targets src/sofa/quality.py module docstring state list. At base revision that docstring lists components.json, heatmaps snapshots, the newest snapshot and the markdown report only. Module constants define REVIEW_STATE_FILE \"review-state.json\" and SCAN_STATUS_FILE \"scan-status.json\" (src/sofa/quality.py, constant block). Both are read/written: active_scan_status and scan_project build _quality_root(repo) / SCAN_STATUS_FILE; _review_state_path returns _quality_root(repo) / REVIEW_STATE_FILE; run_daily_review docstring names the same review-state path. Tests read/write those files: tests/sofa/test_quality.py active-scan-status and daily-review tests. grep for HTML_REPORT_FILE and report.html over src and tests returned zero hits, so the finding's third file and tests/sofa/test_quality_html.py claim are stale; two files are undocumented, not three. Closest candidate sofa-etbikv5dnvklgl3b is sibling docstring defect: same module overview, different claim (\"It never files work items\") and review-flow scope; separate fix, not duplicate-of. sofa-4ii7tyaytlzcmhlq is active_scan_status docstring POSIX/None behavior, not the inventory. sofa-6orqbenoq6mkk7ju is scoring version contract; sofa-k5bsqnj6tcns6ufn and sofa-b3guhaq7vbb6em5v are concurrency behavior; sofa-m4kd7shnrskyjm7e schema validation; sofa-27tvccxnqbdoycul fsync; sofa-4yifwlnieyjpqoj2 file reads; sofa-t2jtpudwahagd7mg module split; sofa-xugtqqxffznnb2ya test readability; sofa-peainksblysky62d gateway state; sofa-4kbhpofhmnaooo3y delivery layout. All differ in component, root cause or required fix. Search: search_issues by exact finding key quality-doc-state-files, exact title wording and state-inventory terms; pool is open plus 30-day-closed issues; 8 candidate hits per query; wording search non-exhaustive. Runner ran search_issues; zero-hit raw outputs were not rendered in this transcript, so coverage counts rest on the candidate list.",
+        "compared": [
+          "sofa-27tvccxnqbdoycul",
+          "sofa-4ii7tyaytlzcmhlq",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-peainksblysky62d",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-xugtqqxffznnb2ya"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:<module docstring>",
+          "sensor": "grep -n \"HTML_REPORT_FILE\\|REVIEW_STATE_FILE\\|SCAN_STATUS_FILE\\|report.md\" src/sofa/quality.py; python -m unittest tests.sofa.test_quality_html.WriteHtmlTests.test_writes_report_beside_latest_and_selects_previous_snapshot tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting",
+          "expected": "The state inventory lists every persisted artifact with its purpose and whether it is operational state, an immutable snapshot or a generated report.",
+          "observed": "Three persisted files under `.sofa/quality` are absent from the documented state inventory.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The module docstring enumerates the state under `.sofa/quality` but leaves out files the implementation writes and tests read. Operators and maintainers cannot tell the purpose or lifecycle of the HTML report, review state or scan status from the documentation."
+        }
+      },
+      "assessment": {
+        "basis": "Work class refactoring; customer value indirect (documentation accuracy).\nItem source: daily quality-review finding quality-doc-state-files, component quality, review-documentation, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933.\nDocstring check: src/sofa/quality.py module docstring block 'State lives under ``.sofa/quality``:' lists only component map, heatmap snapshots, newest snapshot and markdown report.\nConstant block: src/sofa/quality.py defines REVIEW_STATE_FILE and SCAN_STATUS_FILE beside COMPONENTS_FILE, LATEST_FILE, REPORT_FILE and HEATMAP_DIR.\nWriter/reader check: scan_project uses _quality_root(repo) / SCAN_STATUS_FILE and finish_status removes it; active_scan_status reads _quality_root(repo) / SCAN_STATUS_FILE; _review_state_path returns _quality_root(repo) / REVIEW_STATE_FILE.\nDocstring check: run_daily_review docstring names the review-state file path under the quality root.\nTest coverage: tests/sofa/test_quality.py reads and writes the scan-status and review-state files; no HTML report constant or test exists.\nStale finding claim: grep for HTML_REPORT_FILE and the HTML report file over src/ and tests/ returned no hits; named HTML test file absent from tests/sofa.\nCallers: src/sofa/quality_scan.py, src/sofa/planning.py, src/sofa/project_planner.py, src/sofa/controller.py, src/sofa/project.py, src/sofa/store_commit.py.\nHistory: 5 commits on src/sofa/quality.py, latest 3cc8e12 2026-12-19; component actively developed.\nFactor local reasoning: documenting all persisted artifacts reduces reader surface; two files undocumented.\nFactor later work cheaper: maintainers avoid reading writers to learn lifecycle; minor.\nFactor project share: quality module imported by 6 source modules; active maintenance.\nFactor confusion cost: operators cannot tell purpose or cleanup of undocumented files; low but real.\nFactor spread: docstring omission is local; low spread.\nFactor fix risk: docstring-only edit; no behavior, API or format change; very low.\nBoundary: no public API, file format or caller-visible behavior change; remains indirect work.\nSeverity: matches trivial criteria 'change touches one file, no behavior change'; indirect_boundary satisfied.\nRisk: low matches one file, behavior-preserving, no API change, local rollback.\nCost: s matches one touchpoint, no test rewrite, no API change.\nPriority: low matches optional local cleanup; rejected normal refactoring default because change is localized documentation with little cost of delay.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "heatmap component quality score 31.74, status provisional, coverage 0.3889, heatmap revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z); threshold that fired not stated in item; measured value 31.74; code check at same revision",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Restore previous module docstring text in src/sofa/quality.py; single-file edit. No runtime state, data or consumers affected; no residual effects. Recovery evidence: git diff shows only docstring lines.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "indirect refactoring value: accurate state-inventory documentation in src/sofa/quality.py"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The state inventory lists every persisted artifact with its purpose and whether it is operational state, an immutable snapshot or a generated report.\",\"location\":\"src/sofa/quality.py:<module docstring>\",\"observed\":\"Three persisted files under `.sofa/quality` are absent from the documented state inventory.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The module docstring enumerates the state under `.sofa/quality` but leaves out files the implementation writes and tests read. Operators and maintainers cannot tell the purpose or lifecycle of the HTML report, review state or scan status from the documentation.\",\"sensor\":\"grep -n \\\"HTML_REPORT_FILE\\\\|REVIEW_STATE_FILE\\\\|SCAN_STATUS_FILE\\\\|report.md\\\" src/sofa/quality.py; python -m unittest tests.sofa.test_quality_html.WriteHtmlTests.test_writes_report_beside_latest_and_selects_previous_snapshot tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "grep -n \"HTML_REPORT_FILE\\|REVIEW_STATE_FILE\\|SCAN_STATUS_FILE\\|report.md\" src/sofa/quality.py; python -m unittest tests.sofa.test_quality_html.WriteHtmlTests.test_writes_report_beside_latest_and_selects_previous_snapshot tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting",
+          "expected": "The state inventory lists every persisted artifact with its purpose and whether it is operational state, an immutable snapshot or a generated report. (observed: Three persisted files under `.sofa/quality` are absent from the documented state inventory.)",
+          "artifact": "grep"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Documented .sofa/quality state inventory omits report.html and review/status files",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-documentation \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:<module docstring>\nObserved: Three persisted files under `.sofa/quality` are absent from the documented state inventory.\nExpected: The state inventory lists every persisted artifact with its purpose and whether it is operational state, an immutable snapshot or a generated report.\nEvidence: Docstring lists only `components.json`, `heatmaps/*.json`, `latest.json` and `report.md`. The module defines `HTML_REPORT_FILE = \"report.html\"`, `REVIEW_STATE_FILE = \"review-state.json\"` and `SCAN_STATUS_FILE = \"scan-status.json\"`. `tests/sofa/test_quality_html.py` reads `.sofa/quality/report.html`, and `tests/sofa/test_quality.py` writes and reads `scan-status.json`.\nSuggested change: Extend the `.sofa/quality` state list with `report.html`, `review-state.json` and `scan-status.json`, noting each file's purpose and retention/cleanup expectations.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: grep -n \"HTML_REPORT_FILE\\|REVIEW_STATE_FILE\\|SCAN_STATUS_FILE\\|report.md\" src/sofa/quality.py; python -m unittest tests.sofa.test_quality_html.WriteHtmlTests.test_writes_report_beside_latest_and_selects_previous_snapshot tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe module docstring enumerates the state under `.sofa/quality` but leaves out files the implementation writes and tests read. Operators and maintainers cannot tell the purpose or lifecycle of the HTML report, review state or scan status from the documentation.\nFinding key: quality-doc-state-files\n\nPinned intake evidence: {\"expected\":\"The state inventory lists every persisted artifact with its purpose and whether it is operational state, an immutable snapshot or a generated report.\",\"location\":\"src/sofa/quality.py:<module docstring>\",\"observed\":\"Three persisted files under `.sofa/quality` are absent from the documented state inventory.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The module docstring enumerates the state under `.sofa/quality` but leaves out files the implementation writes and tests read. Operators and maintainers cannot tell the purpose or lifecycle of the HTML report, review state or scan status from the documentation.\",\"sensor\":\"grep -n \\\"HTML_REPORT_FILE\\\\|REVIEW_STATE_FILE\\\\|SCAN_STATUS_FILE\\\\|report.md\\\" src/sofa/quality.py; python -m unittest tests.sofa.test_quality_html.WriteHtmlTests.test_writes_report_beside_latest_and_selects_previous_snapshot tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-c7d383c66a2e9e08326acc8bd93fdd27"
+      ]
     }
   },
-  "master_sha256": "9342133ccda15bdc56ad5c6f0068f46c3b11962ef9462adb9e423c18caaf971f"
+  "master_sha256": "9342133ccda15bdc56ad5c6f0068f46c3b11962ef9462adb9e423c18caaf971f",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: latest.json; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: latest.json; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: latest.json; deferred 2; no retry charged"
 }
