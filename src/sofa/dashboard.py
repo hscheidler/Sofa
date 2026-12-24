@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hmac
 import html
+import inspect
 import json
 import math
 import os
@@ -39,6 +40,7 @@ from http import server as http_server
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from diwan import Refused
 from sofa import controller, dashboard_m3, report
@@ -942,12 +944,25 @@ def _controller_status(repo: Path | str | None) -> tuple[str, Any, str]:
     return CONTROLLER_RUNNING, status, ""
 
 
+def _valid_timezone(value: Any) -> str:
+    """Return a valid IANA timezone name, else UTC so chart dates stay renderable."""
+    name = str(value or "").strip()
+    if not name:
+        return "UTC"
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        return "UTC"
+    return name
+
+
 def build(
     store: Any,
     ledger_path: Path | str,
     log_dir: Path | str,
     project: Any,
     repo: Path | str | None = None,
+    timezone_name: str = "UTC",
 ) -> dict[str, Any]:
     """Read the issues, controller status and ledger once; group the issues.
 
@@ -1004,7 +1019,8 @@ def build(
     try:
         extras = dashboard_m3.build_extras(
             issues=issues, items=items, ledger_path=ledger_path, repo=repo,
-            project=project, logs=log_dir, ledger_figures=figures, health=health)
+            project=project, logs=log_dir, ledger_figures=figures, health=health,
+            timezone_name=_valid_timezone(timezone_name))
     except Exception as exc:  # noqa: BLE001 - optional M3 panels never fail the read snapshot
         extras = {"series": [], "events": [], "ledger_steps": [], "ledger_items": [],
                   "cost_by_provider": [], "budget": {}, "alarms": {"items": [], "open": 0,
@@ -2996,15 +3012,39 @@ class SnapshotProvider:
         self._build = build
         self.meta = dict(meta) if isinstance(meta, Mapping) else meta
 
-    def __call__(self) -> Mapping[str, Any]:
-        return self._build()
+    def __call__(self, timezone_name: str | None = None) -> Mapping[str, Any]:
+        if timezone_name is None:
+            return self._build()
+        try:
+            parameters = inspect.signature(self._build).parameters.values()
+        except (TypeError, ValueError):
+            parameters = ()
+        accepts = any(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)
+                      for p in parameters)
+        return self._build(timezone_name) if accepts else self._build()
 
 
-def _server_snapshot(server: "_DashboardServer") -> Mapping[str, Any]:
+def _request_timezone(handler: Any) -> str:
+    """Read the browser-selected IANA timezone cookie, falling back to UTC."""
+    raw = str(handler.headers.get("Cookie") or "")
+    for part in raw.split(";"):
+        key, sep, value = part.strip().partition("=")
+        if sep and key == "sofa_timezone":
+            return _valid_timezone(unquote(value.strip()))
+    return "UTC"
+
+
+def _server_snapshot(server: "_DashboardServer", timezone_name: str = "UTC") -> Mapping[str, Any]:
     """Rebuild the snapshot per request when the server was given a provider callable."""
     snapshot = server.snapshot
     if callable(snapshot):
-        snapshot = snapshot()
+        try:
+            parameters = inspect.signature(snapshot).parameters.values()
+        except (TypeError, ValueError):
+            parameters = ()
+        accepts = any(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)
+                      for p in parameters)
+        snapshot = snapshot(timezone_name) if accepts else snapshot()
     return snapshot if isinstance(snapshot, Mapping) else {}
 
 
@@ -3103,7 +3143,7 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                                   csrf_token=server.csrf_token))
                 return
         try:
-            snapshot = _server_snapshot(server)
+            snapshot = _server_snapshot(server, _request_timezone(self))
         except Exception:
             self._reply(500, "text/plain; charset=utf-8", b"snapshot unavailable\n")
             return

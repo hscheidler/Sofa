@@ -236,6 +236,17 @@ class LedgerMetricsTests(unittest.TestCase):
             bad.write_bytes(b"not a database")
             self.assertEqual(report.ledger_dashboard(bad)["items"], [])
 
+    def test_chart_dates_use_the_requested_local_timezone(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from sofa import dashboard_m3
+        self.assertEqual(report._local_day("2026-12-24 01:00:00", "America/Los_Angeles"),
+                         "2026-12-23")
+        today = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
+        intake = dashboard_m3._intake_series([], "America/Los_Angeles")
+        self.assertEqual(intake["days"][-1], today)
+        self.assertEqual(str(report._display_zone("Not/AZone")), "UTC")
+
 
 def datetime_now():
     from datetime import datetime

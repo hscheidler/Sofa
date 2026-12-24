@@ -654,9 +654,10 @@ def main():
             from . import dashboard_runtime
             project_view, ledger, logs = dashboard_context(repo)
 
-            def snapshot_provider():
+            def snapshot_provider(timezone_name="UTC"):
                 with serving(repo, env) as store:
-                    return dashboard_module.build(store, ledger, logs, project_view, repo=repo)
+                    return dashboard_module.build(store, ledger, logs, project_view, repo=repo,
+                                                  timezone_name=timezone_name)
 
             control = control_module.ControlSurface(repo, env, ledger)
             agent = agent_module.DashboardAgent(control=control, repo=repo,

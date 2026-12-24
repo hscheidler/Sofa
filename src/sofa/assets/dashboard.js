@@ -501,7 +501,15 @@
 
   function initLocalTime() {
     const timezone = currentTimezone();
+    const current = document.cookie.split(";").map((part) => part.trim()).find(
+      (part) => part.startsWith("sofa_timezone="));
     document.cookie = "sofa_timezone=" + encodeURIComponent(timezone) + "; path=/; SameSite=Lax";
+    if (decodeURIComponent((current || "").split("=")[1] || "") !== timezone &&
+        !window.sessionStorage.getItem("sofa_timezone_reloaded")) {
+      try { window.sessionStorage.setItem("sofa_timezone_reloaded", "1"); } catch (err) { /* ignore */ }
+      window.location.reload();
+      return timezone;
+    }
     const formatter = new Intl.DateTimeFormat(undefined, {
       year: "numeric", month: "short", day: "2-digit",
       hour: "2-digit", minute: "2-digit", second: "2-digit"

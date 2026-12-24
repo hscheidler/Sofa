@@ -13,6 +13,7 @@ import os
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Any, Mapping
 
 from . import report
@@ -393,10 +394,19 @@ def _quality_summary(repo: Path | str | None) -> dict[str, Any]:
     }
 
 
-def _intake_series(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """Daily intake counts for the last seven days, split by queue and by work type."""
+def _display_zone(name):
+    """Return the requested IANA zone, or UTC when it is absent or invalid."""
+    try:
+        return ZoneInfo(str(name)) if name else timezone.utc
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        return timezone.utc
+
+
+def _intake_series(items: list[dict[str, Any]], timezone_name: str = "UTC") -> dict[str, Any]:
+    """Daily intake counts for the last seven local days, split by queue and by work type."""
     from datetime import timedelta
-    now = datetime.now(timezone.utc)
+    zone = _display_zone(timezone_name)
+    now = datetime.now(zone)
     days = [(now - timedelta(days=6 - offset)).strftime("%Y-%m-%d") for offset in range(7)]
     index = {day: idx for idx, day in enumerate(days)}
     queues: dict[str, list[int]] = {}
@@ -405,7 +415,7 @@ def _intake_series(items: list[dict[str, Any]]) -> dict[str, Any]:
         created = _parse_time(row.get("created_at"))
         if created is None:
             continue
-        day = created.astimezone(timezone.utc).strftime("%Y-%m-%d")
+        day = created.astimezone(zone).strftime("%Y-%m-%d")
         if day not in index:
             continue
         pos = index[day]
@@ -544,9 +554,10 @@ def build_extras(
     logs: Any,
     ledger_figures: Mapping[str, Any],
     health: Mapping[str, Any] | None = None,
+    timezone_name: str = "UTC",
 ) -> dict[str, Any]:
     """Build the M3 snapshot sections from one issues list and one bounded ledger read."""
-    ledger = report.ledger_dashboard(ledger_path)
+    ledger = report.ledger_dashboard(ledger_path, timezone_name=timezone_name)
     titles = {str(row.get("id")): str(row.get("title") or "") for row in items if row.get("id")}
     steps = [{**row, "title": row.get("step") or ""} for row in ledger.get("steps") or []]
     cost_items = [{**row, "title": titles.get(str(row.get("item")), "(untitled)")}
@@ -707,5 +718,5 @@ def build_extras(
         "settings": settings,
         "metrics": metrics,
         "quality": _quality_summary(repo),
-        "intake_series": _intake_series(items),
+        "intake_series": _intake_series(items, timezone_name),
     }
