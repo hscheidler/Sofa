@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-5c5da46372567cefcbcea0287741fd6c",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-5c5da46372567cefcbcea0287741fd6c",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-24T04:35:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "ca33f32fe5764a8da6c8cb070b6c7428",
+      "parent": "sofa-aganeuzzvn2altue",
+      "base": "7cce62714f02fd8a6337b445ab99a1d398e76ea8",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Work class enhancement: new capability (structured candidate previews, filters, batched summaries), not a defect. Existing contracts confirmed: search_row (runner.py:925) has exactly 9 keys with description[:800], labels/links[:20]; POOL_KEYS (planning.py:333) is frozenset of 7 keys and test_pool_row pins pool_row==POOL_KEYS (prior evidence). Design in metadata.sofa rejects adding keys to POOL_KEYS and changing truncation, instead extending search_row additively (symbol, touchpoints, parent) and adding optional filter args to search() and research SEARCH schema, with compact summary opt-in. Severity not-applicable: enhancement, no observed defect. Likelihood always: metadata scanning happens in every search/dedupe over a large pool. Reversibility readily-reversible: in-memory read-only projection/args; no persisted data, schema or on-disk change; revert restores prior tool output. Change risk medium: several files in one component (runner.py, planning.py, research.py) plus tests extended not rewritten; additive keys with no break to existing key set or caps; tests pin pool_row and search filters (test_pool_row.py, test_research_search_filters.py) so behavior is well protected. Cost band m: one component, tests extended, no API break; touchpoints runner.py search_row/search, planning.py pool_row/step_context, research.py SEARCH schema/validation, and related tests exceeds 3 files but stays within one component and no test rewrite. Priority normal: documented benefit to a supported workflow (search/dedupe), medium cost, medium risk; not high because no workflow is blocked and no other high-impact work depends on it; not low because every search/dedupe over 80-190 candidates benefits. performance_only=false: the benefit is new filtering/preview capability, not making an existing workload faster. Measurement null: no runner observation applies to an enhancement; value_threshold (median 0.026624 USD, 18 requests) is well below the multi-file change so not-worth-it does not apply.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "always",
+        "measurement": "Observation: search_issues requires at least one of query, path, labels, closed or closed_within_seconds; the pool currently carries only 7 POOL_KEYS plus type/links copied in step_context, so symbol/touchpoints/parent are absent from existing records and must be read from metadata.sofa tolerantly. All other research questions resolved from source; no missing check.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the commit touching src/sofa/runner.py (search_row, search), src/sofa/planning.py (pool_meta, step_context _pool entries), src/sofa/research.py (SEARCH schema/validation) and tests. No persisted state or stored records change; the only contract is the tool JSON output, which returns to the 9-key rows and existing args.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "search_issues/pool candidates expose only id,title,description,path,labels,status,closed_at,type,links (SEARCH_LIST_CAP=20, SEARCH_TEXT_CAP=800 in src/sofa/runner.py:921-935; pool_row/POOL_KEYS in src/sofa/planning.py:333-346). Agents must scan 80-190 descriptions to find symbol/touchpoint/parent overlap. Adding structured previews and optional filters gives direct benefit to Sofa's own search/dedupe workflow."
+      },
+      "pool": "chufu",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "done_criteria": [
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa commands (lint: 'python -m ruff check .', types: 'python -m mypy src/sofa src/ottoman src/diwan', unit-tests: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\")",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0: ruff lint and mypy type-check pass, full unfiltered unittest suite passes with zero failures and no new ruff/mypy diagnostic (project checks from config/process/process.sofa.yaml project_checks.sofa commands).",
+          "id": "C1-build-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/planning.py shortlist; tests/sofa/test_planning_pool.py; tests/sofa/test_planning.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_planning_pool tests.sofa.test_planning -v",
+          "expected": "Exit 0. shortlist() candidates keep the {id,title,description} shape with description capped as before; planning pool behaviour is unchanged.",
+          "id": "C10-dedupe-shortlist-unchanged",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-aganeuzzvn2altue",
+          "parent-child"
+        ],
+        [
+          "sofa-2d20be9515bcd1f0ac32120008a35a25",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/planning.py shortlist",
+        "tests/sofa/test_planning_pool.py",
+        "tests/sofa/test_planning.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "ca33f32fe5764a8da6c8cb070b6c7428",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Exit 0: ruff lint and mypy type-check pass, full unfiltered unittest suite passes with zero failures and no new ruff/mypy diagnostic (project checks from config/process/process.sofa.yaml project_checks.sofa commands).\nPYTHONPATH=src python -m unittest tests.sofa.test_planning_pool tests.sofa.test_planning -v -> Exit 0. shortlist() candidates keep the {id,title,description} shape with description capped as before; planning pool behaviour is unchanged.",
+  "master_sha256": "55b8543c5d93d3d6cd14f4222ec307b2f231dd774b4078ab01a5eec3215b116f"
+}

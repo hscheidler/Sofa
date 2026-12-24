@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-attgkqle4nxwcmel",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:29:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "00d6604b9522de1463bd25ffbc5dd304c30cdd76d458a1996dc91860b7f465b2"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "ledger-pin-shape-no-accessor"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "ledger-pin-shape-no-accessor",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "medium",
+        "observed": "Pin field names and encoding are re-encoded at every read/write site and in tests; unknown keys silently default.",
+        "expected": "A single typed pin accessor (e.g. Ledger.pin(run) -> normalized dict with defaults, plus a test helper to write a malformed pin) owns the field set and encoding, so tests mutate through it and behaviour assertions do not depend on the JSON column format.",
+        "evidence": "tests/sofa/test_ledger_wedge_sweep.py:test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep runs db.execute('SELECT pin FROM runs WHERE id=?'), json.loads, mutates stored['item']/['family'] and UPDATEs the column; Ledger itself decodes pins at ~7 sites (begin_request, admit, defer_local_attempt, retire_local_attempt x2, settle) with ad-hoc json.loads.",
+        "sensor": "unittest tests/diwan/test_ledger_prior_runs.py tests/sofa/test_ledger_wedge_sweep.py",
+        "suggested_change": "Introduce a small Pin value object (parse/encode, attribute access with explicit defaults) used by all ledger decode sites, and expose a test-only malformed-pin writer; migrate the wedge-sweep test to it.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/sofa/test_ledger_wedge_sweep.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "expected": "A single typed pin accessor (e.g. Ledger.pin(run) -> normalized dict with defaults, plus a test helper to write a malformed pin) owns the field set and encoding, so tests mutate through it and behaviour assertions do not depend on the JSON column format.",
+        "observed": "Pin field names and encoding are re-encoded at every read/write site and in tests; unknown keys silently default.",
+        "command": "unittest tests/diwan/test_ledger_prior_runs.py tests/sofa/test_ledger_wedge_sweep.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Callers and tests reach into the stored pin JSON directly (json.loads of runs.pin, UPDATE runs SET pin=?). That dependency on the encoded column format is what makes tests such as the malformed-pin wedge case and the settle identity checks need to know storage layout; a typed accessor would let tests assert behaviour rather than bytes."
+      }
+    }
+  },
+  "master_sha256": "415cb10728a06838973d424c8895b7d6839bc6cd3ed8557e0ac4aaf281237c12"
+}

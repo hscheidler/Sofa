@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "sofa-jcvetxhayyimnzjd",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d56aa792801fb8e748c71154",
+    "expires": 1798102675.3665888
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-24T07:59:15Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a8e64e115dbea605202666eca1043256cd6b5a44817e7794e1b20ab2d16a13ce"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "raw-sql-crosses-ledger-boundary"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "raw-sql-crosses-ledger-boundary",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Cross-component SQL duplicates the ledger's schema and state vocabulary; the ledger also reads schema it does not own.",
+        "expected": "One owner per table with a narrow public method; consumers (report, decisions, delivery, runner) call ledger APIs instead of SQL, and tables owned by recovery/delivery either move into the ledger's schema or are reached through a declared collaborator.",
+        "evidence": "`report()` probes `sqlite_master` for 'deliveries', 'holds', 'recovery_ops' and joins `check_attempts` and `sqlite_master`-gated tables; `active_event` and `admit` read/update `recovery_ops` (never created by `Ledger.create`). Elsewhere `sofa/decisions.py:adopt_pending` runs `SELECT id,output FROM runs WHERE item=? AND trace=? AND state='done'`, `sofa/delivery.py` runs `SELECT paused FROM pool`, `sofa/runner.py:_prior_model_session` runs its own `SELECT id,pin,error_class FROM runs ...` (the very query `PRIOR_RUNS_QUERY` already centralises in diwan), and `sofa/report.py:_ledger` re-implements the ledger column contract.",
+        "sensor": "grep for `FROM runs` / `FROM requests` / `FROM pool` outside src/diwan; tests/diwan/test_ledger_prior_runs.py already pins the prior-runs seam \u2014 extend that pattern to the other call sites.",
+        "suggested_change": "Give the ledger a public method for each consumer task (pool pause state, run lookup by item/step, accepted deliveries, recovery progress) and migrate the listed modules to it; drop `report()`'s knowledge of tables it does not own or route it through those methods.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "src/sofa/report.py",
+          "src/sofa/delivery.py",
+          "src/sofa/decisions.py",
+          "src/sofa/runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "expected": "One owner per table with a narrow public method; consumers (report, decisions, delivery, runner) call ledger APIs instead of SQL, and tables owned by recovery/delivery either move into the ledger's schema or are reached through a declared collaborator.",
+        "observed": "Cross-component SQL duplicates the ledger's schema and state vocabulary; the ledger also reads schema it does not own.",
+        "command": "grep for `FROM runs` / `FROM requests` / `FROM pool` outside src/diwan; tests/diwan/test_ledger_prior_runs.py already pins the prior-runs seam \u2014 extend that pattern to the other call sites.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The ledger's correctness depends on tables it never creates (`recovery_ops`, `deliveries`, `check_attempts`), and several sibling modules (report, decisions, delivery, runner, controller, improvements, backup) execute raw SQL against `runs`/`requests`/`pool`. Consumers therefore cannot rely on a stable API and a schema change ripples across components; the report entry point in particular reconstructs other subsystems' projections."
+      },
+      "disposition": "assessed",
+      "evidence": "Source at f80fa52 confirms the premise.\nsrc/diwan/__init__.py `Ledger.create` creates pool/runs/requests/corrections/events.\nsrc/diwan/__init__.py `Ledger.__init__` adds holds.\nsrc/sofa/recovery.py `Recovery.__init__` creates recovery_ops/recovery_edits/check_attempts.\nsrc/sofa/delivery.py creates deliveries.\nLedger code reads foreign schema anyway.\nsrc/diwan/__init__.py `Ledger.active_event` and `admit`/retry path execute SQL on recovery_ops, gated by `sqlite_master`.\nsrc/diwan/__init__.py `report()` queries deliveries, holds, recovery_ops, check_attempts, plus joins on runs/requests.\nRaw SQL outside diwan is broad, not only the four named modules.\n`src/sofa/decisions.py:adopt_pending` queries runs.\n`src/sofa/delivery.py` queries pool and deliveries.\n`src/sofa/runner.py:_prior_model_session` queries runs directly.\n`src/sofa/report.py:_ledger` re-implements runs/requests column contract.\nAdditional call sites: src/sofa/controller.py, src/sofa/experiment.py, src/sofa/recovery.py, src/sofa/improvements.py, src/sofa/backup.py, src/sofa/project_gc.py, src/sofa/project_planner.py.\nNo `PRIOR_RUNS_QUERY` symbol or tests/diwan/test_ledger_prior_runs.py exists at this revision; tests/diwan has only test_ledger_max_input_units.py.\nThe item's cited prior-runs seam test is stale or absent.\nRelated tests exist: tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py, test_report_foreign_ledger_gate.py, test_report_ledger_shape_surface.py.\nBehavior-preserving structure goal; no behavioral defect claimed.\nNo operator-owned scope question.\nNo measurement check needed: grep evidence already establishes the SQL boundary.\nScope is larger than the listed paths, but still a self-contained refactoring.\nNo standalone new behavior requested.",
+      "step_runs": [
+        "c33f136a57584bd8afc4d026d0ee526b"
+      ],
+      "last_step_run": "02f4f5d63c564545ad0f9ff5d728b44f",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "aa0c01edf9583dc412020d3bb2b335e7f4a4864775d66fb39254bf72731ae595"
+}

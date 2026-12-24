@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-ynpsxabtg2kjkdj4",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:44:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5ca32553cda5ef124c841c464a3720a81ef52dad638de830a3f27dce7f26305f"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:report / Ledger.connection",
+        "finding_key": "ledger-readonly-open-contract"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:report / Ledger.connection",
+        "finding_key": "ledger-readonly-open-contract",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Read-only behaviour is a caller convention verified by tests, not a ledger-level read-only connection contract.",
+        "expected": "A ledger-provided read-only connection (mode=ro, no DDL, explicit refusal when the file is missing/corrupt) is the only path used by reporting reads.",
+        "evidence": "test_report_tableless_ledger.py comments 'probe reads, never writes' and asserts `path.read_bytes()` unchanged after `report._ledger`; test_report_corrupt_ledger.py asserts the same for corrupt bytes. The architecture observations record `report()` probing sqlite_master for 'deliveries', 'holds', 'recovery_ops' and joining `json_extract(pin,'$.delivery_key')`, and the ledger's only connection helper is the read-write `Ledger.connection()`.",
+        "sensor": "A test that patches or removes the write path and asserts report() uses the read-only helper, plus an existing byte-unchanged assertion kept green.",
+        "suggested_change": "Add `Ledger.readonly()` (or a module-level `read_only_connection(path)`) that opens with `file:...?mode=ro` URI, applies a short timeout, and refuses missing files; route report() and recent_runs through it.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:report / Ledger.connection",
+        "expected": "A ledger-provided read-only connection (mode=ro, no DDL, explicit refusal when the file is missing/corrupt) is the only path used by reporting reads.",
+        "observed": "Read-only behaviour is a caller convention verified by tests, not a ledger-level read-only connection contract.",
+        "command": "A test that patches or removes the write path and asserts report() uses the read-only helper, plus an existing byte-unchanged assertion kept green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`report()` and the module-level readers open the ledger by path and rely on sqlite3's read-only URI/`mode=ro` convention documented in tests; the ledger itself has no read-only open helper, so the safety property that a reporting read cannot create, migrate or WAL-checkpoint the file is asserted only in tests (test_report_tableless_ledger.py asserts bytes unchanged) rather than enforced in one place. `report()` also probes sqlite_master for tables owned by other components (deliveries, holds, recovery_ops, check_attempts) and joins json_extract(pin,'$.delivery_key'), so a report read touches attacker-controlled pin JSON and foreign tables. Give the ledger an explicit read-only connection entry point that refuses to open non-existent or unreachable files, cannot run DDL, and is the single path used by report(), so the no-write property is structural rather than test-pinned."
+      }
+    }
+  },
+  "master_sha256": "686c40814b6c6db4abf7c4ea8f0b46e1c0da01dd2cca2a9e51ade52c89e9e814"
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-zedvkaez6qp2t7jq",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:38:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "364289e3f08a48ce9e2b17fba82ee8c20724a8061148a25d90499c26c6b42788"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:CONCURRENCY_INDEXES",
+        "finding_key": "ledger-json-extract-sql-input"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:CONCURRENCY_INDEXES",
+        "finding_key": "ledger-json-extract-sql-input",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Pin JSON is used directly in SQL expressions with no validation boundary.",
+        "expected": "Write-time validation of pin shape and parameterized predicates with a single state vocabulary.",
+        "evidence": "`CREATE UNIQUE INDEX ... json_extract(pin,'$.classifier_slot') ...` and repeated `state NOT IN ('done','failed','cancelled')` literals across admit/resume/clear_* and report joins.",
+        "sensor": "No direct test; add a test inserting invalid pin JSON and assert no SQLite OperationalError leaks.",
+        "suggested_change": "Validate pin JSON on insert/update and route state predicates through shared parameterized helpers rather than repeated string literals.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:CONCURRENCY_INDEXES",
+        "expected": "Write-time validation of pin shape and parameterized predicates with a single state vocabulary.",
+        "observed": "Pin JSON is used directly in SQL expressions with no validation boundary.",
+        "command": "No direct test; add a test inserting invalid pin JSON and assert no SQLite OperationalError leaks.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Multiple SQL statements build predicates on json_extract(pin,'$.classifier_slot') and state literals; malformed JSON or unexpected values can cause SQLite errors and inconsistent behavior. Ensure all values are bound, JSON validity is guaranteed on write, and schema checks stay centralized."
+      }
+    }
+  },
+  "master_sha256": "9865b794e10d0df1e01a764de2a3e50ac4e2f8f725a4524ca37dd8a311ba8a99"
+}

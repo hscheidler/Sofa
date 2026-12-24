@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "sofa-fnbefjmdixdsz6c2",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T07:52:09Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "95380b553bd99e218ece4303bba2f68c474c805b89b3814f2852ac8f70983590"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger state literals",
+        "finding_key": "ledger-state-literals-scattered"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger state literals",
+        "finding_key": "ledger-state-literals-scattered",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Every state transition repeats raw state strings inline, including the pause token `'unreconciled provider request'` in cancel and both pause clearers.",
+        "expected": "Named constants (or a small state module) define terminal and live states once, and queries build their predicates from them.",
+        "evidence": "The run/request state machine is re-encoded as SQL string literals in each method rather than in one transition table: `state NOT IN ('done','failed','cancelled')` appears in CONCURRENCY_INDEXES (two statements), Ledger.admit, Ledger.resume, Ledger.clear_unreconciled_pause; `state='reserved'` guards appear in Ledger.cancel, Ledger.begin_request, Ledger.defer_local_attempt, Ledger.retire_local_attempt, Ledger.complete; `state='publishing'` in Ledger.complete, Ledger.published, Ledger.abandon.",
+        "sensor": "grep -n \"state NOT IN\\|state='reserved'\\|state='publishing'\\|unreconciled provider request\" src/diwan/__init__.py",
+        "suggested_change": "Define module constants for run/request states and the pause token, and build the SQL predicates (e.g. a shared TERMINAL_STATES fragment) from them.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger state literals",
+        "expected": "Named constants (or a small state module) define terminal and live states once, and queries build their predicates from them.",
+        "observed": "Every state transition repeats raw state strings inline, including the pause token `'unreconciled provider request'` in cancel and both pause clearers.",
+        "command": "grep -n \"state NOT IN\\|state='reserved'\\|state='publishing'\\|unreconciled provider request\" src/diwan/__init__.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "State literals like `'done','failed','cancelled'`, `'reserved'`, `'publishing'` and `'unreconciled provider request'` appear in SQL strings throughout the class (CONCURRENCY_INDEXES, admit, resume, cancel, begin_request, complete, published, abandon, clear_*_pause). Adding or renaming a state requires lockstep edits at every dispatch point, and a reader cannot discover the state machine in one place. Introduce named state constants and a single transition/terminal-state definition reused in the queries."
+      },
+      "duplicate_sources": {
+        "sofa-ywliiobku3tsqgaz": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:CONCURRENCY_INDEXES; Ledger.admit; Ledger.cancel; Ledger.complete\nObserved: Repeated switch on state names expressed as unvalidated SQL string literals across ~12 methods.\nExpected: A single set of run-state and request-state constants (and an `ACTIVE`/`TERMINAL` predicate) that the SQL strings and guards reference.\nEvidence: `CONCURRENCY_INDEXES` embeds `state NOT IN ('done','failed','cancelled')` twice; `admit`, `resume`, `clear_unreconciled_pause`, `cancel`, `begin_request`, `defer_local_attempt`, `retire_local_attempt`, `complete`, `published`, `abandon` each inline a state literal in SQL.\nSuggested change: Define module-level constants (e.g. RUN_DONE/RUN_FAILED/RUN_CANCELLED/RUN_RESERVED/RUN_PUBLISHING and a TERMINAL_STATES tuple) and interpolate them into the SQL strings and guard comparisons; add a helper that builds the `state NOT IN (...)` clause from TERMINAL_STATES.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: tests/diwan/test_ledger_prior_runs.py and tests/sofa/test_ledger_wedge_sweep.py exercise the state guards; grep the literals to confirm a single definition site\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe run state machine is re-encoded as SQL string literals in a dozen methods: `state NOT IN ('done','failed','cancelled')` appears in the two CONCURRENCY_INDEXES statements, `admit`, `resume`, `clear_unreconciled_pause`; `state='reserved'` guards appear in `cancel`, `begin_request`, `defer_local_attempt`, `retire_local_attempt`, `complete`; `state='publishing'` appears in `complete`, `published`, `abandon`. Adding or renaming a state requires editing every dispatch point in lockstep, and a typo in one literal silently makes a guard always-false rather than raising. Introduce named constants / a single terminal-vs-active predicate helper so the vocabulary has one owner.\nFinding key: ledger-state-literal-switch",
+        "sofa-6nc633ly4lzzibej": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger state literals and cancel/abandon/defer_local_attempt/retire_local_attempt\nObserved: State vocabulary and terminal updates are duplicated across methods as raw string literals with no single owner.\nExpected: State names and terminal transition rules are defined once and all call sites use that definition, so a state rename or transition change is checked by one edit.\nEvidence: `state NOT IN ('done','failed','cancelled')` appears in CONCURRENCY_INDEXES (twice), admit, resume and clear_unreconciled_pause; `state='reserved'` guards appear in cancel, begin_request, defer_local_attempt, retire_local_attempt and complete; cancel/abandon/defer_local_attempt/retire_local_attempt each write `UPDATE runs SET state='failed', report=?, error=COALESCE(?,error), error_class=COALESCE(?,error_class) WHERE id=?` and emit a failed/interrupted event.\nSuggested change: Introduce module constants for run/request states, use parameterized predicates, and factor a shared _retire_run(db, run_id, state, reason, error, error_class) helper used by cancel, abandon, defer_local_attempt and retire_local_attempt.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: A source check that the state literal set appears only in one module/constant block, plus tests asserting every terminal path emits the expected state and event.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nRun and request state vocabularies are re-encoded as SQL string literals in every method, and several run-retirement paths repeat the same terminal UPDATE and event emission. Adding or renaming a state requires editing all dispatch points in lockstep, and a missed site silently creates an invariant hole. Define named constants or a transition table and a shared retirement helper.\nFinding key: ledger-state-literals"
+      }
+    }
+  },
+  "master_sha256": "4fc1bf2e249b5f185dbb53d1d58d4a33b6365ee8f3e23d3640fe403e4df71921"
+}

@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "sofa-rtuncgrwpkrjloov",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:2",
+    "sofa:q-internal-defects",
+    "sofa:next-reproduce"
+  ],
+  "updated": "2026-12-24T05:20:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "b982d31cdb0c8b53b91fb30a1155cd47b3771385",
+        "entry_sha256": "0101cb5e630b5be4d60a6e3e8a79bd69738f4918190aef3b1866097b07d1437d"
+      },
+      "origin": {
+        "kind": "process-review",
+        "task": "sofa-1ab48ca534f9acfc5fa9498a334262e9"
+      },
+      "process_review": {
+        "task": "sofa-1ab48ca534f9acfc5fa9498a334262e9",
+        "title": "Green build and full unfiltered suite",
+        "question": "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: item \"none\" of \"any | list[any] | none\" has no attribute \"__iter__\" (not iterable) [union-attr] | src/sofa/dashboard.py:3025: error: incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"valuesview[parameter]\") [assignment] | src/sofa/dashboard.py:3028: error: too many arguments [call-arg]",
+        "reason": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]",
+        "resume": "implement"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Process-review item for task sofa-1ab48ca534f9acfc5fa9498a334262e9: implement loop hit correction limit 4 with identical check-build types failure (kind correction_limit, resume implement), so request_referee in src/sofa/implement.py:2803 saw a repeated question and escalate_process_review filed this item. Source inspection at revision b982d31c confirmed the three failing locations exist in the tree: src/sofa/dashboard_m3.py in the health-row builder has `raw_items = check.get(\"items\") if isinstance(check.get(\"items\"), Sequence) else []` followed by `items = [item for item in raw_items if isinstance(item, Mapping)]` (mypy: item \"none\" of \"any | list[any] | none\" has no attribute \"__iter__\"); src/sofa/dashboard.py SnapshotProvider.__call__ annotates `parameters = inspect.signature(self._build).parameters.values()` then assigns `parameters = ()` in the except branch (mypy: incompatible types in assignment, tuple[()] vs ValuesView[Parameter]) and calls `self._build(timezone_name)` inside `accepts = any(... for p in parameters)` (mypy: too many arguments [call-arg], since the narrowed type has no positional params). config/process/process.sofa.yaml project_checks.sofa defines `types` as `python -m mypy src/sofa src/ottoman src/diwan` with expect exit-zero, so these diagnostics gate check-build and force correction loops. mypy 1.20.2 is present but could not be run: working tree is read-only so mypy fails creating .mypy_cache, and with --cache-dir in a writable path it hits an internal error; the reported diagnostics were not reproduced by running the command here, only the cited code matched. The loop is a real code defect in the merged branch (upstream commit 31fc632d added the dashboard code), not a flavour of process config; expected contract is a green build.",
+      "step_runs": [
+        "256465607ec8472a8057c472b33f39af",
+        "27073129b36241fcb5cbe47da89cd05a"
+      ],
+      "last_step_run": "bb3e59164cfc47839504d39e75411c54",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "reproduce",
+      "research_carry": "- `search_issues` -> \n- `cd /source && git rev-parse --short HEAD && sed -n '500,545p' src/sofa/dashboard_m3.py && sed -n '3000,3040p' src/sofa/dashboard.py` -> b982d31c matching_at = str(event.get(\"at\") or \"\") break title = _short(paused, 180) rows.append({ \"title\": title, \"severity\": \"major\", \"kind\": \"provider_budget\" if \"budget\" in paused.lower() else \"provider_configuration\", \"key\": \"ledger-pause\", \"occurrences\": 1, \"first_seen\": matching_at, \"last_seen\": matching_at, \"silenced_until\": \"\", \"state\": \"open\", }) seen.add((\"ledger\", title)) for name, chec\n- `search_issues` -> \n- `search_issues` -> \n- `read_issue` -> \n- `read_issue` -> \n- `cd /source && grep -n \"def request_referee\\|escalate_process_review\\|correction_limit\\|Repeated question\" src/sofa/implement.py | head -20 && grep -n \"raw_items\\|parameters = inspect.signature\\|parameters = ()\" src/sofa/dashboard_m3.py src/sofa/dashboard.py` -> 2740: def escalate_process_review(self, task, m, *, question, reason, resume): 2776: \"Task: %s \u2014 %s\\nResume cursor: %s\\nRepeated question: %s\\nLast failure: %s\\n\\n\" 2803: def request_referee(self, task, m, request): 2833: return self.escalate_process_review( 2898: impl[\"corrections\"] = max(0, self.correction_limit(m) - 1) 3259: limit = self.correction_limit(m) 3264: if self.request_referee(task, m",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Nearest candidates: sofa-6xdk3mjhattxnzve and sofa-ar6wnms5pqeybvmh, both open, same repeated wording and same three mypy errors (src/sofa/dashboard_m3.py raw_items loop, src/sofa/dashboard.py SnapshotProvider parameters). All three process-review items sit on different tasks: sofa-1ab48ca534f9acfc5fa9498a334262e9, sofa-b4c185eebe62745b3920e399559d6d07, sofa-476782afb66ba34657ee28f829b44aed. Search method: search_issues for exact error text and symbol names; 3-query set sizes 3, 3, 8 matches. None is the same work: each tracks a separate task loop. Same root cause (merged dashboard typing defects at src/sofa/dashboard_m3.py:523-524 and src/sofa/dashboard.py:3023-3025) with one fix resolving all; record as related/same-cause, not duplicate. Rejected: sofa-6xdk3mjhattxnzve and sofa-ar6wnms5pqeybvmh differ only by task id and correction limit; sofa-b4c185 is the same defect reached from another task. No exact match for sofa-1ab48ca534f9acfc5fa9498a334262e9.",
+        "compared": [
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-4wtrq7katbadttn2",
+          "sofa-4xsxjtudtk3whko2",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-6xdk3mjhattxnzve",
+          "sofa-ahfky3lf4jh4j3s7",
+          "sofa-ar6wnms5pqeybvmh",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rn4boxxosgvdwoxd",
+          "sofa-smybvjhlnr65i44x",
+          "sofa-uzki6545icvlhump",
+          "sofa-zv5v5jjcaoxzdwhp"
+        ]
+      }
+    }
+  },
+  "master_sha256": "0fd0523407da93bccdc8be9d2b70f5da64133db18f2c2c3b6e7bba08b82f446c",
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 2; no retry charged"
+}

@@ -1005,6 +1005,29 @@ def build(
     for row in items:
         if row.get("id") in active_models:
             row["model"] = active_models[row["id"]]
+    open_prs = []
+    seen_prs = set()
+    for issue in issues:
+        if not isinstance(issue, Mapping) or str(_field(issue, "status", "")) == "closed":
+            continue
+        sofa = (_metadata(issue).get("sofa") or {})
+        if not isinstance(sofa, Mapping):
+            continue
+        impl = sofa.get("impl") if isinstance(sofa.get("impl"), Mapping) else {}
+        pr = sofa.get("pull_request") or (impl.get("pull_request") if isinstance(impl, Mapping) else None)
+        if not isinstance(pr, Mapping):
+            continue
+        state = str(pr.get("state") or "").strip().lower()
+        if state in ("merged", "closed", "abandoned") or not pr.get("opened") and not pr.get("number"):
+            continue
+        number = pr.get("number")
+        key = str(number) if number is not None else str(_field(issue, "id", ""))
+        if key in seen_prs:
+            continue
+        seen_prs.add(key)
+        open_prs.append({"id": _field(issue, "id"), "number": number,
+                         "state": state or "open",
+                         "updated_at": str(pr.get("updated_at") or _field(issue, "updated") or "")})
     figures = _ledger_figures(ledger)
     figures["retries"] = (
         sum(1 for issue in issues if RETRY_LABEL in _labels(issue))
@@ -1034,6 +1057,7 @@ def build(
         "controller": controller_state,
         "controller_error": controller_error,
         "health": health,
+        "pull_requests": open_prs,
         "active_steps": active_steps,
         "ledger": figures,
         "ledger_error": ledger_error,
@@ -2678,7 +2702,6 @@ def _render_metric_cards(snapshot: Mapping[str, Any]) -> list[str]:
     budget = _mapping_of(snapshot.get("budget"))
     forecast = _mapping_of(budget.get("forecast"))
     alarms = _mapping_of(snapshot.get("alarms"))
-    quality = _mapping_of(snapshot.get("quality"))
     issues_raw = snapshot.get("issues")
     if isinstance(issues_raw, Sequence) and not isinstance(issues_raw, (str, bytes)):
         issue_count = len(issues_raw)
@@ -2694,6 +2717,8 @@ def _render_metric_cards(snapshot: Mapping[str, Any]) -> list[str]:
     remaining = forecast.get("remaining_usd")
     runway = forecast.get("runway_days")
     alarm_open = alarms.get("open", 0) or 0
+    raw_prs = snapshot.get("pull_requests")
+    pull_requests = [row for row in raw_prs if isinstance(row, Mapping)] if isinstance(raw_prs, Sequence) and not isinstance(raw_prs, (str, bytes)) else []
     cards = [
         _metric_card("Work items", _esc(_format_count(issue_count)), "all statuses in the store", "accent"),
         _metric_card("In progress", _esc(_format_count(in_progress)), f"{_format_count(waiting)} waiting for input"),
@@ -2704,9 +2729,10 @@ def _render_metric_cards(snapshot: Mapping[str, Any]) -> list[str]:
                       else "provider budget not read yet"), "warn"),
         _metric_card("Open alarms", _esc(_format_count(alarm_open)),
                      f"{_format_count(alarms.get('silenced', 0) or 0)} silenced",
-                     "bad" if alarm_open else "good"),
-        _metric_card("Code review", _esc(_format_count(quality.get("completed", 0))),
-                     f"last: {quality.get('last_component') or 'not run'}", "accent"),
+                     "bad alarm-active" if alarm_open else "good"),
+        _metric_card("Open PRs", _esc(_format_count(len(pull_requests))),
+                     (f"oldest #{pull_requests[0].get('number')}" if pull_requests
+                      else "no open pull requests"), "accent"),
         _metric_card("Throughput", _esc(_format_count(metrics.get("throughput_per_day", 0))),
                      "done runs per active day"),
     ]
@@ -3020,12 +3046,14 @@ class SnapshotProvider:
         if timezone_name is None:
             return self._build()
         try:
-            parameters = inspect.signature(self._build).parameters.values()
+            parameters = list(inspect.signature(self._build).parameters.values())
         except (TypeError, ValueError):
-            parameters = ()
+            parameters = []
         accepts = any(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)
                       for p in parameters)
-        return self._build(timezone_name) if accepts else self._build()
+        if accepts:
+            return cast(Callable[..., Mapping[str, Any]], self._build)(timezone_name)
+        return self._build()
 
 
 def _request_timezone(handler: Any) -> str:
@@ -3043,12 +3071,13 @@ def _server_snapshot(server: "_DashboardServer", timezone_name: str = "UTC") -> 
     snapshot = server.snapshot
     if callable(snapshot):
         try:
-            parameters = inspect.signature(snapshot).parameters.values()
+            parameters = list(inspect.signature(snapshot).parameters.values())
         except (TypeError, ValueError):
-            parameters = ()
+            parameters = []
         accepts = any(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)
                       for p in parameters)
-        snapshot = snapshot(timezone_name) if accepts else snapshot()
+        snapshot = (cast(Callable[..., Mapping[str, Any]], snapshot)(timezone_name)
+                    if accepts else snapshot())
     return snapshot if isinstance(snapshot, Mapping) else {}
 
 

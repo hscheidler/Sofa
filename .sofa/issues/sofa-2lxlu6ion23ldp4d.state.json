@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "sofa-2lxlu6ion23ldp4d",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T07:24:22Z",
+  "closed": {
+    "at": "2026-12-24T07:24:22Z",
+    "reason": "Duplicate of sofa-363v4ufknlkosn4p: src/diwan/__init__.py:273-304: clear_unreconciled_pause and clear_reconciled_pause share predicate Ful 'unreconciled provider request', pending-request guard, pool reset, and 'resume' event; boot variant adds active-run check. src/diwan/__init__.py:440-444: retire_local_attempt repeats predicate inline (raw SQL). Candidate sofa-363v4ufknlkosn4p targets exact same three sites and proposed parameterized helper; duplicate-of link valid. Sibling candidates (sofa-23mxzdtcvzx5ffzu, sofa-6lqlbv23pr6fhqsh, sofa-ulaet3oozyswwvai) cover identical scope; they are related duplicates, not distinct work. No tests directly assert these methods (grep tests only show test_runner/callers); no resolving fix exists on current checkout."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "afec16e0bcd2797185021ac22faa21fb71cb4950c29f7b85c3dd7531676c00ce"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause / Ledger.clear_reconciled_pause / Ledger.retire_local_attempt",
+        "finding_key": "ledger-pause-clearing-dup"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause / Ledger.clear_reconciled_pause / Ledger.retire_local_attempt",
+        "finding_key": "ledger-pause-clearing-dup",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Three copies of the pause-reconciliation rule with subtly different conditions and no shared constant for the pause token.",
+        "expected": "One pause-clearing routine with an explicit require_idle/period parameter and one named pause-state constant.",
+        "evidence": "Both clear_* methods query `paused == 'unreconciled provider request'`, return False when any request is pending, update `pool SET paused=NULL,reset_at=NULL`, and write a `resume` event; the boot variant adds an active-run check. retire_local_attempt repeats the predicate inline: `UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(SELECT period FROM runs WHERE id=?) AND NOT EXISTS(SELECT 1 FROM requests q JOIN runs r ON r.id=q.run WHERE q.state='pending' AND r.report IS NOT NULL)`.",
+        "sensor": "Refactor tests asserting each current caller behavior (operator clear, boot clear, retirement clear) against the single routine, plus a source check that 'unreconciled provider request' appears once.",
+        "suggested_change": "Add PAUSE_UNRECONCILED constant and a single _clear_reconciled_pause(db, period, require_idle) helper; have both public methods and retire_local_attempt call it.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause / Ledger.clear_reconciled_pause / Ledger.retire_local_attempt",
+        "expected": "One pause-clearing routine with an explicit require_idle/period parameter and one named pause-state constant.",
+        "observed": "Three copies of the pause-reconciliation rule with subtly different conditions and no shared constant for the pause token.",
+        "command": "Refactor tests asserting each current caller behavior (operator clear, boot clear, retirement clear) against the single routine, plus a source check that 'unreconciled provider request' appears once.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "clear_unreconciled_pause, clear_reconciled_pause and an inline SQL predicate in retire_local_attempt all implement the same 'pause is reconciled once nothing is pending' rule. The docstrings themselves describe the difference as whether the pool must be idle. Collapse into one parameterized method so the policy has one owner."
+      },
+      "duplicate_sources": {
+        "sofa-2etrfz35vtaxcd5n": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.clear_unreconciled_pause / Ledger.clear_reconciled_pause / Ledger.retire_local_attempt\nObserved: Pause-reconciliation logic exists three times (two methods plus inline SQL), with the literal pause token and pending-request predicate repeated.\nExpected: One function owns 'is the unreconciled pause clearable and clear it + emit resume', with the boot-only active-run check expressed as a parameter rather than a copied method.\nEvidence: Both clear_* methods select `paused`, compare against the literal `'unreconciled provider request'`, guard on pending requests, run `UPDATE pool SET paused=NULL,reset_at=NULL`, and write a `resume` event; `retire_local_attempt` repeats the same pause/reconciliation rule as an inline SQL `UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' ... NOT EXISTS(SELECT 1 FROM requests q JOIN runs r ... q.state='pending' AND r.report IS NOT NULL)`.\nSuggested change: Collapse clear_unreconciled_pause and clear_reconciled_pause into a private `_clear_pause(require_no_active_runs=False, message=...)` that selects paused, checks pending requests (and optionally active runs), clears the pool row and emits the resume event; replace the inline SQL in retire_local_attempt with a call to it.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run tests/sofa/test_ledger_wedge_sweep.py (C1, C4 cases) plus the set_budget pause tests; add a test asserting retire_local_attempt and clear_reconciled_pause produce identical pool/event state for the same paused ledger.\nAffected paths: src/diwan/__init__.py, tests/sofa/test_ledger_wedge_sweep.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`Ledger.clear_unreconciled_pause` and `Ledger.clear_reconciled_pause` implement the same rule sequence: read `pool.paused`, return False unless it equals `'unreconciled provider request'`, refuse while any request is pending, `UPDATE pool SET paused=NULL, reset_at=NULL`, and write a `resume` event. The boot variant only adds an active-run check and a different message. A third copy of the same predicate is inlined as a raw SQL UPDATE inside `retire_local_attempt` (`UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(SELECT period FROM runs WHERE id=?) AND NOT EXISTS(...)`). Three encodings of one policy means a change to when a pause counts as reconcilable must be made in three places, and a missed site leaves an inconsistent wedge result. Extract a single internal `_clear_pause(require_idle_runs: bool, message: str)` and have `retire_local_attempt` call it instead of re-encoding the predicate in SQL.\nFinding key: ledger-pause-clear-duplication"
+      },
+      "disposition": "assessed",
+      "evidence": "Inspect src/diwan/__init__.py: clear_unreconciled_pause, clear_reconciled_pause, and retire_local_attempt all repeat the literal 'unreconciled provider request' and pause-clearing policy. clear_unreconciled_pause and clear_reconciled_pause both query pool.paused, reject pending requests, update pool SET paused=NULL,reset_at=NULL, and emit resume; boot variant adds active-run guard. retire_local_attempt embeds the same predicate in raw SQL with reset_at/period and NOT EXISTS request checks. No shared constant exists for this token; tests/sofa/test_ledger_wedge_sweep.py contains no direct references to these methods in the grep output. The intended change is behavior-preserving internal consolidation, so the item is an actionable refactoring; a unified helper must preserve the distinct caller behaviors and event messages, but that is an implementation detail rather than a scope question.",
+      "step_runs": [
+        "ae001ff8cdbd4d708a0c90940863f2b0",
+        "b8a87ca46d4a4c0e8b708b82593d97ba"
+      ],
+      "last_step_run": "dda07332e0b54628a188a58d19bb2011",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/diwan/__init__.py:273-304: clear_unreconciled_pause and clear_reconciled_pause share predicate Ful 'unreconciled provider request', pending-request guard, pool reset, and 'resume' event; boot variant adds active-run check. src/diwan/__init__.py:440-444: retire_local_attempt repeats predicate inline (raw SQL). Candidate sofa-363v4ufknlkosn4p targets exact same three sites and proposed parameterized helper; duplicate-of link valid. Sibling candidates (sofa-23mxzdtcvzx5ffzu, sofa-6lqlbv23pr6fhqsh, sofa-ulaet3oozyswwvai) cover identical scope; they are related duplicates, not distinct work. No tests directly assert these methods (grep tests only show test_runner/callers); no resolving fix exists on current checkout.",
+        "compared": [
+          "sofa-23mxzdtcvzx5ffzu",
+          "sofa-363v4ufknlkosn4p",
+          "sofa-6lqlbv23pr6fhqsh",
+          "sofa-7joybumrrjkvdkor",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-fnbefjmdixdsz6c2",
+          "sofa-gi2qradecz3dmace",
+          "sofa-i5ux3vtdg4zd55ga",
+          "sofa-nhqsntj2qrmjdbrp",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-spabfqykuyior4xi",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-yjahexhmv5otnzd4"
+        ]
+      },
+      "duplicate_of": "sofa-363v4ufknlkosn4p"
+    }
+  },
+  "master_sha256": "a766303bdd96c9a0fef44c63cf0c293fe8124a23f3290a0cbf34931d8abea119"
+}

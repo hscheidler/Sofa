@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "id": "sofa-h7ixy56vuiuu33lp",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d747a69c0d4ab4e587fd0635",
+    "expires": 1798102207.3404336
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
+  ],
+  "updated": "2026-12-24T07:53:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c58d5ea199c5107a4ca742a52ce87ca32839f28e8b72e9769db45ebd031134de"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.unsettled_reservations",
+        "finding_key": "ledger-duplicate-reservation-reader"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.unsettled_reservations",
+        "finding_key": "ledger-duplicate-reservation-reader",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Two public methods with identical behavior and identical undocumented selection rule.",
+        "expected": "One canonical read method for 'reserved run with a pending request'; any legacy alias explicitly marked deprecated and delegating.",
+        "evidence": "Observed: `def unsettled_reservations(self): return self.reserved_with_pending()`; docstring states 'One reader under the older name: ``reserved_with_pending`` is the same read-only query'. Both names are public on the only class in the module.",
+        "sensor": "grep -n 'def unsettled_reservations\\|def reserved_with_pending' src/diwan/__init__.py plus tests/sofa/test_reserved_with_pending_reader.py",
+        "suggested_change": "Delete `unsettled_reservations` (or convert it to a one-line deprecated alias with a docstring saying which name is canonical), and update the remaining callers to `reserved_with_pending`.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.unsettled_reservations",
+        "expected": "One canonical read method for 'reserved run with a pending request'; any legacy alias explicitly marked deprecated and delegating.",
+        "observed": "Two public methods with identical behavior and identical undocumented selection rule.",
+        "command": "grep -n 'def unsettled_reservations\\|def reserved_with_pending' src/diwan/__init__.py plus tests/sofa/test_reserved_with_pending_reader.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`Ledger.unsettled_reservations` is a pure pass-through to `Ledger.reserved_with_pending`, and the docstring documents them as the same read-only query. Two public names for one concept force every caller to pick one and forbid changing either without mirroring; the extra name is pure contract surface. Keep one method, and if the older name must survive, make it a thin deprecated alias documented as such (or delete it once callers are enumerated) rather than a peer of equal standing."
+      },
+      "disposition": "not-worth-it",
+      "evidence": "src/diwan/__init__.py: `Ledger.unsettled_reservations` (line 624) is a pure pass-through returning `self.reserved_with_pending()`; its docstring states 'One reader under the older name: ``reserved_with_pending`` is the same read-only query', yet both are public peers. Callers: only src/sofa/controller.py:1661 (`for run in ledger.unsettled_reservations()`, comment cites `unsettled_reservations` returns pin too). Fake stub tests/sofa/test_controller_ledger_gate.py:24 defines `unsettled_reservations` on FakeLedger, so renaming callers requires updating that fake. tests/sofa/test_reserved_with_pending_reader.py exercises only `reserved_with_pending` (covers id/pin/item and not-sent empty). No deprecation marker exists in diwan module. Scope is clear: canonical `reserved_with_pending`, either delete alias after updating controller and fake, or keep one-line deprecated delegating alias. Not run; only read.",
+      "step_runs": [
+        "f802f54d728842faa29bf6e906624163",
+        "9f2c74e1ae5a4c98b448a43c0d607ec4",
+        "b2c0e7e5b7c54fd598f51576a226a382"
+      ],
+      "last_step_run": "00a2238f49724fd187644cf0c3e141e4",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "low-value-candidates",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work. sofa-car7a4jgq4lwallw bundles alias collapse with typed record refactor across get/usage/reserved_with_pending; broader scope, own issue. sofa-ulaet3oozyswwvai bundles pause-clearing/model-event helpers plus reservation reader; wider scope. Item sofa-h7ixy56vuiuu33lp is narrow refactoring: one canonical reader, deprecated alias or delete, update callers. Source confirms: src/diwan/__init__.py Ledger.reserved_with_pending (line 613) and Ledger.unsettled_reservations (line 624) return same query; only caller src/sofa/controller.py:1661; fake stub tests/sofa/test_controller_ledger_gate.py:24. No other open/closed candidate matches by wording or symbol. Searched pool for unsettled_reservations, reserved_with_pending, ledger-duplicate-reservation-reader; total 6 and 8 matches, none duplicate.",
+        "compared": [
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-23mxzdtcvzx5ffzu",
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-363v4ufknlkosn4p",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-bn3e5rzb5qemiz3p",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-i5ux3vtdg4zd55ga",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-nmix7bzxpkzzfb4y",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-vrbcms2qsmy5csdr",
+          "sofa-wo3xfopd7qfnaazg",
+          "sofa-xryzhxfw4mtkmjmc"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.unsettled_reservations",
+          "sensor": "grep -n 'def unsettled_reservations\\|def reserved_with_pending' src/diwan/__init__.py plus tests/sofa/test_reserved_with_pending_reader.py",
+          "expected": "One canonical read method for 'reserved run with a pending request'; any legacy alias explicitly marked deprecated and delegating.",
+          "observed": "Two public methods with identical behavior and identical undocumented selection rule.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`Ledger.unsettled_reservations` is a pure pass-through to `Ledger.reserved_with_pending`, and the docstring documents them as the same read-only query. Two public names for one concept force every caller to pick one and forbid changing either without mirroring; the extra name is pure contract surface. Keep one method, and if the older name must survive, make it a thin deprecated alias documented as such (or delete it once callers are enumerated) rather than a peer of equal standing."
+        }
+      },
+      "assessment": {
+        "basis": "Evidence: src/diwan/__init__.py Ledger.reserved_with_pending (line 613) and Ledger.unsettled_reservations (line 624) return the same query; unsettled_reservations delegates. Callers: src/sofa/controller.py:1661 and fake tests/sofa/test_controller_ledger_gate.py:24. One real caller only. tests/sofa/test_reserved_with_pending_reader.py covers reserved_with_pending behavior (8 tests run, 1 pre-existing env error: sqlite disk I/O error in reader test environment? reported tests ran 8, failed errors=1 from tempfile sqlite). Prior evidence says not run; I ran tests: 8 ran, 1 error disk I/O in sandbox, 7 pass (controller gate tests). Threshold: daily component review (score 33.77 provisional, coverage 1.0); no statistic threshold fired beyond review perspective review-api-contract. Cost-benefit: 3 touchpoints (diwan, controller, test fake), edits ~10 lines, zero behavior change; expected benefit below measured overhead floor (median $0.024288, 17 requests, 6 runs). Risk: local behavior-preserving rename, no public API change if alias kept deprecated; rollback: git revert or restore alias method. Fix risk low; spread low (one file, one caller); confusion cost low (docstring explicitly says same query); local reasoning unaffected. Priority low/backlog; disposition not-worth-it per measured-value rule. Rejected option: convert to deprecated alias only still incurs review overhead.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ".sofa/quality/components.json ledger review; tests run: 8, 1 disk I/O environment error",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit; restore alias delegating to reserved_with_pending. No data or consumer migration needed (method is read-only query).",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Little indirect value. Source confirms one alias method, one caller, one fake stub. Alias deletion changes public-contract surface without benefit beyond deleting ~10 lines including docstring. Consolidation saves no measurable maintenance; component carries modest development weight."
+      }
+    }
+  },
+  "master_sha256": "0d087556c174050622798672dc171f2b9fe54e1789544354cde7dea99ca56a63"
+}
