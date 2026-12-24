@@ -25,10 +25,8 @@ VISITOR_HEADINGS = (
 )
 
 OPERATOR_HEADINGS = (
-    "## Use it in Chufu",
-    "## Where files live",
-    "### Pool models for initial classification",
-    "### Daily free budgets",
+    "## Difference to other software factories",
+    "## Who maintains Sofa",
     "## Install from source",
 )
 
