@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-8dd4bb027aceefece24f6fb8129836c3",
-  "rev": 9,
+  "rev": 11,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "91c596f7b2ad6b4652a0e8f5",
-    "expires": 1798074135.3715348
+    "token": "4466426370e785ea04ddfc0e",
+    "expires": 1798075951.2554188
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-8dd4bb027aceefece24f6fb8129836c3",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-24T00:03:45Z",
+  "updated": "2026-12-24T00:34:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +26,7 @@
       "base": "6369ae209759ada1d1ff9e4644def8609c113617",
       "work_class": "operations",
       "assessment": {
-        "basis": "diwan/__init__.py:529-539 mismatch on input_tokens > max_input updates row to settled then pauses pool 'unexpected identity or usage; output quarantined' and sets run failed 'quarantined receipt'; existing test tests/sofa/test_gateway_context.py:495-535 uses RefusingLedger stub, never real diwan; reports/code says request stays unsettled, contradicted at diwan/__init__.py:531-537. Gap quote: 'No tokenizer in the code base; booking conservatism is untestable in the unit suite'",
+        "basis": "Work class operations: product is factory diagnostic coverage. Task adds tests/diwan case against real Ledger. Confirmed in code: src/diwan/__init__.py settle sets mismatch when route differs or input_tokens > q[\"max_input\"] or output_tokens > q[\"max_output\"], runs UPDATE requests SET state='settled',receipt=?,actual=?,input=?,output=?,cost=?, then _pause(db, \"unexpected identity or usage; output quarantined\", None), UPDATE runs SET state='failed',report='quarantined receipt', then raises Refused(\"unexpected identity or usage; charged actuals, refused transition\"). Existing test tests/sofa/test_gateway_context.py GatewayContextContractTests.test_provider_usage_above_the_booked_maximum_is_refused_not_resettled defines RefusingLedger(LedgerStub) that only raises Refused and appends nothing; DenseGateway returns 10**6 input tokens. ls tests/diwan shows only zero-byte __init__.py. Severity minor: missing diagnostic/real-ledger test coverage of a fail-closed path; trigger rare (dense tokenization above fixed ceil(bytes/4) booking); localized blast radius; output is quarantined and live refusal already contains overspend. Rejected critical/major: no customer workflow corruption shown and containment exists. Risk low: one new test file, no production code or API change, no callers affected. Cost s: one test, no rewrite, <=3 touchpoints (new tests/diwan file; reference tests/sofa/test_gateway_context.py; src/diwan/__init__.py read-only). Priority normal: cheap and low-risk unit guard for a narrow failable path; matches operations default. Rejected low: small low-risk change closes unit-suite blindness and boundary rule prefers higher priority on a boundary. Rejected high/urgent: rare trigger, no active breakage. Metadata discrepancy noted: source_defect text says request left unsettled, but src/diwan/__init__.py settle records state='settled' with actuals before quarantine; item's note for future readers is correct. Runner reproduction status not-reproduced and diagnostic gap 'No tokenizer in the code base; booking conservatism is untestable in the unit suite' support this test-only follow-up. No test executed because target test does not exist yet.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -38,14 +38,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "delete the new test; no production code touched",
+        "rollback": "delete the new test file under tests/diwan; no production code touched",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "pins real diwan overspend behavior and corrects the reported unsettled-request claim"
+        "value": "Pins real diwan overspend containment in unit suite."
       },
       "pool": "chufu",
-      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/diwan",
@@ -66,7 +66,7 @@
         "tests/diwan/",
         "tests/sofa/test_gateway_context.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "de0c88b099264af59caa89f4c70593c1",
       "approval_required": false,
       "source": {
@@ -107,14 +107,16 @@
       },
       "step_runs": [
         "161e6b3a890e4471a3f5c6cdb0ccefc3",
-        "5462735242f2468bb98e8aeba1ed4fdf"
+        "5462735242f2468bb98e8aeba1ed4fdf",
+        "d3ec540502bc4b89bc3ff356c65772f2"
       ],
-      "last_step_run": "7230165e535c47f797f6110ff93c3e87",
+      "last_step_run": "bc578916678946beb35a615667d1ac25",
       "grouping": {
         "evidence": "Shared area: diwan settle refusal. Current task adds real-Ledger test (tests/diwan) pinning src/diwan/__init__.py:510 settle mismatch path (state='settled', _pause 'unexpected identity or usage; output quarantined', run failed 'quarantined receipt', raise Refused). Candidate sofa-19c348a208ddd4df69cf703ba8109b43 changes settle to emit new diwan headroom event and sofa report cost section (src/diwan/__init__.py, src/sofa/report.py, new tests/diwan event test) - different behavior/event, not same test surface. Candidate sofa-9e7ac83e1c42e39f68f08419f267c1 is report.py waiters count, unrelated. No candidate shares this test-only work.",
         "members": [],
         "run": "7230165e535c47f797f6110ff93c3e87"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "real Ledger: begin_request with small max_input, then settle with input_tokens above it -> settle raises Refused 'unexpected identity or usage'; requests row settled with input=tin; pool paused 'unexpected identity or usage; output quarantined'; run state failed 'quarantined receipt'",

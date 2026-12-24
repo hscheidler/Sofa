@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-00c45112d486e039277ceff1a3c74c24",
-  "rev": 9,
+  "rev": 14,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a6650e48655003dffe816d78",
+    "expires": 1798076356.090627
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-00c45112d486e039277ceff1a3c74c24",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T19:45:08Z",
+  "updated": "2026-12-24T00:42:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -22,7 +26,7 @@
       "base": "76ff2d504bbe23aaaf3c40373d6bea0b71d69c2b",
       "work_class": "operations",
       "assessment": {
-        "basis": ". src/sofa/implement.py:2000 refusal names path and rule only: no observed mode, uid, symlink flag. . implement.py uses self.log( with named events (:706, :922); no forge_token event exists. . reproduction gap 2: 'No log field or refusal detail'. . Gap 3 records no reporter artifact needed, so no trigger for a third task. . Cost only on refusal path: no per-read syscall added.",
+        "basis": ". src/sofa/implement.py:1990-2001 Worker.forge_token: refusal at line 2000 raises Refused(f\"forge token file must be a private regular file you own (mode 600): {path}\") with only path and rule; no mode, uid, symlink flag, no log call.\n. src/sofa/implement.py:501 self.log = log or (lambda *a, **k: None); existing events use self.log(\"implement.<event>\", issue=..., ...) (e.g. implement.py:921,922,1583,1788); no implement.forge_token_refused event exists.\n. Caller sites verified: implement.py:1888 (push_and_open), implement.py:1974 (find_pull_request), promote.py:310 (comment), promote.py:874 (pull_request_state), promote.py:881 (merge_pull_request); all call self.forge_token() directly.\n. No existing test pins the mode-600/owner/symlink refusal: grep 'mode 600' and 'forge_token' in tests/ shows only tests/sofa/test_promote.py monkeypatching p.forge_token = lambda: \"t\" (:96, :978) and a missing-token note test (:168).\n. src/sofa/failure.py:99-119 classify() reads text only; no TRANSIENT_SIGNALS match, refusal stays fatal, so no retry-loop risk.\n. Severity boundary: diagnostic defect class (missing diagnostic), minor occurrence only on misconfigured token file, workaround exists (manual stat). Structurally indirect (operations diagnostic), user-facing impact minor.\n. Change risk: one component (sofa.implement / Worker.forge_token) plus caller-reachable log capture; behavioral change to message text and new event, no existing test protects the branch; per risk floor 'small additive change confined to one component with its tests extended and a readily reversible rollback is medium at most'. Rejected low (no existing test pins the behavior). Rejected high (no public API/wire/on-disk contract; rollback is a plain revert).\n. Cost: one function edit plus a new test file tests/sofa/test_implement_forge_token_diagnostics.py; <=3 touchpoints in source, no test rewrite, no API change -> s. Done criteria also include tests/sofa/test_forge_token_missing_file.py checks from grouped item sofa-6b0b0da2 but scope_changes_cost false since they are same function.\n. Priority: operations class default normal (priority vocabulary overrides: class operations default normal); diagnostic shortens detection from manual stat to message/event but failure is rare and low severity. Rejected high (not blocking primary workflow); rejected low (useful, cheap, no existing diagnostic covers it).\n. measurement null: no performance workload; runner observation value_threshold not applicable to diagnostics benefit.\n. Rejected alternative for work class: defect/enhancement \u2014 the refusal message is not wrong, only missing diagnostic detail; work_class operations per task framing, impact indirect.",
         "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
@@ -34,14 +38,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": ". revert commit drops new event and message fields . no data written, no consumer depends on event . refusal remains Refused with same rule sentence",
+        "rollback": ". revert commit drops the added event and message fields; Worker.forge_token still raises Refused with same 'must be a private regular file you own (mode 600)' sentence . no data written, no persistent state, no consumer depends on the new event; log consumers ignore unknown events . no migration needed; test file removed with revert",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": ". reporter gets mode/uid/symlink facts without manual inspection . next refusal diagnosable from log alone"
+        "value": "Forge token refusal becomes self-diagnosing: message and implement.forge_token_refused event show path, observed mode, uid, symlink flag, so operator needs no manual inspection."
       },
       "pool": "chufu",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_implement_forge_token_diagnostics.py",
@@ -56,6 +60,27 @@
           "expected": "Refused message contains 'symlink'; logged event has symlink=True; rule sentence 'must be a private regular file you own (mode 600)' kept.",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_missing_file.py::test_missing_token_file_raises_refused_naming_path",
+          "check": "Temp dir, zero files. Configure forge_token_file=nonexistent path. Call forge_token.",
+          "expected": "Raises diwan Refused, message names full path and 'unreadable or missing'. Not FileNotFoundError.",
+          "id": "7a59e52b-missing-file",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_missing_file.py::test_unreadable_token_file_raises_refused_naming_path",
+          "check": "Write mode-600 file, chmod 0o000, call forge_token (skip when euid==0).",
+          "expected": "Raises diwan Refused naming path. No raw PermissionError.",
+          "id": "7a59e52b-unreadable-file",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_missing_file.py::test_existing_refusals_unchanged",
+          "check": "Symlink target, foreign uid, mode 0o644 cases.",
+          "expected": "Existing mode-600 Refused message unchanged.",
+          "id": "7a59e52b-keep-contract",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -64,8 +89,13 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/implement.py",
+        "src/sofa/forge.py",
+        "tests/sofa/test_implement_forge_token_diagnostics.py",
+        "tests/sofa/test_forge_token_missing_file.py"
+      ],
+      "next_step": "define-done",
       "released_by": "6c709ab874fb4b428f749aed60258d2d",
       "approval_required": false,
       "source": {
@@ -106,11 +136,73 @@
         ]
       },
       "step_runs": [
-        "414ce2264f5749eea738911648c60a90"
+        "414ce2264f5749eea738911648c60a90",
+        "0a7832a996df476dac49059204c06599",
+        "2ab869c3dee64938b1d0a10c2a74998f"
       ],
-      "last_step_run": "0c1db4ab501d4efc93a93c53e388b12c"
+      "last_step_run": "c267b1a783c54fb3b0573a37d61267df",
+      "grouped_tasks": [
+        {
+          "id": "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "title": "Wrap forge_token stat/read in try/except OSError raising named Refused",
+          "description": "Location: forge_token body, src/sofa/implement.py:1990-2001 at revision 76ff2d5 (moved to src/sofa/forge.py at head 1a840abf).\n\nGuard: wrap path.stat() (implement.py:1996) and path.read_text (implement.py:2001) in try/except OSError.\nRaise Refused('forge token file configured but unreadable or missing: {path}').\nMirror mode-600 refusal at implement.py:1999-2000.\n\nWhat it shows: path, not bare errno.\nCaller catches Refused only (implement.py:673,764,920).\nclassify() at src/sofa/failure.py:99-119 reads text; wording has no TRANSIENT_SIGNALS, so fatal. Right for operator error.\n\nCost: one function guard, one new test file. No hot path, runs once per forge call.\n\nGap 2 batched here: sensor test is this task's test, not separate task.",
+          "parent": "sofa-vgozuz7mkjk4lwow",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_forge_token_missing_file.py::test_missing_token_file_raises_refused_naming_path",
+              "check": "Temp dir, zero files. Configure forge_token_file=nonexistent path. Call forge_token.",
+              "expected": "Raises diwan Refused, message names full path and 'unreadable or missing'. Not FileNotFoundError.",
+              "id": "missing-file",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_forge_token_missing_file.py::test_unreadable_token_file_raises_refused_naming_path",
+              "check": "Write mode-600 file, chmod 0o000, call forge_token (skip when euid==0).",
+              "expected": "Raises diwan Refused naming path. No raw PermissionError.",
+              "id": "unreadable-file",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_forge_token_missing_file.py::test_existing_refusals_unchanged",
+              "check": "Symlink target, foreign uid, mode 0o644 cases.",
+              "expected": "Existing mode-600 Refused message unchanged.",
+              "id": "keep-contract",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "> ============================================================\n>",
+            "change_risk": "medium",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "./",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "> ============================================================ >",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Named refusal buckets in failure classifier.\nOperator sees path in message.\nNo retry loop on misconfig."
+          },
+          "base": "76ff2d504bbe23aaaf3c40373d6bea0b71d69c2b"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: forge_token guard in implement.py:1990-2001 (moved to src/sofa/forge.py at head). Candidate sofa-6b0b0da2 wraps path.stat()/read_text in try/except OSError and raises Refused naming path, while this task enriches the same refusal branch and adds implement.forge_token_refused log. One rewrite of forge_token's guard and failure reporting satisfies both. Rejected other implement.py candidates (timeout in model_turn, worktree dashboard, packet gaps, escalation log): different symbols and paths.",
+        "members": [
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b"
+        ],
+        "run": "f13486006235452593ec881d899141a4"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Create token file mode 0644 owned by test uid; call Worker.forge_token with a fake self.log collecting events. -> Refused message contains path, observed mode '0644' and uid; event 'implement.forge_token_refused' logged with path, mode, uid, symlink=False, reason.\nMake token path a symlink to mode-600 file; call Worker.forge_token. -> Refused message contains 'symlink'; logged event has symlink=True; rule sentence 'must be a private regular file you own (mode 600)' kept.",
-  "master_sha256": "8538a7be7529cc511f18b551f4bdecc098e6163b7709f24caa73f3c25acc0f84"
+  "master_sha256": "fc3456936453e57da7e1e5f6a9c91857ebfb8b848a5fe6701a4b22935c814cf8"
 }

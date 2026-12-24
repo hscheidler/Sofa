@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-1ae982b495813e598aea348bbf54d256",
-  "rev": 11,
+  "rev": 13,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "e27eac8e5294e957fdf5b01a",
-    "expires": 1798074268.3347692
+    "token": "a3aeb5e76220f23751973841",
+    "expires": 1798076056.4166539
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-1ae982b495813e598aea348bbf54d256",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-24T00:06:26Z",
+  "updated": "2026-12-24T00:38:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,9 +26,9 @@
       "base": "b5eeda2eff41a67b06547a181813abba485df85d",
       "work_class": "operations",
       "assessment": {
-        "basis": "delivery.py:583-585 packet sources = touchpoints|guards; delivery.py:594-596 base_sources = diff-touched src only; implement.py:1178-1213 sources/citation_gaps cover touchpoints and cited paths, not item origin.location. Item diagnostic_gaps[1]: 'Review packet omitted src/sofa/deploy.py although the item location names it'. diagnostic_gaps[0]: verify-done naming untouched module; same omission.",
-        "change_risk": "low",
-        "cost_band": "s",
+        "basis": "Operations diagnostic: indirect impact. Delivery review context: src/sofa/delivery.py:583-596 builds context['sources'] from touchpoints|guards and context['base_sources'] = source_bodies(tree, d['base'], touched_src) where touched_src is diff-touched src only; a path named by item origin.location that is not touched appears in neither. source_bodies (delivery.py:124-136) skips absent/non-text/oversized paths silently by design, so no record exists of a requested-but-omitted path. Worker.context (src/sofa/implement.py:1378-1402) sets ctx['sources'] = self.sources(tree, m) and ctx['citation_gaps'] = self.citation_gaps(tree, m) for protect-tests/implement/verify-done; sources (implement.py:1178-1193) reads touchpoints|source_paths|guards|citation_paths(m), citation_gaps (implement.py:1195-1214) walks only citation_paths(m), which regex-extracts file tokens from done_criteria artifact/check/expected and design (implement.py:175-196, CITATION_MAX=40). metadata origin.location (set by promote.py:372-375 as {'kind':'review-finding','location':...}) is never read by either context, so the runner observation's diagnostic gap 'Review packet omitted src/sofa/deploy.py although the item location names it' has a direct code cause. Rejected alternative: classify as defect; the instruction says work whose product is factory diagnostics is operations, and this adds a reporting map (packet_gaps) rather than fixing a wrong computed result. Rejected alternative: high change risk; the change adds one key to two context dicts and one test file, no public API/wire format, no on-disk format, rollback is a code revert. Severity matched minor (diagnostics defect: missing diagnostic, minor blast radius, reviewer/verifier degraded but can still inspect the tree). Priority normal per class default operations in the priority vocabulary; evidence of frequent omission across verify/review steps supports not lowering to low. Cost band m: two source files plus one new test file, tests extended not rewritten, no API change.",
+        "change_risk": "medium",
+        "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "indirect",
@@ -38,14 +38,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "revert adds one key to delivery context dict and implement context dict; no stored format change",
+        "rollback": "revert commit; adds one key to delivery context dict and one to implement context dict; no stored format or persistent data change; consumers ignore unknown keys; no migration required.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
         "value": "reviewer and verifier see 'named but not read' instead of silence"
       },
       "pool": "chufu",
-      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_review_packet_gaps.py",
@@ -73,7 +73,7 @@
         "src/sofa/implement.py (context, sources, citation_gaps, citation_paths)",
         "tests/sofa/test_review_packet_gaps.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "83d0d292aad641a080ad7b4cbbc93e08",
       "approval_required": false,
       "source": {
@@ -204,14 +204,16 @@
       },
       "step_runs": [
         "59b2067cb7b04910aad83932d45d955b",
-        "dc4c990481b74d81b63c17f0c99bebd1"
+        "dc4c990481b74d81b63c17f0c99bebd1",
+        "74f253fc98444e0392cd2ed01b6be03e"
       ],
-      "last_step_run": "fbd9f2c943dc4ee6bfbee29866e5c48f",
+      "last_step_run": "5268d765227f4ffe88129825304b86f7",
       "grouping": {
         "evidence": "No candidate shares the diagnostic path. Candidate fixes range over unrelated seams: decisions.py/report.py gate tagging (sofa-aee3723e), implement.py prove_guard records (sofa-83d3bfed), checks.py timeout output (sofa-a9f6601b), delivery.py protect-tests inventory (sofa-32c830a3), reproduce/implement document body (sofa-d7e770d7), review_result finding merge (sofa-48190e19), review packet gaps only surfaces at delivery.py review context (lines 583-596) and implement.py context sources/citation_gaps (lines 1178-1213, 1399-1401). Task origin.location packet_gaps is a new map; no candidate touches it.",
         "members": [],
         "run": "fbd9f2c943dc4ee6bfbee29866e5c48f"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_review_packet_gaps.ReviewPacketGapTests.test_untouched_location_named_as_gap -> build a delivery context whose task names src/sofa/deploy.py but whose diff touches no src file; assert a gap record names src/sofa/deploy.py with reason 'named but not read'\nPYTHONPATH=src python -m unittest tests.sofa.test_review_packet_gaps.ReviewPacketGapTests.test_verify_done_names_untouched_seam -> verify-done context for a criterion naming an untouched module carries the path in its gap map, not only in sources; assert gap map key present with reason text",

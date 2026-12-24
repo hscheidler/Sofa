@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-9dcf500104da06fd47bd7e3b3942d55f",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6ae3280ab4fdb9b669a666d3",
+    "expires": 1798076141.7026243
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-9dcf500104da06fd47bd7e3b3942d55f",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T20:03:04Z",
+  "updated": "2026-12-24T00:37:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,7 +45,7 @@
         "value": "next README drift fails with the missing visitor headings and the operator sections that belong in docs/design"
       },
       "pool": "chufu",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_readme_root_content_guard.py",
@@ -56,6 +60,13 @@
           "expected": "failure names `## Use it in Chufu` as operator text and names docs/design/ as its destination",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_readme_root_content_guard.py",
+          "check": "Drop one required visitor heading from a temp root README and run the visitor-content guard",
+          "expected": "the guard fails and names the dropped heading",
+          "id": "7d85226d-c1",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -64,8 +75,10 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "tests/sofa/test_readme_root_content_guard.py"
+      ],
+      "next_step": "classify",
       "released_by": "1c3f263f194e470993846017b0bc03b0",
       "approval_required": false,
       "source": {
@@ -100,9 +113,55 @@
         ]
       },
       "step_runs": [
-        "5c1bb954b5be4b2eabbdbe6caa7909ba"
+        "5c1bb954b5be4b2eabbdbe6caa7909ba",
+        "755b0f92f5b84da6b657e0c881f0892b"
       ],
-      "last_step_run": "9d151b5661574321900a42c9c9b94f1e"
+      "last_step_run": "cafe2b6937ed49a1828e25d263e27319",
+      "grouped_tasks": [
+        {
+          "id": "sofa-b518843ce354a222454f15417d85226d",
+          "title": "Keep the root README visitor-heading sensor after the rewrite",
+          "description": "Drift sentinel for the rewritten root README.\n\nLocation: tests/sofa/test_readme_root_content_guard.py (reproduction sensor, committed by src/sofa/implement.py:2295).\n\nMechanism: fail-earlier contract assertion already existing; this task only checks it survives the fix's protect-tests step.\n\nWhat it would have shown: README drift before a visitor sees it.\n\nCost: one unit case, no runtime cost.\n\nIf tasks/sofa plan-tasks carries the reproduction sensor per src/sofa/planning.py:61 ('Include the original reproduction sensor when present'), close this as covered and keep only the shipped sensor.",
+          "parent": "sofa-hz62kv76jn3sqg6r",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_readme_root_content_guard.py",
+              "check": "Drop one required visitor heading from a temp root README and run the visitor-content guard",
+              "expected": "the guard fails and names the dropped heading",
+              "id": "c1",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "README headings absent also confirmed by the runner suite: reproduction.observation 'the new test fails: test_root_readme_carries_required_visitor_sections'; test_ref tests/sofa/test_readme_root_content_guard.py is committed by src/sofa/implement.py:2295",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": "none",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "revert the test file; no runtime state changes",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "drift after the rewrite still reddens the unit suite instead of reaching a reader"
+          },
+          "base": "6e345a26a901f31f84bea996d140a076e7d4dd66"
+        }
+      ],
+      "grouping": {
+        "evidence": "Both tasks share tests/sofa/test_readme_root_content_guard.py (absent at HEAD 6e345a2). Current task creates guard with two-direction failure message (five visitor headings; operator text destination docs/design/). sofa-b51884... keeps same visitor-heading sensor alive after rewrite; one guard test satisfies both. Its description notes sensor committed by src/sofa/implement.py:2295, but grep finds no test_readme_root_content_guard or RootReadmeVisitorContent under tests/ or src/. Excluded: sofa-d7e770 (src/sofa/implement.py:1558 context carry), sofa-959ffe4 (dashboard design prose guard), sofa-c2703080 (research tool registry) \u2014 different components and fixes.",
+        "members": [
+          "sofa-b518843ce354a222454f15417d85226d"
+        ],
+        "run": "cafe2b6937ed49a1828e25d263e27319"
+      }
     }
   },
   "acceptance_criteria": "Create a temp repo whose README.md is `# Sofa` only; run the visitor-content guard against that tree -> failure text lists all five missing topics: what the project does, why the project is useful, how to get started, where to get help, who maintains and contributes\nCreate a temp repo whose README.md carries the five visitor headings plus a `## Use it in Chufu` operator section; run the guard -> failure names `## Use it in Chufu` as operator text and names docs/design/ as its destination",

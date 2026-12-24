@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
-  "rev": 77,
+  "rev": 81,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fab4035cadb85006ba8e04ea",
+    "expires": 1798076568.3543038
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
-    "sofa:deferred:implement.implement:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-referee"
+    "sofa:next-implement",
+    "sofa:deferred:implement.implement:2"
   ],
-  "updated": "2026-12-24T00:01:19Z",
+  "updated": "2026-12-24T00:44:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -96,7 +100,7 @@
         "tests/sofa/test_spec_workflow.py",
         "tests/sofa/test_stamp_bytes_value.py"
       ],
-      "next_step": "referee",
+      "next_step": "implement",
       "released_by": "f9084dbed6864f8791912fb5517dcff2",
       "approval_required": true,
       "decision": {
@@ -2525,7 +2529,7 @@
           }
         ],
         "implement_head": "1c11863207ca9171d5bb5e04754f8ae697ef0171",
-        "corrections": 7,
+        "corrections": 3,
         "acknowledgement": {
           "criteria": [
             {
@@ -2576,21 +2580,32 @@
             ],
             "request": "Correction limit 4 reached: check-build failed: unit-tests: ERROR: test_registered_models_must_be_distinct_installed_openrouter_aliases (tests.sofa.test_preflight.ConfigTests.test_registered_models_must_be_distinct_installed_openrouter_aliases) | TypeError: 'NoneType' object is not subscriptable | ERROR: test_verifier_must_be_a_registered_distinct_openrouter_alias (tests.sofa.test_preflight.ConfigTests.test_verifier_must_be_a_registered_distinc",
             "at": "2026-12-17T23:40:37Z"
+          },
+          {
+            "round": 3,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Three concrete blockers remain.\n1. config/gateway/strata.yaml still exists: the diff shows index 307b506a..e69de29b (file emptied, not deleted), so protected C8 guard tests/sofa/test_registry_read_path_guard.py::RegistryReadPathGuard.test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it fails with 'config/gateway/strata.yaml must be deleted'.\n2. tests/sofa/test_gateway_price_headroom.py::block_comments searches the whole config/models/models.yaml for the first line equal to '{model_name}:'. In the registry, a `providers:` key named `strata:` appears before the `models:` entry `strata:`, so the helper returns the provider comments ('kind hosted: metered...', 'never the secret') and never sees the model block's word 'headroom'. StrataCommentRuleTest.test_strata_comment_does_not_claim_cap_equals_a_different_rate fails for that reason.\n3. tests/sofa/test_preflight.py::ConfigRegistryDerivationTests.test_report_keeps_provider_for_unknown_registry_member still supplies its provider fixture through the old `project_config.gateway_rows` seam. New `src/sofa/report.py::_upstream_providers` reads `project_config.local_file(SHARED/'config'/'models', 'models.yaml')` directly, so the fixture is ignored and the lookup returns None instead of 'openrouter'.",
+            "instruction": "Run `git rm config/gateway/strata.yaml` so config/gateway is gone, scope tests/sofa/test_gateway_price_headroom.py::block_comments to the `models:` mapping (find `models:` first, then the 2-space `{model_name}:` key and stop at the next 2-space model key or EOF) so strata's model comments contain 'headroom', and retarget tests/sofa/test_preflight.py::ConfigRegistryDerivationTests.test_report_keeps_provider_for_unknown_registry_member to the registry read (`project_config.local_file` for `config/models/models.yaml`, or report.build with the ledger's recorded provider) while keeping the expected 'openrouter' assertion strength; then rerun C8 and the full C9 commands.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "check-build failed: unit-tests: FAIL: test_strata_comment_does_not_claim_cap_equals_a_different_rate (tests.sofa.test_gateway_price_headroom.StrataCommentRuleTest.test_strata_comment_does_not_claim_cap_equals_a_different_rate) | AssertionError: 'headroom' not found in '  # kind hosted: metered, so it carries an endpoint and a key reference. the\\n  # reference is the name of the environment variable, never the secret.",
+            "at": "2026-12-24T00:40:17Z"
           }
         ],
         "referee_questions": [
           "correction_limit | implement | check-build failed: unit-tests: fail: test_strata_comment_does_not_claim_cap_equals_a_different_rate (tests.sofa.test_gateway_price_headroom.stratacommentruletest.test_strata_comment_does_not_claim_cap_equals_a_different_rate) | assertionerror: 'headroom' not found in ' # kind hosted: metered, so it carries an endpoint and a key reference. the\\n # reference is the name of the environment variable, never the secret."
         ],
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "check-build failed: unit-tests: FAIL: test_strata_comment_does_not_claim_cap_equals_a_different_rate (tests.sofa.test_gateway_price_headroom.StrataCommentRuleTest.test_strata_comment_does_not_claim_cap_equals_a_different_rate) | AssertionError: 'headroom' not found in '  # kind hosted: metered, so it carries an endpoint and a key reference. the\\n  # reference is the name of the environment variable, never the secret.",
-          "resume": "implement",
-          "round": 3
+        "referee_directive": {
+          "root_cause": "Three concrete blockers remain.\n1. config/gateway/strata.yaml still exists: the diff shows index 307b506a..e69de29b (file emptied, not deleted), so protected C8 guard tests/sofa/test_registry_read_path_guard.py::RegistryReadPathGuard.test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it fails with 'config/gateway/strata.yaml must be deleted'.\n2. tests/sofa/test_gateway_price_headroom.py::block_comments searches the whole config/models/models.yaml for the first line equal to '{model_name}:'. In the registry, a `providers:` key named `strata:` appears before the `models:` entry `strata:`, so the helper returns the provider comments ('kind hosted: metered...', 'never the secret') and never sees the model block's word 'headroom'. StrataCommentRuleTest.test_strata_comment_does_not_claim_cap_equals_a_different_rate fails for that reason.\n3. tests/sofa/test_preflight.py::ConfigRegistryDerivationTests.test_report_keeps_provider_for_unknown_registry_member still supplies its provider fixture through the old `project_config.gateway_rows` seam. New `src/sofa/report.py::_upstream_providers` reads `project_config.local_file(SHARED/'config'/'models', 'models.yaml')` directly, so the fixture is ignored and the lookup returns None instead of 'openrouter'.",
+          "instruction": "Run `git rm config/gateway/strata.yaml` so config/gateway is gone, scope tests/sofa/test_gateway_price_headroom.py::block_comments to the `models:` mapping (find `models:` first, then the 2-space `{model_name}:` key and stop at the next 2-space model key or EOF) so strata's model comments contain 'headroom', and retarget tests/sofa/test_preflight.py::ConfigRegistryDerivationTests.test_report_keeps_provider_for_unknown_registry_member to the registry read (`project_config.local_file` for `config/models/models.yaml`, or report.build with the ledger's recorded provider) while keeping the expected 'openrouter' assertion strength; then rerun C8 and the full C9 commands.",
+          "decision": "retry",
+          "paths": []
         }
       }
     }
   },
   "acceptance_criteria": "`PYTHONPATH=src python -m unittest tests.install.test_install tests.sofa.test_report_protection tests.sofa.test_model_timing` -> Install no longer `put()`s `config/gateway/strata.yaml` (`src/install/install.py:112`); report-protection asserts the registry path instead of `('gateway','strata.yaml')` (`test_report_protection.py:87`); model-timing guard enumerates registry ids (not `config/gateway/*.yaml`) and still fails when an id lacks integer `context_tokens`. Red today if the catalog is deleted without these edits.\n`python -m ruff check .` then `python -m mypy src/sofa src/ottoman src/diwan` then `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> Exit zero on the candidate revision, full unfiltered suite, no new ruff/mypy diagnostic. Applies to every task (config/process/process.sofa.yaml:330-334). Environment caveat: sandbox-only errors (`getpwuid(): uid not found: 1000`, `sqlite3 disk I/O error`, missing `/workspaces`) are pre-existing here and must be shown pre-existing, not masked.",
   "master_sha256": "aff1e5ade7298f6af591e207d4133ad120e3c7089c57c074a323935aaee0d76c",
-  "notes": "Planning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 2; no retry charged"
 }

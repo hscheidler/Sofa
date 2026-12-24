@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-7cbd91b7acedb1b70e228d970b1884f4",
-  "rev": 15,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 16,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "8bdcdb3793f3748cf0e8b60a",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-7cbd91b7acedb1b70e228d970b1884f4",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-24T00:28:36Z",
+  "updated": "2026-12-24T00:31:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,8 +26,8 @@
       "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/decisions.py:69 bare compare; :120 same in tick; :58 guards clock only; writer aware :23-26; no naive-deadline test (tests/sofa grep; planning_conformance.py:177-182 aware only); supplied observation: pre-fix test fails on TypeError (reproduction.observation); reproducer TypeError missing args (impl.last_check).",
-        "change_risk": "low",
+        "basis": "Confirmed source: src/sofa/decisions.py:69 `overdue = now >= datetime.fromisoformat(d[\"deadline\"])` in decide(); decide() defaults `now = utcnow()` (src/sofa/planning.py:123) and guard src/sofa/decisions.py:58 checks only `now.utcoffset() is not None`. Reproduced by running a Store fixture with a waiting decision whose deadline is '2024-01-01T00:00:00': decide() raised `TypeError: can't compare offset-naive and offset-aware datetimes` at src/sofa/decisions.py:69, before any state write. Normal writers cannot produce a naive stamp: open_decision (src/sofa/decisions.py:23-26) parses gate created_at with `replace(\"Z\", \"+00:00\")` and adds timedelta, producing aware isoformat; hence rare, foreign/hand-edited corruption only. Existing coverage: `PYTHONPATH=src python -m unittest tests.sofa.test_decisions` ran 5 tests OK; tests/sofa/test_decisions.py covers only well-formed decisions, and tests/sofa/planning_conformance.py:177-182 reads a writer-produced aware deadline. No parse_deadline helper exists (grep). The item says it mirrors gateway.py:146-147; src/sofa/gateway.py reset_at currently raises `ValueError(\"gateway reset timestamp has no timezone\")`, not Refused, and there is no answer() function or pre-check in src/sofa/decisions.py in this checkout, so only the naive-timestamp diagnostic pattern is confirmed. Related deduped items: parent sofa-s3n27z4u2aacmdce; sofa-d92b029ecba6b173baa3f76ed9482c53 targets tick() at src/sofa/decisions.py:120, a distinct call site outside this item. Risk: medium rather than low because the exception type on malformed records changes (caller-visible) and no pre-existing test pins the naive path, though the change is one module plus tests, no API or storage change; high rejected because there is no wire/API contract, migration or multi-component boundary. Priority: normal because the fix is cost s, directly replaces an unactionable bare TypeError with the named record/field/stamp, and decide is an operator entry point called by CLI (src/sofa/decisions.py:325), tick (:119, :121) and the web action (:325); low rejected because the diagnostic directly closes a reporter-visible evidence gap in a named entry point.",
+        "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
@@ -38,14 +38,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "git revert the decisions.py helper plus its test method; no stored data, format or caller contract changes.",
+        "rollback": "git revert the parse_deadline helper and decide() call in src/sofa/decisions.py plus the tests in tests/sofa/test_decisions.py; no stored data, schema, label, or caller contract changes, and the prior TypeError returns.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "decide refusal names field, record and bad value instead of bare TypeError"
+        "value": "decide() names the field, waiter id, raw stamp and expected aware isoformat instead of a bare TypeError"
       },
       "pool": "chufu",
-      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_decisions.py",
@@ -121,7 +121,7 @@
         "src/sofa/decisions.py",
         "tests/sofa/test_decisions.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "2d1066e0720640b8ab32a61a9665a348",
       "approval_required": false,
       "source": {
@@ -158,9 +158,10 @@
       },
       "step_runs": [
         "c43808e0e9a140f1951b4e9be2add800",
-        "2a82bee298694843b7e62d99584ecde0"
+        "2a82bee298694843b7e62d99584ecde0",
+        "fa8eb9d7ad524d7cba1b2fea933a499a"
       ],
-      "last_step_run": "f949272c259b4dcb901ceac17a3332f0",
+      "last_step_run": "92849e6a20c3445c956c26acc7142e1e",
       "grouped_tasks": [
         {
           "id": "sofa-d92b029ecba6b173baa3f76ed9482c53",
@@ -340,7 +341,8 @@
           "sofa-d92b029ecba6b173baa3f76ed9482c53"
         ],
         "run": "f949272c259b4dcb901ceac17a3332f0"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Build waiting decision record with deadline '2024-01-01T00:00:00'; call decide(store, waiter, gate_id, 'approved', 'operator', 'go'); catch exception. -> Refused raised; message names the field 'deadline', the waiter id, the raw stamp and the expected aware isoformat; no TypeError escapes.\nCall the shared deadline-parse helper directly with a naive stamp and with an aware stamp. -> Naive raises Refused with the stamp text; aware returns the parsed datetime unchanged.\nRun the existing aware-deadline path (expiry via tick at planning_conformance.py:177-182). -> Existing expiry behaviour unchanged; suite passes.",

@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6754512798b4f1764a2e5087dd3b4edb",
-  "rev": 8,
+  "rev": 12,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "45223b4fed4df5bc0d4e9617",
+    "expires": 1798076576.5642345
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6754512798b4f1764a2e5087dd3b4edb",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T21:06:50Z",
+  "updated": "2026-12-24T00:43:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,7 +45,7 @@
         "value": "Next timeout distinguishes request-too-large from model-slow without reporter inspection."
       },
       "pool": "chufu",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_implement.py",
@@ -49,6 +53,20 @@
           "expected": "implement.request_timeout event present with run, step, perspective, input_bound, max_output_tokens and findings_carried; original TimeoutError re-raised.",
           "id": "c1",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_context.py",
+          "check": "drive implement step with stub gateway returning tin far above the booked bound, capture self.log records",
+          "expected": "one implement.request record pairs booked=bound with input_tokens=tin",
+          "id": "e853d29f-d1-log-paired-tokens",
+          "kind": "executable"
+        },
+        {
+          "id": "e853d29f-c766278d-c1-observable",
+          "kind": "executable",
+          "check": "the system's own output (a log field, metric, error message or configured check) reports: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+          "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+          "artifact": "sofa output (log line, metric or check)"
         }
       ],
       "required_links": [
@@ -57,8 +75,12 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/implement.py",
+        "tests/sofa/test_gateway_context.py",
+        "tests/sofa/test_implement.py"
+      ],
+      "next_step": "classify",
       "released_by": "a6c865fbf1da4b53b825d5284aa679bb",
       "approval_required": false,
       "source": {
@@ -92,11 +114,102 @@
         ]
       },
       "step_runs": [
-        "2f2cfca399f24126baa4f7ceec189f0a"
+        "2f2cfca399f24126baa4f7ceec189f0a",
+        "75bfcc91528442c1b2a75991af8ea09a"
       ],
-      "last_step_run": "6723cda1ec57449c9c80238074353a96"
+      "last_step_run": "c5351082a2e442acbc5053db7a9a58ab",
+      "grouped_tasks": [
+        {
+          "id": "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "title": "Log booked bound and provider input tokens on implement turns",
+          "description": "implement.py:770 logs input_bound=bound (raw bytes) and never the provider-reported input tokens. Add input_tokens=tin to the implement.request log at implement.py:772 area so booked bound and settled tokens sit in one record. Cost: one dict field per request, no extra tokenizer, no extra inference. Unblocks the live ratio measurement the item asks for. Also read gap 2 as covered: requests.max_input and requests.input already store the pair, note only, no task.",
+          "parent": "sofa-zt3wz7z5aidgsumc",
+          "touchpoints": [
+            "src/sofa/implement.py",
+            "tests/sofa/test_gateway_context.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_gateway_context.py",
+              "check": "drive implement step with stub gateway returning tin far above the booked bound, capture self.log records",
+              "expected": "one implement.request record pairs booked=bound with input_tokens=tin",
+              "id": "d1-log-paired-tokens",
+              "kind": "executable"
+            },
+            {
+              "id": "c766278d-c1-observable",
+              "kind": "executable",
+              "check": "the system's own output (a log field, metric, error message or configured check) reports: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+              "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+              "artifact": "sofa output (log line, metric or check)"
+            }
+          ],
+          "assessment": {
+            "basis": "work_class=operations: product is the factory's own diagnostics. src/sofa/implement.py Worker.model_turn: `bound = sum(len(m[\"content\"].encode()) + 64 for m in messages) + 64`; `request = self.ledger.begin_request(run, route, bound, cap)`; `self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound)`; then `receipt, actual, tin, tout, choices = gateway.infer(...)` and `self.ledger.settle(request, receipt, actual, tin, tout)`. tin is already returned by src/sofa/gateway.py StaticModel.infer (`return receipt, actual, *tokens, data.get(\"choices\")`), so the fix is to emit the same record after infer (before settle, so a refused settle is still logged) with `input_tokens=tin`. impact=indirect per operations rule. severity=minor: matches 'missing diagnostic' criterion (diagnostics defects). The measurement itself is still obtainable from the ledger DB: src/diwan/__init__.py Ledger.create defines `requests(... max_input INTEGER,max_output INTEGER,... input INTEGER,output INTEGER,cost INTEGER)`, so the log field is a convenience/single-record diagnostic, not the only source. likelihood=always for the gap (every implement.request record lacks input_tokens); occurrence of the underlying over-booking condition is unmeasured (no measured case in evidence), which is exactly why the diagnostic is wanted. Work-class check: request is one dict field in a log call plus a test; no tokenizer, no extra inference, no schema/wire change. Rejected alternative: adding a new log event after settle instead of extending implement.request \u2014 rejected because the item explicitly wants booked and settled tokens in one record, and logging after infer but before settle preserves the record on settle refusal. Test location caveat: the done criterion names tests/sofa/test_gateway_context.py, but that file exercises sofa.gateway._completion only (GatewayContextContractTests.start_step calls _completion); the implement.request log is emitted by Worker.model_turn, whose harness is tests/sofa/test_implement.py (line 1266 calls w.model_turn). Grep shows no existing test or parser references implement.request or input_bound, so coverage is missing around the changed behavior. Gap 2 reading confirmed: Ledger requests table already stores max_input and input (src/diwan/__init__.py), so no task is needed for that half. cost_band=s: two touchpoints (src/sofa/implement.py one log call, one test file), no test rewrite, no API change. change_risk=low: one log call, additive field, no public API. reversibility=readily-reversible: delete the field/log. priority=normal: customer/maintenance impact is indirect but the unmet need is concrete (manual DB query needed for ratio measurement on every implement turn); effort is minimal and risk low; not high because no workflow is blocked and the underlying over-booking is rare and fail-closed contained.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "always",
+            "measurement": "settle-time log field pairs booked bound and provider input tokens per implement turn",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Remove `input_tokens=tin` (and restore log placement) in src/sofa/implement.py Worker.model_turn's `self.log(\"implement.request\", ...)` call; no schema, stored data, migration or external consumer to restore \u2014 grep finds no parser of implement.request in src or tests.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Every implement turn emits one `implement.request` log record carrying both booked `input_bound` (token estimate) and provider-reported `input_tokens=tin`, so bytes-per-token is computable from system output without the ledger DB or extra inference."
+          },
+          "base": "6369ae209759ada1d1ff9e4644def8609c113617"
+        },
+        {
+          "id": "sofa-136c044651e362d6ea2623dcc766278d",
+          "title": "Make the unreproducible defect observable: No ledger column or metric recording settled input tokens against token_estimate",
+          "description": "Parent item could not be reproduced. Close the diagnostic gap so the next occurrence is reproducible: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+          "parent": "sofa-zt3wz7z5aidgsumc",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "id": "c1-observable",
+              "kind": "executable",
+              "check": "the system's own output (a log field, metric, error message or configured check) reports: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+              "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+              "artifact": "sofa output (log line, metric or check)"
+            }
+          ],
+          "assessment": {
+            "impact": "indirect",
+            "likelihood": "regular",
+            "severity": "not-applicable",
+            "change_risk": "low",
+            "reversibility": "readily-reversible",
+            "cost_band": "s",
+            "priority": "normal",
+            "source_trust": "reported-only",
+            "evidence_strength": "static-reasoning",
+            "disposition": "assessed",
+            "value": "the next occurrence of this defect is diagnosable from the system's own output",
+            "basis": "the reproduce step could not settle this defect and named the missing evidence",
+            "rollback": "none",
+            "performance_only": false,
+            "scope_changes_cost": false,
+            "question": ""
+          },
+          "base": "6369ae209759ada1d1ff9e4644def8609c113617"
+        }
+      ],
+      "grouping": {
+        "evidence": "Same symbol Worker.model_turn request accounting. Current task adds implement.request_timeout around gateway.infer; candidate 38e0b adds input_tokens to implement.request at the adjacent log call (implement.py:527) in the same try/begin_request block. One edit covers both request-fact logs; tests extend existing model_turn fixtures.",
+        "members": [
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f"
+        ],
+        "run": "c5351082a2e442acbc5053db7a9a58ab"
+      }
     }
   },
   "acceptance_criteria": "Worker.model_turn with gateway.infer raising TimeoutError; capture self.log. -> implement.request_timeout event present with run, step, perspective, input_bound, max_output_tokens and findings_carried; original TimeoutError re-raised.",
-  "master_sha256": "9085c7e283894c20a4374ac9d309765fdec82c43fd06af15f506d75d927a794b"
+  "master_sha256": "a2e6531930e41472fbfb07c4018784cd1c4ac17f9191ef4fa2738a3fc95c3acb"
 }
