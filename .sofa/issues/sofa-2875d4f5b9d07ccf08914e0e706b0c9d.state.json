@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
-  "rev": 5,
+  "rev": 16,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T02:20:52Z",
+  "updated": "2026-12-24T00:59:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,26 +22,25 @@
       "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
       "work_class": "operations",
       "assessment": {
-        "basis": ">=Refused carried to park_reason (src/sofa/planning.py:720-725, src/sofa/runner.py:760), but message names no step or key (src/sofa/planning.py:94-96).>=KeyError on absent pin key records only the type name (src/sofa/runner.py:760).>=Gap confirmed at src/sofa/planning.py:431-546.",
-        "change_risk": "low",
-        "cost_band": "s",
+        "basis": "WORK CLASS operations: product is factory diagnostics for planning gate; impact fixed indirect. CONFIRMED IN CODE at 19f8318: src/sofa/planning.py checked_output:431 only reads pin['step'], pin['policy'] and dispatches; no tree-binding validation exists. need() raises Refused at src/sofa/planning.py:94-96. park_failed stores park_reason at src/sofa/planning.py:720-725; src/sofa/runner.py:760 stores str(exc) for Refused else type(exc).__name__. No bound_tree function exists in src/sofa and grep finds no pin['tree']/ctx['tree'] reader, so the parent item sofa-75wh2z2upnf6yjbh's bound_tree premise is reported-only at this revision. SEVERITY minor: diagnostics/message defect with workaround; not blocking. LIKELIHOOD regular: the gate runs on every planning step and any missing binding triggers it. RISK medium: behavior change spans checked_output plus many test call sites; existing checked_output tests in tests/sofa/test_planning.py, test_runner.py, test_output_contract.py and test_define_done_surface.py omit tree, so fixtures need binding; no public signature/wire change and rollback is revert only. COST m: one component, tests extended not rewritten; item's 'one dict lookup' understates test fixture touchpoints. PRIORITY low: narrow regression diagnostic with workaround, moderate effort; rejected normal (operations default) because failure is rare/configuration-dependent, rejected not-worth-it because the message directly identifies the missing key. performance_only false; measurement null; scope_changes_cost false.",
+        "change_risk": "medium",
+        "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "regular",
-        "measurement": ">=none",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": ">=revert the validation edit at src/sofa/planning.py:431; drop the added case in tests/sofa/test_planning.py; no stored data or wire format changes.",
+        "rollback": "Revert the checked_output validation edit in src/sofa/planning.py and the tree-binding fixture updates in tests/sofa; no persisted data, migration, or wire format changes.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": ">=a failed-closed gate rejection names step, missing key and bound-tree state in park_reason, so the next occurrence is diagnosable from system output"
+        "value": "A fail-closed planning gate rejection names the step and missing pin/ctx tree key in park_reason, so the next occurrence is diagnosable from system output instead of a bare KeyError or unnamed Refused."
       },
       "pool": "chufu",
-      "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_planning.py",
@@ -54,6 +55,34 @@
           "expected": ">=park_reason equals the named refusal text including step and missing key",
           "id": ">=c2-park-reason",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planning.py",
+          "check": "unittest case builds a define-done output whose criterion artifact is 'tests/sofa/test_absent_module.py' on a revision lacking that file, then calls the define-done projection",
+          "expected": "projection raises Refused naming the criterion id and the missing artifact path",
+          "id": "36aa36de-A1-dangling-pointer-refused",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planning.py",
+          "check": "same projection with artifact 'tests/sofa/test_delivery.py' on a revision containing that file",
+          "expected": "projection accepts the criteria and the pointer resolves",
+          "id": "36aa36de-A2-real-pointer-accepted",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_define_done_surface.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_prose_with_embedded_command_is_refused -v",
+          "expected": "exit 0; Refused raised; message names criterion C2 and quotes the offered check string 'rg -n ... README.md and assert ordering visitor topics first'",
+          "id": "36aa36de-96f2575d-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_define_done_surface.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_command_shaped_check_is_accepted -v",
+          "expected": "exit 0; a check shaped like 'PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards -v' is still accepted, no new diagnostic in the run",
+          "id": "36aa36de-96f2575d-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -62,12 +91,177 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/planning.py",
+        "tests/sofa/test_planning.py",
+        "tests/sofa/test_define_done_surface.py"
+      ],
+      "next_step": "define-done",
       "released_by": "7e607d09d8ef4617984e5cc2d65fa133",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+        "entry_sha256": "c7a34d1c7867396d46dc718124d2b519c3eadaf885c6244539218dce995d298d"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate matches. Item: missing pin/ctx tree binding refusal at checked_output entry, src/sofa/planning.py `checked_output` (step, policy = pin[\"step\"], pin[\"policy\"]). Candidates: other-refusal/missing-key items target different sites (decisions.py tick, project_config init, diwan ledger, define-done criteria) or different work. No tree-binding item in pool.",
+        "compared": [
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-092d677e0863e4e60e662261e6efcd9f",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-403feeab436146e51b7c75c47e0b1919",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-9f71c8613904352f0823c37448d3d706",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-c6b4385d706eaf6dbd1aef265d398016",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-de057d82c7bb64d8bc7a4e4935411fcd",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b"
+        ]
+      },
+      "step_runs": [
+        "4281374fa4544f91920ef663627f74c8",
+        "6543bfe9e7884d0381ef2b2eefeff52a",
+        "f1cd2c5bc35548bfbbabb6ca3432af61"
+      ],
+      "last_step_run": "44dcc4b334ab4df5980253044fa97b31",
+      "grouped_tasks": [
+        {
+          "id": "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "title": "Refuse a criterion whose artifact pointer names no file in the tree",
+          "description": "Bind artifact pointers to the revision when criteria are written.\nGap location: define-done and plan-tasks accept any nonempty artifact text.\nsrc/sofa/planning.py:294 checks text only.\nAdd check: artifact path (with :line stripped) exists in files_at(rev) or resolves to a collected case.\nScope: also cover plan-tasks child criteria at src/sofa/planning.py:475.\nRejected: late verifier re-search, which is the cost the defect recorded.",
+          "parent": "sofa-gmpjdtdpiurs7bbv",
+          "touchpoints": [
+            "src/sofa/planning.py",
+            "tests/sofa/test_planning.py",
+            "tests/sofa/test_define_done_surface.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_planning.py",
+              "check": "unittest case builds a define-done output whose criterion artifact is 'tests/sofa/test_absent_module.py' on a revision lacking that file, then calls the define-done projection",
+              "expected": "projection raises Refused naming the criterion id and the missing artifact path",
+              "id": "A1-dangling-pointer-refused",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planning.py",
+              "check": "same projection with artifact 'tests/sofa/test_delivery.py' on a revision containing that file",
+              "expected": "projection accepts the criteria and the pointer resolves",
+              "id": "A2-real-pointer-accepted",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_define_done_surface.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_prose_with_embedded_command_is_refused -v",
+              "expected": "exit 0; Refused raised; message names criterion C2 and quotes the offered check string 'rg -n ... README.md and assert ordering visitor topics first'",
+              "id": "96f2575d-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_define_done_surface.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_command_shaped_check_is_accepted -v",
+              "expected": "exit 0; a check shaped like 'PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards -v' is still accepted, no new diagnostic in the run",
+              "id": "96f2575d-c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "WORK CLASS: operations. This item comes from reproduction.diagnostic_gaps gap 1 and its product is factory diagnostics: a write-time check on write-time planning output, not a product feature. SEVERITY: impact=indirect (operations item; no direct customer workflow). Likelihood=once: the one recorded instance is the dead C1 pointer in PR #101 to tests/sofa/test_dashboard_sensor_consistency.py. Severity=minor matches the vocabulary's 'missing diagnostic' and 'real defect with a workaround, rare occurrence, localized blast radius' (verification.could_not_verify already reports it; the pointer is repairable by hand). RISK: medium. Mechanism spans criteria() and both checked_output callers in one component (src/sofa/planning.py): define-done calls criteria() at the branch testing sensor presence; plan-tasks calls plan(..., criteria(m['done_criteria'])). It also needs the revision/tree, available from delivery.files_at at src/sofa/delivery.py:81. Existing planning tests cover criteria/checked_output, but a run with artifact 'tests/sofa/test_absent_module.py' was accepted unchanged by checked_output(define-done). No public API changes; internal behavior correction with several files. Reversal is readily-reversible by reverting the commit; no stored data or external consumer changes. COST: m. Four expected files: src/sofa/planning.py, tests/sofa/test_planning.py, tests/sofa/planning_conformance.py, tests/sofa/project_planner_conformance.py. The item's expected tests/sofa/test_define_done_surface.py does not exist at this revision. Conformance fixtures use non-file artifact strings 'sensor:decode' (executable, also test_ref) and 'fixture artifact' (checklist), so those fixtures need extending or updating, but no API change. PRIORITY: low. Benefit is narrow and rare (one observed dead pointer), workaround exists via verify-done's unverifiable report, and cost is moderate. Rejected normal: operations default normal, but the gap is not frequent or blocking and does not shorten a routine diagnosis. PERFORMANCE_ONLY: false; no performance claim. MEASUREMENT: null. SCOPE_CHANGES_COST: false.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "performance_only": false,
+            "priority": "low",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the commit that adds the artifact resolution check in src/sofa/planning.py; no stored data, no API, no migration.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "A criterion whose artifact names no file is refused where it is written, instead of failing later verification with unverifiable bound checks.",
+            "measurement": "null"
+          },
+          "base": "9aa84a45174baee83112af85ca928945d578cfe6"
+        },
+        {
+          "id": "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "title": "Make define-done refuse an executable criterion whose check is prose, naming the criterion id and check string",
+          "description": "- Gap: define-done accepts prose check under kind executable.\n- Location: src/sofa/planning.py `criteria()` (validates id/kind/text only) and checked_output define-done branch after `requires_executable_surface`.\n- Mechanism: earliest checkable point \u2014 write-time shape guard, reuse sofa.checks._is_shell_command.\n- Reject an executable criterion whose check fails _is_shell_command, phrasing the refusal like the existing requires_executable_surface refusal.\n- Refusal text carries criterion id (e.g. C2) and the offending check string, so the author sees the cause without opening the issue.\n- Keep checklist criteria accepted unchanged.\n- Cost: one predicate call per criterion at define-done; no runtime cost in the check or b-tree path.\n- Guards: add cases to tests/sofa/test_define_done_surface.py; existing accepted-command case must stay green.",
+          "parent": "sofa-q5eq5yiezxlnvsik",
+          "touchpoints": [
+            "src/sofa/planning.py",
+            "tests/sofa/test_define_done_surface.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_define_done_surface.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_prose_with_embedded_command_is_refused -v",
+              "expected": "exit 0; Refused raised; message names criterion C2 and quotes the offered check string 'rg -n ... README.md and assert ordering visitor topics first'",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_define_done_surface.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_command_shaped_check_is_accepted -v",
+              "expected": "exit 0; a check shaped like 'PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards -v' is still accepted, no new diagnostic in the run",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/planning.py `criteria()` checks only id/kind/text; `requires_executable_surface` applies only when design has add_parser; src/sofa/checks.py `_is_shell_command` docstring 'never on a guess' and `run_criteria` reason 'no shell command to run'. Packet reproduction record gap 1. Prior items sofa-taacsu5w444lndkw show same symptom class.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Delete the shape check in `criteria()`; prior acceptance restored, no stored state changes",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "prose executable criteria stop passing define-done silently; next occurrence rejected at authoring with the criterion id and string"
+          },
+          "base": "25f26daef81af82c30c8fe9705c319c52ab5d272"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area src/sofa/planning.py checked_output public gate validation. Current task: refuse with named step and missing pin/ctx tree key at checked_output entry (src/sofa/planning.py:431-432, need at :94-96). Candidate sofa-ba78087b038ff9d18f42d60736aa36de: check criterion artifact pointers against tree binding at criteria() (:372) and plan-tasks child criteria (:475). One changed checked_output validation path and same test files (tests/sofa/test_planning.py, test_define_done_surface.py). No other candidate touches checked_output entry or tree binding; remaining candidates are closed_at, decisions, report, citations, promote, research wording.",
+        "members": [
+          "sofa-ba78087b038ff9d18f42d60736aa36de"
+        ],
+        "run": "16a3296b38044ce083a85b93ff4d2908"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": ">=call checked_output with a define-done pin lacking the tree binding and no ctx tree, then assert the raised Refused message -> >=message names the step and the missing pin/ctx key, not a bare KeyError\n>=drive a planning step failure whose checked_output refusal is the cause, then read item metadata sofa.park_reason -> >=park_reason equals the named refusal text including step and missing key",
-  "master_sha256": "b77bdc8a63be0848da5879a3ef2b7d1351983e35812e3081ced5026c829429df"
+  "master_sha256": "f895a632e20685d2d72fd7809f9e34135e11b86e54bfbbe59756ad5a274ed126"
 }

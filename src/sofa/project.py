@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from collections import Counter
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -61,6 +62,17 @@ def _serve_error(stream):
     return (": " + tail) if tail else ""
 
 
+def stored_digest(body):
+    """Digest of the body as the store persists it, not as the caller passed it in.
+
+    The store strips surrounding whitespace (ottoman Store.create), so a digest of the raw input never
+    matched the stored record and dispatch refused the item as "claim or source changed". Computed once
+    before the single create so a crash after the write still leaves a correct digest -- no corrective
+    second write hides it.
+    """
+    return hashlib.sha256(body.strip().encode()).hexdigest()
+
+
 def declared_profile(template):
     """The profile name a workflow template declares, or a refusal naming `profile`.
 
@@ -93,7 +105,13 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
     marks a fast-track internal defect for the planner."""
     from .project_config import load_workflow
     from .profile import load_profile
-    title = title.strip()
+    # NFC before any digest: a decomposed body ("cafe" + U+0301) and its precomposed twin are the
+    # same text to a reader but encode to different bytes, so the digest recorded below disagreed
+    # with a caller that normalized first and the item could be refused as "claim or source
+    # changed". One normalization site, ahead of the digest and the store, keeps entry_sha256
+    # stable for both spellings.
+    title = unicodedata.normalize("NFC", title).strip()
+    description = unicodedata.normalize("NFC", description)
     if not title or not description.strip():
         raise ValueError("expected a nonempty title and description")
     if len(title) > 255:
@@ -107,7 +125,8 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
     source = (profile.get("source") or {}).get("path") or "internal"
     revision = command(repo, env, "git", "rev-parse", "HEAD^{commit}")
     sofa = {"schema_version": 1, "source": {
-        "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}
+        "path": source, "revision": revision,
+        "entry_sha256": stored_digest(description)}}
     if intake_evidence is not None:
         from .improvements import evidence_from_metadata
         if evidence_from_metadata({"intake_evidence": intake_evidence}) is None:
@@ -127,13 +146,6 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
                     "source": source, "revision": revision, "reused": True}
         saved = store.create(title=title, description=description, issue_type="chore",
                              labels=["sofa:q-internal-issues"], metadata=metadata)
-        # The store persists the body with its surrounding whitespace stripped, so the digest must be of the
-        # stored body, not the raw input, or dispatch refuses the record as "claim or source changed".
-        stored = store.issue(saved["id"]).get("description") or ""
-        digest = hashlib.sha256(stored.encode()).hexdigest()
-        if digest != metadata["sofa"]["source"]["entry_sha256"]:
-            store.update(saved["id"], metadata={"sofa": {"source": {**metadata["sofa"]["source"],
-                                                                 "entry_sha256": digest}}})
     return {"id": saved["id"], "title": title, "source": source, "revision": revision}
 
 
@@ -371,14 +383,14 @@ def gateway_command(args):
 
 
 def dashboard_context(repo):
-    """The project mapping, ledger path and state directory the dashboard view reads.
+    """The project name, ledger path and log directory the dashboard view reads.
 
     Deliberately unannotated: these are the same configuration lookups main() already makes, and a
     project the operator has not configured yet still gets a readable view -- the name falls back
-    to the directory name and the state directory to the tracker's own .sofa, so an absent ledger
-    renders as the dashboard's unreadable marker instead of a failed command.
+    to the directory name and the log directory to the tracker's own .sofa/logs, so an absent
+    ledger renders as the dashboard's unreadable marker instead of a failed command.
     """
-    from .project_config import ledger_path, load_workflow, state_dir
+    from .project_config import ledger_path, load_workflow
     try:
         _cfg, template, _shared = load_workflow(repo)
         from .profile import load_profile
@@ -389,11 +401,13 @@ def dashboard_context(repo):
     except Exception:
         project = {"name": repo.name}
     try:
-        ledger, state = ledger_path(repo), state_dir(repo)
+        ledger = ledger_path(repo)
     except Exception:
-        state = repo/".sofa"
-        ledger = state/"ledger.db"
-    return project, ledger, state
+        ledger = repo/".sofa"/"ledger.db"
+    return project, ledger, repo/".sofa"/"logs"
+
+
+
 
 
 def dashboard_command(repo: Path, env: dict[str, str], as_json: bool) -> int:
@@ -484,8 +498,9 @@ def build_parser():
                                                "controller and ledger status")
     _add_project_argument(dashboard, documented=True)
     dashboard.add_argument("--json", action="store_true", help="print the dashboard as JSON")
-    dashboard.add_argument("--port", type=int, default=0,
-                           help="port for the dashboard server (default: an ephemeral port)")
+    from .dashboard_runtime import DEFAULT_PORT as _DASHBOARD_PORT
+    dashboard.add_argument("--port", type=int, default=_DASHBOARD_PORT,
+                           help=f"loopback port for the dashboard server (default: {_DASHBOARD_PORT})")
     gateway = actions.add_parser("gateway",
                                  help="run the machine-level LiteLLM gateway shared by every Sofa instance")
     gateway.add_argument("gate_action", choices=["up", "status", "down"])
@@ -513,6 +528,12 @@ def build_parser():
     # metavar task added `list` without it, so `sofa list` crashed (the dispatch reads args.project) and
     # `sofa list .` was an argparse error - a guard that only checked the usage metavar passed.
     _add_project_argument(listing, documented=True)
+    # The table can be capped without a second global flag: --count only shortens the rows the
+    # controller's own ordering produced, so the scheduler and the listing still agree on which
+    # task comes first. Default zero keeps `sofa list` printing every claimable task, and the
+    # subparser help text and the parent usage metavar stay exactly what the guards pin.
+    listing.add_argument("--count", type=int, default=0, metavar="N",
+                         help="cap the listed rows (default: every claimable task)")
     # No help= on purpose: see the subparsers comment above, where listing a new name in the usage
     # metavar would break the pinned help contract. description= still reaches `reconcile-prs --help`.
     reconciling = actions.add_parser("reconcile-prs",
@@ -527,7 +548,10 @@ def build_parser():
                               help="rediscover the component map before scanning")
     quality_report = quality_actions.add_parser("report", description="print the latest quality report")
     _add_project_argument(quality_report)
-    quality_report.add_argument("--json", action="store_true", help="print the latest snapshot as JSON")
+    quality_report.add_argument("--format", choices=["markdown", "html", "json"], default="markdown",
+                                help="report format (default: markdown)")
+    quality_report.add_argument("--json", action="store_true",
+                                help="alias for --format=json (kept for compatibility)")
     quality_review = quality_actions.add_parser("review", description="run a quality code-review scan now")
     _add_project_argument(quality_review)
     quality_review.add_argument("--mode", choices=["project", "daily"], default="project",
@@ -536,7 +560,43 @@ def build_parser():
     return parser
 
 
+def _utf8_streams():
+    """Bind stdin, stdout and stderr to UTF-8 before anything reads or prints.
+
+    A child launched under a legacy locale (PYTHONIOENCODING=cp1252) otherwise decodes a UTF-8
+    issue body as cp1252 -- storing mojibake as the body -- and raises UnicodeEncodeError on the
+    first non-ASCII print from `file` or `report`. stdin keeps errors="strict": invalid bytes must
+    reach _read_stdin as UnicodeDecodeError and be refused with an actionable message, never
+    silently rewritten to U+FFFD in the stored body. stdout and stderr use errors="replace" so a
+    legacy console still prints a non-ASCII report. A stream with no reconfigure (a StringIO under
+    a test, a raw redirected buffer) is skipped, and a stream that refuses the change keeps its
+    own encoding: neither turns startup into a traceback.
+    """
+    for stream, errors in ((sys.stdin, "strict"), (sys.stdout, "replace"), (sys.stderr, "replace")):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors=errors)
+        except (ValueError, OSError, AttributeError):
+            continue
+
+
+def _read_stdin():
+    """The issue body on stdin as text, or a named ValueError the caller can act on.
+
+    _utf8_streams makes a decode failure rare, but a stream that could not be reconfigured can
+    still raise UnicodeDecodeError; the caller's handler prints a ValueError's message, so it is
+    converted here instead of escaping as a bare traceback.
+    """
+    try:
+        return sys.stdin.read()
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"the issue body on stdin is not valid UTF-8: {exc}") from exc
+
+
 def main():
+    _utf8_streams()
     parser = build_parser()
     args = parser.parse_args()
     os.umask(0o077)
@@ -563,7 +623,7 @@ def main():
             elif args.body_file not in (None, "-"):
                 description = Path(args.body_file).read_text(encoding="utf-8")
             elif not sys.stdin.isatty():
-                description = sys.stdin.read()  # a heredoc, a pipe or a redirect
+                description = _read_stdin()  # a heredoc, a pipe or a redirect
             else:
                 raise ValueError("provide the issue body with --description, --body-file, or on stdin")
             evidence = json.loads(args.evidence) if args.evidence else None
@@ -586,20 +646,81 @@ def main():
         if args.action == "dashboard":
             if args.json:
                 return dashboard_command(repo, env, True)
-            # Without --json the dashboard is served over loopback. The snapshot is built once
-            # through the same serving() seam the report reads, so the server never mutates the project.
+            # Without --json the dashboard is served over loopback. Pass a provider so each
+            # page/API request rebuilds the snapshot through the same read-only serving() seam.
             from . import dashboard as dashboard_module
-            project_view, ledger, state = dashboard_context(repo)
-            with serving(repo, env) as store:
-                snapshot = dashboard_module.build(store, ledger, state, project_view, repo=repo)
-            dashboard_module.serve(snapshot, state, port=args.port)
+            from . import dashboard_agent as agent_module
+            from . import dashboard_control as control_module
+            from . import dashboard_runtime
+            project_view, ledger, logs = dashboard_context(repo)
+
+            def snapshot_provider(timezone_name="UTC"):
+                with serving(repo, env) as store:
+                    return dashboard_module.build(store, ledger, logs, project_view, repo=repo,
+                                                  timezone_name=timezone_name)
+
+            control = control_module.ControlSurface(repo, env, ledger)
+            agent = agent_module.DashboardAgent(control=control, repo=repo,
+                                                ledger_path=ledger).start()
+
+            def restart_dashboard():
+                argv = list(getattr(sys, "orig_argv", [sys.executable, *sys.argv]))
+                os.execv(sys.executable, [sys.executable, *argv[1:]])
+
+            def item_detail_provider(item_id):
+                try:
+                    with serving(repo, env) as store:
+                        return dashboard_module.item_detail_from_store(store, item_id, repo=repo)
+                except Exception:
+                    return None
+
+            try:
+                with dashboard_runtime.claim(repo, args.port) as state_file:
+                    from .provider_budget import refresh as refresh_provider_budget
+                    refresh_provider_budget(repo)
+                    dashboard_module.serve(
+                        dashboard_module.SnapshotProvider(
+                            snapshot_provider,
+                            snapshot_provider,
+                        ),
+                        logs,
+                        port=args.port,
+                        control=control,
+                        agent=agent,
+                        state_path=state_file,
+                        restart=restart_dashboard,
+                        item_detail=item_detail_provider,
+                    )
+            finally:
+                agent.stop()
             return 0
         if args.action == "list":
             # Read-only listing: initialize=False refuses a missing store instead of creating one,
             # so `sofa list` cannot mutate a project it only reports on.
             project_store(repo, env, initialize=False)
-            for path in sorted((repo/".sofa"/"issues").glob("*.md")):
-                print(path.stem)
+            # Lazy imports: a repo with no workflow must fall back to the bare stem listing without
+            # dragging the controller and the table renderer in, and a workflow that cannot be
+            # resolved degrades to that listing instead of refusing a read-only command.
+            try:
+                from . import controller, project_config, tasklist
+                try:
+                    # selection resolves the whole project configuration, so a checkout that carries only
+                    # .sofa/project.json refuses there - that refusal is not a missing workflow. The
+                    # declared name still reaches controller.workflow, and that call alone decides
+                    # between the claimable table and the bare-id fallback.
+                    name = str(project_config.selection(repo)[1])
+                except (ValueError, OSError, IndexError, KeyError, AttributeError):
+                    declared = json.loads((repo/".sofa"/"project.json").read_text(encoding="utf-8"))
+                    name = str(declared.get("workflow") or "") if isinstance(declared, dict) else ""
+                steps = controller.workflow(name, repo)
+            except (ValueError, OSError):
+                print("no workflow configured; listing issue ids", file=sys.stderr)
+                for path in sorted((repo/".sofa"/"issues").glob("*.md")):
+                    print(path.stem)
+                return 0
+            # The rows come from tasklist.build_queue, the controller's own claim order, so the
+            # listing and the scheduler cannot disagree about what would run next.
+            print(tasklist.render_table(tasklist.build_queue(Store(repo), steps, args.count)), end="")
             return 0
         if args.action == "reconcile-prs":
             result = reconcile_prs(repo, env)
@@ -624,11 +745,17 @@ def main():
                       else f"quality {args.mode} review: {len(summary.get('filed') or [])} filed, "
                            f"{len(summary.get('reused') or [])} reused, {summary.get('leads', 0)} leads")
                 return 0
+            report_format = "json" if args.json else args.format
             snapshot = quality_module.latest_snapshot(repo)
             if snapshot is None:
                 raise ValueError("no quality snapshot yet; run `sofa quality scan` first")
-            print(json.dumps(snapshot, indent=2, sort_keys=True) if args.json
-                  else quality_module.latest_report(repo))
+            if report_format == "json":
+                print(json.dumps(snapshot, indent=2, sort_keys=True))
+            elif report_format == "html":
+                from . import quality_html
+                print(quality_html.render_repo_html(repo))
+            else:
+                print(quality_module.latest_report(repo))
             return 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle

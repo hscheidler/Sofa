@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "id": "sofa-582dc502baed0f97c300f03114134bfc",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-582dc502baed0f97c300f03114134bfc",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-20T22:19:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "278a9e6a32e34917a160fd81e74ee5c0",
+      "parent": "sofa-rx4pykxm3rbxxcwo",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "runner.py:380 `if bundle.get(\"delivery\"): return _delivery_result(value, step)`; runner.py:507 _delivery_result validates edits/drive_by/guards. runner.py:154 computes `delivery` as local; :199 spreads delivery facets `if delivery else {}`; no `\"delivery\"` key emitted, confirmed by grep. Reporter's sensor claim wrong: implement.py:1101 sets `bundle[\"delivery\"] = True` out-of-band, so key exists on delivery paths. project_planner.py:654 calls bundle_for_step and sets no flag, so mode still has two sources. Test gap confirmed: delivery bundles in tests are hand-built dicts (test_improvements.py:345, test_review_verdict_contract.py:22, test_implement.py:2707,2714); no test drives _delivery_result through a freeze/bundle_for_step-produced bundle. Indirect severity minor: single-component recurring extra work with existing workaround (out-of-band flag); major not met, no repeated defects or blocked change evidenced; trivial not chosen because the untested normalizer path is behavior-relevant. Risk medium: one component, working tests pin the branches, but coverage of the producer-built path is thin. Cost s: src/sofa/runner.py plus one test module, no API change, no test rewrite; m if a new test module is required. Priority low: localized cleanup, no blocked workflow, refactoring class default normal yields to this stronger match. Performance_only false: benefit is mode agreement and test evidence, not workload speed. Threshold check (Tenet 4): naming statistic is component-level review-test-evidence; no numeric threshold published, measured values unknown; only coverage 0.0737 and component score 0.0 (provisional) recorded, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "unknown",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does adding \"delivery\": delivery to bundle_for_step's return belong in this item, or is the agreed scope only the producer-side single source plus the producer-built-bundle test? Both scopes rate the same, so this does not withhold a rating; it only fixes the cost band edge between s and m if a new test module is needed.",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of the bundle_for_step key plus new tests; no persisted data, no on-disk format, no external consumer. Consumers: src/sofa/implement.py:1098, src/sofa/project_planner.py:654 read the bundle dict with .get, so a missing or extra key changes no behavior. Recovery evidence: full unit suite plus tests/sofa/test_improvements.py and test_review_verdict_contract.py re-run. Residual effect: reverting the key while leaving the out-of-band write restores today's state exactly; reverting only the tests loses the pin, not the behavior. Rollback floor not raised: change is readily reversible and coordinated rollback is not needed.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect value real but small. Duplication of delivery-mode decision confirmed; latent silent-bypass risk only, no observed defect. Local reasoning: mode computed twice, src/sofa/runner.py:154 local `delivery` vs src/sofa/implement.py:1101 `bundle[\"delivery\"] = True` after bundle_for_step; reader must know out-of-band write. Later work cheaper: yes, one producer key removes second source; two bundle_for_step callers found (src/sofa/implement.py:1098, src/sofa/project_planner.py:654). Share of development: runner.py 1155 lines, central to every step, but heatmap component score 0.0 (provisional, coverage 0.0737) so weight unknown. Confusion cost: low, producer already sets key, so disagreement not observed; risk is a future producer forgetting it (project_planner.py:654 does not set it). Spread: low, pattern not copied elsewhere found. Fix risk: low, one additive key plus tests; tests exist pinning _delivery_result branches (tests/sofa/test_improvements.py:345 drive_by, tests/sofa/test_review_verdict_contract.py:22 reject-without-blocking-finding) but only on hand-built bundles."
+      },
+      "pool": "chufu",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/implement.py: model_turn",
+          "check": "grep -c 'bundle\\[\"delivery\"\\]' src/sofa/implement.py",
+          "expected": "Zero matches (grep exit nonzero): no consumer-side writer remains; delivery mode set only in bundle_for_step.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py: test_bundle_for_step_keeps_its_runner_signature",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner (class containing test_bundle_for_step_keeps_its_runner_signature)",
+          "expected": "exit 0; signature guard green; no failure introduced.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_review_verdict_contract.py: ReviewVerdictContract; tests/sofa/test_improvements.py: test_drive_by_answer_field_is_optional_but_validated; tests/sofa/test_implement.py: mock bundle_for_step delivery cases; tests/sofa/test_reliability_redesign.py: verify-done delivery case",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_verdict_contract tests.sofa.test_improvements tests.sofa.test_implement tests.sofa.test_reliability_redesign",
+          "expected": "exit 0; hand-built delivery bundles and mocked bundle_for_step cases still pass; no assertion weakened.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml: project_checks.sofa.commands (lint, types, unit-tests)",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Each exits 0 on the candidate revision: no ruff or mypy diagnostic, full unfiltered unit suite with zero failures. Counts recorded by runner, never pinned in prose.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py bundle_for_step; src/sofa/implement.py model_turn",
+          "check": "Read diff of src/sofa/runner.py bundle_for_step and src/sofa/implement.py model_turn",
+          "expected": "Exactly one delivery-mode computation (bundle_for_step) and one out-of-band write removed; no new mode test in result()/validate_step.",
+          "id": "C8",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-rx4pykxm3rbxxcwo",
+          "parent-child"
+        ],
+        [
+          "sofa-5a50425daff6d26d1e1835d71e5ac5ac",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/implement.py: model_turn (write at line ~1101)",
+        "src/sofa/runner.py: bundle_for_step (read-only verification)",
+        "tests/sofa/test_implement.py: mock.patch.object(impl, \"bundle_for_step\", ...) cases at lines ~1338, ~1636",
+        "tests/sofa/test_reliability_redesign.py: mock bundle at line ~156",
+        "tests/sofa/test_review_verdict_contract.py: hand-built `{\"step\": \"adversarial-review\", \"delivery\": True}`",
+        "tests/sofa/test_improvements.py: drive_by case at line ~345",
+        "config/process/process.sofa.yaml: project_checks commands (lint, types, unit-tests)"
+      ],
+      "next_step": "worktree",
+      "released_by": "278a9e6a32e34917a160fd81e74ee5c0",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "grep -c 'bundle\\[\"delivery\"\\]' src/sofa/implement.py -> Zero matches (grep exit nonzero): no consumer-side writer remains; delivery mode set only in bundle_for_step.\nPYTHONPATH=src python -m unittest tests.sofa.test_runner (class containing test_bundle_for_step_keeps_its_runner_signature) -> exit 0; signature guard green; no failure introduced.\nPYTHONPATH=src python -m unittest tests.sofa.test_review_verdict_contract tests.sofa.test_improvements tests.sofa.test_implement tests.sofa.test_reliability_redesign -> exit 0; hand-built delivery bundles and mocked bundle_for_step cases still pass; no assertion weakened.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Each exits 0 on the candidate revision: no ruff or mypy diagnostic, full unfiltered unit suite with zero failures. Counts recorded by runner, never pinned in prose.\nRead diff of src/sofa/runner.py bundle_for_step and src/sofa/implement.py model_turn -> Exactly one delivery-mode computation (bundle_for_step) and one out-of-band write removed; no new mode test in result()/validate_step.",
+  "master_sha256": "8568ec25ecb1a8ff020affce3c3bc4066553f97d39c8e0d328ab1b85261cdb3d"
+}

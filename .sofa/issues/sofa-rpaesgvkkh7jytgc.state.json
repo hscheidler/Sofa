@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "id": "sofa-rpaesgvkkh7jytgc",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T17:38:43Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "829f4a78f82dac34ce5e4432e1ae365587d44cae9c07c60b14791303ffee335c"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates",
+        "finding_key": "price-floor-vacuous-guard"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates",
+        "finding_key": "price-floor-vacuous-guard",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A catalog missing price_floors or the deepseek floor makes both tests pass with zero assertions on the floors, even though their docstrings state the deepseek entry must be 'either removed or re-pinned ... never the stale 0.045/0.25'.",
+        "expected": "Missing required catalog data either fails the test or skips it visibly (self.skipTest with a reason); a guard never reports success while skipping the invariant it documents.",
+        "evidence": "`floors = gw.installed_catalog().get(\"price_floors\"); if floors is None: return`; `deepseek_floor = floors.get(\"deepseek/deepseek-v4.1-flash-1017\"); if deepseek_floor is not None: self.assertEqual(...)`; and in tests/sofa/test_gateway_price_headroom.py `restored = floors.get(\"deepseek/deepseek-v4.1-flash-1017\"); if restored is not None: self.assertEqual(...)`.",
+        "sensor": "Delete `price_floors` from config/gateway/strata.yaml and run `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates`; it passes today and must fail (or visibly skip) after the fix.",
+        "suggested_change": "Replace early `return` and `if ... is not None` with self.fail/assertIsNotNone (or self.skipTest when an entry is intentionally absent, with an explicit reason); assert the presence of the maps before iterating them.",
+        "affected_paths": [
+          "tests/sofa/test_gateway_admin.py",
+          "tests/sofa/test_gateway_price_headroom.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates",
+        "expected": "Missing required catalog data either fails the test or skips it visibly (self.skipTest with a reason); a guard never reports success while skipping the invariant it documents.",
+        "observed": "A catalog missing price_floors or the deepseek floor makes both tests pass with zero assertions on the floors, even though their docstrings state the deepseek entry must be 'either removed or re-pinned ... never the stale 0.045/0.25'.",
+        "command": "Delete `price_floors` from config/gateway/strata.yaml and run `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates`; it passes today and must fail (or visibly skip) after the fix.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The price-floor invariant tests can pass green without exercising the invariant named in their titles. test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates returns early when the catalog declares no price_floors, and guards the deepseek pin behind `if deepseek_floor is not None`; test_gateway_price_headroom.py similarly wraps the deepseek floor check in `if restored is not None`. Deleting the map or the deepseek entry therefore silences the guard instead of failing, so the error path (missing/mis-pinned floor data) is exactly what the suite cannot detect."
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed in source at revision f80fa52. tests/sofa/test_gateway_admin.py ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates: `floors = gw.installed_catalog().get(\"price_floors\")`; `if floors is None: return  # the catalog may not declare price_floors; the checks below apply once it does` (line ~47-49); and `deepseek_floor = floors.get(\"deepseek/deepseek-v4.1-flash-1017\")`; `if deepseek_floor is not None: self.assertEqual(deepseek_floor, {\"prompt\": 0.036, \"completion\": 0.50}, ...)` (lines 53-56). tests/sofa/test_gateway_price_headroom.py: `restored = floors.get(\"deepseek/deepseek-v4.1-flash-1017\")` (line 293) is likewise conditional on None, so absent catalog entries skip the deepseek assertion silently. The parent map presence is asserted in test_gateway_price_headroom.py (line ~274-277, message 'price_floors must stay declared in the catalog: the admin floor guard ...'), but no test fails when the deepseek entry is absent, and the admin test passes with zero floor assertions when price_floors is missing. Source contradicts the docstrings' intent that missing/mis-pinned floor data be detectable. This is a wrong instruction/behavior in model-executed repo artifacts (tests acting as guards), a defect, not a stylistic refactoring. Not run: executing the suggested sensor (delete price_floors and run unittest) was not possible within this category-only step; the code path is directly readable and conclusive.",
+      "step_runs": [
+        "17d5baf26d3c41128b85d04bd459df60",
+        "7b6b9759bba445ef8c015cfdd38b1e93",
+        "ad0fa902c03f402792d815011815e991"
+      ],
+      "last_step_run": "5d206a6af85443c0801fe28cd2f6b162",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "duplicate_sources": {
+        "sofa-sratxb3h6zzotvgg": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates\nObserved: Missing `price_floors` or a missing deepseek floor causes the relevant assertions to be skipped, producing a pass with no coverage of the floor-vs-rate invariant.\nExpected: The guard should fail or explicitly skip with a visible reason when required floor declarations are absent. The deepseek pin should be unconditional when the floor map is present, and the floor-vs-rate loop should always execute against the shipped catalog.\nEvidence: `floors = gw.installed_catalog().get('price_floors'); if floors is None: return` and `deepseek_floor = floors.get('deepseek/deepseek-v4.1-flash-1017'); if deepseek_floor is not None: self.assertEqual(...)`. The test body can therefore return before running either the pinned-floor or floor-vs-rate assertions.\nSuggested change: Replace the early return with `self.assertIsNotNone(floors, ...)`; assert the deepseek floor unconditionally once floors exist; keep a separate test for the no-floor catalog shape if absence is legitimate rather than letting the invariant test return early.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Temporarily remove `price_floors` or the deepseek entry from the installed `config/gateway/strata.yaml` and run `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates`; it currently stays green. After the change it should fail with a clear assertion.\nAffected paths: tests/sofa/test_gateway_admin.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe test can pass without exercising its named invariant because it returns early if installed_catalog() has no price_floors and only checks the deepseek floor when present. Deleting or omitting those fields leaves the guard green, so a catalog that drops or reprices floors is not caught.\nFinding key: gateway-price-floor-early-return",
+        "sofa-5htme7q7fpvob7v7": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_admin.py:test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates; tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate\nObserved: The tests can pass without exercising the declared floor map or the deepseek floor relation named in their titles/docstrings.\nExpected: Missing required floor data fails the guard; if data is legitimately optional, use explicit skipTest with a reason rather than a silent early return.\nEvidence: test_gateway_admin.py does `floors = gw.installed_catalog().get('price_floors'); if floors is None: return` and then guards `if deepseek_floor is not None:`. test_gateway_price_headroom.py does `restored = floors.get(...); if restored is not None: self.assertEqual(restored, ...)`.\nSuggested change: Assert the floor map and deepseek entry are present, or convert optional branches to skipTest with an explicit reason; add a test that mocks installed_catalog without price_floors and expects failure.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run those tests with a mocked installed_catalog returning no price_floors; currently green, after fix should fail. Use python -m unittest discover -s tests/sofa -p 'test_gateway_*headroom*.py' and -p 'test_gateway_admin.py'.\nAffected paths: tests/sofa/test_gateway_admin.py, tests/sofa/test_gateway_price_headroom.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nPrice-floor guard tests early-return or wrap assertions in `if ... is not None`, so they pass vacuously when the shipped catalog omits the exact data they claim to protect. The tests can report green while never checking the floor map or the deepseek floor value.\nFinding key: gateway-price-floor-tests-vacuous",
+        "sofa-4cvlopi7kjmj3tac": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates; tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest\nObserved: Deleting the `price_floors` map or omitting the deepseek entry makes these tests pass green instead of failing the floor-presence and pinning contract.\nExpected: Required floor entries are asserted present, with a clear failure when absent; conditional checks only cover genuinely optional data and are visibly reported.\nEvidence: `floors = gw.installed_catalog().get('price_floors'); if floors is None: return` exits early; the deepseek pin is guarded by `if deepseek_floor is not None`; the price-headroom guard similarly wraps the restored deepseek floor in `if restored is not None`.\nSuggested change: Assert the floor map and required deepseek/glm entries exist before comparing values; replace early returns with `self.fail` or `assertIsNotNone` plus row identifiers.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run the two guards against a catalog fixture with no `price_floors` and no deepseek floor; both must fail with the missing-floor condition, not pass.\nAffected paths: tests/sofa/test_gateway_admin.py, tests/sofa/test_gateway_price_headroom.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe price-floor tests can pass without checking the invariant named in their titles because absent floors and absent deepseek entries are silently skipped.\nFinding key: gateway-price-floor-tests-skip",
+        "sofa-6dlyzry4g3ut44pi": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component gateway \u00b7 file level\nLocation: tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates; tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate\nObserved: A missing price_floors map or missing deepseek entry makes the guard pass green with zero assertions executed, so the guard cannot catch the deletion it documents.\nExpected: The test either supplies a fixture containing the floors (and asserts the invariant on it) or fails/skips visibly when the shipped catalog lacks the key, so a green result means the invariant was checked.\nEvidence: Recorded observation: `floors = gw.installed_catalog().get('price_floors'); if floors is None: return` and the deepseek assertion wrapped in `if deepseek_floor is not None:`; 'The test can pass without exercising the invariant named in its title when the catalog omits either value'; in test_gateway_price_headroom 'when the entry is absent the assertion is skipped entirely and the guard passes green on a missing/re-pinned floor \u2014 the very condition the docstring says it must catch.'\nSuggested change: Inject a fixture catalog with price_floors via mock.patch.object(gw, 'installed_catalog', ...) (as other tests already do) and assert the floor relation on it; if the shipped catalog is genuinely optional, call self.skipTest('catalog declares no price_floors') instead of bare return and fail if the named deepseek entry is absent.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates tests.sofa.test_gateway_price_headroom` after temporarily deleting price_floors from a fixture: the test must fail (or skip visibly), not pass with no assertions.\nAffected paths: tests/sofa/test_gateway_admin.py, tests/sofa/test_gateway_price_headroom.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nSeveral gateway test guards early-return or skip assertions when the catalog omits a value, so the test reports pass while never exercising the invariant named in its title. Examples: test_gateway_admin ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates does `floors = gw.installed_catalog().get('price_floors'); if floors is None: return`, and wraps the deepseek floor pin in `if deepseek_floor is not None:`; test_gateway_price_headroom does the same for the deepseek floor. If these guards are allowed to pass vacuously, the only thing that can no longer be detected is the defect they exist for (a deleted/re-pinned floor). Either make the catalog fixture explicit (construct floors in the test or fail when absent) or convert the vacuous path into self.skipTest with a message so the pass is visible.\nFinding key: price-floor-vacuous-guards",
+        "sofa-2ljkcs5i4n7boixi": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate\nObserved: A missing deepseek floor is treated as success, so the guard cannot distinguish documented absence from accidental deletion or an omitted fixture.\nExpected: The test should encode the intended allowed states explicitly: either assert the entry is present with the confirmed value, or assert absence only when the catalog contract says absence is the expected state. It should not silently skip.\nEvidence: `restored = floors.get(\"deepseek/deepseek-v4.1-flash-1017\"); if restored is not None: self.assertEqual(restored, {\"prompt\": 0.036, \"completion\": 0.50}, ...)`. When `restored` is None the assertion is skipped entirely.\nSuggested change: Remove the `if restored is not None` guard and make the test assert the exact allowed contract (present+value or documented absence). Split the allowed-absence case into its own named test if needed.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Delete the deepseek entry from `price_floors` and run `python -m unittest tests.sofa.test_gateway_price_headroom.PriceFloorsMapGuardTest`; currently green. After the fix it should either fail or assert the documented absence branch explicitly.\nAffected paths: tests/sofa/test_gateway_price_headroom.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nIn PriceFloorsMapGuardTest, the deepseek floor assertion is guarded by `if restored is not None`. If the deepseek entry is deleted from price_floors, the test still passes even though the docstring says the entry must be either removed or re-pinned, and the guard is meant to catch a missing entry.\nFinding key: gateway-deepseek-floor-conditional-skip"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Source confirmed at f80fa52. tests/sofa/test_gateway_admin.py:48-49 `if floors is None: return`; :54-55 `if deepseek_floor is not None: self.assertEqual(...)`. tests/sofa/test_gateway_price_headroom.py:293 `restored = floors.get(...)`; `if restored is not None`. Candidates checked (search_issues: price_floors/deepseek/vacuous guard queries; 8 results each, path query 0): sofa-x3rjoij2qfwkhj3z (split fixtures vs contract tests; different fix, related), sofa-e2f55268699277b204043d60447f6ee6 (pin strata numbers; adjacent guard, different work), sofa-xjgmjx5rnm63b577 (contradictory docstrings; different root), sofa-17fdb17bc0b04f167da5d86665de0cdf (cap-above-rate invariant; closed, different), sofa-ve5ec4ibu23xegn4 / sofa-k7v54widcevjkl7e (deepseek cap==rate/list price; different), sofa-cxfboigl2je6facg (installed_catalog caching; different). No candidate names the vacuous early-return/None-guard defect; PriceFloorsMapGuardTest notes the early-return but only guards map absence, not the admin test's own pass.",
+        "compared": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-a2xfacp4as6lu67h",
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-cxfboigl2je6facg",
+          "sofa-czjwej6zrpkemxvz",
+          "sofa-e2f55268699277b204043d60447f6ee6",
+          "sofa-ea4mnwjvdecsxz3a",
+          "sofa-evsibaqo7ih5dkwn",
+          "sofa-ff2f2857ac83e105255a42632562d69c",
+          "sofa-fvlilrxxnwlafhvz",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-k7v54widcevjkl7e",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-nic3vrh3h3vsqdku",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-p23spagvnjomfbqh",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-x3rjoij2qfwkhj3z",
+          "sofa-xjgmjx5rnm63b577"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates",
+          "sensor": "Delete `price_floors` from config/gateway/strata.yaml and run `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates`; it passes today and must fail (or visibly skip) after the fix.",
+          "expected": "Missing required catalog data either fails the test or skips it visibly (self.skipTest with a reason); a guard never reports success while skipping the invariant it documents.",
+          "observed": "A catalog missing price_floors or the deepseek floor makes both tests pass with zero assertions on the floors, even though their docstrings state the deepseek entry must be 'either removed or re-pinned ... never the stale 0.045/0.25'.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The price-floor invariant tests can pass green without exercising the invariant named in their titles. test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates returns early when the catalog declares no price_floors, and guards the deepseek pin behind `if deepseek_floor is not None`; test_gateway_price_headroom.py similarly wraps the deepseek floor check in `if restored is not None`. Deleting the map or the deepseek entry therefore silences the guard instead of failing, so the error path (missing/mis-pinned floor data) is exactly what the suite cannot detect."
+        }
+      },
+      "assessment": {
+        "basis": "Class: defect. tests/sofa/test_gateway_admin.py ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates has `floors = gw.installed_catalog().get(\"price_floors\"); if floors is None: return` (lines 47-49) and `deepseek_floor = floors.get(\"deepseek/deepseek-v4.1-flash-1017\"); if deepseek_floor is not None: self.assertEqual(...)` (lines 53-56). tests/sofa/test_gateway_price_headroom.py PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate has `restored = floors.get(\"deepseek/deepseek-v4.1-flash-1017\"); if restored is not None: self.assertEqual(...)` (lines 293-299). Checked by running both tests at revision f80fa52 (checkout HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933): both pass (`python -m unittest ...` -> Ran 2 tests, OK). Checked with mock.patch.object(gw, 'installed_catalog', ...) and mock.patch.object(head_tests, 'installed_catalog', ...): catalog without price_floors -> admin test passes (PriceFloorsMapGuardTest alone fails with 'unexpectedly None'); catalog with price_floors={} -> admin test fails on glm assertion; catalog with deepseek entry absent -> both tests pass (0 failures, confirmed live condition since config/gateway/strata.yaml:77-78 declares only z-ai/glm-5.3-flash); catalog with stale deepseek floor {prompt:0.045, completion:0.25} -> both fail. Severity: impact=degraded (no customer-facing output wrong; a diagnostics/test-coverage guard reports success without checking), likelihood=regular (the guarded path is skipped whenever price_floors or the deepseek entry is absent; the shipped catalog currently omits the deepseek entry, so that branch is skipped every run; deletion of the map is caught by the sibling headroom guard, giving a workaround at suite level). Matches minor criteria 'diagnostics defects: missing diagnostic, dead test coverage' and 'real defect that a workaround covers with localized blast radius'. Rejected major: no primary workflow broken, no wrong product result, no more-than-one-caller production pattern; rejected trivial: behavior of the guard is materially wrong, not cosmetic. Change risk: low (test-only assertions in two files, no production code, no public API, no persistent state; existing tests pin behavior). Reversibility: readily-reversible (revert the test edits; no data migration or consumer coordination). Cost: s (two test methods, <=3 touchpoints, no API change, no test rewrite). Priority: low (localized optional test-guard tightening; no blocked workflow; map deletion already covered by PriceFloorsMapGuardTest; deepseek absence is intentionally documented in config/gateway/strata.yaml comments). Rejected normal: current suite still catches map deletion and stale deepseek values, so no blocked workflow or urgent maintenance need; rejected not-worth-it: the vacuous admin guard is a real, cheap fix with clear correctness benefit. Note: the suggested change 'assert presence of the deepseek entry' would fail against the shipped catalog because config/gateway/strata.yaml comments say 'The deepseek entry is dropped'; the fix must assert explicit allowed states (entry absent OR equal to {prompt:0.036, completion:0.50}) instead of silently skipping.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the test-only edits in tests/sofa/test_gateway_admin.py and tests/sofa/test_gateway_price_headroom.py (git revert of the task commit). No production code, config, persistent data, or external consumers are affected; the prior tests and catalog remain intact.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Defect (work_class=defect; no ktlo cause label): a failing test guard is replaced by a silent green pass, hiding missing price-floor data. The fix is a small test-only tightening of two gateway test classes, and the headroom guard already catches complete deletion of price_floors, so the residual benefit is modest and local."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Missing required catalog data either fails the test or skips it visibly (self.skipTest with a reason); a guard never reports success while skipping the invariant it documents.\",\"location\":\"tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates\",\"observed\":\"A catalog missing price_floors or the deepseek floor makes both tests pass with zero assertions on the floors, even though their docstrings state the deepseek entry must be 'either removed or re-pinned ... never the stale 0.045/0.25'.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The price-floor invariant tests can pass green without exercising the invariant named in their titles. test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates returns early when the catalog declares no price_floors, and guards the deepseek pin behind `if deepseek_floor is not None`; test_gateway_price_headroom.py similarly wraps the deepseek floor check in `if restored is not None`. Deleting the map or the deepseek entry therefore silences the guard instead of failing, so the error path (missing/mis-pinned floor data) is exactly what the suite cannot detect.\",\"sensor\":\"Delete `price_floors` from config/gateway/strata.yaml and run `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates`; it passes today and must fail (or visibly skip) after the fix.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Delete `price_floors` from config/gateway/strata.yaml and run `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates`; it passes today and must fail (or visibly skip) after the fix.",
+          "expected": "Missing required catalog data either fails the test or skips it visibly (self.skipTest with a reason); a guard never reports success while skipping the invariant it documents. (observed: A catalog missing price_floors or the deepseek floor makes both tests pass with zero assertions on the floors, even though their docstrings state the deepseek entry must be 'either removed or re-pinned ... never the stale 0.045/0.25'.)",
+          "artifact": "Delete"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Price-floor tests pass vacuously when catalog data is absent",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component gateway \u00b7 function level\nLocation: tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates\nObserved: A catalog missing price_floors or the deepseek floor makes both tests pass with zero assertions on the floors, even though their docstrings state the deepseek entry must be 'either removed or re-pinned ... never the stale 0.045/0.25'.\nExpected: Missing required catalog data either fails the test or skips it visibly (self.skipTest with a reason); a guard never reports success while skipping the invariant it documents.\nEvidence: `floors = gw.installed_catalog().get(\"price_floors\"); if floors is None: return`; `deepseek_floor = floors.get(\"deepseek/deepseek-v4.1-flash-1017\"); if deepseek_floor is not None: self.assertEqual(...)`; and in tests/sofa/test_gateway_price_headroom.py `restored = floors.get(\"deepseek/deepseek-v4.1-flash-1017\"); if restored is not None: self.assertEqual(...)`.\nSuggested change: Replace early `return` and `if ... is not None` with self.fail/assertIsNotNone (or self.skipTest when an entry is intentionally absent, with an explicit reason); assert the presence of the maps before iterating them.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Delete `price_floors` from config/gateway/strata.yaml and run `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates`; it passes today and must fail (or visibly skip) after the fix.\nAffected paths: tests/sofa/test_gateway_admin.py, tests/sofa/test_gateway_price_headroom.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe price-floor invariant tests can pass green without exercising the invariant named in their titles. test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates returns early when the catalog declares no price_floors, and guards the deepseek pin behind `if deepseek_floor is not None`; test_gateway_price_headroom.py similarly wraps the deepseek floor check in `if restored is not None`. Deleting the map or the deepseek entry therefore silences the guard instead of failing, so the error path (missing/mis-pinned floor data) is exactly what the suite cannot detect.\nFinding key: price-floor-vacuous-guard\n\nPinned intake evidence: {\"expected\":\"Missing required catalog data either fails the test or skips it visibly (self.skipTest with a reason); a guard never reports success while skipping the invariant it documents.\",\"location\":\"tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates\",\"observed\":\"A catalog missing price_floors or the deepseek floor makes both tests pass with zero assertions on the floors, even though their docstrings state the deepseek entry must be 'either removed or re-pinned ... never the stale 0.045/0.25'.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The price-floor invariant tests can pass green without exercising the invariant named in their titles. test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates returns early when the catalog declares no price_floors, and guards the deepseek pin behind `if deepseek_floor is not None`; test_gateway_price_headroom.py similarly wraps the deepseek floor check in `if restored is not None`. Deleting the map or the deepseek entry therefore silences the guard instead of failing, so the error path (missing/mis-pinned floor data) is exactly what the suite cannot detect.\",\"sensor\":\"Delete `price_floors` from config/gateway/strata.yaml and run `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates`; it passes today and must fail (or visibly skip) after the fix.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/test_gateway_admin.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-5cfac5dac9f431bc836c8ea58f0cef3e"
+      ]
+    }
+  },
+  "master_sha256": "66ffe45dd901e42bb7a6f93efb157affc2cdd2a2c315bd9f47dfd46fb60ccacc"
+}
