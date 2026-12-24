@@ -82,7 +82,7 @@ FILTER_KEYS = ("status", "queue", "step", "type", "priority")
 CONTROL_PATH = "/api/control"
 CONTROL_ACTIONS = ("start", "stop", "update", "restart-dashboard", "pause", "resume", "restart", "decide",
                    "guidance", "retrospective", "set-priority", "reopen", "create-issue", "set-budget",
-                   "set-pool-parallel-tasks", "set-gateway-optimizer")
+                   "set-pool-parallel-tasks", "set-gateway-optimizer", "run-scheduled-task")
 CONTROL_TOKEN_HEADER = "X-Sofa-Control-Token"
 
 
@@ -1005,6 +1005,29 @@ def build(
     for row in items:
         if row.get("id") in active_models:
             row["model"] = active_models[row["id"]]
+    open_prs = []
+    seen_prs = set()
+    for issue in issues:
+        if not isinstance(issue, Mapping) or str(_field(issue, "status", "")) == "closed":
+            continue
+        sofa = (_metadata(issue).get("sofa") or {})
+        if not isinstance(sofa, Mapping):
+            continue
+        impl = sofa.get("impl") if isinstance(sofa.get("impl"), Mapping) else {}
+        pr = sofa.get("pull_request") or (impl.get("pull_request") if isinstance(impl, Mapping) else None)
+        if not isinstance(pr, Mapping):
+            continue
+        state = str(pr.get("state") or "").strip().lower()
+        if state in ("merged", "closed", "abandoned") or not pr.get("opened") and not pr.get("number"):
+            continue
+        number = pr.get("number")
+        key = str(number) if number is not None else str(_field(issue, "id", ""))
+        if key in seen_prs:
+            continue
+        seen_prs.add(key)
+        open_prs.append({"id": _field(issue, "id"), "number": number,
+                         "state": state or "open",
+                         "updated_at": str(pr.get("updated_at") or _field(issue, "updated") or "")})
     figures = _ledger_figures(ledger)
     figures["retries"] = (
         sum(1 for issue in issues if RETRY_LABEL in _labels(issue))
@@ -1034,7 +1057,7 @@ def build(
         "controller": controller_state,
         "controller_error": controller_error,
         "health": health,
-        "pull_requests": report._pull_requests(issues),
+        "pull_requests": open_prs,
         "active_steps": active_steps,
         "ledger": figures,
         "ledger_error": ledger_error,
@@ -1394,48 +1417,46 @@ EVENT_COLORS = {
 }
 
 
-def _render_snapshot_section(snapshot: Mapping[str, Any]) -> list[str]:
-    """Render the status snapshot fields; issue titles and errors pass through ``_esc``."""
-    lines: list[str] = ['<section class="card"><div class="card-head"><div><h2>Live snapshot</h2>'
-                        '<div class="card-sub">Store, controller and ledger fields, read fresh per request.</div>'
-                        '</div></div><div class="snapshot-grid">']
-    titles = _issue_titles(snapshot)
-    for key in sorted(snapshot, key=str):
-        if key in ("items", "decisions", "active_steps", "recent") or key in M3_SNAPSHOT_KEYS:
-            continue
-        value = snapshot[key]
-        label = SNAPSHOT_LABELS.get(key, key)
-        heading = f"<h2>{_esc(label)}</h2>"
-        lines.append('<section class="snapshot-block">')
-        if key == "recent" and isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-            lines.append(heading)
-            lines.append("<table><thead><tr><th>title</th><th>state</th><th>step</th>"
-                         "<th>timestamp</th></tr></thead>")
-            for run in value:
-                if not isinstance(run, Mapping):
-                    continue
-                ident = str(run.get("item") or run.get("issue") or "")
-                title = run.get("title") or titles.get(ident) or "(untitled)"
-                cells = [title, run.get("state", ""), run.get("step", ""), run.get("timestamp", "")]
-                lines.append("<tr>" + "".join(
-                    f"<td>{_esc(_text(cell))}</td>" for cell in cells) + "</tr>")
-            lines.append("</table>")
-        elif isinstance(value, Mapping):
-            lines.append(heading)
-            lines.append("<table><thead><tr><th>field</th><th>value</th></tr></thead>")
-            for name in sorted(value, key=str):
-                lines.append(f"<tr><td>{_esc(name)}</td>{_table_cell(str(name), value[name])}</tr>")
-            lines.append("</table>")
+STATUS_FACT_CARDS = (
+    ("health", "Health"),
+    ("ledger", "Ledger Summary"),
+    ("pull_requests", "Pull Requests"),
+    ("queues", "Work Items by Queue"),
+    ("steps", "Work Item by next step"),
+)
+
+
+def _render_status_facts(snapshot: Mapping[str, Any]) -> list[str]:
+    """Render only the useful operational fact cards as separate sections."""
+    lines: list[str] = []
+    for key, title in STATUS_FACT_CARDS:
+        value = snapshot.get(key)
+        lines.append('<section class="card"><div class="card-head"><div>'
+                     f'<h2>{_esc(title)}</h2>'
+                     '<div class="card-sub">Read fresh from the current snapshot.</div>'
+                     '</div></div>')
+        if isinstance(value, Mapping):
+            if value:
+                lines.append('<div class="table-scroll"><table><thead><tr><th>field</th><th>value</th>'
+                             '</tr></thead><tbody>')
+                for name in sorted(value, key=str):
+                    lines.append(f"<tr><td>{_esc(name)}</td>{_table_cell(str(name), value[name])}</tr>")
+                lines.append("</tbody></table></div>")
+            else:
+                lines.append('<div class="empty-state">No data recorded.</div>')
         elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-            lines.append(heading)
-            lines.append("<table>")
-            lines.extend(_rows(value))
-            lines.append("</table>")
+            if value:
+                lines.append('<div class="table-scroll"><table>')
+                lines.extend(_rows(value))
+                lines.append("</table></div>")
+            else:
+                lines.append('<div class="empty-state">No data recorded.</div>')
+        elif value is None or value == "":
+            lines.append('<div class="empty-state">No data recorded.</div>')
         else:
             shown = _format_count(value) if _is_number(value) else _text(value)
-            lines.append(f"<p class=\"snapshot-scalar\">{_esc(label)}: {_esc(shown)}</p>")
+            lines.append(f'<p class="snapshot-scalar">{_esc(shown)}</p>')
         lines.append("</section>")
-    lines.extend(["</div>", "</section>"])
     return lines
 
 
@@ -2614,6 +2635,31 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
         lines.append('<div class="card-sub">No model-pool registry found.</div>')
     lines.append("</section>")
 
+    scheduled = [row for row in settings.get("scheduled_tasks") or [] if isinstance(row, Mapping)]
+    lines.append('<section class="card"><div class="card-head"><div><h2>Scheduled tasks</h2>'
+                 '<div class="card-sub">Configured background tasks. Run now triggers the task '
+                 'immediately without changing its schedule.</div></div></div>')
+    if scheduled:
+        lines.append('<div class="table-scroll"><table><thead><tr><th>step</th><th>schedule</th>'
+                     '<th>last run</th><th>next run</th><th>action</th></tr></thead><tbody>')
+        for row in scheduled:
+            last = _timestamp_tag(row.get("last_run")) if row.get("last_run") else "never"
+            nxt = _timestamp_tag(row.get("next_run")) if row.get("next_run") else "—"
+            schedule_name = str(row.get("name") or "")
+            lines.append(
+                f'<tr><td class="path">{_esc(row.get("step") or "")}</td>'
+                f'<td>{_esc(row.get("schedule") or "")}</td>'
+                f'<td>{last}</td><td>{nxt}</td>'
+                '<td><form method="post" action="/api/control" class="inline-control">'
+                '<input type="hidden" name="action" value="run-scheduled-task">'
+                f'<input type="hidden" name="schedule" value="{_esc(schedule_name)}">'
+                + _token_input(token) +
+                '<button type="submit" class="small">Run now</button></form></td></tr>')
+        lines.append("</tbody></table></div>")
+    else:
+        lines.append('<div class="empty-state">No scheduled tasks configured.</div>')
+    lines.append("</section>")
+
     charts = _render_charts(_charts_for_tab(snapshot, "settings"))
     lines.extend(charts)
     providers = provider_rows
@@ -2696,7 +2742,21 @@ def _render_metric_cards(snapshot: Mapping[str, Any]) -> list[str]:
     alarm_open = alarms.get("open", 0) or 0
     raw_prs = snapshot.get("pull_requests")
     pull_requests = [row for row in raw_prs if isinstance(row, Mapping)] if isinstance(raw_prs, Sequence) and not isinstance(raw_prs, (str, bytes)) else []
+    health = _mapping_of(snapshot.get("health"))
+    checks = [(str(name), check) for name, check in health.items()
+              if str(name) != "interrupted_or_failed" and isinstance(check, Mapping)
+              and "ok" in check]
+    failing_checks = [name for name, check in checks if check.get("ok") is False]
+    if not checks:
+        component_value, component_sub, component_tone = "—", "no health data", ""
+    elif failing_checks:
+        component_value = f"{_format_count(len(failing_checks))} failing"
+        component_sub = f"{len(checks) - len(failing_checks)}/{len(checks)} healthy"
+        component_tone = "bad"
+    else:
+        component_value, component_sub, component_tone = "OK", f"all {len(checks)} components healthy", "good"
     cards = [
+        _metric_card("Components", _esc(component_value), component_sub, component_tone),
         _metric_card("Work items", _esc(_format_count(issue_count)), "all statuses in the store", "accent"),
         _metric_card("In progress", _esc(_format_count(in_progress)), f"{_format_count(waiting)} waiting for input"),
         _metric_card("Runs done", _esc(_format_count(done)), f"{_format_count(failed)} failed all time", "good"),
@@ -2833,7 +2893,7 @@ def _render_status_page(snapshot: Mapping[str, Any], token: str,
     lines.extend(_render_active_steps_card(snapshot, query, sort, order))
     lines.extend(_render_recent_card(snapshot, query, sort, order))
     lines.extend(_render_alarms_card(snapshot, query, sort, order))
-    lines.extend(_render_snapshot_section(snapshot))
+    lines.extend(_render_status_facts(snapshot))
     return lines
 
 
@@ -3344,7 +3404,7 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         else:
             if action not in ("start", "stop", "update", "restart-dashboard", "create-issue",
                               "set-budget", "set-pool-parallel-tasks", "set-gateway-optimizer",
-                              "set-priority", "reopen"):
+                              "run-scheduled-task", "set-priority", "reopen"):
                 if not isinstance(reason, str) or not reason.strip():
                     self._json(400, {"ok": False, "error": "missing reason"})
                     return
@@ -3372,6 +3432,13 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 self._json(400, {"ok": False, "error": "missing gateway_optimizer"})
                 return
             optimizer = raw_optimizer.strip()
+        scheduled_task = ""
+        if action == "run-scheduled-task":
+            raw_schedule = payload.get("schedule")
+            if not isinstance(raw_schedule, str) or not raw_schedule.strip():
+                self._json(400, {"ok": False, "error": "missing schedule"})
+                return
+            scheduled_task = raw_schedule.strip()
         reason_text = reason.strip() if isinstance(reason, str) else ""
 
         if action in ("guidance", "retrospective", "set-priority", "reopen"):
@@ -3429,6 +3496,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 state = control.set_pool_parallel_tasks(pool, parallel_tasks, actor)
             elif action == "set-gateway-optimizer":
                 state = control.set_gateway_optimizer(optimizer, actor)
+            elif action == "run-scheduled-task":
+                state = control.run_scheduled_task(scheduled_task, actor)
             else:
                 state = control.retrospective(item, reason_text, human, actor)
         except (Refused, ValueError, KeyError) as exc:

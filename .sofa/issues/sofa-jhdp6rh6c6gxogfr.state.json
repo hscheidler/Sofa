@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-jhdp6rh6c6gxogfr",
-  "rev": 1,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-24T06:25:45Z",
+  "updated": "2026-12-24T21:13:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +60,67 @@
         "command": "grep -n '_connection' src/diwan/__init__.py returns only the comment; a doc-style check can assert every `see <name>` reference resolves to a defined symbol.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The comment on self.local says '(see _connection/transaction)', but the class defines connection and transaction; _connection does not exist in the file. A maintainer following the pointer to understand the thread-local lifecycle hits a dead reference, which is exactly the non-obvious part of the class (self.local.db exists only between first connection and close)."
+      },
+      "disposition": "not-worth-it",
+      "evidence": "src/diwan/__init__.py:111 comment says '(see _connection/transaction)'. Grep: '_connection' only there. Class defines Ledger.connection() and Ledger.transaction(); no _connection member. Comment-only fix, behavior unchanged, refactoring.",
+      "step_runs": [
+        "62cc7011c3a24950aa75f010691c86cd",
+        "cfcf4f9869004d83b0200f577225354c",
+        "10cf4460e74d422ab4b36d7a67d1ef56"
+      ],
+      "last_step_run": "a91064d7ebb34752b61e54d9e2850194",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "low-value-candidates",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "src/diwan/__init__.py:111 comment '(see _connection/transaction)' stale; grep '_connection' only line 111; class defines Ledger.connection (line 171) and Ledger.transaction (line 187); no _connection member. Candidate sofa-tk3wyyutx56dlez7 main work is duplicate runs column layout in create/__init__/report; stale comment only parenthetical. No candidate centers on it.",
+        "compared": [
+          "sofa-3tze65btaa765g36",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-eyhlrb644dlivfta",
+          "sofa-f37dim42p6o2pwr7",
+          "sofa-lyeg3qih2nowkfeb",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-tk3wyyutx56dlez7",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-vmr4usizv3skugzn",
+          "sofa-vrbcms2qsmy5csdr",
+          "sofa-wrs5f6xjcfnbvpxk",
+          "sofa-ynpsxabtg2kjkdj4",
+          "sofa-zbqgq3sbajrpb6c3"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.__init__ (self.local comment)",
+          "sensor": "grep -n '_connection' src/diwan/__init__.py returns only the comment; a doc-style check can assert every `see <name>` reference resolves to a defined symbol.",
+          "expected": "Comments reference the actual member names and explain the lifecycle constraint (self.local.db lives between first connection() and close()/__del__).",
+          "observed": "A stale cross-reference in the comment guarding the thread-local connection cache.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The comment on self.local says '(see _connection/transaction)', but the class defines connection and transaction; _connection does not exist in the file. A maintainer following the pointer to understand the thread-local lifecycle hits a dead reference, which is exactly the non-obvious part of the class (self.local.db exists only between first connection and close)."
+        }
+      },
+      "assessment": {
+        "basis": "grep -n '_connection' src/diwan/__init__.py matches only line 111. Ledger defines connection and transaction. Many callers across src/sofa. Comment-only edit in one file. No test pins comment text. Below measured value threshold, so not-worth-it.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert one comment line. No behavior, data, or consumers affected.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "confirmed-in-code",
+        "value": "Stale cross-reference confirmed. src/diwan/__init__.py:111 says '(see _connection/transaction)'; class defines Ledger.connection() and transaction(). No _connection symbol. Comment-only fix. Behavior unchanged. Local reasoning cost trivial. Confusion cost low: one hint. Widely used Ledger class. Fix risk near-zero. Benefit small."
       }
     }
   },

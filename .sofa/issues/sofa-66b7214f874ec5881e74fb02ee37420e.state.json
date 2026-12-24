@@ -1,19 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-66b7214f874ec5881e74fb02ee37420e",
-  "rev": 148,
+  "rev": 150,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-66b7214f874ec5881e74fb02ee37420e",
-    "sofa:deferred:implement.implement:3",
-    "sofa:deferred:validate-and-merge.merge-conflict:2",
-    "sofa:deferred:implement.referee:1",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-24T04:57:09Z",
+  "updated": "2026-12-24T22:22:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -141,7 +139,7 @@
         "tests/sofa/test_implement.py:245 ProveGuardsTests",
         "tests/sofa/test_declared_guard.py"
       ],
-      "next_step": "parked",
+      "next_step": "check-build",
       "released_by": "4dc2f574cb744c79bdfda05097dd6520",
       "approval_required": false,
       "impl": {
@@ -3089,7 +3087,8 @@
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/384",
           "note": "pull request already open",
           "park_comment": "process review requested: repeated referee question: Correction limit 3 reached: check\\-build failed: unit\\-tests: ERROR: test\\_nonempty\\_args\\_keep\\_the\\_git\\_argv\\_and\\_rc\\_refusal\\_format (tests.sofa.test\\_worker\\_git\\_guard.WorkerGitGuardTests.test\\_nonempty\\_args\\_keep\\_the\\_git\\_argv\\_and\\_rc\\_refusal\\_format) \\| AttributeError: 'NoneType' object has no attribute '\\_forbid\\_force\\_push' \\| ERROR: test\\_file\\_not\\_found\\_error\\_becomes\\_refused (tests.sofa.test\\_worker\\_git\\_spawn\\_failure.SpawnFailureRefusal.test\\_file\\_not\\_found\\_e",
-          "abandoned": true
+          "abandoned": true,
+          "state": "closed"
         },
         "risk_audit": {
           "classified_risk": "medium",
@@ -3889,8 +3888,7 @@
           "at": "2026-12-24T01:41:59.215270+00:00"
         }
       ],
-      "operator_answer": "Current main already includes the shared worker git-guard fix (commit 9997142a); merge or rebase current origin/main into this task branch, then rerun check-build and continue.",
-      "park_reason": "process review requested: repeated referee question: Correction limit 3 reached: check-build failed: types: src/sofa/dashboard_m3.py:524: error: Item \"None\" of \"Any | list[Any] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr] | src/sofa/dashboard.py:3025: error: Incompatible types in assignment (expression has type \"tuple[()]\", variable has type \"ValuesView[Parameter]\")  [assignment] | src/sofa/dashboard.py:3028: error: Too many arguments  [call-arg]"
+      "operator_answer": "Current main already includes the shared worker git-guard fix (commit 9997142a); merge or rebase current origin/main into this task branch, then rerun check-build and continue."
     }
   },
   "acceptance_criteria": "New regression test: temp git repo commits tests/sofa/test_declared_guard.py, then commit_edits(tree, head, [{path: that file, old: declared, new: repaired}], (), guards=True, guard_paths={'tests/sofa/test_declared_guard.py'}) returns a new commit whose blob holds the repaired body. -> Repair commit created; no Refused; blob at new head contains repaired text\nSame test: commit_edits(guards=True, guard_paths=()) with an edit to an existing tests/ file raises Refused with message 'protection may only add new tests' (delivery.py:180). -> diwan.Refused raised\nSame test: commit_edits(guards=True) adding a brand-new tests/ file still succeeds (current behaviour at delivery.py:180 preserved). -> New-file guard commit created\nAssert builtin_sensor('tests/sofa/test_x.py') is True and builtin_sensor('src/sofa/delivery.py') is False. Today first returns False (delivery.py:213, `path.startswith(\"test/\")`); repo has only tests/ (`ls -d test*` -> tests). -> True / False respectively\nUnit test of new helper guard_repair_paths(guards) in src/sofa/delivery.py: given [{'path':'tests/a.py'},{'path':'src/sofa/delivery.py'},{'path':'docs/x.md'}] returns {'tests/a.py'} only. -> Only tests/ path kept; model-declared src/ path cannot widen set\nExisting test test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider stays green (implementer still cannot edit existing tests/). -> Pass, exit 0\nExisting integrity_verdict cases stay green: 'M\\ttests/test_a.py' -> sensors-touched. -> Pass; guard diff still reported touched\nChecklist: diff shows no change adding guard paths to integrity_verdict declared set or test_integrity(declared=...) (implement.py:1742-1764). -> No hunk in that region; verify-done keeps seeing the edited guard\nChecklist: repair_guard/open_guard_gate bodies unchanged; first guard-only failure still routes to protect-tests, gate only on repeated state. -> No hunk in those two methods\nExisting ProveGuardsTests green after builtin_sensor widening (mutation may not target a sensor, delivery.py:255). -> Pass, exit 0\nBuild: `ruff check .` (select E4,E9,F, pyproject.toml:19-20) and `mypy src/sofa src/ottoman src/diwan` (pinned files list, pyproject.toml:38); then full suite `PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'`. -> All exit 0; full unfiltered suite, zero failures, no new ruff/mypy diagnostic",

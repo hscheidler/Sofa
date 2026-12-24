@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-7ef3xyd2yl6ze466",
-  "rev": 1,
-  "status": "open",
+  "rev": 13,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:14:55Z",
-  "closed": null,
+  "updated": "2026-12-24T21:19:56Z",
+  "closed": {
+    "at": "2026-12-24T07:38:23Z",
+    "reason": "Duplicate of sofa-5jqxs2otg4qy5j5b: src/diwan/__init__.py:51 classifier_pin and :62 project_flat_rate_pin read pin keys via .get; :367/:399/:410/:418/:468/:472/:487/:532/:680 each json.loads the pin column inline. ts:77-78 SQL json_extract(pin,...) on classifier_slot. Candidate sofa-5jqxs2otg4qy5j5b is open, same component ledger, same location list, same expected (one typed pin accessor owning decode and field set for settle/begin_request/admit/defer/retire/classifier_pin/project_flat_rate_pin), proposed fix Pin accessor + decode_pin reused at those sites. Same root problem and one fix resolves both. Rejected near matches: sofa-attgkqle4nxwcmel adds test-helper encoding concerns; sofa-vrbcms2qsmy5csdr is readability framing of same accessor (also overlaps); sofa-pukvp4juahhb46mr scoped to settle guard only; sofa-wo3xfopd7qfnaazg adds size caps on receipt/actual JSON; sofa-2ht2c5dnx4uukbde adds parse-cost rationale. src/sofa/report.py contains no pin decoding (only log/line JSON), so cited report affinity is stale."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -61,8 +64,37 @@
         "command": "Run pin-focused tests plus add tests for malformed/unknown pin fields at admission, settle, retire_local_attempt, and report; use rg 'json.loads.*pin|json_extract\\(pin' to show the accessor is the only site.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Pin JSON shape is repeatedly parsed and validated ad hoc in ledger methods and external readers. Introduce one pin accessor/decoder with documented optional and required fields, rejecting unknown or malformed data consistently. This prevents silent misclassification and broken recovery/admission after format changes."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Observed repeated pin decoding in src/diwan/__init__.py. classifier_pin and project_flat_rate_pin own no schema/validation; they assume keys/types and raise on malformed pins. Callers decode independently: defer_local_attempt json.loads(row[\"pin\"]); retire_local_attempt parses with try/except to {}\n then re-parses unguarded (comment: 'malformed pin aborts here'); begin_request parses pin three times; settle parses pin for recovery_event; report parses attempt pin. SQL json_extract(pin, ...) in ledger indexes, src/sofa/experiment.py, src/sofa/recovery.py, src/sofa/delivery.py, src/sofa/decisions.py. tests/sofa/test_ledger_wedge_sweep.py exists; cited tests/diwan/test_ledger_prior_runs.py not present at revision (ls failed). Not run: tests. Intent clear, change internal without behavior contract change: refactoring.",
+      "step_runs": [
+        "bf7110cb28db40afa14f03c8918fe416",
+        "4490c331ce754f418cf4bef58f6e337a"
+      ],
+      "last_step_run": "7503641a215244788551e988391d7af3",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/diwan/__init__.py:51 classifier_pin and :62 project_flat_rate_pin read pin keys via .get; :367/:399/:410/:418/:468/:472/:487/:532/:680 each json.loads the pin column inline. ts:77-78 SQL json_extract(pin,...) on classifier_slot. Candidate sofa-5jqxs2otg4qy5j5b is open, same component ledger, same location list, same expected (one typed pin accessor owning decode and field set for settle/begin_request/admit/defer/retire/classifier_pin/project_flat_rate_pin), proposed fix Pin accessor + decode_pin reused at those sites. Same root problem and one fix resolves both. Rejected near matches: sofa-attgkqle4nxwcmel adds test-helper encoding concerns; sofa-vrbcms2qsmy5csdr is readability framing of same accessor (also overlaps); sofa-pukvp4juahhb46mr scoped to settle guard only; sofa-wo3xfopd7qfnaazg adds size caps on receipt/actual JSON; sofa-2ht2c5dnx4uukbde adds parse-cost rationale. src/sofa/report.py contains no pin decoding (only log/line JSON), so cited report affinity is stale.",
+        "compared": [
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-5jqxs2otg4qy5j5b",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-vrbcms2qsmy5csdr",
+          "sofa-vubs66eqlzd3nbf2",
+          "sofa-wo3xfopd7qfnaazg",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zedvkaez6qp2t7jq"
+        ]
+      },
+      "duplicate_of": "sofa-2ht2c5dnx4uukbde"
     }
   },
-  "master_sha256": "d0c76903ca076c3e4a96041fcd084233f11d18f45bca8b4c49c2ddc285149602"
+  "master_sha256": "9985e5c90f610fa2ba45f6b39235f2e04c0933be9b7012cb37a7b90ff92a6fee"
 }

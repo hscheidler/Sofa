@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-6nc633ly4lzzibej",
-  "rev": 1,
-  "status": "open",
+  "rev": 12,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:1"
   ],
-  "updated": "2026-12-24T06:10:33Z",
-  "closed": null,
+  "updated": "2026-12-24T07:52:09Z",
+  "closed": {
+    "at": "2026-12-24T07:16:49Z",
+    "reason": "Duplicate of sofa-ywliiobku3tsqgaz: Original sofa-ywliiobku3tsqgaz same root problem, same component.\nBoth: raw state SQL literals, one owner wanted.\nItem adds terminal UPDATE helper.\nMultiple retirement sites verified.\n  - path: src/diwan/__init__.py symbol `cancel` `abandon` lines 337-338, 358 each write `UPDATE runs SET state='failed'`.\n  - `retire_local_attempt` lines 431-432 same UPDATE but with `error=?`, `progress=COALESCE`.\n  - `settle` line 537 `state='failed',report='quarantined receipt'` differs.\n  - `defer_local_attempt` line 369 writes only `report=MODEL_UNAVAILABLE+error`, no state change.\n  - states still literal in CONCURRENCY_INDEXES lines 76-78.\nOne fix resolves both: module constants plus terminal write helper.\nRunner evidence lists both as closest matches.\nSearch: keyword queries on running set only, eight matches scanned for overlap."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,8 +62,42 @@
         "command": "A source check that the state literal set appears only in one module/constant block, plus tests asserting every terminal path emits the expected state and event.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Run and request state vocabularies are re-encoded as SQL string literals in every method, and several run-retirement paths repeat the same terminal UPDATE and event emission. Adding or renaming a state requires editing all dispatch points in lockstep, and a missed site silently creates an invariant hole. Define named constants or a transition table and a shared retirement helper."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observation verified in src/diwan/__init__.py at revision f80fa52. Active-run predicate `state NOT IN ('done','failed','cancelled')` is a raw literal at CONCURRENCY_INDEXES (lines 76, 78), Ledger.admit (line 230), clear_unreconciled_pause (line 283) and resume (line 325). `state='reserved'` guards are literals in begin_request, cancel, defer_local_attempt, retire_local_attempt and complete. Terminal writes `UPDATE runs SET state='failed', report=?, error=COALESCE(?,error), error_class=COALESCE(?,error_class) WHERE id=?` repeat in Ledger.cancel (line 333, reserved branch), Ledger.abandon (line 358), with slightly different forms in retire_local_attempt (line 431, explicit error, progress COALESCE) and settle (line 537, quarantined receipt); cancel/abandon emit event kind 'failed', retire_local_attempt emits 'unknown-usage' per pending request and 'interrupted' (line 442). defer_local_attempt does not write state='failed': it only sets report to MODEL_UNAVAILABLE + error (line 369), so the reporter's grouping of defer_local_attempt under the shared failed-state UPDATE is inaccurate; the shared retirement helper must preserve defer_local_attempt's report-only semantics. de Factor ring has no behavior change and tests already assert the state/event contract, e.g. tests/sofa/test_runner.py::test_retire_and_cancel_store_optional_error_fields asserts state 'failed', report and error/error_class for retire_local_attempt and cancel; tests/sofa/test_recovery.py asserts ('reserved','settled'). Cross-module SQL in src/sofa/backup.py, project_planner.py, controller.py, recovery.py, delivery.py, decisions.py, improvements.py also encodes the same state literals, so a diwan-only constant block cannot be the sole owner unless those call sites import the constants; the item's Affected paths are only src/diwan/__init__.py. Tests were read, not run (research reserve).",
+      "step_runs": [
+        "6cbf0aeb1e2b42cc85ed57161f32ffd1",
+        "96b10598a47b4c15aab8a904c58ecc95"
+      ],
+      "last_step_run": "0f7d7278d89343aeb2f0e0a97bd7653e",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Original sofa-ywliiobku3tsqgaz same root problem, same component.\nBoth: raw state SQL literals, one owner wanted.\nItem adds terminal UPDATE helper.\nMultiple retirement sites verified.\n  - path: src/diwan/__init__.py symbol `cancel` `abandon` lines 337-338, 358 each write `UPDATE runs SET state='failed'`.\n  - `retire_local_attempt` lines 431-432 same UPDATE but with `error=?`, `progress=COALESCE`.\n  - `settle` line 537 `state='failed',report='quarantined receipt'` differs.\n  - `defer_local_attempt` line 369 writes only `report=MODEL_UNAVAILABLE+error`, no state change.\n  - states still literal in CONCURRENCY_INDEXES lines 76-78.\nOne fix resolves both: module constants plus terminal write helper.\nRunner evidence lists both as closest matches.\nSearch: keyword queries on running set only, eight matches scanned for overlap.",
+        "compared": [
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-2lxlu6ion23ldp4d",
+          "sofa-363v4ufknlkosn4p",
+          "sofa-6lqlbv23pr6fhqsh",
+          "sofa-cpzmcmozfre2wsbj",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-fnbefjmdixdsz6c2",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-mkiyvgcu3uv4s3vx",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-ywliiobku3tsqgaz",
+          "sofa-zedvkaez6qp2t7jq"
+        ]
+      },
+      "duplicate_of": "sofa-fnbefjmdixdsz6c2"
     }
   },
-  "master_sha256": "6aefe39541cad5b0d042552d82a1f17e4a24e59367e432be02cfa656706e9ee4"
+  "master_sha256": "2be1b70ccbe972a823c38bce08a9bab0ffaad3bfcfb47e9758e5b6eeb10040a7",
+  "notes": "Planning paused: provider configuration: model unavailable before inference: gateway refused the request before inference: HTTP 404; deferred 1; no retry charged"
 }

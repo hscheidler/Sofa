@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-csyy6ncqgnxrc5ry",
-  "rev": 1,
-  "status": "open",
+  "rev": 7,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:08:50Z",
-  "closed": null,
+  "updated": "2026-12-24T06:50:36Z",
+  "closed": {
+    "at": "2026-12-24T06:50:36Z",
+    "reason": "Duplicate of sofa-knolgbk4sir6gkew: sofa-knolgbk4sir6gkew same root: four ledger report modules hand-roll runs/requests DDL plus create-connect-commit fixture; expected one shared helper building runs-only/requests-only/malformed ledgers. Our item extends to stub stores (_Store/_FakeStore/RefusingStore) and pin JSON mutation (test_ledger_wedge_sweep.py:267-269 raw SELECT/UPDATE pin) but same component (ledger tests) and one consolidation of shared ledger fixtures resolves both. Second candidate sofa-2aqdcpq42babpk3s also covers duplicated stubs and empty-shape assertions; third sofa-jktxc5lglfhqiv4g covers same DDL duplicated (documentation angle); all three overlap, but sofa-knolgbk4sir6gkew is the closest wording match to the title and primary observed smell. Source check: src/diwan/__init__.py Ledger.create creates runs with item (not issue); tests/sofa/test_report_ledger_shape_surface.py:44 invents issue column; tests/sofa/test_ledger_wedge_sweep.py:135,206 duplicate RefusingStore; :267-269 direct pin UPDATE. Other ledger candidates (sofa-6hai2dwzmqphkdtz, sofa-f545mk3o7kinpbex, sofa-b43ifo2fyvdn4tpf, sofa-tk3wyyutx56dlez7, sofa-attgkqle4nxwcmel, sofa-ecz6776lv5m5ufgw, sofa-wcvo4j467xkb2t6m, sofa-jcvetxhayyimnzjd) concern production src/diwan schema/policy ownership, not test fixture consolidation; rejected as different fix. sofa-kg6l5hs62e2o5ilo is delivery module; rejected."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -62,8 +65,40 @@
         "command": "Grep for duplicate `CREATE TABLE runs`/`CREATE TABLE requests` and `class _Store`/`_FakeStore`/`RefusingStore` definitions under tests/; run the affected report and ledger suites after consolidation.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Seven ledger test modules hand-roll runs/requests DDL, stub stores and pin JSON instead of using a shared helper, and several tests reach into the ledger's private schema. This duplicates the schema contract in tests, so a ledger column or pin change requires editing many test files and the tests pin wrong schemas (e.g. runs with an `issue` column that the ledger never creates)."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed duplication and schema drift by reading sources at /source (revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933). Real schema src/diwan/__init__.py Ledger.create: runs(id,item,family,step,pin,period,ceiling,tokens,iterations,state,trace,output,report,timestamp,error,error_class,progress) plus CONCURRENCY_INDEXES; requests(id,run,route,max_input,max_output,state,receipt,actual,input,output,cost); corrections; events. No runs.issue column. tests/sofa/test_report_ledger_shape_surface.py ReportLedgerShapeSurfaceTests.setUp: `CREATE TABLE runs (id TEXT PRIMARY KEY, issue TEXT, state TEXT, error_class TEXT)` \u2014 invents `issue`; also defines `class _Store` and two separate local `class _FakeStore` (in test_c6_report_build_runs_only_ledger_caller_surface and test_c7_dashboard_build...), and patches internal `dashboard.report._ledger` / `report._ledger`. tests/sofa/test_report_foreign_ledger_gate.py defines `class _Store` and inline `CREATE TABLE runs (id TEXT, item TEXT, step TEXT, state TEXT, timestamp TEXT, error TEXT, error_class TEXT)`. tests/sofa/test_report_ledger_column_contract.py defines RUNS_DDL/RUNS_COLUMNS, `_ledger_file`, `_runs_only_ledger`, `_well_formed_ledger`, with `id INTEGER` runs DDL and requests DDL `(route TEXT, input INTEGER, output INTEGER, cost REAL)`. tests/sofa/test_report_ledger_shape.py defines `_seed(path, statements)` and inline DDL `CREATE TABLE runs (id INTEGER)` and `CREATE TABLE requests (input INTEGER, output INTEGER)`, plus a requests-only DDL. tests/sofa/test_ledger_wedge_sweep.py defines identical local `class RefusingStore` at lines 135 and 206; `test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep` reaches into `with self.ledger.transaction() as db:` and executes `SELECT pin FROM runs WHERE id=?` / `UPDATE runs SET pin=? WHERE id=?` directly. No shared helper exists: tests/ has no ledger_fixtures.py and tests/diwan contains only test_ledger_max_input_units.py. Running the five modules was attempted (`PYTHONPATH=src python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface tests.sofa.test_ledger_wedge_sweep`) but sqlite failed in the sandbox with `sqlite3.OperationalError: disk I/O error` (14 errors / 28 tests) both with default and workspace TMPDIR; runtime status remains unverified. Caveat: tests/sofa/test_ledger_wedge_sweep.py header marks it protect-tests for sofa-22533bdf0277f92df7664c76b794bae2, and test_report_ledger_shape_surface.py docstring explicitly says the fixture is plain sqlite3 DDL 'so the tests stay independent of the writer's internals', so consolidating onto Ledger.create must preserve the degradation scenarios and existing assertions. Work is behavior-preserving test-structure consolidation => refactoring; evidence is sufficient to route => assessed.",
+      "step_runs": [
+        "cfe8c69e1ea94a6cb4a5b75b8a4af836",
+        "cf2d17e2058e4b84ad73c198562f7eaa"
+      ],
+      "last_step_run": "c806a12f91e846c4a08be86798df567b",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "sofa-knolgbk4sir6gkew same root: four ledger report modules hand-roll runs/requests DDL plus create-connect-commit fixture; expected one shared helper building runs-only/requests-only/malformed ledgers. Our item extends to stub stores (_Store/_FakeStore/RefusingStore) and pin JSON mutation (test_ledger_wedge_sweep.py:267-269 raw SELECT/UPDATE pin) but same component (ledger tests) and one consolidation of shared ledger fixtures resolves both. Second candidate sofa-2aqdcpq42babpk3s also covers duplicated stubs and empty-shape assertions; third sofa-jktxc5lglfhqiv4g covers same DDL duplicated (documentation angle); all three overlap, but sofa-knolgbk4sir6gkew is the closest wording match to the title and primary observed smell. Source check: src/diwan/__init__.py Ledger.create creates runs with item (not issue); tests/sofa/test_report_ledger_shape_surface.py:44 invents issue column; tests/sofa/test_ledger_wedge_sweep.py:135,206 duplicate RefusingStore; :267-269 direct pin UPDATE. Other ledger candidates (sofa-6hai2dwzmqphkdtz, sofa-f545mk3o7kinpbex, sofa-b43ifo2fyvdn4tpf, sofa-tk3wyyutx56dlez7, sofa-attgkqle4nxwcmel, sofa-ecz6776lv5m5ufgw, sofa-wcvo4j467xkb2t6m, sofa-jcvetxhayyimnzjd) concern production src/diwan schema/policy ownership, not test fixture consolidation; rejected as different fix. sofa-kg6l5hs62e2o5ilo is delivery module; rejected.",
+        "compared": [
+          "sofa-2aqdcpq42babpk3s",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-b43ifo2fyvdn4tpf",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-jktxc5lglfhqiv4g",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-knolgbk4sir6gkew",
+          "sofa-tk3wyyutx56dlez7",
+          "sofa-wcvo4j467xkb2t6m",
+          "sofa-ynpsxabtg2kjkdj4",
+          "sofa-zpxatlnpx6n57rel"
+        ]
+      },
+      "duplicate_of": "sofa-knolgbk4sir6gkew"
     }
   },
-  "master_sha256": "a16eb9c70625e3dc2334369ed25bf32e86b99f41241475c94de609d573588a5e"
+  "master_sha256": "cdc4d9a8edb642c453b9c9b50ed99bc8d3af2640b99ec466eb86da7a276f8009"
 }

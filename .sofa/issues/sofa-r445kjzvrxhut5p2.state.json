@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-r445kjzvrxhut5p2",
-  "rev": 1,
-  "status": "open",
+  "rev": 10,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:21:50Z",
-  "closed": null,
+  "updated": "2026-12-24T09:41:29Z",
+  "closed": {
+    "at": "2026-12-24T08:36:48Z",
+    "reason": "Duplicate of sofa-tnyzy7iqn23zuqcy: Source at f80fa52 confirms both halves of this item. `src/diwan/__init__.py` repeats `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` in `Ledger.admit`, `Ledger.remaining`, and `report` pool[\"spent\"]; the literal \"unreconciled provider request\" appears in `clear_unreconciled_pause`, `clear_reconciled_pause`, `cancel`, and inline SQL in `retire_local_attempt`. The duplication is real and its split into two findings by review perspective does not change the root problem. Candidate sofa-tnyzy7iqn23zuqcy (period-spend SQL duplicated in admit/remaining/report) is the same period-spend definition, same component, same refactor. Candidate sofa-wyt527ma7b4qywsm (extract pause token constant) is the same literal across the same pause paths. Both are missing the other half; this item is the broader umbrella and its suggested change (extract `_period_spend` and a pause constant, merge clear_* variants) covers both."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,8 +61,37 @@
         "command": "tests/diwan/test_ledger_set_budget.py and tests/sofa/test_ledger_wedge_sweep.py; add a unit test that changes the spend rule once and asserts admit, remaining and report agree.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The same period-spend definition and the same pause-state token are written out at multiple sites that serve different consumer tasks. Any change to what counts as period spend, or to the pause vocabulary, requires coordinated edits and will silently diverge one consumer's answer from another's."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter claim verified at revision f80fa52 (src/diwan/__init__.py, 694 lines). Period-spend SQL \"SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run\" appears at three sites: Ledger.admit (line 231), Ledger.remaining (line 639), module-level report pool[\"spent\"] (line 650). Pause token literal 'unreconciled provider request' written/compared at four sites: cancel _pause (334) and Refused message (343), clear_unreconciled_pause (279), clear_reconciled_pause (300), and retire_local_attempt UPDATE ... WHERE paused='unreconciled provider request' (440). clear_unreconciled_pause (273-?) and clear_reconciled_pause (294-?) are near-identical bodies differing by the active-run guard at 300, consistent with reporter. A separate per-run spend query exists at line 482 but is scoped by run=, not period=, so not a duplicate of the period-spend definition. Duplication is real and semantics-preserving extraction is a pure internal refactor: work_class refactoring. Suggested change (helpers/constants plus merged clear_* parameterisation) changes no behavior, so it is a dictionary/API-shape choice owned by the implementer, not an operator scope question. Not inspected: tests/diwan/test_ledger_set_budget.py and tests/sofa/test_ledger_wedge_sweep.py were not read in this step; no test was run, so agreement of admit/remaining/report behaviour is asserted from reading source only. Evidence supports the triage decision for the stated refactoring scope; effort/priority ratings left to assessment.",
+      "step_runs": [
+        "15b0851fad9345dd8f0a376b8c2d3ba0",
+        "8bebc4de4d96420c885908c2b67a3fe1"
+      ],
+      "last_step_run": "a93f3f4d1e2f49428de32e42971eaab7",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Source at f80fa52 confirms both halves of this item. `src/diwan/__init__.py` repeats `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` in `Ledger.admit`, `Ledger.remaining`, and `report` pool[\"spent\"]; the literal \"unreconciled provider request\" appears in `clear_unreconciled_pause`, `clear_reconciled_pause`, `cancel`, and inline SQL in `retire_local_attempt`. The duplication is real and its split into two findings by review perspective does not change the root problem. Candidate sofa-tnyzy7iqn23zuqcy (period-spend SQL duplicated in admit/remaining/report) is the same period-spend definition, same component, same refactor. Candidate sofa-wyt527ma7b4qywsm (extract pause token constant) is the same literal across the same pause paths. Both are missing the other half; this item is the broader umbrella and its suggested change (extract `_period_spend` and a pause constant, merge clear_* variants) covers both.",
+        "compared": [
+          "sofa-363v4ufknlkosn4p",
+          "sofa-6lqlbv23pr6fhqsh",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-defwd7yivxpn2ec5",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-fnbefjmdixdsz6c2",
+          "sofa-i5ux3vtdg4zd55ga",
+          "sofa-nhqsntj2qrmjdbrp",
+          "sofa-spabfqykuyior4xi",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-zqjmf4n6bugclg6a"
+        ]
+      },
+      "duplicate_of": "sofa-zqjmf4n6bugclg6a"
     }
   },
-  "master_sha256": "9058630fe632ecf1ce6efec530bb6fedfee5d991e58d14341079991baa55ec24"
+  "master_sha256": "5abc02a4f0c98f408ae5098f42f968fb7fa370d0e079927607425864d3fd6030"
 }

@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-nhqsntj2qrmjdbrp",
-  "rev": 1,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:26:26Z",
+  "updated": "2026-12-24T21:13:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +59,100 @@
         "command": "unittest tests/diwan/test_ledger_admit_refusals.py.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Ledger.admit is the single most consequential method in the component (hold checks, pause/recovery arbitration, active-run conflict, classifier-slot validation, hard/soft budget, exhaustion pause), yet no test in scope exercises its refusal paths or pause/event side effects except indirectly through WedgeSweep. Without assertions on the side effects (row not inserted, pause written, event emitted), a mutation in admit's guard chain would pass the whole ledger suite."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item requests regression tests for Ledger.admit refusal paths, no behavior change -> refactoring.\nInspection: Ledger.admit in src/diwan/__init__.py:214-259 has guarded branches: paused, recovery_event owns Chufu slot, item already active, classifier slot occupied, invalid project classification slot, budget continue -> HardLimit at 259 with _pause('budget-exhausted') at 258, recovery_ops progress update at 254, soft-limit event at 255-256.\nExisting coverage contradicts part of claim: tests/diwan/ has only test_ledger_max_input_units.py, which covers settle/max_input only. But tests/sofa/test_runner.py already asserts hard-limit HardLimit('budget-exhausted'), classifier slot occupied, invalid classification slot, and restart after pause; tests/sofa/test_recovery.py asserts active-run refusal, recovery hold, recovery slot owner refusal (with zero-run row check at test_coordinator_replay_fences_other_admission), and test_runner.py test_pool_admission_excludes_same_item asserts same-item and same-slot refusals. Still missing explicit assertions on: pool.paused/alarm event written after exhaustion, recovery_ops progress update on recovery_event admit, no event/row side effects on refusal, and CONCURRENCY_INDEXES active_item/active_model unique-index direct rejection. So the gap is real but narrower than claimed; suggested test module tests/diwan/test_ledger_admit_refusals.py is an appropriate new test module.\nUnknown: running the suggested unittest module is impossible until it is written; no code changes are needed to decide the route.",
+      "step_runs": [
+        "f256ed22440e425c824cdc4ab477d067",
+        "2dbc2aac25164bf393025599cef262f2",
+        "91a90d6603764983b7f53e07c1f313dd"
+      ],
+      "last_step_run": "4d140ebd8a654cf1a476820779e595ad",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. sofa-spabfqykuyior4xi closest on wording: asks post-failure state pinning for admit HardLimit plus retire_local_attempt mid-transaction interruption, and splitting multi-transaction paths; field is error-handling, expected is documented recovery state, not new test module for each refusal branch. This item is test-evidence scope: add tests for each admit refusal branch (HardLimit pause+event, paused, recovery slot, active item, classifier slot occupied, invalid slot, recovery_ops progress update, concurrency unique indexes). Overlapping HardLimit test is partial; different component scope (admit guard chain + indexes, no retire_local_attempt). Others rejected: sofa-defwd7yivxpn2ec5 readability refactor split admit; sofa-vn254d6dqlqomxbb standalone schema recovery_ops test; sofa-2jhxfummpczobqlu typed refusal API; sofa-f545mk3o7kinpbex docs contract. Search: search_issues two queries (8 matches each, 30-day window), grep tests for refusal strings.",
+        "compared": [
+          "sofa-2jhxfummpczobqlu",
+          "sofa-2zaumhj7hcahfd5v",
+          "sofa-363v4ufknlkosn4p",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-de057d82c7bb64d8bc7a4e4935411fcd",
+          "sofa-defwd7yivxpn2ec5",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-etoynknchh6tjkwc",
+          "sofa-f3c7koydm3r7bfvm",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-fnbefjmdixdsz6c2",
+          "sofa-m2x4tvab4ac7e2id",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-spabfqykuyior4xi",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-vn254d6dqlqomxbb",
+          "sofa-zqjmf4n6bugclg6a"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.admit",
+          "sensor": "unittest tests/diwan/test_ledger_admit_refusals.py.",
+          "expected": "Each high-impact refusal in admit has a test asserting the raised exception type and the observable side effects (no run row, pool.paused value, events rows, unique-index rejection of a second active run for the same item/classifier slot).",
+          "observed": "admit's failure branches (HardLimit, pause write, 'model-budget-exhausted' event, recovery_ops progress update) are unexercised by any in-scope test; only happy-path admission is asserted.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Ledger.admit is the single most consequential method in the component (hold checks, pause/recovery arbitration, active-run conflict, classifier-slot validation, hard/soft budget, exhaustion pause), yet no test in scope exercises its refusal paths or pause/event side effects except indirectly through WedgeSweep. Without assertions on the side effects (row not inserted, pause written, event emitted), a mutation in admit's guard chain would pass the whole ledger suite."
+        }
+      },
+      "assessment": {
+        "basis": "Work class refactoring, indirect value only; test evidence addition, no behaviour or API change -> not on enhancement path. Criteria matched for severity minor ('recurring extra work confined to one component with a known workaround' / dead test coverage): refusal branches are exercised in tests/sofa/test_runner.py and tests/sofa/test_recovery.py, but side-effect assertions are missing, so mutation of admit's guard side effects passes. Major criterion ('repeated defects or blocked changes traced to same multi-caller component') not evidenced: no filed defect or blocked item names admit; finding is a daily quality-review test-evidence gap, not a defect. Likelihood regular: admit runs on every step admission (66 test call sites), so any guard regression fires in normal use. Change risk low: one new test file tests/diwan/test_ledger_admit_refusals.py, no public API or caller-visible behaviour change, existing tests pin admit behaviour as guard; local rollback is deleting the file. Reversibility readily-reversible: rollback removes the added test module; no data, schema or consumer changes, residual effect only fewer assertions. Cost band m: one component (ledger), one new test module, tests extended not rewritten, existing fixtures reusable from tests/sofa/test_runner.py pin()/FREE/PRIMARY helpers; exceeds s because more than three test cases plus recovery_ops table fixture likely needed. Priority normal: refactoring class default normal matches documented benefit to development workflow without blocked workflow; low rejected because every admission path depends on this guard chain and the gap is live. Rejected alternative: report every refusal as untested (as finding claims) - contradicted by tests/sofa/test_runner.py:543-618 and tests/sofa/test_recovery.py:31-96 which assert HardLimit, active-item, occupied-slot, invalid-slot and recovery-hold refusals; scope narrowed to missing side-effect assertions and unique-index direct rejection. Threshold: none fired - item came from daily quality review (component ledger, component score 33.77, coverage 1.0, revision f80fa52c), not a statistic threshold; no measured duplication/cycle/kill-rate value applies. Measured evidence: 0 tests assert pool.paused/alarm row after admit exhaustion (grep tests for paused_reason finds only manual pause at test_runner.py:673 and recovery pause at 660/670); 0 tests assert recovery_ops progress update via admit (only src/diwan/__init__.py:254 and 534); 0 direct tests of CONCURRENCY_INDEXES unique violation. Unmeasured: suggested sensor unittest tests/diwan/test_ledger_admit_refusals.py does not exist yet, not run.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete tests/diwan/test_ledger_admit_refusals.py; no production files, data or schema touched; no consumers affected; residual effect is restored prior coverage gap.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Local reasoning: Ledger.admit is one 45-line guard chain (paused, active recovery event, active item, classifier slot, hard/soft budget) in src/diwan/__init__.py:214-259; readable without callers, but its ordering of pause-write vs event vs row insert is not pinned by tests, so a reader cannot tell a deliberate refusal path from an untested one. Later-work cost: 3 production call sites (src/sofa/runner.py:963, src/sofa/delivery.py:628, src/sofa/implement.py:1227) all route through admit; a mutation that drops _pause('budget-exhausted') or the recovery_ops progress UPDATE (src/diwan/__init__.py:254) passes the suite today, so the next runner/controller change pays for debugging instead. Development weight: ledger is the single shared gate for every step run; 66 admit call sites across tests/sofa/test_runner.py and tests/sofa/test_recovery.py, 1 in tests/diwan/test_ledger_max_input_units.py. Confusion cost: moderate - tests/sofa/test_runner.py:543-566 and 581-618 already assert HardLimit/'budget-exhausted' text, active-item and classifier-slot refusals, so the claimed total gap is overstated; missing assertions are the persisted pause row and alarm event after exhaustion, no-side-effect assertions on refusals (one zero-row check exists at test_recovery.py:70), the recovery_ops progress update after admit, and direct active_item/active_model unique-index rejection under CONCURRENCY_INDEXES. Spread: low - tests live in one module set, a bad edit is local. Fix risk: low - test-only addition, no production mutation, behaviour pinned by existing free-route fixtures."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Each high-impact refusal in admit has a test asserting the raised exception type and the observable side effects (no run row, pool.paused value, events rows, unique-index rejection of a second active run for the same item/classifier slot).\",\"location\":\"src/diwan/__init__.py:Ledger.admit\",\"observed\":\"admit's failure branches (HardLimit, pause write, 'model-budget-exhausted' event, recovery_ops progress update) are unexercised by any in-scope test; only happy-path admission is asserted.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Ledger.admit is the single most consequential method in the component (hold checks, pause/recovery arbitration, active-run conflict, classifier-slot validation, hard/soft budget, exhaustion pause), yet no test in scope exercises its refusal paths or pause/event side effects except indirectly through WedgeSweep. Without assertions on the side effects (row not inserted, pause written, event emitted), a mutation in admit's guard chain would pass the whole ledger suite.\",\"sensor\":\"unittest tests/diwan/test_ledger_admit_refusals.py.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "unittest tests/diwan/test_ledger_admit_refusals.py.",
+          "expected": "Each high-impact refusal in admit has a test asserting the raised exception type and the observable side effects (no run row, pool.paused value, events rows, unique-index rejection of a second active run for the same item/classifier slot). (observed: admit's failure branches (HardLimit, pause write, 'model-budget-exhausted' event, recovery_ops progress update) are unexercised by any in-scope test; only happy-path admission is asserted.)",
+          "artifact": "unittest"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Add regression tests for Ledger admission refusal paths that lack coverage",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.admit\nObserved: admit's failure branches (HardLimit, pause write, 'model-budget-exhausted' event, recovery_ops progress update) are unexercised by any in-scope test; only happy-path admission is asserted.\nExpected: Each high-impact refusal in admit has a test asserting the raised exception type and the observable side effects (no run row, pool.paused value, events rows, unique-index rejection of a second active run for the same item/classifier slot).\nEvidence: The in-scope diwan tests only call admit successfully (tests/diwan/test_ledger_max_input_units.py:reserve, test_ledger_max_output_units.py:booked_request, test_ledger_prior_runs.py, test_ledger_set_budget.py, test_ledger_reported_cost.py). No test asserts HardLimit('budget-exhausted; work remains queued'), the classifier-slot single-active check, or the CONCURRENCY_INDEXES active_item/active_model unique-index violations.\nSuggested change: Add a test module that, for one active run per item and per classifier slot, asserts the second admit raises and that pool.paused/events record the exhaustion; include a budget-bound test (hard limit exceeded) asserting HardLimit and the persisted pause.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: unittest tests/diwan/test_ledger_admit_refusals.py.\nAffected paths: src/diwan/__init__.py, tests/diwan/\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nLedger.admit is the single most consequential method in the component (hold checks, pause/recovery arbitration, active-run conflict, classifier-slot validation, hard/soft budget, exhaustion pause), yet no test in scope exercises its refusal paths or pause/event side effects except indirectly through WedgeSweep. Without assertions on the side effects (row not inserted, pause written, event emitted), a mutation in admit's guard chain would pass the whole ledger suite.\nFinding key: ledger-admit-refusal-evidence-gap\n\nPinned intake evidence: {\"expected\":\"Each high-impact refusal in admit has a test asserting the raised exception type and the observable side effects (no run row, pool.paused value, events rows, unique-index rejection of a second active run for the same item/classifier slot).\",\"location\":\"src/diwan/__init__.py:Ledger.admit\",\"observed\":\"admit's failure branches (HardLimit, pause write, 'model-budget-exhausted' event, recovery_ops progress update) are unexercised by any in-scope test; only happy-path admission is asserted.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Ledger.admit is the single most consequential method in the component (hold checks, pause/recovery arbitration, active-run conflict, classifier-slot validation, hard/soft budget, exhaustion pause), yet no test in scope exercises its refusal paths or pause/event side effects except indirectly through WedgeSweep. Without assertions on the side effects (row not inserted, pause written, event emitted), a mutation in admit's guard chain would pass the whole ledger suite.\",\"sensor\":\"unittest tests/diwan/test_ledger_admit_refusals.py.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-015b6373a754feb8941926c44f7fa54d"
+      ]
     }
   },
   "master_sha256": "9cd1a1d5c64f08318e2656c07a09e9759698afdaafc836a3b8229e8a437568f7"

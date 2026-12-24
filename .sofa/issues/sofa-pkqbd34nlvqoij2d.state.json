@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-pkqbd34nlvqoij2d",
-  "rev": 2,
-  "status": "open",
+  "rev": 13,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:24:58Z",
-  "closed": null,
+  "updated": "2026-12-24T09:41:29Z",
+  "closed": {
+    "at": "2026-12-24T07:21:20Z",
+    "reason": "Duplicate of sofa-tnyzy7iqn23zuqcy: src/diwan/__init__.py:230-232,638-640,649-651: exact same SQL fragment repeated in Ledger.admit, Ledger.remaining, report(). No _period_spend helper exists. Candidate sofa-tnyzy7iqn23zuqcy describes identical three-site duplication with same suggested fix (_period_spend helper) and same sensor (grep COALESCE(SUM(cost)). Same component ledger, same revision. One extraction resolves both."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -61,8 +65,38 @@
       },
       "duplicate_sources": {
         "sofa-5y5iky57ub2oaym3": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report\nObserved: The spend definition is duplicated three times; admission, reporting and remaining-headroom can diverge if one site is edited.\nExpected: A single spend query helper consumed by admission, remaining and report, so the accounting rule has one definition.\nEvidence: The same aggregate query `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears in admit, remaining and report(); `tests/diwan/test_ledger_set_budget.py` shows spend accounting is exercised through `requests.cost` sums in `set_budget` too.\nSuggested change: Add `def _period_spend(db, period): return db.execute(\"SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?\", (period,)).fetchone()[0]` and replace the three inline copies.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a test that inserts an interrupted request and asserts admit/remaining/report agree on the resulting spend; existing tests/diwan/test_ledger_set_budget.py and test_ledger_reported_cost.py cover the cost column semantics.\nAffected paths: src/diwan/__init__.py, tests/diwan/test_ledger_set_budget.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` is written identically in `Ledger.admit` (hard-limit comparison), `Ledger.remaining` (headroom report) and `report()` (pool[\"spent\"]). All three must agree on what counts as period spend, but nothing enforces that: a change such as excluding interrupted requests has to be repeated at three sites that serve different callers. Extract a `_period_spend(db, period)` helper on the ledger and call it from all three.\nFinding key: ledger-period-spend-duplication"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/diwan/__init__.py: identical query \"SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?\" in Ledger.admit, Ledger.remaining, report(). /source tests/diwan/ holds only test_ledger_max_input_units.py, so cited test files absent. Pure dedup, no behavior change.",
+      "step_runs": [
+        "83c68568d9f04b519a6199bcfc9c9db8",
+        "126379231b044d27be8bc30fc1b321e0"
+      ],
+      "last_step_run": "fcbff4eb7f5d494fb064484b2ed5942c",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/diwan/__init__.py:230-232,638-640,649-651: exact same SQL fragment repeated in Ledger.admit, Ledger.remaining, report(). No _period_spend helper exists. Candidate sofa-tnyzy7iqn23zuqcy describes identical three-site duplication with same suggested fix (_period_spend helper) and same sensor (grep COALESCE(SUM(cost)). Same component ledger, same revision. One extraction resolves both.",
+        "compared": [
+          "sofa-23mxzdtcvzx5ffzu",
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-2lxlu6ion23ldp4d",
+          "sofa-6lqlbv23pr6fhqsh",
+          "sofa-7joybumrrjkvdkor",
+          "sofa-defwd7yivxpn2ec5",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-yjahexhmv5otnzd4",
+          "sofa-zqjmf4n6bugclg6a"
+        ]
+      },
+      "duplicate_of": "sofa-zqjmf4n6bugclg6a"
     }
   },
-  "master_sha256": "cfc74602db333b0b23f93d0d54202782cdb846afd6cfcc32bd8b0fdc644d8be5"
+  "master_sha256": "2885c8401287d858507554100b53f663b15042b9120cbc2efb318a28a8f5e77b",
+  "notes": "Planning paused: provider configuration: model unavailable before inference: gateway refused the request before inference: HTTP 404; deferred 1; no retry charged"
 }

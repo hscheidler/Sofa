@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-nwbugltlkdqhfcnm",
-  "rev": 1,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 5,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0869b73543a8e72abea1c932",
+    "expires": 1798154508.7515404
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:42:34Z",
+  "updated": "2026-12-24T22:21:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "c1e8d2973080ed03b498ce6f2b8785b6ee240ae74defd31e99bf1c0c1528e14f"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -60,7 +66,15 @@
         "command": "Add a test asserting `report._ledger(outside_path)` raises/returns a refusal when the path is not the project's ledger, and assert the filename/metadata checks; run `python -m unittest tests.sofa.test_report_corrupt_ledger tests.sofa.test_report_tableless_ledger`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The reporting path (`diwan.report`, `sofa.report._ledger`, `sofa.dashboard`) opens whatever path it is given with `sqlite3.connect(uri, uri=True)` / `mode=ro`. The protected tests pin that a corrupt or table-less file degrades to `{}` or raises `sqlite3.DatabaseError`, and that a missing file is empty. However, the report reader has no notion of the project's expected ledger path, no check that the path is the ledger it thinks it is (e.g. same file as `ledger_path(repo)`), and the `?mode=ro` URI does not block opening a path with a symlink or an attacker-chosen file name. For a read-only operator surface this is mild, but the tests themselves rely on exact SQLite error text and on the reader opening arbitrary temp files; a caller that passes a wrong path (a user-writable file, a network path) gets it opened and parsed rather than being refused. The negative evidence for access control is the absence of a test that the report refuses a ledger path outside the configured project root or "
-      }
+      },
+      "disposition": "not-worth-it",
+      "evidence": "report._ledger/_read_only open any path (src/sofa/report.py:254,281); callers project.py report/dashboard pass ledger_path(repo); local CLI surface, not a trust boundary. Tests pin arbitrary temp paths (test_report_corrupt_ledger.py). Path-identity checks are new capability, low impact, and not clearly worth change vs status quo.",
+      "step_runs": [
+        "1603c30c61384ff08a8edef2abe5bdcb"
+      ],
+      "last_step_run": "bbb613bb481040bbb8a73ae0bf88bc43",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "3cd08359b333c5dbbbfd3b71d9e4c54c814a5790eb09946523b986d5316db8be"
