@@ -82,7 +82,7 @@ FILTER_KEYS = ("status", "queue", "step", "type", "priority")
 CONTROL_PATH = "/api/control"
 CONTROL_ACTIONS = ("start", "stop", "update", "restart-dashboard", "pause", "resume", "restart", "decide",
                    "guidance", "retrospective", "set-priority", "reopen", "create-issue", "set-budget",
-                   "set-pool-parallel-tasks", "set-gateway-optimizer")
+                   "set-pool-parallel-tasks", "set-gateway-optimizer", "run-scheduled-task")
 CONTROL_TOKEN_HEADER = "X-Sofa-Control-Token"
 
 
@@ -2635,6 +2635,31 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
         lines.append('<div class="card-sub">No model-pool registry found.</div>')
     lines.append("</section>")
 
+    scheduled = [row for row in settings.get("scheduled_tasks") or [] if isinstance(row, Mapping)]
+    lines.append('<section class="card"><div class="card-head"><div><h2>Scheduled tasks</h2>'
+                 '<div class="card-sub">Configured background tasks. Run now triggers the task '
+                 'immediately without changing its schedule.</div></div></div>')
+    if scheduled:
+        lines.append('<div class="table-scroll"><table><thead><tr><th>step</th><th>schedule</th>'
+                     '<th>last run</th><th>next run</th><th>action</th></tr></thead><tbody>')
+        for row in scheduled:
+            last = _timestamp_tag(row.get("last_run")) if row.get("last_run") else "never"
+            nxt = _timestamp_tag(row.get("next_run")) if row.get("next_run") else "—"
+            schedule_name = str(row.get("name") or "")
+            lines.append(
+                f'<tr><td class="path">{_esc(row.get("step") or "")}</td>'
+                f'<td>{_esc(row.get("schedule") or "")}</td>'
+                f'<td>{last}</td><td>{nxt}</td>'
+                '<td><form method="post" action="/api/control" class="inline-control">'
+                '<input type="hidden" name="action" value="run-scheduled-task">'
+                f'<input type="hidden" name="schedule" value="{_esc(schedule_name)}">'
+                + _token_input(token) +
+                '<button type="submit" class="small">Run now</button></form></td></tr>')
+        lines.append("</tbody></table></div>")
+    else:
+        lines.append('<div class="empty-state">No scheduled tasks configured.</div>')
+    lines.append("</section>")
+
     charts = _render_charts(_charts_for_tab(snapshot, "settings"))
     lines.extend(charts)
     providers = provider_rows
@@ -3379,7 +3404,7 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         else:
             if action not in ("start", "stop", "update", "restart-dashboard", "create-issue",
                               "set-budget", "set-pool-parallel-tasks", "set-gateway-optimizer",
-                              "set-priority", "reopen"):
+                              "run-scheduled-task", "set-priority", "reopen"):
                 if not isinstance(reason, str) or not reason.strip():
                     self._json(400, {"ok": False, "error": "missing reason"})
                     return
@@ -3407,6 +3432,13 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 self._json(400, {"ok": False, "error": "missing gateway_optimizer"})
                 return
             optimizer = raw_optimizer.strip()
+        scheduled_task = ""
+        if action == "run-scheduled-task":
+            raw_schedule = payload.get("schedule")
+            if not isinstance(raw_schedule, str) or not raw_schedule.strip():
+                self._json(400, {"ok": False, "error": "missing schedule"})
+                return
+            scheduled_task = raw_schedule.strip()
         reason_text = reason.strip() if isinstance(reason, str) else ""
 
         if action in ("guidance", "retrospective", "set-priority", "reopen"):
@@ -3464,6 +3496,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 state = control.set_pool_parallel_tasks(pool, parallel_tasks, actor)
             elif action == "set-gateway-optimizer":
                 state = control.set_gateway_optimizer(optimizer, actor)
+            elif action == "run-scheduled-task":
+                state = control.run_scheduled_task(scheduled_task, actor)
             else:
                 state = control.retrospective(item, reason_text, human, actor)
         except (Refused, ValueError, KeyError) as exc:

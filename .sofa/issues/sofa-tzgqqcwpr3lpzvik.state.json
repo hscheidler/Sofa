@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-tzgqqcwpr3lpzvik",
-  "rev": 1,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:39:32Z",
-  "closed": null,
+  "updated": "2026-12-24T22:00:49Z",
+  "closed": {
+    "at": "2026-12-24T22:00:49Z",
+    "reason": "Duplicate of sofa-3ghszalzl6jifaxs: Both items target same Ledger numeric-input validation boundary in src/diwan/__init__.py. Item asks for validated numeric boundary for public ledger inputs, explicit normalization helpers before state changes, and handling malformed/oversized values across begin_request, settle, set_budget, and units; candidate sofa-3ghszalzl6jifaxs asks for one validated numeric boundary for public ledger inputs, extraction of normalization helpers for USD/tokens/iterations, and tests for malformed/oversized values across Ledger.settle, Ledger.set_budget, and units. Source confirms begin_request validates max_input/max_output with ValueError before transaction, settle validates receipt and nonnegative integers before transaction, units validates finite/range/cents, while set_budget validation is separate. One helper boundary resolves both. Candidate has open status and no links. Other candidate sofa-c4oefyejsodqvtg4 is only the settle positional-argument subset and does not cover begin_request/set_budget/units; sofa-xryzhxfw4mtkmjmc concerns error contract and state preservation, not the shared normalization boundary."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,8 +61,40 @@
         "command": "Add tests calling begin_request/settle with negative, bool, non-int, and oversized token values and asserting consistent Refused/ValueError behavior.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Token and iteration arguments are accepted positionally and validated inside long methods with ad hoc comparisons; malformed, negative, or oversized values may cause unexpected exceptions or inconsistent reservations."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter's claim partially false. Source already validates at entry before transactions: `Ledger.begin_request` (`src/diwan/__init__.py`) rejects `type(max_input) is not int or max_input <= 0` and same for `max_output is not None`, raising `ValueError(\"invalid request token bounds\")` before `with self.transaction()`. `Ledger.settle` rejects non-str/blank receipt and `type(n) is not int or n < 0` for `(input_tokens, output_tokens)` before any transaction or `units()` cost arithmetic. `Ledger.admit` rejects bad token/iteration limits per candidate: `not all(type(pin[k]) is int and pin[k] > 0 for k in (\"tokens\", \"iterations\"))` raising `ValueError(\"step requires finite positive token and iteration limits\")`; bool is excluded by `type(...) is not int`. So bool, non-int, negative/zero inputs already fail as ValueError at method entry; no raw compare error or inconsistent reservation path found. Oversized bounds are checked later against run tokens/ceiling and `route[\"max_output_tokens\"]`, raising Refused, and settle usage above booked max quarantines and raises Refused (tests/diwan/test_ledger_max_input_units.py::test_settle_refuses_real_input_above_the_booked_maximum). Remaining request is API-shape cleanup only: positional `input_tokens, output_tokens` and `max_input, max_output` could be transposed, and admit validates inside nested loop rather than a helper. That is internal structure without behavior change. Existing callers pass positionally: src/sofa/gateway.py `ledger.settle(request, receipt, actual, tin, tout)`, src/sofa/implement.py same; keyword-only would require caller updates. No test covers bool/negative inputs directly (grep).",
+      "step_runs": [
+        "403c578e847446f2a1349ce518706734",
+        "6f69e5a21e4742ca92967d230da38810"
+      ],
+      "last_step_run": "1925f724ad6649ff81f201632a8121c8",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Both items target same Ledger numeric-input validation boundary in src/diwan/__init__.py. Item asks for validated numeric boundary for public ledger inputs, explicit normalization helpers before state changes, and handling malformed/oversized values across begin_request, settle, set_budget, and units; candidate sofa-3ghszalzl6jifaxs asks for one validated numeric boundary for public ledger inputs, extraction of normalization helpers for USD/tokens/iterations, and tests for malformed/oversized values across Ledger.settle, Ledger.set_budget, and units. Source confirms begin_request validates max_input/max_output with ValueError before transaction, settle validates receipt and nonnegative integers before transaction, units validates finite/range/cents, while set_budget validation is separate. One helper boundary resolves both. Candidate has open status and no links. Other candidate sofa-c4oefyejsodqvtg4 is only the settle positional-argument subset and does not cover begin_request/set_budget/units; sofa-xryzhxfw4mtkmjmc concerns error contract and state preservation, not the shared normalization boundary.",
+        "compared": [
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-2jhxfummpczobqlu",
+          "sofa-2zaumhj7hcahfd5v",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-3ghszalzl6jifaxs",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-c4oefyejsodqvtg4",
+          "sofa-defwd7yivxpn2ec5",
+          "sofa-m2x4tvab4ac7e2id",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-rfxyvlcsb6upreha",
+          "sofa-wo3xfopd7qfnaazg",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-xryzhxfw4mtkmjmc",
+          "sofa-zedvkaez6qp2t7jq"
+        ]
+      },
+      "duplicate_of": "sofa-3ghszalzl6jifaxs"
     }
   },
-  "master_sha256": "8b1247e0cffac2267d7387da9a93ba8c9d752a9d051da30a3a7f5bf9ae04116a"
+  "master_sha256": "a1346b75b6464b93a1b6f72013be6a14255482545be2990aff47d44d7e17ab9d"
 }

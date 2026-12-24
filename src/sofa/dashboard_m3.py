@@ -729,6 +729,16 @@ def build_extras(
                   "counts": {name: counts.get(name, 0) for name in
                              ("critical", "major", "minor", "trivial")}}
     settings = _collect_settings(repo, project, ledger_path, logs)
+    try:
+        from .project_config import load_workflow
+        from .profile import declared_profile_name, load_profile
+        from .triggers import scheduled_task_rows
+        if repo is not None:
+            _cfg, template, _shared = load_workflow(repo)
+            profile, _versions = load_profile(name=declared_profile_name(template))
+            settings["scheduled_tasks"] = scheduled_task_rows(profile, issues)
+    except Exception:
+        settings.setdefault("scheduled_tasks", [])
     settings["budgets"] = {"pool": pool, "provider": budget, "forecast": forecast}
     settings["providers"] = providers
     return {

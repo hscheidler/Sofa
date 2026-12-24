@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-lyeg3qih2nowkfeb",
-  "rev": 8,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:step-pending"
   ],
-  "updated": "2026-12-24T07:48:36Z",
+  "updated": "2026-12-24T21:58:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -150,7 +150,11 @@
       ],
       "planned_tasks": [
         "sofa-ce0f39a3b580de775e3e42db20fff612"
-      ]
+      ],
+      "duplicate_sources": {
+        "sofa-eyhlrb644dlivfta": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component ledger \u00b7 function level\nLocation: src/diwan/__init__.py:Ledger.retire_local_attempt\nObserved: The ledger imports external failure handling during a state transition and processes transcript data.\nExpected: Explicit, stable dependency or interface for failure classification with defined handling of untrusted text.\nEvidence: Smell: function-local `from sofa.failure import classify, clean, read_worker_error` inside a ledger method, with comment that it keeps the failure contract out of the ledger's import graph.\nSuggested change: Move classification behind an injected collaborator or documented interface and validate/truncate untrusted transcript text at that boundary.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run existing wedge sweep tests plus a test patching sofa.failure to raise and asserting controlled behavior.\nAffected paths: src/diwan/__init__.py, src/sofa/failure.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nFunction-local import from sofa.failure means untrusted worker error/transcript text is classified using a boundary not declared in ledger dependencies, and any import failure surfaces at runtime during retirement.\nFinding key: ledger-local-sofa-failure-import",
+        "sofa-md5g3dyutfwdcgxp": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.retire_local_attempt\nObserved: Ledger owns failure classification policy and depends on a higher layer through a deferred import.\nExpected: Ledger accepts prepared error metadata and owns only persistence; failure classification lives in one failure-policy module.\nEvidence: Function-local `from sofa.failure import classify, clean, read_worker_error`; the method reads the pin's step_log transcript, applies the ordering rule 'caller error, else worker last error line, else row error, else interrupted', manufactures error_class values and trims text to MAX_ERROR_CHARS.\nSuggested change: Extract transcript reading and classification to the caller (controller/runner) or sofa.failure, change retire_local_attempt to take pre-classified error and error_class, and remove the local import.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Source check that diwan has no import of sofa; tests for failure classification moved to the failure module and retirement tests pass caller-supplied error/error_class.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nretire_local_attempt performs a function-local import of sofa.failure and re-implements error ordering and classification policy over another component's data. The ledger is a low-level storage component; reaching upward into sofa at call time hides a dependency and adds a second owner for failure policy. Move transcript reading and classification to the caller or a failure module and pass already-cleaned error/error_class values into retirement.\nFinding key: ledger-failure-policy-leak"
+      }
     }
   },
   "master_sha256": "063bd90090b154c2ed5187a9e7450ef7dbd69e6e46d0132ec58cb65c062c5bd8"

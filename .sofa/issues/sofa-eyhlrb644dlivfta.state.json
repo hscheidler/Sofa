@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-eyhlrb644dlivfta",
-  "rev": 2,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T07:30:09Z",
-  "closed": null,
+  "updated": "2026-12-24T21:58:15Z",
+  "closed": {
+    "at": "2026-12-24T21:58:15Z",
+    "reason": "Duplicate of sofa-lyeg3qih2nowkfeb: Same problem: Ledger.retire_local_attempt local import hides upward edge. src/diwan/__init__.py:382-385 comment says deferred lookup keeps failure contract out of ledger import graph; sofa-lyeg3qih2nowkfeb records same function-local `from sofa.failure import classify, clean, read_worker_error` inside retire_local_attempt and same 'hides its upward edge with a local import'; expected fix there covers failure-text classification ownership. Candidate sofa-b3d4rmvt6q2s2lr2 also names retire_local_attempt but focuses on method size, `_failure_detail(...)` extraction, and injected classifier in a readability review; it does not state the ledger import-graph/deferred import problem, so retained as related rather than original. Untrusted-text handling already present: src/sofa/failure.py:212 clean caps at MAX_ERROR_CHARS=2000; read_worker_error at :275; tests/sofa/test_failure_classifier.py exercises truncation and patching sofa.failure.read_worker_error."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -62,8 +65,50 @@
       },
       "duplicate_sources": {
         "sofa-md5g3dyutfwdcgxp": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.retire_local_attempt\nObserved: Ledger owns failure classification policy and depends on a higher layer through a deferred import.\nExpected: Ledger accepts prepared error metadata and owns only persistence; failure classification lives in one failure-policy module.\nEvidence: Function-local `from sofa.failure import classify, clean, read_worker_error`; the method reads the pin's step_log transcript, applies the ordering rule 'caller error, else worker last error line, else row error, else interrupted', manufactures error_class values and trims text to MAX_ERROR_CHARS.\nSuggested change: Extract transcript reading and classification to the caller (controller/runner) or sofa.failure, change retire_local_attempt to take pre-classified error and error_class, and remove the local import.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Source check that diwan has no import of sofa; tests for failure classification moved to the failure module and retirement tests pass caller-supplied error/error_class.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nretire_local_attempt performs a function-local import of sofa.failure and re-implements error ordering and classification policy over another component's data. The ledger is a low-level storage component; reaching upward into sofa at call time hides a dependency and adds a second owner for failure policy. Move transcript reading and classification to the caller or a failure module and pass already-cleaned error/error_class values into retirement.\nFinding key: ledger-failure-policy-leak"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Ledger.retire_local_attempt has function-local import from sofa.failure (src/diwan/__init__.py). Comment says deferred lookup keeps failure contract out of ledger import graph and supports per-call test replacement. Explicit error/error_class params exist. Untrusted text handling verified in src/sofa/failure.py: clean bounds text to MAX_ERROR_CHARS, removes NUL, handles surrogates; read_worker_error bounds scans and tolerates missing/malformed transcript. tests/sofa/test_failure_classifier.py covers truncation, abort resistance, and mock patching of sofa.failure.read_worker_error. src/sofa/controller.py calls retire_local_attempt with and without preclassified error_class. Requested change is structural interface/dependency refactoring preserving behavior, not observed defect. Tests not run. Duplicate source sofa-md5g3dyutfwdcgxp overlaps; dedupe owns that.",
+      "step_runs": [
+        "96560f1e55be4b63b56d8a1d0b70c157",
+        "2fa784d964a742a0a02aa5169f78dd0a"
+      ],
+      "last_step_run": "5ffc539ffe394099a28870708977d697",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same problem: Ledger.retire_local_attempt local import hides upward edge. src/diwan/__init__.py:382-385 comment says deferred lookup keeps failure contract out of ledger import graph; sofa-lyeg3qih2nowkfeb records same function-local `from sofa.failure import classify, clean, read_worker_error` inside retire_local_attempt and same 'hides its upward edge with a local import'; expected fix there covers failure-text classification ownership. Candidate sofa-b3d4rmvt6q2s2lr2 also names retire_local_attempt but focuses on method size, `_failure_detail(...)` extraction, and injected classifier in a readability review; it does not state the ledger import-graph/deferred import problem, so retained as related rather than original. Untrusted-text handling already present: src/sofa/failure.py:212 clean caps at MAX_ERROR_CHARS=2000; read_worker_error at :275; tests/sofa/test_failure_classifier.py exercises truncation and patching sofa.failure.read_worker_error.",
+        "compared": [
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-3ghszalzl6jifaxs",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-gyozcl3i2ljwehzl",
+          "sofa-jhdp6rh6c6gxogfr",
+          "sofa-lyeg3qih2nowkfeb",
+          "sofa-ook3rydx3kxtfjdd",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-spabfqykuyior4xi",
+          "sofa-tzgqqcwpr3lpzvik",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-vmr4usizv3skugzn",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wrs5f6xjcfnbvpxk",
+          "sofa-xb2in3rchjnu6t42",
+          "sofa-xryzhxfw4mtkmjmc",
+          "sofa-ywhcmgzrs4kc6fju",
+          "sofa-zedvkaez6qp2t7jq",
+          "sofa-zpxatlnpx6n57rel"
+        ]
+      },
+      "duplicate_of": "sofa-lyeg3qih2nowkfeb"
     }
   },
-  "master_sha256": "f584b79abbdda0c5f1fa89cafc8038037131560723d0529eec2f97ae516afd0b"
+  "master_sha256": "bb358dc8cbdb1e5cc964b2d358f35be03a7f12babf4a6ba66eff4181050b731a"
 }

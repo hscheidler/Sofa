@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "sofa-fa2a692cd62fa30e5f4940bd0debb3e1",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2b220928987ffc2a2da7d8da",
+    "expires": 1798154622.3232396
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-fa2a692cd62fa30e5f4940bd0debb3e1",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-24T22:23:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5991d68f8b9347f28d55eb95f95dcfa3",
+      "parent": "sofa-u3ziftrgz7lfqumt",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Static read, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, /source. Confirmed: Ledger.create creates pool/runs/requests/corrections/events only (src/diwan/__init__.py:90-103); active_event guards with sqlite_master probe (:166-169) but admit :254 and settle :534 run unguarded UPDATE recovery_ops; recovery.py:188-194, delivery.py:544, backup.py:315 own those tables. Production layout: recovery.py Recovery.__init__ creates recovery_ops before delivery.py:629 admit with recovery_event=op.id, so crash is not reached in normal worker flow; it appears only for a ledger opened without Recovery/Delivery (Ledger.create-only files, tests). Severity minor per indirect_criteria 'recurring extra work confined to one component with a known workaround' (constructor order / explicit Recovery init): evidence shows coupling, not repeated customer-visible failure. Rejected major (repeated defects or blocked changes traced to component): no tickets or tests show that. Rejected not-worth-it: below value_threshold 0.022 USD median for l-band refactor would understate the ongoing schema-drift cost across 10 src modules and 25 diwan importers; priority normal matches refactoring default (budget share). Rejected high: no blocker or current broken workflow. Cost band l: several files (diwan, recovery, delivery, backup) and new tests, no incompatible API if accessor-based; scope choice (ledger-owned DDL vs injected collaborator) is implementation design, not product intent. Evidence strength static-reasoning: sensor not run (no Ledger.create admit-with-recovery_event test exists; recoverable by unit test). No statistical threshold was used to name this item (quality review perspective), so threshold field is not-applicable. Rollback: revert patch to src/diwan/__init__.py plus any recovery.py/delivery.py/backup.py schema hooks; no data migration needed if approach is accessor + optional migration of existing DBs; existing ledgers keep their tables, no consumer outside repository; recovery evidence = unit suite plus fresh-ledger lifecycle test. Residual risk if ledger-owned DDL is applied to old files: migration must stay IF NOT EXISTS to preserve existing recovery state.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch to src/diwan/__init__.py (and any schema hook added in src/sofa/recovery.py, delivery.py, backup.py). No data migration required; existing ledger files retained. Verify by running tests/diwan and tests/sofa/test_ledger_wedge_sweep.py. If approach adds tables in Ledger.__init__, guard with CREATE TABLE IF NOT EXISTS so existing recovery_ops rows survive revert. Consumers: recover_ops writers in recovery.py only; report() probes remain compatible. Recovery evidence: unit suite green plus new fresh-ledger admit test.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: ledger reader must know recovery_ops/deliveries/check_attempts schema; source at src/diwan/__init__.py:167,254,534,660-666 and src/sofa/recovery.py:188-194. Cheaper later work: single owner of table existence and progress writes removes cross-component edit coupling; 17 recovery_ops SQL sites across two files. Weight: ledger is wholesale shared surface, 25 importers plus delivery.py:628, implement.py:1227, runner.py:963, gateway.py:648 callers of admit/settle. Confusion cost: low probability current code misleads, since production paths always create recovery_ops before admit (recovery.py:188, delivery.py:629); risk rises if ordering drifts. Spread: sqlite_master probe pattern already repeated in active_event, report, backup.py:390. Fix risk: medium-high; writes sit inside ledger transactions and schema is shared by convention only, so moving ownership can shift behaviour; tests exercise Ledger.create alone with flat pins only (tests/diwan/test_ledger_max_input_units.py:27, tests/sofa/test_ledger_wedge_sweep.py:78)."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -m unittest tests.diwan.test_ledger_max_input_units tests.diwan.test_ledger_reported_cost` on a `Ledger.create`-only file does not cover `admit` with a recovery pin; add a test that admits a run with a `recovery_event` pin on a fresh ledger and asserts no `OperationalError`; `grep -n \"recovery_ops\" src/diwan/__init__.py`.",
+          "expected": "Either the ledger owns the recovery/delivery schema it checks (create it in `Ledger.create` with migrations) or it consumes a narrow interface supplied at construction (e.g. a `recovery_state(item)` collaborator) and treats absence as a defined state rather than an exception mid-write. (observed: Admission/settlement mutate another component's table from inside the ledger's transaction and will fail or silently no-op depending on creation order; the guard condition (`recovery_ops` state in submitted/running/backoff) is enforced by a reader whose table may not exist.)",
+          "artifact": "`python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-u3ziftrgz7lfqumt",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/diwan/__init__.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "5991d68f8b9347f28d55eb95f95dcfa3",
+      "approval_required": false,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for ledger queries tables and columns owned by recovery/delivery without a declared interface and without checking they exist before mutating? rollback: revert patch to src/diwan/__init__.py (and any schema hook added in src/sofa/recovery.py, delivery.py, backup.py). no data migration required; existing ledger files retained. verify by running tests/diwan and tests/sofa/test_ledger_wedge_sweep.py. if approach adds tables in ledger.__init__, guard with create table if not exists so existing recovery_ops rows survive revert. consumers: recover_ops writers in recovery.py only; report() probes remain compatible. recovery evidence: unit suite green plus new fresh-ledger admit test."
+        ],
+        "base": "f9c00d32862e5230abe9098daeb71d7bf2904dd7",
+        "branch": "sofa/task-sofa-fa2a692cd62fa30e5f4940bd0debb3e1",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-fa2a692cd62fa30e5f4940bd0debb3e1",
+        "head": "f9c00d32862e5230abe9098daeb71d7bf2904dd7",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "risk_approval",
+            "decision": "allow_exception",
+            "root_cause": "Risk gate only; diff empty.\nAssessment cites src/diwan/__init__.py:Ledger.create omitting recovery tables.\nsrc/diwan/__init__.py:Ledger.admit and Ledger.settle update recovery_ops unguarded.\nRollback reverts local patches; existing ledgers retained.\nFresh-ledger admission test planned.",
+            "instruction": "Proceed; add fresh-ledger recovery_event admission coverage, keep added table DDL IF NOT EXISTS, and run tests/diwan plus tests/sofa/test_ledger_wedge_sweep.py.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Approve high risk for Ledger queries tables and columns owned by recovery/delivery without a declared interface and without checking they exist before mutating? Rollback: Revert patch to src/diwan/__init__.py (and any schema hook added in src/sofa/recovery.py, delivery.py, backup.py). No data migration required; existing ledger files retained. Verify by running tests/diwan and tests/sofa/test_ledger_wedge_sweep.py. If approach adds tables in Ledger.__init__, guard with CREATE TABLE IF NOT EXISTS so existing recovery_ops rows survive revert. Consumers: recover_ops writers in recovery.py only; report() probes remain compatible. Recovery evidence: unit suite green plus new fresh-ledger admit test.",
+            "at": "2026-12-24T22:21:13Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Risk gate only; diff empty.\nAssessment cites src/diwan/__init__.py:Ledger.create omitting recovery tables.\nsrc/diwan/__init__.py:Ledger.admit and Ledger.settle update recovery_ops unguarded.\nRollback reverts local patches; existing ledgers retained.\nFresh-ledger admission test planned.",
+          "instruction": "Proceed; add fresh-ledger recovery_event admission coverage, keep added table DDL IF NOT EXISTS, and run tests/diwan plus tests/sofa/test_ledger_wedge_sweep.py.",
+          "decision": "allow_exception",
+          "paths": []
+        }
+      },
+      "risk_approval": {
+        "decision": "allow_exception",
+        "root_cause": "Risk gate only; diff empty.\nAssessment cites src/diwan/__init__.py:Ledger.create omitting recovery tables.\nsrc/diwan/__init__.py:Ledger.admit and Ledger.settle update recovery_ops unguarded.\nRollback reverts local patches; existing ledgers retained.\nFresh-ledger admission test planned.",
+        "instruction": "Proceed; add fresh-ledger recovery_event admission coverage, keep added table DDL IF NOT EXISTS, and run tests/diwan plus tests/sofa/test_ledger_wedge_sweep.py.",
+        "risk": "high",
+        "at": "2026-12-24T22:21:13Z"
+      }
+    }
+  },
+  "acceptance_criteria": "`python -m unittest tests.diwan.test_ledger_max_input_units tests.diwan.test_ledger_reported_cost` on a `Ledger.create`-only file does not cover `admit` with a recovery pin; add a test that admits a run with a `recovery_event` pin on a fresh ledger and asserts no `OperationalError`; `grep -n \"recovery_ops\" src/diwan/__init__.py`. -> Either the ledger owns the recovery/delivery schema it checks (create it in `Ledger.create` with migrations) or it consumes a narrow interface supplied at construction (e.g. a `recovery_state(item)` collaborator) and treats absence as a defined state rather than an exception mid-write. (observed: Admission/settlement mutate another component's table from inside the ledger's transaction and will fail or silently no-op depending on creation order; the guard condition (`recovery_ops` state in submitted/running/backoff) is enforced by a reader whose table may not exist.)",
+  "master_sha256": "446e46980cc3b85e18d648532d8eb40c33af1af054cdc94c1d8745805676ab2a"
+}

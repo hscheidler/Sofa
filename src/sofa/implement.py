@@ -2773,7 +2773,7 @@ class Worker:
                         if isinstance(pr, dict) and pr.get("task") == task_id:
                             existing = item
                             break
-                except (Refused, OSError, ValueError, KeyError, TypeError):
+                except Refused:
                     existing = None
             if existing is not None:
                 created_id = existing.get("id")
@@ -2791,7 +2791,7 @@ class Worker:
                     revision = str(m.get("impl", {}).get("head") or "")
                     if not revision:
                         revision = self.git(self.repo, "rev-parse", "HEAD")
-                except (Refused, OSError, ValueError):
+                except Refused:
                     revision = ""
                 source = {"path": "internal", "revision": revision,
                           "entry_sha256": hashlib.sha256(description.encode("utf-8")).hexdigest()}
@@ -2803,7 +2803,7 @@ class Worker:
                                            "origin": {"kind": "process-review", "task": task_id},
                                            "process_review": detail}})
                     created_id = saved.get("id") if isinstance(saved, dict) else None
-                except (Refused, OSError, ValueError, KeyError, TypeError):
+                except Refused:
                     created_id = None
         m.setdefault("impl", {})["process_review"] = {**detail, "issue": created_id}
         m["park_reason"] = "process review requested: repeated referee question: " + detail["reason"][:700]

@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-vmr4usizv3skugzn",
-  "rev": 1,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:42:07Z",
-  "closed": null,
+  "updated": "2026-12-24T22:18:56Z",
+  "closed": {
+    "at": "2026-12-24T22:18:56Z",
+    "reason": "Duplicate of sofa-wrs5f6xjcfnbvpxk: Candidate sofa-wrs5f6xjcfnbvpxk is same work. Both target src/diwan/__init__.py Ledger.connection/close/__del__. Both observe self.local = threading.local() with per-thread db cleared only for calling thread. Both expect tracked, deterministically closed handles; suggest closing all on close(), removing __del__ reliance. Verified in source: connection() sets self.local.db; close() clears only getattr(self.local,'db'); __del__ calls close(); tests/diwan/test_ledger_max_input_units.py:29 addCleanup(self.ledger.close). Candidate's close-ordering/mid-transaction error detail is extension of same fix. Current item's concurrent-writer/BEGIN IMMEDIATE claim is stale: transaction() already runs BEGIN IMMEDIATE (src/diwan/__init__.py:189) and admit/settle use with self.transaction. Related candidate sofa-f37dim42p6o2pwr7 covers transaction serialization, separate fix; not duplicate. sofa-jhdp6rh6c6gxogfr is comment fix only, different work."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -19,7 +22,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "6cbb5e2ad60b4fd3354448c218aabadc1fcdffd5e05a8800e8cb2b4df3bb2319"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,8 +61,37 @@
         "command": "Add a test that opens a Ledger, runs an `admit` while another `Ledger` on the same file has a pending read, and asserts exactly one succeeds at the hard cap; run `python -m unittest tests.diwan` under `sqlite3` WAL and check no leftover `-wal`/`-shm` after cleanup.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`Ledger.local = threading.local()` holds a per-thread SQLite connection that is only opened in `connection()` and cleared by `close()`/`__del__`. Every `Ledger` opened for one operation (as the tests and controller create and drop them) closes only the current thread's handle; a connection opened in another thread, or a `Ledger` whose `__del__` runs after a fork/thread exit, may keep the file open and the WAL lock held. Because the ledger is the authority on spend and admissions, a stale writer connection means a second process can still write while the first believes it owns the database, so the budget/admission checks are not serialized across processes. The classes' methods are also used without a transaction for reads, so a caller can read pool state, then admit, based on stale values; the uniqueness indexes mitigate concurrent runs but not concurrent spend checks."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter claims: thread-local connection leak and unserialized read-check-write. Verified: src/diwan/__init__.py:112 Ledger.__init__ sets self.local = threading.local(); connection() (~171) opens per-thread sqlite3.connect with timeout=30; close() (~197) clears only current thread's self.local.db; __del__ (~204) calls close(). Tests/diwan/test_ledger_max_input_units.py:29 registers addCleanup(self.ledger.close). However transaction() (~187) already issues db.execute(\"BEGIN IMMEDIATE\") and both admit() (~214) and settle() (~510) run inside with self.transaction() as db, so budget read-check-write is already serialized across processes; that part of observed is stale. Remaining real defect: implicit per-thread connection lifetime; Ledger used transiently in src/sofa/controller.py, src/sofa/chufu.py, src/sofa/backup.py etc. without explicit close, relying on GC; cross-thread connections not released by close(). Cross-process concurrency test not run (read-only).",
+      "step_runs": [
+        "45623818a0094ac991e4436615109c67",
+        "923e3a02d9a048c7bcfb7f0de3d67d64"
+      ],
+      "last_step_run": "145e2f1cec114a09b8e0ac600690e140",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-wrs5f6xjcfnbvpxk is same work. Both target src/diwan/__init__.py Ledger.connection/close/__del__. Both observe self.local = threading.local() with per-thread db cleared only for calling thread. Both expect tracked, deterministically closed handles; suggest closing all on close(), removing __del__ reliance. Verified in source: connection() sets self.local.db; close() clears only getattr(self.local,'db'); __del__ calls close(); tests/diwan/test_ledger_max_input_units.py:29 addCleanup(self.ledger.close). Candidate's close-ordering/mid-transaction error detail is extension of same fix. Current item's concurrent-writer/BEGIN IMMEDIATE claim is stale: transaction() already runs BEGIN IMMEDIATE (src/diwan/__init__.py:189) and admit/settle use with self.transaction. Related candidate sofa-f37dim42p6o2pwr7 covers transaction serialization, separate fix; not duplicate. sofa-jhdp6rh6c6gxogfr is comment fix only, different work.",
+        "compared": [
+          "sofa-2zaumhj7hcahfd5v",
+          "sofa-3tze65btaa765g36",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-f37dim42p6o2pwr7",
+          "sofa-jhdp6rh6c6gxogfr",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-om6mouzokbz74par",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-wrs5f6xjcfnbvpxk",
+          "sofa-ynpsxabtg2kjkdj4"
+        ]
+      },
+      "duplicate_of": "sofa-wrs5f6xjcfnbvpxk"
     }
   },
-  "master_sha256": "9adba06c046d76edfcbfaa1f454d8091b4cfd027e47437189bcf338712f3e9ba"
+  "master_sha256": "879636a3b85c76dec4f3bbd05c90a0531f9480eef088133de4c1bf2dc06ed4fe"
 }

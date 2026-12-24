@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-f37dim42p6o2pwr7",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:43:35Z",
+  "updated": "2026-12-24T21:13:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +60,15 @@
         "command": "A concurrent test spawning N threads that each call Ledger.admit/begin_request/settle against one ledger file and asserting zero unhandled sqlite3.OperationalError 'database is locked' and that spend never exceeds the hard cap.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Ledger.connection/transaction rely on sqlite3's implicit deferred transaction and a hard-coded `timeout=30` for lock waiting, with no explicit BEGIN IMMEDIATE or retry/backoff and no busy error classification. Under concurrent workers, a deferred transaction that reads (e.g. the pending-request or spend check in admit/begin_request/settle) and then writes can fail with SQLITE_BUSY/SQLITE_LOCKED that is not retried, and any long-running report or hold scan holds the same lock. Tokens, budget headroom and pending-request uniqueness are enforced by read-then-write sequences inside these transactions, so a busy failure or a mis-scoped transaction turns into either a silent crash or a lost admission decision. Fix: take the write lock up front for mutating transactions (BEGIN IMMEDIATE), wrap busy/locked errors in a bounded retry with jitter, name the 30-second timeout as a constant, and make the read-modify-write budget/pending checks operate under that immediate transaction."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/diwan/__init__.py Ledger.transaction already runs db.execute(\"BEGIN IMMEDIATE\") (present since d8e90a7, root-commit move). Finding's main claim \u2014 deferred transactions, no BEGIN IMMEDIATE \u2014 is stale wrong. Verified: all mutating methods (admit, begin_request, settle, hold, remaining) use self.transaction(), so read-modify-write is under immediate lock. Also WAL journal mode set in __init__ best-effort, isolation_level=None, PRAGMA synchronous=NORMAL. True remnants: timeout=30 hard-coded in two places (__init__ probe and connection()); no busy/locked OperationalError classification or retry/backoff; no concurrent-thread tests under tests/diwan (only __init__.py, test_ledger_max_input_units.py; test_ledger_wedge_sweep.py absent from tests/diwan). Under BEGIN IMMEDIATE, sqlite3 timeout=30 already waits on busy; retry wrapper only matters after 30s wait or for LOCKED, so residual is structural hardening, behavior prescribed by item is unchanged contract -> refactoring class as reported. Unknown: whether 30s wait insufficient under real worker contention; no concurrent stress test run.",
+      "step_runs": [
+        "b9e666645d3c430a992d95f31c009efa"
+      ],
+      "last_step_run": "02ecf70877114e52996d6026bc04959e",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "970a87da0bb380b9cd4de40092d5a9ccc2bba206e0b3e30540da8f398ca18dfa"
