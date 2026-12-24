@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-c6b4385d706eaf6dbd1aef265d398016",
-  "rev": 8,
+  "rev": 10,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "db5917053b79d48dd72419c3",
-    "expires": 1798076437.7616494
+    "token": "f22555e97003bcaf75e65b5c",
+    "expires": 1798077632.0127726
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-c6b4385d706eaf6dbd1aef265d398016",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-24T00:42:24Z",
+  "updated": "2026-12-24T01:04:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,23 +26,23 @@
       "base": "47b7be85febfd833987d08b8c78b624a884f093e",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/checks.py run_criteria sets one reason for `if not _is_shell_command(command)`; empty and prose share it. Record already carries `command` (check text), so repro gap 1 'record omits check text' is covered; classifier decision is not. src/sofa/checks.py _is_shell_command head test `any(char in first for char in \"./-=_:\")` makes 'PYTHONPATH=src' command-shaped, matching the supplied probe (True for the quoted c2-skill-caveat shape).",
+        "basis": "Confirmed by running checks.run_criteria with an injected execute on checks '', '   ', 'Confirm by hand that the marker file exists.' and 'foobar the marker file exists': all four return status not-run with the identical reason 'no shell command to run: check is empty or prose, a human must confirm it' (src/sofa/checks.py run_criteria, reason assignment under `if not _is_shell_command(command)`); the env-prefixed check \"PYTHONPATH=src python -c 'assert 1'\" returns executed. src/sofa/checks.py _is_shell_command has three distinct False branches: empty/blank text (`if not text`), sentence punctuation (`text[-1] in '.?!'`), and multi-word head not in _COMMANDS (final `return first in _COMMANDS`); run_criteria collapses all three into one reason. Record key set is pinned to {id, command, exit, output, truncated, status, reason} by tests/sofa/test_criterion_checks.py ExecutionTests.test_executable_check_runs_in_tree_and_records (file must not be edited); no new key is possible. Existing tests only assert a truthy reason (tests/sofa/test_criterion_checks.py:51, tests/sofa/test_criterion_checks_guard.py:53). _is_shell_command is imported by src/sofa/planning.py:10 and used as a boolean at planning.py:405 (`not _is_shell_command(check)`), so its bool contract must be preserved; a cause helper or a separate function is needed. Baseline: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_criterion_checks_guard -> Ran 8 tests, OK. Work class operations because this is a runner diagnostic (record reason text), not a behaviour change to which checks execute; impact indirect per operations diagnostic rule. Severity minor: diagnostic text defect, no wrong check result, record already carries the check text in `command`. Likelihood regular: reason is written for every shape-skipped criterion in normal verify runs. Priority low: narrow single-string diagnostic on a secondary path; workaround exists (record['command']); small cost but little cost of delay.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "regular",
         "measurement": "none",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert src/sofa/checks.py reason strings and delete the new test file; no stored data or caller format changes.",
+        "rollback": "Revert the reason-text branches in src/sofa/checks.py run_criteria (and any new cause helper) to the single string 'no shell command to run: check is empty or prose, a human must confirm it'; delete tests/sofa/test_criterion_checks_reason_causes.py. No record schema, stored data, wire format or caller contract changes; no migration required. _is_shell_command keeps its boolean return so planning.py:405 callers are unaffected.",
         "scope_changes_cost": false,
         "severity": "minor",
-        "source_trust": "reported-only",
-        "value": "A skipped criterion states its own cause, so a verify reader can act on the record without the author's check text."
+        "source_trust": "confirmed-in-code",
+        "value": "A skipped criterion's not-run reason names its own cause (empty/blank, prose, unrecognised command head), so a verify reader can act on the record without re-deriving the classifier decision from the check text."
       },
       "pool": "chufu",
       "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
@@ -91,7 +91,7 @@
         "src/sofa/checks.py",
         "tests/sofa/test_criterion_checks_env_prefixed.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "4847971006b74936816aa400dfb4a382",
       "approval_required": false,
       "source": {
@@ -124,9 +124,10 @@
       },
       "step_runs": [
         "eead86f588ca41f381993760ed96e429",
-        "61438a3bb53343a89590470f9ea4d5ba"
+        "61438a3bb53343a89590470f9ea4d5ba",
+        "f87e6724b54f4ac2845851244781112c"
       ],
-      "last_step_run": "3eb8db6632ba43c9af0f6e213da7e937",
+      "last_step_run": "9b6367fd16694eb2be552ddd3959eb23",
       "grouped_tasks": [
         {
           "id": "sofa-92670d6383fe0359bdcf6c78bec31aa9",
@@ -184,7 +185,8 @@
           "sofa-92670d6383fe0359bdcf6c78bec31aa9"
         ],
         "run": "3eb8db6632ba43c9af0f6e213da7e937"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "New test builds criteria with check '', '   ', 'Confirm by hand that the marker file exists.' and 'foobar the marker file exists'; calls checks.run_criteria with an injected execute that records calls and returns (0, 'must not run'). -> three not-run records whose reason strings are pairwise distinct, each naming its own cause (empty, prose, unrecognised); injected executor never called.\nPYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_criterion_checks_guard -> green; record key set unchanged (id, command, exit, output, truncated, status, reason).",

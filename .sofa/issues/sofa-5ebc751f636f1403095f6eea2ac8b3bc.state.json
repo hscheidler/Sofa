@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
-  "rev": 11,
+  "rev": 13,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ef1544695ca38dbdc4da6c04",
-    "expires": 1798076517.130919
+    "token": "52c67ad19fa2ec77338f424a",
+    "expires": 1798076831.8151567
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-5ebc751f636f1403095f6eea2ac8b3bc",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-24T00:43:16Z",
+  "updated": "2026-12-24T00:50:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +26,7 @@
       "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
       "work_class": "operations",
       "assessment": {
-        "basis": "promote.py:156 logs only finding keys; implement.py:527 logs input_bound bytes but no finding status split; diwan.py:98-100 persists requests.max_input. Reporter supplied 174/125/45/4 split (sofa-ce7875cda) \u2014 read by hand, not emitted.",
+        "basis": "operations diagnostic: Promoter.review (src/sofa/promote.py:129-157) persists adversarial_review with findings/open keys only and logs implement.review with finding keys only; previous_findings rebinds whole stored set at promote.py:139. implement.request input_bound (implement.py:527) logs total bytes but no finding-status split; requests.max_input persisted in diwan Ledger.begin_request (src/diwan/__init__.py:453-494). Runner observation (scenario 174 findings: 125 addressed, 45 follow-up, 4 open; ~20 gateway TimeoutError) confirms a real, frequently occurring oversized-context failure whose diagnosis currently needs manual reading of the stored set. Adding count fields plus an implement.review_context event (same pattern as implement.request input_bound) is a small, safe diagnostic that shortens detection/attribution measurably. Rejected: treating as defect fix (does not prune; pruning is sofa-nhnzsa3tucem5fgt) or as enhancement (this is a diagnostics product, operations default normal). Cost s: one log event and a few persisted count fields in promote.py, test extension in tests/sofa/test_promote.py; no API or format change. Risk low: one function group, no public API change, rollback is removing fields/log event.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -38,11 +38,11 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Remove the added log fields and status split; no consumer reads them; revert promote.py + test.",
+        "rollback": "Remove the added count fields from impl.adversarial_review record and the implement.review_context log call in src/sofa/promote.py; no consumer reads them; revert tests/sofa/test_promote.py additions.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Next oversized review is attributable to findings, not only bytes."
+        "value": "Next oversized review attributable to findings, not only bytes"
       },
       "pool": "chufu",
       "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
@@ -100,7 +100,7 @@
         "src/sofa/promote.py",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "a6c865fbf1da4b53b825d5284aa679bb",
       "approval_required": false,
       "source": {
@@ -132,9 +132,10 @@
       },
       "step_runs": [
         "eaace9ad83ee440d9d7441104e515cf2",
-        "9bf268b33fb9430d94a85925516a64d9"
+        "9bf268b33fb9430d94a85925516a64d9",
+        "dca6780a03134e158b63bf0037da6563"
       ],
-      "last_step_run": "8df28aaea2454f1aa58b41f4ba039cf9",
+      "last_step_run": "a2486d6368734d2a9490c98651266a67",
       "grouped_tasks": [
         {
           "id": "sofa-ddb7373be6ef1b8f062a3222808f51ea",
@@ -237,7 +238,8 @@
           "sofa-b42b16f45c1957394ee2558f80f6b284"
         ],
         "run": "8df28aaea2454f1aa58b41f4ba039cf9"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Fixture impl.adversarial_review with 174 findings (125 addressed, 45 follow-up, 4 open); stub Promoter.model_turn to capture context; capture self.log events. -> implement.review_context fields: history=174, carried=<len(previous_findings)>, open=4, addressed=125, follow_up=45, bytes=len(json-encoded context).",

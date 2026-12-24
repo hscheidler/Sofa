@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-6754512798b4f1764a2e5087dd3b4edb",
-  "rev": 12,
+  "rev": 17,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "45223b4fed4df5bc0d4e9617",
-    "expires": 1798076576.5642345
+    "token": "1dcc3d3894484ebf5333bdd3",
+    "expires": 1798077260.3970506
   },
-  "priority": 2,
+  "priority": 1,
   "labels": [
     "sofa:task-sofa-6754512798b4f1764a2e5087dd3b4edb",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:deferred:operations-planning.classify:1",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-24T00:43:47Z",
+  "updated": "2026-12-24T00:56:06Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,23 +27,23 @@
       "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
       "work_class": "operations",
       "assessment": {
-        "basis": "implement.py:568-570 cancels with 'TimeoutError: timed out' only; _cancel logs implement.cancel_unreconciled for ledger Refused only (implement.py:580-590). report.py:36-52 and failure.py:25-60 classify any 'timed out' as transient. Reporter saw ~20 such timeouts (step-wluaoyhm, step-mmlvx-I).",
+        "basis": "In src/sofa/implement.py Worker.model_turn, after `self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound)` only `gateway.infer(request, route, messages, cap)` and `ledger.settle(...)` run inside `try`; any exception is handled by `except Exception as exc: self._cancel(run, f\"{type(exc).__name__}: {exc}\")` and re-raised. `_cancel` logs `implement.cancel_unreconciled` only when `ledger.cancel` raises Refused. src/sofa/failure.py TRANSIENT_SIGNALS contains \"timeout\" and \"timed out\"; src/sofa/report.py TRANSIENT and failure_class() match \"timed out\"/\"timeout\" as transient, so re-raising the original TimeoutError preserves classification. Reporter observation: ~20 review timeouts (step-wluaoyhm, step-mmlvx-I), held for inspection twice. Work class=operations (product is factory's own diagnostics), so impact=indirect. Severity=minor matches the diagnostics criterion \"missing diagnostic\"; boundary \"wrong results is never minor\" does not apply. Likelihood=regular: timeouts recur per supplied reproduction observations. Cost=s: two touchpoints (src/sofa/implement.py Worker.model_turn one log call; tests/sofa/test_implement.py ModelTurnTests), no test rewrite, no API or schema change. Risk=low: one function, additive failure-path log, no caller-visible behavior change, rollback is deleting the log call. Priority=high: underlying failure is frequent and blocked the review step ~20 times with two inspection holds; diagnostic is cheap and low risk, and would distinguish oversized context from slow model. Rejected normal: normal fits a non-blocking improvement, but the review timeout recurrence and holds make the diagnostic directly useful; rejected low/backlog because the gap recurs and blocks a supported workflow. Test note: done criterion names tests/sofa/test_gateway_context.py, but that file exercises sofa.gateway._completion, not Worker.model_turn; model_turn harness is tests/sofa/test_implement.py class ModelTurnTests. Grep of src and tests found no existing test or parser referencing implement.request or input_bound.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "regular",
-        "measurement": "none",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "high",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Remove the failure-path log event; timeout handling unchanged; revert implement.py + test.",
+        "rollback": "Remove the implement.request_timeout log call in src/sofa/implement.py Worker.model_turn and its test; timeout re-raise and transient classification remain unchanged; revert only implement.py and the test file, no data or migration to restore.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Next timeout distinguishes request-too-large from model-slow without reporter inspection."
+        "value": "Next timeout logs request size, perspective, route bounds and findings carried; distinguishes request-too-large from model-slow without reporter inspection.",
+        "work_class": "operations"
       },
       "pool": "chufu",
       "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
@@ -80,7 +81,7 @@
         "tests/sofa/test_gateway_context.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "a6c865fbf1da4b53b825d5284aa679bb",
       "approval_required": false,
       "source": {
@@ -115,9 +116,10 @@
       },
       "step_runs": [
         "2f2cfca399f24126baa4f7ceec189f0a",
-        "75bfcc91528442c1b2a75991af8ea09a"
+        "75bfcc91528442c1b2a75991af8ea09a",
+        "62f7a0293eb240b8b97f25b4b98b821a"
       ],
-      "last_step_run": "c5351082a2e442acbc5053db7a9a58ab",
+      "last_step_run": "c37b7c58310d469c8dd1f5d0368711ee",
       "grouped_tasks": [
         {
           "id": "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
@@ -207,9 +209,12 @@
           "sofa-38e0b8d2dc374ea65e0a3e29e853d29f"
         ],
         "run": "c5351082a2e442acbc5053db7a9a58ab"
-      }
+      },
+      "research_carry": "oject_planner.py; echo ---; sed -n '100,145p' src/sofa/project_planner.py` -> ./tests/sofa/test_gateway_price_headroom.py:97: # single-slot cap and the upstream request_timeout no longer apply. ./tests/sofa/test_gateway_price_headroom.py:100: self.assertNotIn(\"request_timeout\", strata) ./src/sofa/controller.py:37:# lingering request (bounded by the route's request_timeout) clears well inside it. --- self.log(\"provider.request\", request=request, url=url, body=body) self.prev\n- `grep -rn \"def log\\b\\|def _log\\|self.log(\" src/sofa/implement.py | head -20; echo ---; sed -n '300,345p' src/sofa/implement.py; echo ---; grep -rn \"def log\" src/sofa/*.py src/diwan/__init__.py | head` -> 527: self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound) 590: self.log(\"implement.cancel_unreconciled\", run=run, error=str(exc)) 601: self.log(\"implement.trace_failed\", run=run, error=str(exc)) 1022: self.log(\"implement.protect_baseline_red\", issue=task[\"id\"], 1106: self.log(\"implement.guard_pending\", issue=task[\"id\"], reason=impl[\"guard_pending\"]) 1112: self\n- `sed -n '80,115p' src/sofa/gateway.py; echo ---; grep -rn \"URLError\\|TimeoutError\" src/sofa/gateway.py src/sofa/project_planner.py src/sofa/implement.py | head -30` -> and u.path in (\"\", \"/\") and not (u.username or u.password or u.query or u.fragment)): raise ValueError(\"expected a numeric loopback HTTP origin with explicit port\") return url.rstrip(\"/\") def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False): request = Request(url, headers={\"Content-Type\": \"application/json\", **headers}, data=json.dumps(data).encode() if data is not N\n- `grep -rn \"step_log\\|activity\\|def log\" src/sofa/controller.py src/sofa/activity.py | head -40; echo ---; sed -n '1,80p' src/sofa/activity.py` -> src/sofa/controller.py:24:from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner src/sofa/controller.py:242: activity(\"retry.label.malformed\", issue=issue, step=step, label=label) src/sofa/controller.py:274: activity(\"issue.disposition\", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason) src/sofa/controller.py:304: activi\n- `grep -n \"def \" src/diwan/__init__.py | sed -n '1,80p'; echo ---; grep -n \"requests\" src/diwan/__init__.py | head -40` -> 26:def encode(value): 30:def units(usd): 38:def identity(route): 47:def zero_rate(route): 51:def classifier_pin(pin): 62:def project_flat_rate_pin(pin): 84: def create(cls, path, soft, hard): 108: def __init__(self, path): 140: def hold(self, key, detail): 148: def unhold(self, key, actor): 156: def holds(self): 161: def check_holds(db): 166: def active_event(db): 171: def connection(self): 187: d\n- `sed -n '1,130p' tests/sofa/test_service_health_timeout.py; echo ---; grep -rn \"class ModelTurnTests\" -A200 tests/sofa/test_implement.py | grep -n \"def test\" | head -40` -> \"\"\"Guard: service_health reports timeout faults instead of raising. The acceptance set in tests/sofa/test_service_health.py (C1-C6, C9) and the HTTPException sibling cover refused, HTTP-error, connection and http.client faults, but no timeout: a gateway that accepts the connection and stalls, or a URLError wrapping a TimeoutError, is reported only because TimeoutError is an OSError subclass named \n- `grep -rn \"self.log\\|log=\" tests/sofa/test_implement.py | head -30; echo ---; grep -rn \"def worker\\|class FakeStore\\|class OP\" -A25 tests/sofa/test_implement.py | head -80` -> --- 19:class FakeStore: 20- def __init__(self): 21- self.calls = [] 22- 23- def update(self, item, *, add=(), remove=(), guard=None, set=None, metadata=None, priority=None): 24- self.calls.append({\"item\": item, \"add\": sorted(add), \"remove\": sorted(remove), \"set\": set or {}}) 25- return {\"id\": item} 26- 27- def close(self, item, reason=None): 28- self.calls.append({\"op\": \"close\", \"item\": item, \"rea\n- `grep -rn \"model_turn\\|implement.request\\|input_bound\" tests/sofa/test_gateway_context.py | head -20; echo ---; head -40 tests/sofa/test_gateway_context.py; echo ---; git log --oneline -5` -> --- \"\"\"Regression guards for the request contract of gateway._completion. Pinned before research-context compaction is added before ledger.begin_request: the caller's messages \u2014 including the work item \u2014 stay byte-identical in every request, requests that fit the route context are sent verbatim with exactly the documented per-round additions, request-admission refusals open no request and run no i\n- `sed -n '330,362p' src/diwan/__init__.py; echo ---; sed -n '170,200p' src/sofa/gateway.py; echo ---; grep -rn \"perspective\" src/sofa/promote.py | head -20` -> def cancel(self, run, reason, *, error=None, error_class=None): with self.transaction() as db: uncertain = db.execute(\"SELECT 1 FROM requests WHERE run=? AND state='pending'\", (run,)).fetchone() if uncertain: self._pause(db, \"unreconciled provider request\", None) db.execute(\"UPDATE runs SET report=?, error=COALESCE(?,error), \" \"error_class=COALESCE(?,error_class) WHERE id=?\", (reason, error, error\n- `grep -rn \"implement.request\\|implement.cancel\\|provider.request\" docs/ \"Project Configuration\"/ 2>/dev/null | head -20; echo ---; grep -rn \"def log\\b\\|log(\" src/sofa/controller.py | grep -i \"worker\\|log=\" | head -20` -> ---\n- `search_issues` -> \n- `grep -rn \"Human gate\\|human_gate\\|operations\" \"Project Configuration\"/*.yaml 2>/dev/null | head -20; ls \"Project Configuration\" 2>/dev/null | head -40` -> \n- `sed -n '399,415p;500,600p' src/sofa/implement.py; echo ---; sed -n '25,60p' src/sofa/failure.py; echo ---; sed -n '36,52p' src/sofa/report.py` -> def model_turn(self, task, step, context, *, process=\"implement\", perspective=None): \"\"\"One metered model turn for `step`; returns (object, run) with the run still settling-finalizable. The turn goes straight to the operator-owned gateway (StaticModel), not through the OpenCode agent wrapper: a delivery step reads the files it needs from the revision-bound inputs and returns one JSON object, so it",
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Worker.model_turn with gateway.infer raising TimeoutError; capture self.log. -> implement.request_timeout event present with run, step, perspective, input_bound, max_output_tokens and findings_carried; original TimeoutError re-raised.",
-  "master_sha256": "a2e6531930e41472fbfb07c4018784cd1c4ac17f9191ef4fa2738a3fc95c3acb"
+  "master_sha256": "a2e6531930e41472fbfb07c4018784cd1c4ac17f9191ef4fa2738a3fc95c3acb",
+  "notes": "Planning paused: ValueError: cited symbol not defined: src/sofa/implement.py:_cancel; deferred 1; no retry charged"
 }

@@ -1,23 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-336ee81f1454016ba1357cb50b264e48",
-  "rev": 10,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "4b56c857aca1dc04d46f99f9",
-    "expires": 1798076673.826225
-  },
+  "rev": 14,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-336ee81f1454016ba1357cb50b264e48",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:task-sofa-336ee81f1454016ba1357cb50b264e48"
   ],
-  "updated": "2026-12-24T00:44:33Z",
-  "closed": null,
+  "updated": "2026-12-24T00:48:38Z",
+  "closed": {
+    "at": "2026-12-24T00:48:38Z",
+    "reason": "Grouped into sofa-9f71c8613904352f0823c37448d3d706: Shared area: delivery-bundle stall encoding. `src/sofa/runner.py` `bundle_for_step` contains `\"stall_seconds\": duration(settings[\"stall_timeout\"])`; candidate sofa-336ee81f also edits this bundle seam, adding effective stall_timeout/stall_seconds visibility and related preflight/config coverage. Current task's missing stall-alarm consumer is absent from the checkout; `src/sofa/recovery.py` class `Recovery` contains `stall_seconds=b[\"stall_seconds\"]` and requires positive int, but no supplied stall-alarm module was found. Other candidates touch unrelated checks/implement, gateway, or empty touchpoints."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -45,7 +41,7 @@
         "value": "Effective stall/gate/step seconds visible in system output, so null or typo encoding is reportable without customer dump."
       },
       "pool": "chufu",
-      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_preflight.py",
@@ -60,6 +56,20 @@
           "expected": "one record carrying configured '5m' and effective stall_seconds 300",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py new bundle seam test, settings shape as :1657",
+          "check": "bundle_for_step(process='implement', step='worktree', settings stall_timeout=None)",
+          "expected": "Refused naming stall_seconds and encoded value 0; no bundle returned",
+          "id": "4272a707-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py same test",
+          "check": "bundle_for_step(process='implement', step='worktree', stall_timeout='5m')",
+          "expected": "no raise; bundle['stall_seconds']==300",
+          "id": "4272a707-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -68,8 +78,14 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/operator.py",
+        "src/sofa/runner.py",
+        "tests/sofa/test_preflight.py",
+        "tests/sofa/test_runner.py",
+        "config/operator.example.yaml"
+      ],
+      "next_step": "classify",
       "released_by": "c8692087b02046a4aca395914b621688",
       "approval_required": false,
       "source": {
@@ -101,11 +117,65 @@
         ]
       },
       "step_runs": [
-        "fb615978eb1444f39c4586bfd6bdb8e1"
+        "fb615978eb1444f39c4586bfd6bdb8e1",
+        "984d72168c6a46eb8a22358d75fdeb27"
       ],
-      "last_step_run": "f90c3ad5de4840efafc4e1ba837e26cb"
+      "last_step_run": "37e6344e0b1a4521a3f078bdda3c69c8",
+      "grouped_tasks": [
+        {
+          "id": "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "title": "Assert positive stall_seconds at dispatch bundle seam",
+          "description": "Internal style. Premise correction. :40-42 duration returns 0, never None. So gap is encoding drift, not None tolerance. Add seam check in bundle_for_step: delivery bundles must carry positive int stall_seconds; else Refused with configured value and encoded value. Cite :190, :183-185, config/operator.example.yaml:37. Cost: one type/int check per dispatch, outside hot path. No consumer change.",
+          "parent": "sofa-275j2pgjvoqbnhih",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_runner.py new bundle seam test, settings shape as :1657",
+              "check": "bundle_for_step(process='implement', step='worktree', settings stall_timeout=None)",
+              "expected": "Refused naming stall_seconds and encoded value 0; no bundle returned",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_runner.py same test",
+              "check": "bundle_for_step(process='implement', step='worktree', stall_timeout='5m')",
+              "expected": "no raise; bundle['stall_seconds']==300",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ":190 bundles duration(settings['stall_timeout']) for delivery; :40-42 duration returns 0 for null/typo, never None; :183-185 Recovery rejects 0 after bundling; preflight :123-125 catches present null but reports only key name; no test triggers seam.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ":190 unguarded until :183; per-dispatch seam, no hot path",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ":190 one-expression seam; revert commit restores prior bundle; no data or format touched; consumers see same positive values.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Mis-encoded stall disable fails at bundle seam naming value, not later as opaque 'invalid stall/backoff bounds'."
+          },
+          "base": "f546c7f41c6ebaa6efe43be4f062780039ad3da9"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared delivery stall seam. src/sofa/runner.py bundle_for_step computes stall_seconds at line 190. Candidate adds positive-int seam check there. Current adds dispatch log there. src/sofa/operator.py blockers duration loop at lines 123-125 supplies validation. config/operator.example.yaml:37 holds null default. Both touch tests/sofa/test_runner.py and tests/sofa/test_preflight.py. Excluded sofa-9f71c8613904352f0823c37448d3d706: missing consumer source, no implementable in-tree check. Excluded sofa-19c348.../ff39fd.../e9a2aa.../ff2f28.../3248.../3a46...: unrelated components or only incidental test_runner overlap.",
+        "members": [
+          "sofa-9ed963b82dfc89c029b07fa84272a707"
+        ],
+        "run": "37e6344e0b1a4521a3f078bdda3c69c8"
+      },
+      "grouped_into": "sofa-9f71c8613904352f0823c37448d3d706"
     }
   },
   "acceptance_criteria": "blockers(profile, settings with stall_timeout=None) -> error string contains 'invalid operator.stall_timeout' plus received value 'None'\nbundle_for_step(process='implement', step='worktree', stall_timeout='5m') with log capture -> one record carrying configured '5m' and effective stall_seconds 300",
-  "master_sha256": "120936849d657a7002597329158815bbf8be15baeefd9b737b6c190fffadd61f"
+  "master_sha256": "82353e8e02b1d3cc75a8ced7405a490b82a5e908a2f83234d52c8becf28ddef3"
 }
