@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-7ef3xyd2yl6ze466",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:14:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "eb45c6572ee79647c536f88200e0127416135b28ce02ff7dfeb70dfac694a58a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.settle/begin_request/admit/retire_local_attempt; classifier_pin/project_flat_rate_pin",
+        "finding_key": "ledger-pin-format-owner"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.settle/begin_request/admit/retire_local_attempt; classifier_pin/project_flat_rate_pin",
+        "finding_key": "ledger-pin-format-owner",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Every caller decodes and interprets the same JSON structure independently and only some sites tolerate malformed data.",
+        "expected": "One typed pin representation or accessor owns parsing, defaults, validation, and malformed-data behavior; callers never decode pin strings.",
+        "evidence": "Files contain repeated `json.loads(..., pin)` and `json.loads(row['pin'])`; classifier_pin/project_flat_rate_pin inspect keys such as routes, classifier_slot, claim_actor, process, step, allowance; SQL uses json_extract(pin,'$.classifier_slot') and delivery_key; tests seed pin JSON directly.",
+        "sensor": "Run pin-focused tests plus add tests for malformed/unknown pin fields at admission, settle, retire_local_attempt, and report; use rg 'json.loads.*pin|json_extract\\(pin' to show the accessor is the only site.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "src/sofa/report.py",
+          "tests/diwan/test_ledger_prior_runs.py",
+          "tests/sofa/test_ledger_wedge_sweep.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.settle/begin_request/admit/retire_local_attempt; classifier_pin/project_flat_rate_pin",
+        "expected": "One typed pin representation or accessor owns parsing, defaults, validation, and malformed-data behavior; callers never decode pin strings.",
+        "observed": "Every caller decodes and interprets the same JSON structure independently and only some sites tolerate malformed data.",
+        "command": "Run pin-focused tests plus add tests for malformed/unknown pin fields at admission, settle, retire_local_attempt, and report; use rg 'json.loads.*pin|json_extract\\(pin' to show the accessor is the only site.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Pin JSON shape is repeatedly parsed and validated ad hoc in ledger methods and external readers. Introduce one pin accessor/decoder with documented optional and required fields, rejecting unknown or malformed data consistently. This prevents silent misclassification and broken recovery/admission after format changes."
+      }
+    }
+  },
+  "master_sha256": "d0c76903ca076c3e4a96041fcd084233f11d18f45bca8b4c49c2ddc285149602"
+}

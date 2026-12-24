@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-ftrvbnciemd3z5px",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:19:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f1bacdc7214ee1457e6497e1177775a6b07e864d2ce89371ac9534ce7ba0e54c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:units; Ledger.remaining",
+        "finding_key": "ledger-pico-magic-numbers"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:units; Ledger.remaining",
+        "finding_key": "ledger-pico-magic-numbers",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Money scale and range bound embedded as magic numbers.",
+        "expected": "Named constants (PICO_PER_USD = 10**12, PICO_MAX = 2**62) used by both functions.",
+        "evidence": "`amount = Decimal(str(usd)) * 10**12` and `not 0 <= amount < 2**62` in `units`; `10**12` repeated in `remaining`.",
+        "sensor": "tests/diwan/test_ledger_reported_cost.py asserts reported_cost == 4064780000 (the pico conversion); grep the literals",
+        "suggested_change": "Add `PICO_PER_USD = 10**12` and `PICO_MAX = 2**62` at module level and use them in `units` and `remaining`.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:units; Ledger.remaining",
+        "expected": "Named constants (PICO_PER_USD = 10**12, PICO_MAX = 2**62) used by both functions.",
+        "observed": "Money scale and range bound embedded as magic numbers.",
+        "command": "tests/diwan/test_ledger_reported_cost.py asserts reported_cost == 4064780000 (the pico conversion); grep the literals",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`units()` and `remaining()` embed the pico-dollar scale `10**12` and the range bound `2**62` as inline literals. These are the contract of the ledger's integer money representation (the tests compute expected costs via `units()`), so a change to the scale or range silently changes every stored cost. Give them named constants."
+      }
+    }
+  },
+  "master_sha256": "f6851737bad611b5a78dc2b24387cc56a25a4383ebe1e6d6f2d8f6e2637f7ec6"
+}

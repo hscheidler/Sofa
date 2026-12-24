@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-7joybumrrjkvdkor",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:17:37Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "e2738af63d2f42e30a59a8df7bc78b09b52b16eebb1de2e15a1fe667538afe1d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report",
+        "finding_key": "ledger-period-spend-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report",
+        "finding_key": "ledger-period-spend-duplication",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Period-spend definition duplicated at three call sites in one module.",
+        "expected": "One named SQL constant owns 'what counts toward a period's spend'; all three callers reference it.",
+        "evidence": "Same SQL fragment repeated in `admit` (budget calculation), `remaining`, and the module-level `report()` pool spend projection; observed in the smell record as a shotgun-surgery site with three owners.",
+        "sensor": "grep -n 'COALESCE(SUM(cost),0) FROM requests' src/diwan/__init__.py (must match once) plus tests/diwan/test_ledger_set_budget.py",
+        "suggested_change": "Add a module constant such as PERIOD_SPEND_SQL = 'SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?' and replace the three inline copies with it.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report",
+        "expected": "One named SQL constant owns 'what counts toward a period's spend'; all three callers reference it.",
+        "observed": "Period-spend definition duplicated at three call sites in one module.",
+        "command": "grep -n 'COALESCE(SUM(cost),0) FROM requests' src/diwan/__init__.py (must match once) plus tests/diwan/test_ledger_set_budget.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The definition of 'period spend' (`SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?`) is written identically in `admit` (hard/soft check), `remaining` (reported headroom) and `report()` (pool spent). Three copies serving three callers means any change to what counts toward the cap (e.g. excluding interrupted or unsettled requests) must land in three sites in step or the guard and the report disagree. Hoist it to one named SQL constant and reuse it."
+      }
+    }
+  },
+  "master_sha256": "fe7a45938e9c4791ff6277930d5ebceab4d3d46e1839dd1c751511bbc116176b"
+}

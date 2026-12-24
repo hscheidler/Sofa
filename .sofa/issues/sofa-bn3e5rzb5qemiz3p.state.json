@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-bn3e5rzb5qemiz3p",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:19:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "77f773bfe806dca280d1b86c27c8ae0f8c4db62b5dec230c19a5d60a0e8e17d4"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:units",
+        "finding_key": "ledger-units-mysterious-name"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:units",
+        "finding_key": "ledger-units-mysterious-name",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Function name does not convey the unit or the conversion.",
+        "expected": "Name states the unit (e.g. `pico_usd`) or keep `units` as a deprecated alias during migration.",
+        "evidence": "`def units(usd)` returns `int(Decimal(str(usd)) * 10**12)`; tests/diwan/test_ledger_reported_cost.py and test_ledger_set_budget.py call `units(...)` to compute expected stored integers.",
+        "sensor": "grep -rn 'units(' src tests | head; tests/diwan/test_ledger_set_budget.py still passes with the renamed call",
+        "suggested_change": "Rename to `pico_usd` and update callers/tests; optionally keep `units = pico_usd` as a compatibility alias.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:units",
+        "expected": "Name states the unit (e.g. `pico_usd`) or keep `units` as a deprecated alias during migration.",
+        "observed": "Function name does not convey the unit or the conversion.",
+        "command": "grep -rn 'units(' src tests | head; tests/diwan/test_ledger_set_budget.py still passes with the renamed call",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`units(usd)` converts a USD amount to integer pico-dollars, but the name says neither the target unit nor that it is a conversion, so callers and error paths (`'USD amount outside the ledger's exact precision/range'`) must be read to learn what it returns. The function is part of the module's public surface (exported and used by tests). A name like `pico_usd(usd)` makes the unit part of the API contract."
+      }
+    }
+  },
+  "master_sha256": "714d7a072e9c74432d06b39ecaa96370ab56895d1eb40c8559ef096dc969fbc5"
+}

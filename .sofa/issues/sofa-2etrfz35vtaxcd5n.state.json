@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-2etrfz35vtaxcd5n",
-  "rev": 1,
-  "status": "open",
+  "rev": 7,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T06:03:19Z",
-  "closed": null,
+  "updated": "2026-12-24T06:17:16Z",
+  "closed": {
+    "at": "2026-12-24T06:17:16Z",
+    "reason": "Duplicate of sofa-2lxlu6ion23ldp4d: Searched dedupe pool (8 candidates, window 30d). Candidate sofa-2lxlu6ion23ldp4d (open) names same three sites and same fix. Verified at /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: src/diwan/__init__.py clear_unreconciled_pause (L273) and clear_reconciled_pause (L294) both check paused == 'unreconciled provider request', refuse while a pending request exists, run UPDATE pool SET paused=NULL,reset_at=NULL and emit a resume event; boot variant adds active-run check and message. retire_local_attempt (L371) repeats the rule as inline SQL (L440: UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' ...). Candidate expects one parameterized pause-clearing routine plus named pause-state constant; same component (ledger), same file, same fix resolves both. Other candidates rejected: sofa-ulaet3oozyswwvai overlaps pause part but bundles unrelated model-event/reservation-reader dedupe; sofa-5rhl7vy7ca3hapjs is decompose admit/retire_local_attempt into steps; sofa-wcvo4j467xkb2t6m is whole-class split; sofa-b33d1d128d59fdcf615773507217dd39 (closed) is refusal-message change; spend/state/delivery candidates unrelated."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -59,8 +62,40 @@
         "command": "Run tests/sofa/test_ledger_wedge_sweep.py (C1, C4 cases) plus the set_budget pause tests; add a test asserting retire_local_attempt and clear_reconciled_pause produce identical pool/event state for the same paused ledger.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`Ledger.clear_unreconciled_pause` and `Ledger.clear_reconciled_pause` implement the same rule sequence: read `pool.paused`, return False unless it equals `'unreconciled provider request'`, refuse while any request is pending, `UPDATE pool SET paused=NULL, reset_at=NULL`, and write a `resume` event. The boot variant only adds an active-run check and a different message. A third copy of the same predicate is inlined as a raw SQL UPDATE inside `retire_local_attempt` (`UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(SELECT period FROM runs WHERE id=?) AND NOT EXISTS(...)`). Three encodings of one policy means a change to when a pause counts as reconcilable must be made in three places, and a missed site leaves an inconsistent wedge result. Extract a single internal `_clear_pause(require_idle_runs: bool, message: str)` and have `retire_local_attempt` call it instead of re-encoding the predicate in SQL."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/diwan/__init__.py Ledger.clear_unreconciled_pause (~L273) and Ledger.clear_reconciled_pause (~L294) both: SELECT paused FROM pool, reject anything != 'unreconciled provider request', reject while SELECT 1 FROM requests WHERE state='pending', run UPDATE pool SET paused=NULL,reset_at=NULL, then self.event(db,'resume', ...). clear_unreconciled_pause adds `SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')` and message 'boot: stale unreconciled-request pause cleared; no pending request or run'; clear_reconciled_pause adds only a `not row` guard and message 'reconciled unreconciled-request pause cleared; no pending request'. Ledger.retire_local_attempt (~L440) re-encodes the predicate inline: `UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(SELECT period FROM runs WHERE id=?) AND NOT EXISTS(SELECT 1 FROM requests q JOIN runs r ON r.id=q.run WHERE q.state='pending' AND r.report IS NOT NULL)` and emits no resume event. Third-party copies: cancel() calls self._pause(db,'unreconciled provider request',None); resume() repeats the pending-request guard. Callers: src/sofa/controller.py L1636/L1692 clear_reconciled_pause, L2568 clear_unreconciled_pause, L815/L886/L888/L1676 retire_local_attempt. Tests exist: tests/sofa/test_runner.py test_a_reconciled_pause_clears_without_a_relaunch, test_a_pause_with_a_pending_request_is_not_cleared, test_clear_leaves_a_different_pause_alone; tests/sofa/test_failure_classifier.py test at ~L321 (retire clears while peer request pending) and test_a_second_unretired_cancelled_request_keeps_the_pause_until_retired; tests/sofa/test_ledger_wedge_sweep.py C1/C4 cases. Tests not run here; only source read. Important nuance for implementer: retire_local_attempt semantics are not identical to clear_* (it keeps the pause while a pending request belongs to a run with report set, requires reset_at IS NULL and matching period, and emits no resume event), so the extracted helper must parameterize those or keep behavior identical; item's proposed `_clear_pause(require_no_active_runs=False, message=...)` signature alone is insufficient.",
+      "step_runs": [
+        "f708669d771e486f9855bc3fd6b1187b",
+        "140a30400710476f817c8a374a7542f0"
+      ],
+      "last_step_run": "109b8ba63b99466390fe373393565399",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Searched dedupe pool (8 candidates, window 30d). Candidate sofa-2lxlu6ion23ldp4d (open) names same three sites and same fix. Verified at /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: src/diwan/__init__.py clear_unreconciled_pause (L273) and clear_reconciled_pause (L294) both check paused == 'unreconciled provider request', refuse while a pending request exists, run UPDATE pool SET paused=NULL,reset_at=NULL and emit a resume event; boot variant adds active-run check and message. retire_local_attempt (L371) repeats the rule as inline SQL (L440: UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' ...). Candidate expects one parameterized pause-clearing routine plus named pause-state constant; same component (ledger), same file, same fix resolves both. Other candidates rejected: sofa-ulaet3oozyswwvai overlaps pause part but bundles unrelated model-event/reservation-reader dedupe; sofa-5rhl7vy7ca3hapjs is decompose admit/retire_local_attempt into steps; sofa-wcvo4j467xkb2t6m is whole-class split; sofa-b33d1d128d59fdcf615773507217dd39 (closed) is refusal-message change; spend/state/delivery candidates unrelated.",
+        "compared": [
+          "sofa-2lxlu6ion23ldp4d",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-5rhl7vy7ca3hapjs",
+          "sofa-5y5iky57ub2oaym3",
+          "sofa-6nc633ly4lzzibej",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-csyy6ncqgnxrc5ry",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-gi2qradecz3dmace",
+          "sofa-lg5ogzuo4qa2b3wd",
+          "sofa-pkqbd34nlvqoij2d",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-vbyuhflcam4mjma5",
+          "sofa-wcvo4j467xkb2t6m",
+          "sofa-yjahexhmv5otnzd4"
+        ]
+      },
+      "duplicate_of": "sofa-2lxlu6ion23ldp4d"
     }
   },
-  "master_sha256": "c47db80887b2fe4181b5d3783c3bb5f09bb20084eeb51955dfdfed174f9a9efd"
+  "master_sha256": "e5b8ab75407b8c5f7d6f196c92f6e51af637b95510368fab41ee721bca19f30f"
 }

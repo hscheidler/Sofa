@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-c4oefyejsodqvtg4",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:20:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "cb3c996e557f5570fe2d4e86f4f1a3edf125257ba6466ad9b613a70a1e65b8c3"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "ledger-settle-token-transposition"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "ledger-settle-token-transposition",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "low",
+        "observed": "Two adjacent same-typed positional parameters with distinct billing semantics.",
+        "expected": "Token counts supplied by keyword or as a named usage record so input/output cannot be swapped silently; docstring states the units and ordering.",
+        "evidence": "Signature `settle(self, request, receipt, actual_route, input_tokens, output_tokens, reported_cost=...)`; callers in tests/diwan/test_ledger_max_output_units.py pass `(rid, rid, PRIMARY, 10, 257)` and `(rid, rid, PRIMARY, 10, 256)` \u2014 same shape, only the numbers differ.",
+        "sensor": "tests/diwan/test_ledger_max_output_units.py (boundary at 10/256) and test_ledger_max_input_units.py",
+        "suggested_change": "Make `input_tokens` and `output_tokens` keyword-only (or accept a single `usage` mapping/record with `input`/`output` keys) and update the callers and tests.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "expected": "Token counts supplied by keyword or as a named usage record so input/output cannot be swapped silently; docstring states the units and ordering.",
+        "observed": "Two adjacent same-typed positional parameters with distinct billing semantics.",
+        "command": "tests/diwan/test_ledger_max_output_units.py (boundary at 10/256) and test_ledger_max_input_units.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`settle(request, receipt, actual_route, input_tokens, output_tokens)` takes two adjacent same-typed integer token counts positionally (and a later `reported_cost` keyword). A transposition of input/output tokens is not prevented by the signature, nor by any assertion, yet both operands are separately compared against booked maxima (`input_tokens > q[\"max_input\"]`, `output_tokens > q[\"max_output\"]`) and separately priced. Tests call it positionally (`settle(rid, rid, PRIMARY, 10, 257)`). Making the usage operands keyword-only, or a small `Usage(input, output)` record, removes an easy-to-make silent mis-billing error."
+      }
+    }
+  },
+  "master_sha256": "d06a62d2df04603b4c0aa093f1746147d852bb58fd3a928d92cb28a38eae1b0c"
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-wcvo4j467xkb2t6m",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:10:11Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "e79ffa1332e779b9f1b8dabb3dfda3bf6fde8be020e06c987df65e9864bc0b29"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-god-class"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger",
+        "finding_key": "ledger-god-class",
+        "impact": "high",
+        "effort": "xl",
+        "confidence": "high",
+        "observed": "One class and one module own storage layout, migration, concurrency indexes, budget policy, recovery control, metering and reporting, all sharing only the SQLite connection.",
+        "expected": "Storage schema, admission/budget policy, run/request lifecycle and reporting are separate units with narrow interfaces; schema changes cannot require editing policy code.",
+        "evidence": "Ledger holds ~39 methods; create() builds pool/runs/requests/corrections/events DDL plus CONCURRENCY_INDEXES, __init__ performs legacy index drop and three ALTER migrations, and the same class owns admit/budget, pause/resume, begin_request/settle, exhaust_model/hold_model and report().",
+        "sensor": "Inspect the public surface of diwan with an AST/import check that no single class exceeds the agreed method/line budget, and run the existing diwan and sofa ledger/report suites after extraction.",
+        "suggested_change": "Move DDL and migration statements into a schema module/function, pause-clearing into one helper with a boot/idle parameter, budget calculation into an admission helper, and reporting reads into a report module; keep Ledger as a thin facade delegating transaction and lifecycle operations.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger",
+        "expected": "Storage schema, admission/budget policy, run/request lifecycle and reporting are separate units with narrow interfaces; schema changes cannot require editing policy code.",
+        "observed": "One class and one module own storage layout, migration, concurrency indexes, budget policy, recovery control, metering and reporting, all sharing only the SQLite connection.",
+        "command": "Inspect the public surface of diwan with an AST/import check that no single class exceeds the agreed method/line budget, and run the existing diwan and sofa ledger/report suites after extraction.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "src/diwan/__init__.py concentrates DDL/migrations, thread-local connection management, admission and budget policy, run lifecycle, request metering, model-hold bookkeeping, correction caps and a separate reporting CLI in one ~621-line class. Changes to unrelated concerns force edits in the same class and make the invariants of each state machine hard to verify in isolation. Extract schema/migration ownership, pool pause policy, admission/budget calculation, run/request lifecycle and reporting reads into cohesive collaborators behind the existing Ledger facade."
+      }
+    }
+  },
+  "master_sha256": "90607715f6dee1d09f19d5b3b92d47102a650df3fd496847f25d927056914837"
+}

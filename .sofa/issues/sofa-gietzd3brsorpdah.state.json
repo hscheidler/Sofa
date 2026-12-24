@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-gietzd3brsorpdah",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:12:59Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "683eb5d18e0b38289f03ca139aded5933b67cfb4265b242f481be289d86c4a25"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.exhaust_model / exhausted_until / hold_model / held_models",
+        "finding_key": "ledger-model-events-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.exhaust_model / exhausted_until / hold_model / held_models",
+        "finding_key": "ledger-model-events-duplication",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Two copies of the same latest-unexpired model-event abstraction with a repeated retention literal.",
+        "expected": "One event-record helper parameterized by kind and reset field, with the retention window as a named constant.",
+        "evidence": "Both pairs write one encoded event kind ('model-budget-exhausted' / 'model-held'), read with `at >= datetime(?, 'unixepoch', '-2 days') ORDER BY rowid DESC`, and reduce to the newest unexpired record per model.",
+        "sensor": "Unit tests for both holders against one shared helper, plus a search check that '-2 days' appears once in the module.",
+        "suggested_change": "Introduce MODEL_EVENT_RETENTION = '-2 days' and a _latest_model_events(db, kind, until_key) helper used by exhausted_until and held_models; have both writers call one _record_model_event.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.exhaust_model / exhausted_until / hold_model / held_models",
+        "expected": "One event-record helper parameterized by kind and reset field, with the retention window as a named constant.",
+        "observed": "Two copies of the same latest-unexpired model-event abstraction with a repeated retention literal.",
+        "command": "Unit tests for both holders against one shared helper, plus a search check that '-2 days' appears once in the module.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "exhaust_model/exhausted_until and hold_model/held_models are two parallel record pairs with the same event shape and the same '-2 days' read window, differing only in event kind and the reset/until field. Repeating the window literal and the newest-unexpired reduction makes expiry policy inconsistent to change. Factor one event helper and named retention window."
+      }
+    }
+  },
+  "master_sha256": "d1b5ec4cc61aba835767b565ba4384c0bbb9e4a514869398443bf815242fd16a"
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-6nc633ly4lzzibej",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:10:33Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "07de019ac1022560820005a7fc6356aa0d96deba54a478cad1aa1dcc3eb3fe65"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger state literals and cancel/abandon/defer_local_attempt/retire_local_attempt",
+        "finding_key": "ledger-state-literals"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger state literals and cancel/abandon/defer_local_attempt/retire_local_attempt",
+        "finding_key": "ledger-state-literals",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "State vocabulary and terminal updates are duplicated across methods as raw string literals with no single owner.",
+        "expected": "State names and terminal transition rules are defined once and all call sites use that definition, so a state rename or transition change is checked by one edit.",
+        "evidence": "`state NOT IN ('done','failed','cancelled')` appears in CONCURRENCY_INDEXES (twice), admit, resume and clear_unreconciled_pause; `state='reserved'` guards appear in cancel, begin_request, defer_local_attempt, retire_local_attempt and complete; cancel/abandon/defer_local_attempt/retire_local_attempt each write `UPDATE runs SET state='failed', report=?, error=COALESCE(?,error), error_class=COALESCE(?,error_class) WHERE id=?` and emit a failed/interrupted event.",
+        "sensor": "A source check that the state literal set appears only in one module/constant block, plus tests asserting every terminal path emits the expected state and event.",
+        "suggested_change": "Introduce module constants for run/request states, use parameterized predicates, and factor a shared _retire_run(db, run_id, state, reason, error, error_class) helper used by cancel, abandon, defer_local_attempt and retire_local_attempt.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger state literals and cancel/abandon/defer_local_attempt/retire_local_attempt",
+        "expected": "State names and terminal transition rules are defined once and all call sites use that definition, so a state rename or transition change is checked by one edit.",
+        "observed": "State vocabulary and terminal updates are duplicated across methods as raw string literals with no single owner.",
+        "command": "A source check that the state literal set appears only in one module/constant block, plus tests asserting every terminal path emits the expected state and event.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Run and request state vocabularies are re-encoded as SQL string literals in every method, and several run-retirement paths repeat the same terminal UPDATE and event emission. Adding or renaming a state requires editing all dispatch points in lockstep, and a missed site silently creates an invariant hole. Define named constants or a transition table and a shared retirement helper."
+      }
+    }
+  },
+  "master_sha256": "6aefe39541cad5b0d042552d82a1f17e4a24e59367e432be02cfa656706e9ee4"
+}
