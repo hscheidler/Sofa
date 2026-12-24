@@ -1034,6 +1034,7 @@ def build(
         "controller": controller_state,
         "controller_error": controller_error,
         "health": health,
+        "pull_requests": report._pull_requests(issues),
         "active_steps": active_steps,
         "ledger": figures,
         "ledger_error": ledger_error,
@@ -2678,7 +2679,6 @@ def _render_metric_cards(snapshot: Mapping[str, Any]) -> list[str]:
     budget = _mapping_of(snapshot.get("budget"))
     forecast = _mapping_of(budget.get("forecast"))
     alarms = _mapping_of(snapshot.get("alarms"))
-    quality = _mapping_of(snapshot.get("quality"))
     issues_raw = snapshot.get("issues")
     if isinstance(issues_raw, Sequence) and not isinstance(issues_raw, (str, bytes)):
         issue_count = len(issues_raw)
@@ -2694,6 +2694,8 @@ def _render_metric_cards(snapshot: Mapping[str, Any]) -> list[str]:
     remaining = forecast.get("remaining_usd")
     runway = forecast.get("runway_days")
     alarm_open = alarms.get("open", 0) or 0
+    raw_prs = snapshot.get("pull_requests")
+    pull_requests = [row for row in raw_prs if isinstance(row, Mapping)] if isinstance(raw_prs, Sequence) and not isinstance(raw_prs, (str, bytes)) else []
     cards = [
         _metric_card("Work items", _esc(_format_count(issue_count)), "all statuses in the store", "accent"),
         _metric_card("In progress", _esc(_format_count(in_progress)), f"{_format_count(waiting)} waiting for input"),
@@ -2704,9 +2706,10 @@ def _render_metric_cards(snapshot: Mapping[str, Any]) -> list[str]:
                       else "provider budget not read yet"), "warn"),
         _metric_card("Open alarms", _esc(_format_count(alarm_open)),
                      f"{_format_count(alarms.get('silenced', 0) or 0)} silenced",
-                     "bad" if alarm_open else "good"),
-        _metric_card("Code review", _esc(_format_count(quality.get("completed", 0))),
-                     f"last: {quality.get('last_component') or 'not run'}", "accent"),
+                     "bad alarm-active" if alarm_open else "good"),
+        _metric_card("Open PRs", _esc(_format_count(len(pull_requests))),
+                     (f"oldest #{pull_requests[0].get('number')}" if pull_requests
+                      else "no open pull requests"), "accent"),
         _metric_card("Throughput", _esc(_format_count(metrics.get("throughput_per_day", 0))),
                      "done runs per active day"),
     ]
