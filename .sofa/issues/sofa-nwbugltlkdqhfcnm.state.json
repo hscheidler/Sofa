@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-nwbugltlkdqhfcnm",
-  "rev": 5,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 14,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0869b73543a8e72abea1c932",
-    "expires": 1798154508.7515404
+    "token": "41a0545da2d0bfc301867a96",
+    "expires": 1798155469.8305998
   },
-  "priority": 2,
+  "priority": 4,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-24T22:21:48Z",
+  "updated": "2026-12-24T22:39:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,11 +70,66 @@
       "disposition": "not-worth-it",
       "evidence": "report._ledger/_read_only open any path (src/sofa/report.py:254,281); callers project.py report/dashboard pass ledger_path(repo); local CLI surface, not a trust boundary. Tests pin arbitrary temp paths (test_report_corrupt_ledger.py). Path-identity checks are new capability, low impact, and not clearly worth change vs status quo.",
       "step_runs": [
-        "1603c30c61384ff08a8edef2abe5bdcb"
+        "1603c30c61384ff08a8edef2abe5bdcb",
+        "1e73dbd3cf0644c19f6bb9617020266d",
+        "da7a0c622016418eada7789ef47b2445",
+        "36fb6d2ccad843fdb32d3fe6550397c7",
+        "541047ed27ac41d198a144fd9fcfa9f9",
+        "a9bddcfc045845fc8d84fa461f49d90d"
       ],
-      "last_step_run": "bbb613bb481040bbb8a73ae0bf88bc43",
+      "last_step_run": "90f9247e2f7040deb98a001e914c5093",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "low-value-candidates",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool: queries 'report ledger path validation outside project refuse foreign path' and 'report._ledger report readers accept any filesystem path'. Closest: sofa-3tze65btaa765g36 (ledger file permissions/trust boundary at Ledger.__init__/connection, read-write migrations) and sofa-ynpsxabtg2kjkdj4 (report reader read-only contract). Neither is this item: sofa-3tze65btaa765g36 fixes write-side open at src/diwan/__init__.py:Ledger.__init__ and does not change report._ledger's arbitrary-path read; sofa-ynpsxabtg2kjkdj4 keeps arbitrary temp files and only pins mode=ro. This item asks report entry points to validate path identity against project ledger_path (src/sofa/project_config.py:ledger_path) and refuse foreign paths (src/sofa/report.py:_read_only, _ledger, recent_runs; tests/sofa/test_report_corrupt_ledger.py uses TemporaryDirectory). Shared cause (no path trust check) but different fixes/components surface.",
+        "compared": [
+          "sofa-2zaumhj7hcahfd5v",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3tze65btaa765g36",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-auonacxh7ajveprx",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-f3c7koydm3r7bfvm",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-om6mouzokbz74par",
+          "sofa-ook3rydx3kxtfjdd",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-ynpsxabtg2kjkdj4",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "problem": "Request claims report path lacks identity validation. Evidence: report._ledger and recent_runs call Path(...).is_file then _read_only mode=ro; no ledger_path check. Callers project.py report/dashboard pass ledger_path(repo). Tests create temp paths. Proposed fix would refuse arbitrary temp paths and demand resolved Ledger handle. Real problem: CLI report surface is local read-only SQLite parser, not an authorization boundary; path refusal is new capability, not defect. Priority not-worth-it.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Reporting owns read-only ledger parsing and its refusal contract. Tests and callers show the reader accepts arbitrary paths with no expected-ledger identity check. Adding refusal for foreign paths changes behaviour this project owns; question of whether trust boundary is worth enforcing belongs to classify."
+      },
+      "design": "Chosen approach: defer/leave status. Request is not worth implementing as specified; design records a rejected enhancement rather than a change. Evidence: report._ledger and recent_runs are local read-only parsers (src/sofa/report.py) called only by CLI surfaces; project.py report/dashboard pass ledger_path(repo) and dashboard_command passes ledger. No authorization boundary exists. Tests intentionally create temp ledgers: test_report_corrupt_ledger.py, test_report_ledger_shape.py, test_report_tableless_ledger.py, test_report_foreign_ledger_gate.py. Rejecting foreign paths would break the documented empty/corrupt/table-less contracts and dozens of fixtures. Alternative rejected: enforcing ledger_path(repo) identity in _ledger/recent_runs. Reason: it adds a new capability, incompatibility with tests, and no evidenced threat because SQLite mode=ro already prevents writes and callers control the path locally. If a real symlink/ownership concern exists, the existing project_config.local_file symlink guard is the prior art, but no caller accepts hostile paths. Trade-offs accepted: readers remain path-permissive; callers must pass trusted ledger paths. Risk: an operator can point at wrong file but gets read-only parsing, not write. No design_verdict key emitted; no Ask a Human needed because code and project vocabulary settle disposition (not-worth-it).",
+      "assessment": {
+        "basis": "report._ledger and recent_runs (src/sofa/report.py:281,336) open any path via _read_only (line 254); project.py report/dashboard pass ledger_path(repo). Tests create temp files (tests/sofa/test_report_corrupt_ledger.py). Path-identity refusal adds capability and changes contracts for no evidenced threat.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "not-worth-it",
+        "evidence_strength": "static-reasoning",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "performance_only": false,
+        "priority": "backlog",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert path check; readers back to path-permissive mode=ro.",
+        "scope_changes_cost": true,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Local read-only CLI parsers. No trust boundary, no current beneficiary."
+      }
     }
   },
   "master_sha256": "3cd08359b333c5dbbbfd3b71d9e4c54c814a5790eb09946523b986d5316db8be"
