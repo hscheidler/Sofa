@@ -1,21 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-6hai2dwzmqphkdtz",
-  "rev": 3,
+  "rev": 7,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fb340adae5fae2423b2c5731",
-    "expires": 1798100928.4981487
+    "token": "8cb74ce2440f16cf70200af3",
+    "expires": 1798101359.3595874
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T07:29:31Z",
+  "updated": "2026-12-24T07:38:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,11 +69,96 @@
       "disposition": "assessed",
       "evidence": "Verified at /source (rev f80fa52): src/diwan/__init__.py:Ledger.create holds runs/requests DDL (line 84); Ledger.__init__ probes sqlite_master and runs ALTER TABLE ADD COLUMN migrations for runs and recovery_ops (lines 118-182); Ledger.prior_runs at line 652 reads PRAGMA table_info(runs) and delivers/holds/recovery_ops table probes. src/sofa/report.py:_ledger (line 281) independently checks sqlite_master for 'runs' (line 266), reads PRAGMA table_info(requests) and PRAGMA table_info(runs) (lines 270-287), branches on 'state' column presence (line 297), and embeds raw SQL state literals ('state != \\'failed\\'') at lines 302-307; recent_runs (line 336) issues its own raw SELECT from runs (line 353). Duplicate schema knowledge across two modules confirmed. Tests named exist: tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py; tests/diwan/test_ledger_prior_runs.py absent (file-not-found). Intent clear: single schema/migration owner plus narrow read contracts, preserving behavior. Internal structure change, no behavior change -> refactoring. No scope question for human; missing prior_runs test path and unrun test suite are code facts the model can resolve. Tests not executed.",
       "step_runs": [
-        "1e9069d9e94043e7bada141b87949ae8"
+        "1e9069d9e94043e7bada141b87949ae8",
+        "6db14ddffba34bb1b1828c6268f9615b",
+        "e79139928ec147be9c8319040f1818ea"
       ],
-      "last_step_run": "d1c6f006152d4b5c8640d7fdb5d36d57",
+      "last_step_run": "e15e303ad84a4df1905fd02ac0f9a78e",
       "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
-      "next_step": "dedupe"
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-tk3wyyutx56dlez7 (single declarative column/migration table driving create, migration, report projection) overlaps only on the runs-column layout inside src/diwan; its scope is narrower and does not cover the report read path re-probing state/progress or recent_runs. sofa-om6mouzokbz74par covers probe cost only. No candidate names single schema owner plus narrow read contracts across diwan and sofa.report. Verified in /source: src/diwan/__init__.py:Ledger.create DDL; Ledger.__init__ ALTER loop; report() PRAGMA table_info(runs); src/sofa/report.py:_ledger sqlite_master + PRAGMA table_info(requests/runs) + raw state literal. Tests tests/diwan/test_ledger_prior_runs.py absent; test suite not run.",
+        "compared": [
+          "sofa-2aqdcpq42babpk3s",
+          "sofa-3tze65btaa765g36",
+          "sofa-auonacxh7ajveprx",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-etoynknchh6tjkwc",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-f3c7koydm3r7bfvm",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-jktxc5lglfhqiv4g",
+          "sofa-knolgbk4sir6gkew",
+          "sofa-mkiyvgcu3uv4s3vx",
+          "sofa-om6mouzokbz74par",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-tk3wyyutx56dlez7",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-vn254d6dqlqomxbb",
+          "sofa-wniapek42e3pxpgg",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.create/__init__; src/sofa/report.py:_ledger/recent_runs",
+          "sensor": "Add a schema-change test that renames a runs column or state and verify only the ledger owner and one compatibility layer require changes; run tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py, test_ledger_prior_runs.py.",
+          "expected": "Schema layout, migrations, and read projections have one owner and explicit compatibility contracts.",
+          "observed": "Schema knowledge and migration policy are duplicated in read paths outside the ledger.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Schema and migration are scattered across the ledger's own DDL/migration and raw SQL in sofa readers such as report.py. Make one ledger schema owner and expose narrow read contracts so a column/state rename or pin-shape change has a single update point. This is the core unfinished change to centralize schema in src/diwan/__init__.py rather than in sofa.report."
+        }
+      },
+      "assessment": {
+        "basis": "Verified in /source rev f80fa52 (item revision) rather than HEAD: src/diwan/__init__.py Ledger.create constructs pool/runs/requests/corrections/events DDL; Ledger.__init__ probes sqlite_master and runs ALTER TABLE ADD COLUMN for error/error_class/progress; Ledger.prior_runs/report() also issue PRAGMA table_info(runs) and sqlite_master probes for deliveries/holds/recovery_ops. src/sofa/report.py:_ledger independently does sqlite_master lookup for runs, PRAGMA table_info(requests) and table_info(runs), branches on 'state' and 'progress', and embeds raw 'state != \\'failed\\'' literals; recent_runs does its own SELECT from runs. Column-contract test tests/sofa/test_report_ledger_column_contract.py and shape tests pin report._ledger behavior; tests/diwan/test_ledger_prior_runs.py is absent. Two modules, schema-adjacent read contracts, behavior-preserving refactor -> refactoring, impact indirect. Chose medium risk because tests exist around report read degradation and diwan migration smoke paths, but the change spans two modules and the new schema-change test called for by the item does not exist yet; rejected low because low requires one file and a pinning test for the specific contract. Priority normal follows the refactoring class default: no current blocked workflow or defect is blocked by it, and the change is a worthwhile maintainability improvement, but it is not urgent. Rejected backlog: duplication is real and evidenced in current code, not speculative.",
+        "change_risk": "medium",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commits touching src/diwan/__init__.py and src/sofa/report.py; no data migration or on-disk ledger schema change is proposed, so rollback restores prior read behavior without data recovery. Residual risk: tests added for the new contract should be reverted together; dashboard mocks target report._ledger and would need restoration if the function is renamed or moved.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: weak but real. Two modules encode the same SQLite schema knowledge. DDL in src/diwan/__init__.py:Ledger.create covers runs/requests; column probes and migrations in Ledger.__init__ (error, error_class, progress ALTERs). A reader of src/sofa/report.py:_ledger must reconstruct which columns are optional and which are old-ledger branches (progress, state) from PRAGMA probing, not from the owning module.\n\nLater-work cost: moderate. Column or state changes currently touch at least 3 sites: diwan Ledger.create DDL, diwan Ledger.__init__ migration loop, report._ledger and recent_runs SQL. Each future schema change pays a grep-and-edit round over two modules. Narrow read contracts would cut this to one owner plus a compatibility mapper.\n\nDevelopment weight carried: moderate. Ledger is used by ~17 Ledger() constructions and report._ledger is mocked across tests/sofa/test_dashboard.py, test_report_corrupt_ledger.py, test_report_ledger_column_contract.py, and others; ledger file sits on the delivery path.\n\nConfusion cost: medium. report._ledger has separate branches for missing requests table, missing runs table, absent state and absent progress columns; without an explicit compatibility note, a future edit can query a column that exists only after migration. The existing tests pin degraded behavior per table.\n\nSpread: low-to-medium. Duplication is confined to two modules today; other consumers read through report._ledger.\n\nFix risk: medium. Tests pin report._ledger and recent_runs external behavior (shape/empty degradation) and diwan create paths, but no test exists for tests/diwan/test_ledger_prior_runs.py; refactoring without a failing test relies on existing suite."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Schema layout, migrations, and read projections have one owner and explicit compatibility contracts.\",\"location\":\"src/diwan/__init__.py:Ledger.create/__init__; src/sofa/report.py:_ledger/recent_runs\",\"observed\":\"Schema knowledge and migration policy are duplicated in read paths outside the ledger.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Schema and migration are scattered across the ledger's own DDL/migration and raw SQL in sofa readers such as report.py. Make one ledger schema owner and expose narrow read contracts so a column/state rename or pin-shape change has a single update point. This is the core unfinished change to centralize schema in src/diwan/__init__.py rather than in sofa.report.\",\"sensor\":\"Add a schema-change test that renames a runs column or state and verify only the ledger owner and one compatibility layer require changes; run tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py, test_ledger_prior_runs.py.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a schema-change test that renames a runs column or state and verify only the ledger owner and one compatibility layer require changes; run tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py, test_ledger_prior_runs.py.",
+          "expected": "Schema layout, migrations, and read projections have one owner and explicit compatibility contracts. (observed: Schema knowledge and migration policy are duplicated in read paths outside the ledger.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Consolidate schema layout and migrations of ledger tables into one owner",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component ledger \u00b7 class level\nLocation: src/diwan/__init__.py:Ledger.create/__init__; src/sofa/report.py:_ledger/recent_runs\nObserved: Schema knowledge and migration policy are duplicated in read paths outside the ledger.\nExpected: Schema layout, migrations, and read projections have one owner and explicit compatibility contracts.\nEvidence: Ledger.create builds runs/requests DDL; Ledger.__init__ probes columns and runs ALTER migrations; Ledger.prior_runs uses PRIOR_RUNS_QUERY state literals. sofa.report._ledger independently checks sqlite_master and PRAGMA table_info. Tests assert both ledger and report shapes (tests/diwan/test_ledger_prior_runs.py, tests/sofa/test_report_ledger_shape.py).\nImpact: high \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Add a schema-change test that renames a runs column or state and verify only the ledger owner and one compatibility layer require changes; run tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py, test_ledger_prior_runs.py.\nAffected paths: src/diwan/__init__.py, src/sofa/report.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nSchema and migration are scattered across the ledger's own DDL/migration and raw SQL in sofa readers such as report.py. Make one ledger schema owner and expose narrow read contracts so a column/state rename or pin-shape change has a single update point. This is the core unfinished change to centralize schema in src/diwan/__init__.py rather than in sofa.report.\nFinding key: ledger-schema-owner\n\nPinned intake evidence: {\"expected\":\"Schema layout, migrations, and read projections have one owner and explicit compatibility contracts.\",\"location\":\"src/diwan/__init__.py:Ledger.create/__init__; src/sofa/report.py:_ledger/recent_runs\",\"observed\":\"Schema knowledge and migration policy are duplicated in read paths outside the ledger.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Schema and migration are scattered across the ledger's own DDL/migration and raw SQL in sofa readers such as report.py. Make one ledger schema owner and expose narrow read contracts so a column/state rename or pin-shape change has a single update point. This is the core unfinished change to centralize schema in src/diwan/__init__.py rather than in sofa.report.\",\"sensor\":\"Add a schema-change test that renames a runs column or state and verify only the ledger owner and one compatibility layer require changes; run tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py, test_ledger_prior_runs.py.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-bb83cd318fed53486d70b5fcab5c0ce3"
+      ]
     }
   },
   "master_sha256": "4acd21c08c5af1caf44312b3426bf2d8f88f6e355ecb68fa8a2d0f0d2296da8b"

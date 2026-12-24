@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ywliiobku3tsqgaz",
-  "rev": 2,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T07:16:49Z",
-  "closed": null,
+  "updated": "2026-12-24T07:52:09Z",
+  "closed": {
+    "at": "2026-12-24T07:52:09Z",
+    "reason": "Duplicate of sofa-fnbefjmdixdsz6c2: Candidate sofa-fnbefjmdixdsz6c2 (open) names same component src/diwan/__init__.py, same root problem: run/request state re-encoded as inline SQL string literals. Candidate evidence lists same sites: state NOT IN ('done','failed','cancelled') at CONCURRENCY_INDEXES, Ledger.admit, Ledger.resume, Ledger.clear_unreconciled_pause; state='reserved' guards in cancel, begin_request, defer_local_attempt, retire_local_attempt, complete; state='publishing' in complete, published, abandon. Verified in source: grep shows state literals at src/diwan/__init__.py:76,78,230,283,325,338,365,465,551,555,622. Same expected fix: module-level state constants plus terminal/active predicate helper. One refactor resolves both. Wording differs slightly (readability vs api-contract review), root problem and component identical. Other candidates rejected: sofa-wyt527ma7b4qywsm pause token only; sofa-6lqlbv23pr6fhqsh and sofa-363v4ufknlkosn4p pause-clearing dedupe; sofa-tnyzy7iqn23zuqcy and sofa-r445kjzvrxhut5p2 period-spend SQL duplication; sofa-zedvkaez6qp2t7jq json_extract input validation; sofa-f545mk3o7kinpbex documentation; sofa-2ht2c5dnx4uukbde pin JSON parsing; sofa-car7a4jgq4lwallw raw row readers; sofa-nexezlhdk75wqi7f runner raw SQL (closed). All related but different required fixes."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -61,8 +64,37 @@
       },
       "duplicate_sources": {
         "sofa-6nc633ly4lzzibej": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger state literals and cancel/abandon/defer_local_attempt/retire_local_attempt\nObserved: State vocabulary and terminal updates are duplicated across methods as raw string literals with no single owner.\nExpected: State names and terminal transition rules are defined once and all call sites use that definition, so a state rename or transition change is checked by one edit.\nEvidence: `state NOT IN ('done','failed','cancelled')` appears in CONCURRENCY_INDEXES (twice), admit, resume and clear_unreconciled_pause; `state='reserved'` guards appear in cancel, begin_request, defer_local_attempt, retire_local_attempt and complete; cancel/abandon/defer_local_attempt/retire_local_attempt each write `UPDATE runs SET state='failed', report=?, error=COALESCE(?,error), error_class=COALESCE(?,error_class) WHERE id=?` and emit a failed/interrupted event.\nSuggested change: Introduce module constants for run/request states, use parameterized predicates, and factor a shared _retire_run(db, run_id, state, reason, error, error_class) helper used by cancel, abandon, defer_local_attempt and retire_local_attempt.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: A source check that the state literal set appears only in one module/constant block, plus tests asserting every terminal path emits the expected state and event.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nRun and request state vocabularies are re-encoded as SQL string literals in every method, and several run-retirement paths repeat the same terminal UPDATE and event emission. Adding or renaming a state requires editing all dispatch points in lockstep, and a missed site silently creates an invariant hole. Define named constants or a transition table and a shared retirement helper.\nFinding key: ledger-state-literals"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/diwan/__init__.py: state literals repeated across ~12 methods. CONCURRENCY_INDEXES lines 76,78 embed state NOT IN ('done','failed','cancelled'); same clause at lines 230,283,325. Singleton guards state='reserved' at 338,365,465; publishing at 356,551,555,545; writes to failed at 337,358,431; requests states pending/settled/not-sent/interrupted at 499,506,530,420. No module-level state constants present. Internal structure-only change, behavior preserved, so refactoring. Claimed tests/diwan/test_ledger_prior_runs.py absent at this revision; tests/sofa/test_ledger_wedge_sweep.py exists. No genuine scope question; single-owner vocabulary is clear internal design choice.",
+      "step_runs": [
+        "b292a1bce7fd4834a635e8c812ab807e",
+        "189ada5e61e847f1a0c6eab8a0b51ac3"
+      ],
+      "last_step_run": "c8457f29ede944778a83aab217428bfa",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-fnbefjmdixdsz6c2 (open) names same component src/diwan/__init__.py, same root problem: run/request state re-encoded as inline SQL string literals. Candidate evidence lists same sites: state NOT IN ('done','failed','cancelled') at CONCURRENCY_INDEXES, Ledger.admit, Ledger.resume, Ledger.clear_unreconciled_pause; state='reserved' guards in cancel, begin_request, defer_local_attempt, retire_local_attempt, complete; state='publishing' in complete, published, abandon. Verified in source: grep shows state literals at src/diwan/__init__.py:76,78,230,283,325,338,365,465,551,555,622. Same expected fix: module-level state constants plus terminal/active predicate helper. One refactor resolves both. Wording differs slightly (readability vs api-contract review), root problem and component identical. Other candidates rejected: sofa-wyt527ma7b4qywsm pause token only; sofa-6lqlbv23pr6fhqsh and sofa-363v4ufknlkosn4p pause-clearing dedupe; sofa-tnyzy7iqn23zuqcy and sofa-r445kjzvrxhut5p2 period-spend SQL duplication; sofa-zedvkaez6qp2t7jq json_extract input validation; sofa-f545mk3o7kinpbex documentation; sofa-2ht2c5dnx4uukbde pin JSON parsing; sofa-car7a4jgq4lwallw raw row readers; sofa-nexezlhdk75wqi7f runner raw SQL (closed). All related but different required fixes.",
+        "compared": [
+          "sofa-23mxzdtcvzx5ffzu",
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-363v4ufknlkosn4p",
+          "sofa-6lqlbv23pr6fhqsh",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2",
+          "sofa-fnbefjmdixdsz6c2",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-zedvkaez6qp2t7jq"
+        ]
+      },
+      "duplicate_of": "sofa-fnbefjmdixdsz6c2"
     }
   },
-  "master_sha256": "3f9cbee279c840a9e93d9d8708368eae380f727b0d7ac6d84510ea570a69e808"
+  "master_sha256": "175eacaf2e6d1d41ec6dbf5be816781ec84dbc53ca9695c56247deb6af6e5974"
 }
