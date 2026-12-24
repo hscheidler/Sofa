@@ -8,6 +8,7 @@ carries one done criterion:
 - C2 test_healthy_store_reports_clean
 - C3 test_missing_digest_named
 - C4 (render half) test_render_shows_the_trusted_record_digests_section
+- C5 test_report_cli_plain_and_json_show_mismatch
 
 Contract pinned: a record carrying metadata.sofa.source is trusted; its
 entry_sha256 must equal sha256 of the stored body; build() names a drifted
@@ -23,6 +24,10 @@ this file.
 """
 
 import hashlib
+import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -123,6 +128,45 @@ class TrustedDigestRenderTests(unittest.TestCase):
         self.assertIn("sofa-digest-render", text)
         self.assertIn(wrong, text)
         self.assertIn(_sha(body), text)
+
+
+class TrustedDigestCliTests(unittest.TestCase):
+    """C5: the report CLI names one drifted record, plain and JSON."""
+
+    def test_report_cli_plain_and_json_show_mismatch(self):
+        body = "a trusted body the CLI guard can name"
+        revision = "0" * 40
+        wrong = "b" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve()
+            env = {k: v for k, v in os.environ.items()
+                   if not k.startswith(("GIT_", "BD_", "BEADS_"))}
+            subprocess.run(["git", "init", "--quiet"], cwd=repo, env=env,
+                           check=True, capture_output=True, text=True, timeout=60)
+            store = Store(repo)
+            saved = store.create(title="Trusted CLI", description=body, issue_type="chore",
+                                 metadata={"sofa": _trusted_sofa(body, revision)})
+            store.update(saved["id"],
+                         metadata={"sofa": _trusted_sofa(body, revision, digest=wrong)})
+            stored = store.issue(saved["id"])
+            computed = _sha(stored["description"])
+            self.assertNotEqual(wrong, computed)
+            env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2] / "src")
+            plain = subprocess.run(
+                [sys.executable, "-m", "sofa.project", "report", str(repo)],
+                capture_output=True, text=True, env=env, check=False, timeout=60)
+            as_json = subprocess.run(
+                [sys.executable, "-m", "sofa.project", "report", str(repo), "--json"],
+                capture_output=True, text=True, env=env, check=False, timeout=60)
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertEqual(as_json.returncode, 0, as_json.stderr)
+        self.assertIn(saved["id"], plain.stdout)
+        self.assertIn(wrong, plain.stdout)
+        self.assertIn(computed, plain.stdout)
+        payload = json.loads(as_json.stdout)
+        rows = [row for row in payload["source_audit"]["mismatches"]
+                if row.get("id") == saved["id"]]
+        self.assertEqual(len(rows), 1)
 
 
 if __name__ == "__main__":
