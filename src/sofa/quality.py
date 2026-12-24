@@ -806,6 +806,37 @@ def discover_components(repo, *, model_call=None, refresh=False, progress=None):
                                  progress=progress)
 
 
+def _escape_json_controls(text):
+    """Escape literal control characters inside JSON strings so one malformed field is not fatal."""
+    out = []
+    in_string = False
+    escaped = False
+    named = {"\n": "\\n", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f"}
+    for ch in text:
+        if in_string:
+            if escaped:
+                out.append(ch)
+                escaped = False
+            elif ch == "\\":
+                out.append(ch)
+                escaped = True
+            elif ch == '"':
+                out.append(ch)
+                in_string = False
+            elif ord(ch) < 0x20:
+                out.append(named.get(ch, "\\u%04x" % ord(ch)))
+            else:
+                out.append(ch)
+        elif ch == '"':
+            in_string = True
+            out.append(ch)
+        elif ord(ch) < 0x20 and ch not in " \t\r\n":
+            continue
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def _parse_model_json(raw, what="model response"):
     if isinstance(raw, dict):
         return raw
@@ -817,8 +848,11 @@ def _parse_model_json(raw, what="model response"):
         text = fenced.group(1).strip()
     try:
         value = json.loads(text)
-    except ValueError as exc:
-        raise QualityError(f"{what} did not return valid JSON: {exc}") from exc
+    except ValueError as strict_exc:
+        try:
+            value = json.loads(_escape_json_controls(text))
+        except ValueError:
+            raise QualityError(f"{what} did not return valid JSON: {strict_exc}") from strict_exc
     if not isinstance(value, dict):
         raise QualityError(f"{what} must return a JSON object")
     return value
@@ -842,34 +876,42 @@ def default_model_call(repo):
         if not isinstance(alias, str) or not alias or not isinstance(base, str) or not base:
             raise QualityError("operator model binding names no usable model or gateway base")
         messages = [{"role": "user", "content": prompt}]
-        payload = {
-            "model": alias,
-            "messages": messages,
-            "stream": False,
-            "max_tokens": int(op.get("output") or 16384),
-        }
         from . import gateway_optimizer
-        extra_body = gateway_optimizer.request_extra_body(
-            alias, gateway_optimizer.current(repo), messages)
-        if extra_body is not None:
-            payload["extra_body"] = extra_body
-        if op.get("json_mode"):
-            payload["response_format"] = {"type": "json_object"}
         url = base.rstrip("/") + "/chat/completions"
         headers = op.get("gateway_headers") or {}
         timeout = int(op.get("timeout") or 300)
-        try:
-            data, _ = local_json(url, headers, payload, timeout)
-        except HTTPError as exc:
-            if exc.code not in (400, 422) or "response_format" not in payload:
-                raise QualityError(f"model call failed: HTTP {exc.code}") from exc
-            payload.pop("response_format", None)
-            data, _ = local_json(url, headers, payload, timeout)
-        try:
-            content = data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError) as exc:
-            raise QualityError("model response has no assistant content") from exc
-        return _parse_model_json(content, "quality model")
+        for attempt in range(2):
+            payload = {
+                "model": alias,
+                "messages": messages,
+                "stream": False,
+                "max_tokens": int(op.get("output") or 16384),
+            }
+            extra_body = gateway_optimizer.request_extra_body(
+                alias, gateway_optimizer.current(repo), messages)
+            if extra_body is not None:
+                payload["extra_body"] = extra_body
+            if op.get("json_mode"):
+                payload["response_format"] = {"type": "json_object"}
+            try:
+                data, _ = local_json(url, headers, payload, timeout)
+            except HTTPError as exc:
+                if exc.code not in (400, 422) or "response_format" not in payload:
+                    raise QualityError(f"model call failed: HTTP {exc.code}") from exc
+                payload.pop("response_format", None)
+                data, _ = local_json(url, headers, payload, timeout)
+            try:
+                content = data["choices"][0]["message"]["content"]
+            except (KeyError, IndexError, TypeError) as exc:
+                raise QualityError("model response has no assistant content") from exc
+            try:
+                return _parse_model_json(content, "quality model")
+            except QualityError as exc:
+                if attempt:
+                    raise
+                messages = [*messages, {"role": "assistant", "content": str(content)},
+                            {"role": "user", "content": "Your previous reply was not valid JSON: "
+                             + str(exc) + ". Restate the whole answer as one valid JSON object."}]
 
     return call
 
