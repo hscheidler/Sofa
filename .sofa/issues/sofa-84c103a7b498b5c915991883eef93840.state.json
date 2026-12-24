@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "sofa-84c103a7b498b5c915991883eef93840",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-84c103a7b498b5c915991883eef93840",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-23T23:23:44Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "d8034a8395504b7c99d76b7f0280c62f",
+      "parent": "sofa-w2rahmcjiwvzj3zr",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Partial scan failures currently exit 0 and are only visible as stdout text. Confirmed by source: src/sofa/quality_scan.py:main does scan_project(Path(root), progress=progress); return 0, discarding snapshot. src/sofa/quality.py:scan_project returns snapshot with scan['errors']; render_report prints 'Scan errors/partial slices: {len(errors)}'. src/sofa/project.py quality_action=='scan' calls quality_module.scan_project and returns 0. Consumer: src/sofa/project_planner.py:quality_scan_command emits quality_scan.py --scan; src/sofa/controller.py line 1929 sets failure = f'Sofa step {name} exited {rc}' if rc else None, so rc 0 means success and partial failures cannot trigger retry/alert. Existing test at tests/sofa/test_quality.py line 183 (in QualityTests) test_slice_failure_marks_component_provisional_not_clean expects normal return with snapshot['scan']['errors'] and beta status provisional; QualityCliTests line 424 test_cli_scan_and_report_run_on_demand only covers clean scan. Design comment says failed slice is 'partial coverage, never a lost scan'; docs/design/process-definition.md says monthly-heatmap 'closes successfully without filing work issues'. So adding nonzero exit/partial-result flag is a requested behavior change (enhancement), not a defect; work-item class 'refactoring' is rejected because observable CLI/controller behavior changes. Likelihood: every partial slice failure currently exits 0 (always). Impact: workflow consumers cannot detect partial scans (degraded, with workaround: parse stdout/report or inspect snapshot). Severity: primary use case degraded but workaround exists, occurs regularly -> major (not critical: no data loss and workaround exists). Risk: change spans src/sofa/quality.py (outcome helper), src/sofa/quality_scan.py, src/sofa/project.py, tests/sofa/test_quality.py; internal behavior correction in one component with tests pinning part; no public API break if scan_project contract preserved; readily reversible by revert. Cost: M (one component, extend tests, no API change). Priority: normal \u2014 useful improvement to supported workflow, no currently blocked primary workflow; small risk.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "always",
+        "measurement": "Runner evidence value_threshold: median_cost_usd 0.029595, median_requests 18, median_runs 8, sample_items 1269, window_seconds 2592000. Estimated work M band (one component, 4 touchpoints, tests extended) fits above this small overhead floor; benefit is correctness of failure signaling, not a speedup, so performance_only=false.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit that adds outcome/exit mapping in src/sofa/quality.py, src/sofa/quality_scan.py, src/sofa/project.py, tests/sofa/test_quality.py. No on-disk data format change; scan snapshot JSON schema may gain a scan.outcome field which older readers ignore (src/sofa/quality.py render_report reads scan.get('scan',{}).get('errors')), so revert restores prior behavior without migration.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "high"
+      },
+      "pool": "chufu",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project.py build_parser quality_scan arguments and quality_action == \"scan\" branch; src/sofa/quality.py scan_project; tests/sofa/test_quality.py QualityCliTests",
+          "check": "Add CLI test invoking `sofa.project.main()` with mocked sys.argv `[\"sofa\", \"quality\", \"scan\", str(repo), \"--json\"]` and a failing model_call for beta; redirect stdout/stderr; parse JSON.",
+          "expected": "Before change: returns 0. After change: returns 1; stdout remains valid JSON snapshot containing scan errors/outcome partial; stderr has error summary. Test exits 0.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project.py quality scan branch; src/sofa/quality.py scan_project; tests/sofa/test_quality.py QualityCliTests",
+          "check": "Add CLI test invoking `sofa.project.main()` with `[\"sofa\", \"quality\", \"scan\", str(repo), \"--allow-partial\"]` and failing model_call.",
+          "expected": "Returns 0 and prints latest report; partial outcome still recorded in snapshot. Test exits 0.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_quality.py QualityCliTests.test_cli_scan_and_report_run_on_demand; QualityScanTests.test_scan_project_reports_progress_messages",
+          "check": "Run existing `QualityCliTests.test_cli_scan_and_report_run_on_demand` and `QualityScanTests.test_scan_project_reports_progress_messages` in tests/sofa/test_quality.py.",
+          "expected": "Both pass: clean scan returns 0, progress text still includes `quality scan: found 2 components`, `scanning for smell architecture`, `scanning for smell implementation`, `component alpha`, `scoring 2 components`, `quality scan complete: 2 components`, and scan status cleared.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_quality.py; config/process/process.sofa.yaml project_checks.sofa",
+          "check": "Run `env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_quality -q`; also run full suite `env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+          "expected": "Both exit 0, zero failures/errors. Baseline for module before change: Ran 20 tests, OK (not a pass target; count drifts).",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa; pyproject.toml [tool.ruff], [tool.mypy]",
+          "check": "Run `python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan` in /source.",
+          "expected": "Both exit 0 with no new diagnostic.",
+          "id": "C9",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-w2rahmcjiwvzj3zr",
+          "parent-child"
+        ],
+        [
+          "sofa-0d669428c2bc5e4b7e4d00430e34c0f6",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/project.py build_parser quality_scan",
+        "src/sofa/project.py quality_action == \"scan\" branch",
+        "src/sofa/quality.py scan_outcome",
+        "tests/sofa/test_quality.py QualityCliTests"
+      ],
+      "next_step": "worktree",
+      "released_by": "d8034a8395504b7c99d76b7f0280c62f",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Add CLI test invoking `sofa.project.main()` with mocked sys.argv `[\"sofa\", \"quality\", \"scan\", str(repo), \"--json\"]` and a failing model_call for beta; redirect stdout/stderr; parse JSON. -> Before change: returns 0. After change: returns 1; stdout remains valid JSON snapshot containing scan errors/outcome partial; stderr has error summary. Test exits 0.\nAdd CLI test invoking `sofa.project.main()` with `[\"sofa\", \"quality\", \"scan\", str(repo), \"--allow-partial\"]` and failing model_call. -> Returns 0 and prints latest report; partial outcome still recorded in snapshot. Test exits 0.\nRun existing `QualityCliTests.test_cli_scan_and_report_run_on_demand` and `QualityScanTests.test_scan_project_reports_progress_messages` in tests/sofa/test_quality.py. -> Both pass: clean scan returns 0, progress text still includes `quality scan: found 2 components`, `scanning for smell architecture`, `scanning for smell implementation`, `component alpha`, `scoring 2 components`, `quality scan complete: 2 components`, and scan status cleared.\nRun `env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_quality -q`; also run full suite `env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`. -> Both exit 0, zero failures/errors. Baseline for module before change: Ran 20 tests, OK (not a pass target; count drifts).\nRun `python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan` in /source. -> Both exit 0 with no new diagnostic.",
+  "master_sha256": "1edf7795f3e600bc3e026c2e2381988ec9a85661237877a0935328d42f8afabd"
+}

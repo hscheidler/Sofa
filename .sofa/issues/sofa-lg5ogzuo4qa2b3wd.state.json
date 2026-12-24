@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "sofa-lg5ogzuo4qa2b3wd",
+  "rev": 10,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T07:26:49Z",
+  "closed": {
+    "at": "2026-12-24T06:39:02Z",
+    "reason": "Duplicate of sofa-b43ifo2fyvdn4tpf: Item bundles three refactors: runs column layout (CREATE/migration/report projection), state/pause vocabulary literals, period-spend SQL. Candidate sofa-b43ifo2fyvdn4tpf covers exact same runs column duplication in same component (src/diwan/__init__.py Ledger.create/__init__/report, same suggested RUNS_COLUMNS). Candidate sofa-fnbefjmdixdsz6c2 covers exact same state literals + pause token in same methods, same approach (module constants). Item is their union plus period-spend copies, which each have their own many candidates (sofa-tnyzy7iqn23zuqcy, sofa-pkqbd34nlvqoij2d, sofa-7joybumrrjkvdkor, sofa-yjahexhmv5otnzd4). Verified at f80fa52: state NOT IN at lines 76,78,230,283,325; COALESCE(SUM(cost) at 231,639,650; pause token at 279,300,334,343,440; CREATE runs at 92-96; PRAGMA table_info(runs) at 652. Root problem and fix are the same ledger-schema-state-drift umbrella; no separate work remains if the singular column item absorbs this."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3385ce9fb6e4f963d4ab0cd5c50ed612e1b322c7ce70fa22a193894e47e54813"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / CONCURRENCY_INDEXES / report",
+        "finding_key": "ledger-schema-state-drift"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / CONCURRENCY_INDEXES / report",
+        "finding_key": "ledger-schema-state-drift",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Column lists, run/request state literals and the period-spend definition are hard-coded SQL fragments scattered across methods and the module-level report reader.",
+        "expected": "One definition each: a column/DDL declaration list used by both create() and __init__ migration and by report projection, named state constants used in every guard, and one period-spend query helper reused by admit/remaining/report.",
+        "evidence": "Smells recorded: 'shotgun surgery' \u2014 runs layout encoded three times: `CREATE TABLE runs(...)` in create(), migration loop `for column, kind in ((\"error\",\"TEXT\"),(\"error_class\",\"TEXT\"),(\"progress\",\"INTEGER\"))` in __init__, and report()'s `columns = {row[\"name\"] for row in db.execute(\"PRAGMA table_info(runs)\")}` with `detail += [name if name in columns else \"NULL AS \" + name for name in (\"error\",\"error_class\")]`; 'repeated switch' \u2014 `state NOT IN ('done','failed','cancelled')` appears in CONCURRENCY_INDEXES (two statements), admit, resume and clear_unreconciled_pause, `state='reserved'` guards in cancel/begin_request/defer_local_attempt/retire_local_attempt/complete, `state='publishing'` in complete/published/abandon; 'shotgun surgery' \u2014 `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears identically in admit, remaining and report; `'unreconciled provider request'` is a bare string token compared/written across cancel, clear_unreconciled_pause, clear_reconciled_pause and retire_local_attempt.",
+        "sensor": "Add/extend a unit test that adds a runs column (as tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table does for requests) and asserts report() projects it without editing more than one definition; grep check that the period-spend SQL and 'unreconciled provider request' each appear once.",
+        "suggested_change": "Introduce module-level constants for run/request states and pause tokens, a single RUNS_COLUMNS/REQUESTS_COLUMNS declaration from which DDL, migration ALTERs and report column projection are generated, and a `_period_spend(db, period)` helper used by admit, remaining and report.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_reported_cost.py",
+          "tests/sofa/test_report_ledger_column_contract.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / CONCURRENCY_INDEXES / report",
+        "expected": "One definition each: a column/DDL declaration list used by both create() and __init__ migration and by report projection, named state constants used in every guard, and one period-spend query helper reused by admit/remaining/report.",
+        "observed": "Column lists, run/request state literals and the period-spend definition are hard-coded SQL fragments scattered across methods and the module-level report reader.",
+        "command": "Add/extend a unit test that adds a runs column (as tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table does for requests) and asserts report() projects it without editing more than one definition; grep check that the period-spend SQL and 'unreconciled provider request' each appear once.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The runs/requests layout, the terminal-state literal set and the period-spend SQL are each re-encoded in several places inside src/diwan/__init__.py. Adding or renaming a state or column requires lockstep edits in DDL, migration tuple, state guards, concurrency indexes and report projections, and mismatched edits surface as silent wrong reports rather than a failing test."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/diwan/__init__.py at f80fa52. Duplication is real: terminal-state literal set \"state NOT IN ('done','failed','cancelled')\" appears in CONCURRENCY_INDEXES (lines 76, 78), admit (230), clear_unreconciled_pause (283), resume (325). Period-spend SQL \"SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?\" is written identically in admit (231-232), remaining (639-640), report (650-651). Pause token \"unreconciled provider request\" is hard-coded in clear_unreconciled_pause (279), clear_reconciled_pause (300), cancel (334, 343), retire_local_attempt (440); outside diwan it is also \"RECONCILED_PAUSE\" in src/sofa/controller.py:186 and in src/sofa/failure.py:73. Runs layout is encoded three times: CREATE TABLE runs in Ledger.create (93-96), migration tuple ((\"error\",\"TEXT\"),(\"error_class\",\"TEXT\"),(\"progress\",\"INTEGER\")) in Ledger.__init__ (124), and report()'s PRAGMA table_info(runs) projection (652-654). State guards on 'reserved'/'publishing' are at lines 250, 337-338, 358, 365, 431, 465, 551, 555. This is internal structure with no behavior change requested, so refactoring. Note: the item's cited test tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table does not exist at this revision (only tests/diwan/__init__.py and tests/diwan/test_ledger_max_input_units.py); tests/sofa/test_report_ledger_column_contract.py exists but tests sofa.report._ledger, not diwan.report. That is a stale test reference, not a scope question. I did not run the test suite; the check (migration/column projection test and grep counts) remains to be written.",
+      "step_runs": [
+        "3d4828a15f3f44759cfe036359bb6e0d",
+        "0974b99db97844f4b66fc499b60b6817"
+      ],
+      "last_step_run": "75dfb158c92a47638afd4fba797b1210",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Item bundles three refactors: runs column layout (CREATE/migration/report projection), state/pause vocabulary literals, period-spend SQL. Candidate sofa-b43ifo2fyvdn4tpf covers exact same runs column duplication in same component (src/diwan/__init__.py Ledger.create/__init__/report, same suggested RUNS_COLUMNS). Candidate sofa-fnbefjmdixdsz6c2 covers exact same state literals + pause token in same methods, same approach (module constants). Item is their union plus period-spend copies, which each have their own many candidates (sofa-tnyzy7iqn23zuqcy, sofa-pkqbd34nlvqoij2d, sofa-7joybumrrjkvdkor, sofa-yjahexhmv5otnzd4). Verified at f80fa52: state NOT IN at lines 76,78,230,283,325; COALESCE(SUM(cost) at 231,639,650; pause token at 279,300,334,343,440; CREATE runs at 92-96; PRAGMA table_info(runs) at 652. Root problem and fix are the same ledger-schema-state-drift umbrella; no separate work remains if the singular column item absorbs this.",
+        "compared": [
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-6nc633ly4lzzibej",
+          "sofa-7joybumrrjkvdkor",
+          "sofa-b43ifo2fyvdn4tpf",
+          "sofa-csyy6ncqgnxrc5ry",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-fnbefjmdixdsz6c2",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-jktxc5lglfhqiv4g",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-pkqbd34nlvqoij2d",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-tk3wyyutx56dlez7",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-yjahexhmv5otnzd4",
+          "sofa-ywliiobku3tsqgaz",
+          "sofa-zqjmf4n6bugclg6a"
+        ]
+      },
+      "duplicate_of": "sofa-tk3wyyutx56dlez7"
+    }
+  },
+  "master_sha256": "5fc0014fc6c0e12cc25d696006fe4ebd1d0a91067020d815a051b37df4b39021"
+}

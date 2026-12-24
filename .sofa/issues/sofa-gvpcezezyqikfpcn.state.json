@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "sofa-gvpcezezyqikfpcn",
+  "rev": 10,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T09:17:58Z",
+  "closed": {
+    "at": "2026-12-24T06:30:45Z",
+    "reason": "Duplicate of sofa-2aqdcpq42babpk3s: Compared item report-test-fixture-duplication with candidate sofa-2aqdcpq42babpk3s (open, ledger, 'Consolidate the duplicated ledger fixture and stub stores across report tests'). Same root: duplicated runs/requests DDL plus stub store across report tests. Candidate location tests/sofa/test_report_foreign_ledger_gate.py:_Store matches item location exactly. Candidate evidence names the same files and same copies: _Store in tests/sofa/test_report_foreign_ledger_gate.py and tests/sofa/test_report_ledger_shape_surface.py, _FakeStore duplicated inside two shape-surface methods, RUNS_DDL in tests/sofa/test_report_ledger_column_contract.py, _seed in tests/sofa/test_report_ledger_shape.py. Verified at HEAD f80fa52c: grep showed class _Store at tests/sofa/test_report_foreign_ledger_gate.py and class _FakeStore twice in tests/sofa/test_report_ledger_shape_surface.py; list/ready/health variants confirmed. Candidate expected ('One shared fixture module provides a runs-only ledger builder and a minimal stub store') equals item expected; same fix resolves both. Candidate has extra scope: duplicated empty-shape assertions across three modules; merge that into original. Candidate sofa-csyy6ncqgnxrc5ry and sofa-jktxc5lglfhqiv4g cover same DDL duplication but larger redesigns (build via real Ledger.create; document contract) - related, not duplicates of this narrow extraction item."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "76f4fc5cbb103aeb54b568e0bb4199627679fdf6e58797f7b15530903fefa9c6"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py:_Store; tests/sofa/test_report_ledger_shape_surface.py:_Store; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:_seed",
+        "finding_key": "report-test-fixture-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py:_Store; tests/sofa/test_report_ledger_shape_surface.py:_Store; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:_seed",
+        "finding_key": "report-test-fixture-duplication",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The runs-only ledger fixture and the stub store are copied into four test modules with slight variations (e.g. `list() -> []` vs `list(**kwargs) -> []`).",
+        "expected": "One shared test helper module providing the runs-only/well-formed ledger factory and a minimal stub Store, imported by the four report test modules.",
+        "evidence": "Four independent runs-table DDL definitions appear across the four files; `_Store` and `_FakeStore` stubs with `list()`/`ready()`/`health()` are declared in test_report_foreign_ledger_gate.py and test_report_ledger_shape_surface.py, and `_FakeStore` is re-declared verbatim inside two methods of the shape-surface file.",
+        "sensor": "Refactor then run `python -m unittest discover -s tests/sofa -p 'test_report_*.py'`; assert no duplicate CREATE TABLE runs DDL remains across those files.",
+        "suggested_change": "Create a shared tests/sofa/ledger_fixtures.py exposing `runs_only_ledger(tmpdir)`, `well_formed_ledger(tmpdir)` and a `StubStore` class (list/ready/health), then have the four report test modules import and reuse them.",
+        "affected_paths": [
+          "tests/sofa/test_report_foreign_ledger_gate.py",
+          "tests/sofa/test_report_ledger_shape_surface.py",
+          "tests/sofa/test_report_ledger_column_contract.py",
+          "tests/sofa/test_report_ledger_shape.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py:_Store; tests/sofa/test_report_ledger_shape_surface.py:_Store; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:_seed",
+        "expected": "One shared test helper module providing the runs-only/well-formed ledger factory and a minimal stub Store, imported by the four report test modules.",
+        "observed": "The runs-only ledger fixture and the stub store are copied into four test modules with slight variations (e.g. `list() -> []` vs `list(**kwargs) -> []`).",
+        "command": "Refactor then run `python -m unittest discover -s tests/sofa -p 'test_report_*.py'`; assert no duplicate CREATE TABLE runs DDL remains across those files.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The runs/requests DDL and the create-connect-commit-close fixture dance are re-implemented in four report test modules: `test_report_foreign_ledger_gate.py` inlines `CREATE TABLE runs (id,item,step,state,timestamp,error,error_class)`, `test_report_ledger_column_contract.py` defines RUNS_DDL/RUNS_COLUMNS plus `_ledger_file`/`_runs_only_ledger`, `test_report_ledger_shape.py` defines `_seed(path, statements)` with the same two CREATE TABLE statements, and `test_report_ledger_shape_surface.py` inlines a fourth runs-table DDL in setUp. Each stub `_Store` class is also near-identical across the modules and duplicated verbatim inside two methods. This quadruples maintenance of the fixture contract that the report reader depends on and lets one module's fixture drift from the others while all still claim to test the same ledger shape."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at HEAD f80fa52c. Duplication confirmed. `tests/sofa/test_report_foreign_ledger_gate.py:17` declares `class _Store` with `list(**kwargs)`/`ready(**kwargs)`; `tests/sofa/test_report_ledger_shape_surface.py:26` declares `class _Store` with `list()` only, and re-declares `class _FakeStore` (ready/health/list) verbatim at lines 59 and 99 inside two test methods. `tests/sofa/test_report_ledger_column_contract.py:27` defines `RUNS_DDL`, `RUNS_COLUMNS`, `_ledger_file`, `_runs_only_ledger`, `_well_formed_ledger`; `tests/sofa/test_report_ledger_shape.py:19` defines `_seed(path, statements)`; two separate `CREATE TABLE runs` DDL strings live in the foreign-ledger gate file and the shape-surface setUp (line 44). `grep -n \"CREATE TABLE\" tests/sofa/test_report_*.py` returned 7 CREATE TABLE runs matches (foreign gate:32, column contract:27, shape:57, shape surface:44, plus missing_requests_table:22, protection:58, render_parity:43) \u2014 the item's four cited files plus a fifth near-duplicate `tests/sofa/test_report_missing_requests_table.py:22-44` with its own `RUNS_DDL`, `RUN_COLUMNS` and `_runs_only_ledger(directory)` that the item and suggested helper `runs_only_ledger(tmpdir)` did not mention. `tests/sofa/` already hosts shared non-test helper modules (`tests/sofa/planning_conformance.py`, `step_conformance.py`, etc.) imported as `from tests.sofa...`, so a shared fixture module `tests/sofa/ledger_fixtures.py` fits the existing layout. Stub shapes differ semantically: the foreign gate and shape-surface `_Store` omit `health()`, while the inline `_FakeStore` adds `ready()`; report.build calls in shape-surface require `ready`/`health`, so one unified `StubStore` must keep both (`list/ready/health`) or callers must not break. No guard test pins the DDL strings (grep for `test_report_ledger`/`test_report_missing_requests` in tests/ and src/ found no referencing guard). Not run: the check command `python -m unittest discover -s tests/sofa -p 'test_report_*.py'` (no shell execution tool was available in this step; only inspect_source was granted). The item is pure internal test-structure consolidation preserving test behavior, so class refactoring; existing evidence makes the scope clear (four cited modules, plus the fifth mentioned for completeness), so disposition assessed.",
+      "step_runs": [
+        "23cb62f353264f32bb8e9c4ac8594bc4",
+        "e1cac59385a54e1284b83192048982ff"
+      ],
+      "last_step_run": "147ff35f393741e5be67405d28c7715d",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Compared item report-test-fixture-duplication with candidate sofa-2aqdcpq42babpk3s (open, ledger, 'Consolidate the duplicated ledger fixture and stub stores across report tests'). Same root: duplicated runs/requests DDL plus stub store across report tests. Candidate location tests/sofa/test_report_foreign_ledger_gate.py:_Store matches item location exactly. Candidate evidence names the same files and same copies: _Store in tests/sofa/test_report_foreign_ledger_gate.py and tests/sofa/test_report_ledger_shape_surface.py, _FakeStore duplicated inside two shape-surface methods, RUNS_DDL in tests/sofa/test_report_ledger_column_contract.py, _seed in tests/sofa/test_report_ledger_shape.py. Verified at HEAD f80fa52c: grep showed class _Store at tests/sofa/test_report_foreign_ledger_gate.py and class _FakeStore twice in tests/sofa/test_report_ledger_shape_surface.py; list/ready/health variants confirmed. Candidate expected ('One shared fixture module provides a runs-only ledger builder and a minimal stub store') equals item expected; same fix resolves both. Candidate has extra scope: duplicated empty-shape assertions across three modules; merge that into original. Candidate sofa-csyy6ncqgnxrc5ry and sofa-jktxc5lglfhqiv4g cover same DDL duplication but larger redesigns (build via real Ledger.create; document contract) - related, not duplicates of this narrow extraction item.",
+        "compared": [
+          "sofa-2aqdcpq42babpk3s",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-b43ifo2fyvdn4tpf",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-csyy6ncqgnxrc5ry",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-jktxc5lglfhqiv4g",
+          "sofa-lg5ogzuo4qa2b3wd",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-vn254d6dqlqomxbb",
+          "sofa-x3rjoij2qfwkhj3z",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-y72igrtwzk446tut",
+          "sofa-zpxatlnpx6n57rel"
+        ]
+      },
+      "duplicate_of": "sofa-knolgbk4sir6gkew"
+    }
+  },
+  "master_sha256": "47e07d469c642799dcff694447ce95953c8661fc422f55b06fe637bbf71f0a9f"
+}

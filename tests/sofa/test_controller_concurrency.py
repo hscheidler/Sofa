@@ -87,7 +87,7 @@ class SingleScanDispatchTests(unittest.TestCase):
                              labels=["sofa:q-" + queue, "sofa:next-" + cursor])
             with (mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
                   mock.patch("sofa.controller.activity"),
-                  mock.patch("sofa.project_planner.health", return_value=("strata", None, [], None)),
+                  mock.patch("sofa.project_planner.health", return_value=("subquadratic/subq-savant-1.5", None, [], None)),
                   mock.patch("sofa.controller.subprocess.Popen")):
                 c = controller.Controller(root, {"SOFA_MAX_WORKERS": "4",
                                                  "SOFA_STEP_LOG_DIR": str(root)}, steps)
@@ -184,21 +184,21 @@ class WipPriorityDispatchTests(unittest.TestCase):
             steps = {
                 "internal-intake.separate-defects": dict(
                     type="chore", queue="internal-issues", cursor="separate-defects",
-                    process="internal-intake", timeout_seconds=60, model="strata"),
+                    process="internal-intake", timeout_seconds=60, model="subquadratic/subq-savant-1.5"),
                 "implement.worktree": dict(
                     type="task", queue="ready", cursor="worktree", process="implement",
                     delivery=True, timeout_seconds=60),
                 "implement.protect-tests": dict(
                     type="task", queue="ready", cursor="protect-tests", process="implement",
-                    delivery=True, timeout_seconds=60, model="z-ai/glm-5.3-flash"),
+                    delivery=True, timeout_seconds=60, model="subquadratic/subq-savant-1.5"),
                 "validate-and-merge.adversarial-review": dict(
                     type="task", queue="pull-request", cursor="adversarial-review",
                     process="validate-and-merge", delivery=True, timeout_seconds=60,
-                    model="z-ai/glm-5.3-flash"),
+                    model="subquadratic/subq-savant-1.5"),
             }
             with (mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
                   mock.patch("sofa.controller.activity"),
-                  mock.patch("sofa.project_planner.health", return_value=("strata", None, [], None)),
+                  mock.patch("sofa.project_planner.health", return_value=("subquadratic/subq-savant-1.5", None, [], None)),
                   mock.patch("sofa.controller.subprocess.Popen")):
                 c = controller.Controller(root, {"SOFA_MAX_WORKERS": "8",
                                                  "SOFA_STEP_LOG_DIR": str(root)}, steps)
@@ -216,7 +216,7 @@ class WipPriorityDispatchTests(unittest.TestCase):
             store.close("item-pr", "merged")
             with (mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
                   mock.patch("sofa.controller.activity"),
-                  mock.patch("sofa.project_planner.health", return_value=("strata", None, [], None)),
+                  mock.patch("sofa.project_planner.health", return_value=("subquadratic/subq-savant-1.5", None, [], None)),
                   mock.patch("sofa.controller.subprocess.Popen")):
                 c2 = controller.Controller(root, {"SOFA_MAX_WORKERS": "8",
                                                   "SOFA_STEP_LOG_DIR": str(root)}, steps)

@@ -1,20 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-isdnjgfrgvxpi76s",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "4e2cc7641743918a122fa7ce",
-    "expires": 1798042014.5990987
-  },
+  "rev": 21,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T15:06:54Z",
-  "closed": null,
+  "updated": "2026-12-23T20:30:27Z",
+  "closed": {
+    "at": "2026-12-23T17:38:29Z",
+    "reason": "Duplicate of sofa-nmsrhdktyeapmvz5: Same component and root problem: src/sofa/quality.py active_scan_status/_pid_alive and scan_project's shared SCAN_STATUS_FILE. Candidate sofa-nmsrhdktyeapmvz5 lists all four facets: no scan id/start time, concurrent scans overwrite pid/message, stale PID reuse accepted, corrupt/unreadable status treated as None, non-POSIX always dead. Its suggested change matches: add scan_id/started_at, validate schema, expire/clear only matching scan ids, serialize with lock/lease. One fix resolves both. Extra detail in this item (tri-state live/dead/unknown, tests for interleaved progress and mocked pid-reuse/unreadable cases) is already implied by candidate's expectations."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -63,8 +62,40 @@
         "command": "tests/sofa/test_quality.py:test_scan_writes_an_active_scan_status_for_status_reporting and test_active_scan_status_ignores_dead_process_records; extend with interleaved progress callbacks from two scans and mocked pid-reuse/unreadable status cases.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "scan_project publishes the shared .sofa/quality/scan-status.json record while active_scan_status reads it from another process. The record is keyed only by pid, written on every progress tick without a lock or owner token, and liveness is a single bool from os.kill(pid, 0). A concurrent CLI/scheduled scan overwrites the other's record; a recycled pid or permission-denied probe can make a stale scan look live; non-POSIX hosts always report every scan dead; unreadable JSON and a dead process both collapse to None. Make the record carry a scan owner/token and start identity, serialize or guard updates, and expose a tri-state liveness result so callers can distinguish absent, dead, unknown and live records."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observations confirmed in src/sofa/quality.py. `scan_project` (line ~1450) builds status with only `schema`, `pid`, `started_at`, `updated_at`, `revision`, `message`; no scan id, owner token, or expiry. Its inner `report()` rewrites the single `.sofa/quality/scan-status.json` (`SCAN_STATUS_FILE`) through `_write_json` on every progress tick with no lock, and `finish_status()` unlinks only when `_read_json(status_path).get(\"pid\") == os.getpid()`. `_pid_alive` (~line 182) rejects `type(pid) is not int or pid <= 0 or os.name != \"posix\"`, returns True on `PermissionError`, False on other `OSError`. `active_scan_status` (~line 197) returns None for missing file, `QualityError` from `_read_json`, non-dict, or `_pid_alive` false, collapsing unreadable/dead/absent. Own probe with `PYTHONPATH=src python` confirmed `_pid_alive(0)=False`, `_pid_alive(99999999)=False`, `_pid_alive(os.getpid())=True`, `_pid_alive('x')=False`; unreadable JSON -> `active_scan_status` None; live-pid record -> dict. Own source check found callers `src/sofa/controller.py` (~1068, ~1200) use `active_scan_status` truthiness to emit `quality_scan`; a tri-state return needs caller updates. `docs/design/process-definition.md` (~967) documents `quality_scan` with pid, revision, last progress message and update time only, so no concurrency/ownership contract exists to break. Existing tests `tests/sofa/test_quality.py::test_scan_writes_an_active_scan_status_for_status_reporting` (~155), `test_active_scan_status_ignores_dead_process_records` (~173), and `test_controller_status_reports_an_active_command_line_quality_scan` (~464) assert the current pid-only dict/None contract. Test execution was not achieved: `pytest` is absent and `unittest -k scan_status` errored in this sandbox because `git -C /tmp/... init -q` returned 1; tests were read, not run. Unknown: exact enum names/record schema and cross-platform lock implementation, which are internal design choices for implementation.",
+      "step_runs": [
+        "97e6f96493244254874b8990c2ee8b02",
+        "6f3f8b3703b54b17ad9260241f5fc390"
+      ],
+      "last_step_run": "f883f3480f704db1a0e3ea48260ac3b8",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-yryvonmol3xwikif": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:active_scan_status,_pid_alive,SCAN_STATUS_FILE\nObserved: Status is a best-effort shared JSON file with ambiguous liveness and no ownership/concurrency control.\nExpected: Scan status records are protected with an atomic write/owner token or lock, and a status result distinguishes alive/dead/unknown so callers do not treat unreadable or unsupported-platform records as dead.\nEvidence: Visible source: `_pid_alive` checks `type(pid) is not int or pid <= 0 or os.name != 'posix'`, catches ProcessLookupError/PermissionError/OSError; `active_scan_status` catches QualityError and returns None, then returns None when pid is not alive; `scan_project` writes pid/message through `_write_json` on progress updates.\nSuggested change: Introduce an explicit status enum and a locked/owner-token record (or atomic compare-and-write); keep platform unsupported and unreadable-JSON outcomes distinct from dead PID.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records; add tests for unreadable record and concurrent scan record ownership.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nscan_project rewrites .sofa/quality/scan-status.json on every progress tick via _write_json, while active_scan_status reads it from another process; there is no lock or owner token, so concurrent CLI and scheduled scans overwrite each other's record and a recycled PID can make a stale record look live. _pid_alive returns False for int subclasses and every non-POSIX host, maps PermissionError to True and other OSError to False, and active_scan_status returns None both for dead process and unreadable JSON, so callers cannot distinguish dead from unknown.\nFinding key: scan-status-liveness-concurrency",
+        "sofa-ctnnudw2ypnccq2t": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:active_scan_status\nObserved: A second scan can overwrite the first scan's status record; a stale file with a recycled PID is reported as active; malformed status JSON is indistinguishable from no active scan; on non-POSIX systems recorded scans always appear dead.\nExpected: Only the current owning scan is reported as active, concurrent scans do not silently overwrite one another, and stale/recycled PIDs or unreadable records are not mistaken for a live scan; unknown status is distinguishable from no scan.\nEvidence: `active_scan_status` reads a single `_quality_root(repo) / SCAN_STATUS_FILE` and returns the record when `_pid_alive(value.get(\"pid\"))` is true. `_pid_alive` rejects non-int or non-positive pids and returns False when `os.name != \"posix\"`; `active_scan_status` catches `QualityError` and returns None. Observation notes `scan_project` rewrites pid/message on every progress tick via `_write_json` with no lock or owner token, and the existing test only exercises one in-process scan.\nSuggested change: Extend the scan status record with an owner token and started timestamp, validate those alongside the PID, and either serialize status updates or use per-scan records; return an explicit unknown status for unreadable or incompatible records.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add tests with two simulated status writers, a stale/recycled-pid record, and a malformed status file, asserting the reader reports only the current owner and preserves an unknown/error distinction; run `tests/sofa/test_quality.py::QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting` and the new cases.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nScan status is stored in one shared `.sofa/quality/scan-status.json`, and `active_scan_status` treats any record with a live PID as the current scan. There is no owner token or lock, so concurrent on-demand and scheduled scans can overwrite each other's status, and a stale record whose PID was recycled can look live. Unreadable status JSON and non-POSIX hosts are also collapsed into 'no active scan'.\nFinding key: scan-status-owner-validation"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same component and root problem: src/sofa/quality.py active_scan_status/_pid_alive and scan_project's shared SCAN_STATUS_FILE. Candidate sofa-nmsrhdktyeapmvz5 lists all four facets: no scan id/start time, concurrent scans overwrite pid/message, stale PID reuse accepted, corrupt/unreadable status treated as None, non-POSIX always dead. Its suggested change matches: add scan_id/started_at, validate schema, expire/clear only matching scan ids, serialize with lock/lease. One fix resolves both. Extra detail in this item (tri-state live/dead/unknown, tests for interleaved progress and mocked pid-reuse/unreadable cases) is already implied by candidate's expectations.",
+        "compared": [
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-4ii7tyaytlzcmhlq",
+          "sofa-aabwnsxf7hogcq62",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-fvlilrxxnwlafhvz",
+          "sofa-iiyy53i5ygksuvuz",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-nmsrhdktyeapmvz5",
+          "sofa-pildrkfnv3llhamx",
+          "sofa-rb76bez6opwnfhzx",
+          "sofa-v5cdt476u6l6dyqd"
+        ]
+      },
+      "duplicate_of": "sofa-b3guhaq7vbb6em5v"
     }
   },
-  "master_sha256": "349cc636cd85c31d0409dcf761b9bda1202a78f662674855b2be56cbdd346dd8"
+  "master_sha256": "9a561b89edfcb9ae1d4cd68e65da2453c6039085fee788ab1888046a61a57d0f"
 }

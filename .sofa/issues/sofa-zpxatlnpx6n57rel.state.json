@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "id": "sofa-zpxatlnpx6n57rel",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2d2a3c611cf69b1c72e4d28e",
+    "expires": 1798107748.2163393
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T09:25:08Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "88831a26f2b5aa412a19c2dcf570f9c675f38faa75ff6be05d5d537104b0b143"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_ledger_wedge_sweep.py:WedgeSweepTests.test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id",
+        "finding_key": "wedge-sweep-looped-subtests"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_ledger_wedge_sweep.py:WedgeSweepTests.test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id",
+        "finding_key": "wedge-sweep-looped-subtests",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Multiple independent behaviours share a method and a fixture lifecycle, weakening failure localization.",
+        "expected": "Each worker-map shape and each actor value is its own test case (or the helper drives them from a table) with assertions carrying messages that name the variant.",
+        "evidence": "test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id runs three worker-map shapes (run-id, issue-id, family) in a for/subTest over one ledger and run; test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named loops over actor values with self.fresh_ledger() inside.",
+        "sensor": "python -m unittest tests.sofa.test_ledger_wedge_sweep -v",
+        "suggested_change": "Generate one test method per (worker-map shape) and per (actor value) via a shared helper, each with its own fresh_ledger(), and add assertion messages. Also drop the redundant setUp fresh_ledger() call for cases that build their own fixture, or move the two-reservation pool into the cases that use it.",
+        "affected_paths": [
+          "tests/sofa/test_ledger_wedge_sweep.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_ledger_wedge_sweep.py:WedgeSweepTests.test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id",
+        "expected": "Each worker-map shape and each actor value is its own test case (or the helper drives them from a table) with assertions carrying messages that name the variant.",
+        "observed": "Multiple independent behaviours share a method and a fixture lifecycle, weakening failure localization.",
+        "command": "python -m unittest tests.sofa.test_ledger_wedge_sweep -v",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Two WedgeSweepTests cases loop over worker-map shapes and actor values inside one test method, calling fresh_ledger() inside the loop, so a failure in one variant masks the others and the shared fixture state is not the state each variant needs."
+      },
+      "duplicate_sources": {
+        "sofa-t435ymc2mtoodqhs": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_ledger_wedge_sweep.py:WedgeSweepTests\nObserved: Multiple independent scenarios are folded into single test methods with shared ledger state and per-subTest fixture recreation, weakening per-variant diagnosis.\nExpected: Each worker-map/actor/claim variant is its own test case (or explicitly isolated subTest with its own ledger and assertions) so failures name the failing variant.\nEvidence: `test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id` executes three worker-map shapes in a for/subTest loop over the same ledger and run; `test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named` loops over actor values (None, 'some-other-actor') calling `self.fresh_ledger()` inside the loop; `test_the_claim_release_leaves_foreign_and_released_items_untouched` loops over `(assignee, status, item)` tuples similarly; setUp always calls fresh_ledger().\nSuggested change: Replace the three multi-variant loop tests with separate test methods (or helper-driven subTests that build a fresh ledger and assert per-variant), and make fresh_ledger an explicit per-case helper rather than an unconditional setUp fixture.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Run `python -m unittest tests.sofa.test_ledger_wedge_sweep` and inspect that each variant reports as an individual test method/subTest name.\nAffected paths: tests/sofa/test_ledger_wedge_sweep.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id` runs three worker-map shapes in a for/subTest loop over one ledger and one run, and two other cases (`test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named`, `test_the_claim_release_leaves_foreign_and_released_items_untouched`) loop over actor/claim tuples calling `self.fresh_ledger()` inside the loop, so all variants share one test method and its cleanup state. `setUp` also unconditionally calls `fresh_ledger()` even though several cases immediately re-create a ledger inside a subTest. Each variant is a distinct scenario with its own ledger and its own pass/fail signal; bundling them means a regression in one variant reports as a failure of the shared method and can mask earlier variants' state. Split each variant into its own test (or a loop that constructs a fresh ledger per subTest with clearly named subTests) and move the per-variant ledger construction out of the shared setUp.\nFinding key: wedge-sweep-conditional-test-logic"
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/test_ledger_wedge_sweep.py WedgeSweepTests: test_a_live_run_is_left_alone... loops 3 worker-map labels (run-id, issue-id, family) in subTest over one ledger/run; test_an_unowned_or_foreign... loops actor None/'some-other-actor' calling fresh_ledger() inside loop; test_the_claim_release_leaves_foreign_and_released_items_untouched loops two assignee/status tuples with fresh_ledger() inside. setUp unconditionally calls fresh_ledger() (line 69-70) though these cases recreate it. Test-only restructuring, behavior unchanged. Check 'python -m unittest tests.sofa.test_ledger_wedge_sweep -v' not run here; reading only.",
+      "step_runs": [
+        "d5fc2eb79bae4a36a59d3d257f930f4f",
+        "1cc6a311992e41f18756bf5bb1d9d65f",
+        "bf0c818425ec407f8b109b6641171349"
+      ],
+      "last_step_run": "cc9d5d5dd7174f0299ae2a464b31657b",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Only near candidate is sofa-attgkqle4nxwcmel (same file, malformed-pin raw JSON). Different work: that asks for a Pin value object in src/diwan/__init__.py, not splitting looped subTests. Other ledger candidates touch src/diwan policy/actor/retire/pause, not test structure. Code confirms the finding: WedgeSweepTests.test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id loops run-id/issue-id/family over one ledger/run; test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named loops actor None/'some-other-actor' with self.fresh_ledger() inside; test_the_claim_release_leaves_foreign_and_released_items_untouched also loops two tuples with fresh_ledger(); setUp unconditionally calls fresh_ledger(). No open or recently closed candidate proposes per-variant cases with assertion messages and no shared setUp fixture.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-2zaumhj7hcahfd5v",
+          "sofa-363v4ufknlkosn4p",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-4xwfg5nurwsqs43i",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-d72jcbgfdbwgpjhh",
+          "sofa-d7649f3e7c4738e0a2f761e44a133b47",
+          "sofa-ey6b3b3oqd6i3ywh",
+          "sofa-eyhlrb644dlivfta",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-knolgbk4sir6gkew",
+          "sofa-lyeg3qih2nowkfeb",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-whop2bvmzs6loc4e",
+          "sofa-xugtqqxffznnb2ya"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/test_ledger_wedge_sweep.py:WedgeSweepTests.test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id",
+          "sensor": "python -m unittest tests.sofa.test_ledger_wedge_sweep -v",
+          "expected": "Each worker-map shape and each actor value is its own test case (or the helper drives them from a table) with assertions carrying messages that name the variant.",
+          "observed": "Multiple independent behaviours share a method and a fixture lifecycle, weakening failure localization.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Two WedgeSweepTests cases loop over worker-map shapes and actor values inside one test method, calling fresh_ledger() inside the loop, so a failure in one variant masks the others and the shared fixture state is not the state each variant needs."
+        }
+      },
+      "assessment": {
+        "basis": "Code confirms finding: WedgeSweepTests.test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id loops run-id/issue-id/family over one ledger (lines 238-258); test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named loops actor None/'some-other-actor' with self.fresh_ledger() inside (lines 277-294); test_the_claim_release_leaves_foreign_and_released_items_untouched loops two tuples with fresh_ledger() (lines 184-198); setUp unconditionally calls fresh_ledger() (line 70). Tests are pre-implementation acceptance pins for sofa-22533bdf0277f92df7664c76b794bae2 (docstring lines 1-40) and carry review findings recorded in protect-tests. Cannot run suite: ledgers under /tmp hit sqlite3 OperationalError disk I/O error; no writable temp available, so no mutation proof run. Severity minor: indirect criterion 'recurring extra work confined to one component with a known workaround' - failure localization degrades, workaround is reading subTest label and rerunning single case. Priority low: optional local test cleanup, no blocked workflow, low cost of delay. Rejected higher priority: no evidenced current blocker or busy touchpoint.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Test-only edit, git revert restores prior file; no data, format, or caller-visible effect; suite itself is the recovery evidence, but suite run blocked in this sandbox (disk I/O error), so re-verify with python -m unittest tests.sofa.test_ledger_wedge_sweep -v in a writable temp.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: 14 tests in one class, three loop in a single method (lines 184, 238, 277); reading a failure requires tracing which subTest failed, a smaller surface per case is worth a little. Later work cheaper: split cases let a later edit rerun only the failing variant; cost per later change drops slightly. Development weight: tests/sofa/test_ledger_wedge_sweep.py is one file, 14 cases; tests/sofa/test_controller_ledger_gate.py also covers ledger_gate; other open items naming it unknown. Confusion cost: low, per-variant subTest labels already exist; the redundant setUp fresh_ledger (line 70) plus extra inside-loop fresh_ledger (lines 188, 284) is the real smell. Spread: low, pattern confined to one test class. Fix risk: low, test-only restructuring, no production code touched."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Each worker-map shape and each actor value is its own test case (or the helper drives them from a table) with assertions carrying messages that name the variant.\",\"location\":\"tests/sofa/test_ledger_wedge_sweep.py:WedgeSweepTests.test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id\",\"observed\":\"Multiple independent behaviours share a method and a fixture lifecycle, weakening failure localization.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Two WedgeSweepTests cases loop over worker-map shapes and actor values inside one test method, calling fresh_ledger() inside the loop, so a failure in one variant masks the others and the shared fixture state is not the state each variant needs.\",\"sensor\":\"python -m unittest tests.sofa.test_ledger_wedge_sweep -v\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "python -m unittest tests.sofa.test_ledger_wedge_sweep -v",
+          "expected": "Each worker-map shape and each actor value is its own test case (or the helper drives them from a table) with assertions carrying messages that name the variant. (observed: Multiple independent behaviours share a method and a fixture lifecycle, weakening failure localization.)",
+          "artifact": "python"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Split looped subTest cases in the wedge-sweep suite into one case per scenario",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_ledger_wedge_sweep.py:WedgeSweepTests.test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id\nObserved: Multiple independent behaviours share a method and a fixture lifecycle, weakening failure localization.\nExpected: Each worker-map shape and each actor value is its own test case (or the helper drives them from a table) with assertions carrying messages that name the variant.\nEvidence: test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id runs three worker-map shapes (run-id, issue-id, family) in a for/subTest over one ledger and run; test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named loops over actor values with self.fresh_ledger() inside.\nSuggested change: Generate one test method per (worker-map shape) and per (actor value) via a shared helper, each with its own fresh_ledger(), and add assertion messages. Also drop the redundant setUp fresh_ledger() call for cases that build their own fixture, or move the two-reservation pool into the cases that use it.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_ledger_wedge_sweep -v\nAffected paths: tests/sofa/test_ledger_wedge_sweep.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nTwo WedgeSweepTests cases loop over worker-map shapes and actor values inside one test method, calling fresh_ledger() inside the loop, so a failure in one variant masks the others and the shared fixture state is not the state each variant needs.\nFinding key: wedge-sweep-looped-subtests\n\nPinned intake evidence: {\"expected\":\"Each worker-map shape and each actor value is its own test case (or the helper drives them from a table) with assertions carrying messages that name the variant.\",\"location\":\"tests/sofa/test_ledger_wedge_sweep.py:WedgeSweepTests.test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id\",\"observed\":\"Multiple independent behaviours share a method and a fixture lifecycle, weakening failure localization.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Two WedgeSweepTests cases loop over worker-map shapes and actor values inside one test method, calling fresh_ledger() inside the loop, so a failure in one variant masks the others and the shared fixture state is not the state each variant needs.\",\"sensor\":\"python -m unittest tests.sofa.test_ledger_wedge_sweep -v\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/test_ledger_wedge_sweep.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-f8e2a81b38485c2ae71931bd4124d9cd"
+      ]
+    }
+  },
+  "master_sha256": "658695bbfbbcd783b71c70bb8ca3a68478db287a41ffd50417ecba2fe0d83cec"
+}

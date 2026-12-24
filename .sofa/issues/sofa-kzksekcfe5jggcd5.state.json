@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-kzksekcfe5jggcd5",
-  "rev": 4,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-23T05:13:18Z",
+  "updated": "2026-12-23T17:10:44Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,12 +65,91 @@
       "disposition": "assessed",
       "evidence": "At revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, tests/sofa/test_provider_budget.py exists and already covers part of the item's scope: `RemainingTests` exercises `remaining()` with effective_budget, budgets/limit_remaining fallback, unmetered key, and OSError refusal; `IntervalTests` covers MAX/MID/MIN cadence and no-rate fallbacks. The item's premise that no test module exists is inaccurate. The actual gap is real and verified by grep: no test references `provider_budget.cached`, `remember`, `credential`, `from_gateway`, or `cache_path` (only patches of `sofa.provider_budget.from_gateway` in tests/sofa/test_worker_env_profile_guard.py and tests/sofa/test_controller_concurrency.py, plus `tests/__init__.py` cache-dir setup). Source confirms untested branches in src/sofa/provider_budget.py: `credential` via `gateway_admin.read_env_file`; `from_gateway` missing env_file refusal; `cache_path` via `project_config.state_dir`; `cached` OSError/ValueError and non-dict returns None; `remember` mkdir 0o700, temp `.new` file, json with `at`, `os.replace`; `interval` exact 86400/3600 boundaries and elapsed<=0. Adding tests changes no runtime behavior, so this is a test-quality refactoring with a concrete, self-contained change.",
       "step_runs": [
-        "9acf626eaf5145e3b4d6b92f89cd9cf3"
+        "9acf626eaf5145e3b4d6b92f89cd9cf3",
+        "9e9b3910abff426c8e78346ebee64ead",
+        "230c7b5560e24f529c08c5cc67e243f1"
       ],
-      "last_step_run": "19e84294261c41fd9a515ee6aea5092e",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "last_step_run": "e860c7e2d60642a29d24fa0c357b137b",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "research_carry": "- `ls tests/sofa/ | grep -i provider; echo ---; sed -n '1,240p' src/sofa/provider_budget.py; echo ---; sed -n '1,260p' tests/sofa/test_provider_budget.py 2>/dev/null` -> test_provider_budget.py --- \"\"\"The OpenRouter provider budget: the credit its key can still spend. A budget belongs to the provider, not to a project or a model. Every OpenRouter-backed route (GLM, DeepSeek) draws down one key, and OpenRouter is the only authority on what is left, so Sofa reads the remaining credit from OpenRouter instead of counting it locally. \"\"\" import json import os import ti\n- `search_issues` -> ",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work. All candidates are behavior/code-quality fixes (credential KeyError, docs, interval literals, wrapping, payload validation, atomic write, response bounds, redirect), not test-evidence gap. Original is test coverage gap. tests/sofa/test_provider_budget.py exists, covers remaining and interval only; grep confirms no tests for cached/remember/credential/from_gateway/cache_path. One fix (adding tests) resolves original alone.",
+        "compared": [
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-3fdsalwgivv7vsel",
+          "sofa-cbkbky2gqdltlkhs",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-dwi2yr6u3txttttt",
+          "sofa-ewdsjxpnoiqhwpvy",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-jd6sqlovjgw5tott",
+          "sofa-peainksblysky62d",
+          "sofa-v4okefxhfilyraqp"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/provider_budget.py:remaining, interval, cached, remember, credential, from_gateway",
+          "sensor": "Add or run tests under `tests/sofa/test_provider_budget.py` (or equivalent) that assert the above cases; `rg -n \"provider_budget\" tests/sofa` currently shows no scoped coverage.",
+          "expected": "Add focused tests for `remaining()` with effective_budget/budgets/limit_remaining shapes, `interval()` cadence boundaries, `cached()/remember()` round-trip and corrupt cache, and `from_gateway()` missing env_file refusal.",
+          "observed": "Budget pacing and persistence behavior has no direct regression evidence in the scoped test suite; an incorrect threshold or cache key would not be caught by existing tests.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`provider_budget.py` implements budget parsing, depletion-rate polling cadence, cache persistence and credential lookup. The supplied gateway test inventory has no test module or assertions for these functions, so failure and edge behavior is unverified."
+        }
+      },
+      "assessment": {
+        "basis": "Item premise partially stale: tests/sofa/test_provider_budget.py already exists and covers remaining() and interval(); dedupe evidence and direct reading confirm. Actual residual gap confirmed in src/sofa/provider_budget.py: credential, from_gateway, cache_path, cached, remember have zero executing tests; interval exact boundaries and remaining budgets[0] fallback also unpinned. Severity minor: one component, localized unverified test evidence, no evidenced defect or blocked caller; shortcut/fixture can be added. Not major: no repeated defects or broken primary path evidenced. Change risk low: tests only, no public API or behavior change, existing suite passes, readily reversible. Cost band m: one test file extended (not rewritten) plus new fixtures for temp XDG_STATE_HOME/repo path and stub urlopen; no source changes. Priority low: optional local test hardening with small cost of delay; refactoring default is normal but limited impact on one secondary evidence path supports low. Missing measurements: exact branch/line coverage percentage unavailable (runtime venv lacks pytest and coverage: ModuleNotFoundError; trace coverdir blocked by read-only workspace cwd); component defect density unmeasured; test kill rate unmeasured.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "value_threshold: basis=ledger-median-completed-item, median_cost_usd=0.034545, median_requests=19.0, median_runs=9.0, sample_items=1170, window_seconds=2592000",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Not applicable; assessed directly from repository evidence.",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete added test methods/fixtures in tests/sofa/test_provider_budget.py. No production file, no persistent data, no migration, no consumer contract changes. Existing 6 tests continue to pass unchanged. Residual effects: none.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local_reasoning: src/sofa/provider_budget.py is 101 lines, 7 functions, self-contained; calls only gateway_admin.read_env_file/load_binding and project_config.state_dir. Small surface, plain behavior; tests pin behavior but do not shrink reading cost.\nmakes_later_work_cheaper: real gap remains. Verified by grep: no test executes provider_budget.cached, remember, credential, from_gateway or cache_path; only mocks patch sofa.provider_budget.from_gateway in tests/sofa/test_worker_env_profile_guard.py:59 and tests/sofa/test_controller_concurrency.py:207. Existing tests/sofa/test_provider_budget.py has 6 passing tests covering remaining() effective/fallback/unmetered/OSError and interval() non-boundary tiers/no-rate. Unpinned: cached() OSError/ValueError/non-dict, remember() mkdir mode/atomic temp+os.replace/at field, credential() env lookup, from_gateway() missing env_file refusal, cache_path() state_dir path, interval() exact 86400/3600 boundaries and elapsed<=0, remaining() budgets[0] fallback.\ndevelopment_carried: 3 production call sites only \u2014 src/sofa/controller.py:927 (cached), src/sofa/controller.py:1363 (from_gateway, interval, remember), src/sofa/report.py:481 (cached). Not a hot component.\nconfusion_cost: low \u2014 docstrings state ownership, cadence and atomicity explicitly; no misleading naming observed.\nspread: low \u2014 isolated module, no shared pattern copied elsewhere.\nfix_risk: low \u2014 test-only addition, no runtime behavior change; rollback is deleting the added tests.\nThreshold record: item names no numeric threshold. Origin scan: quality review daily, component gateway, perspective review-test-evidence, heatmap component score 30.4 (provisional, coverage 1.0), heatmap generated 2026-12-20T02:57:34Z, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Measured next to it: 0 of the 7 listed component test files import provider_budget; actual scoped test module tests/sofa/test_provider_budget.py exists with 6 tests, all passing (`PYTHONPATH=src python3 -m unittest tests.sofa.test_provider_budget -v`, Ran 6 tests OK). No duplication, cycle, defect-density or test-kill-rate measurement was supplied or measurable."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Add focused tests for `remaining()` with effective_budget/budgets/limit_remaining shapes, `interval()` cadence boundaries, `cached()/remember()` round-trip and corrupt cache, and `from_gateway()` missing env_file refusal.\",\"location\":\"src/sofa/provider_budget.py:remaining, interval, cached, remember, credential, from_gateway\",\"observed\":\"Budget pacing and persistence behavior has no direct regression evidence in the scoped test suite; an incorrect threshold or cache key would not be caught by existing tests.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`provider_budget.py` implements budget parsing, depletion-rate polling cadence, cache persistence and credential lookup. The supplied gateway test inventory has no test module or assertions for these functions, so failure and edge behavior is unverified.\",\"sensor\":\"Add or run tests under `tests/sofa/test_provider_budget.py` (or equivalent) that assert the above cases; `rg -n \\\"provider_budget\\\" tests/sofa` currently shows no scoped coverage.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add or run tests under `tests/sofa/test_provider_budget.py` (or equivalent) that assert the above cases; `rg -n \"provider_budget\" tests/sofa` currently shows no scoped coverage.",
+          "expected": "Add focused tests for `remaining()` with effective_budget/budgets/limit_remaining shapes, `interval()` cadence boundaries, `cached()/remember()` round-trip and corrupt cache, and `from_gateway()` missing env_file refusal. (observed: Budget pacing and persistence behavior has no direct regression evidence in the scoped test suite; an incorrect threshold or cache key would not be caught by existing tests.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Provider budget module has no direct tests in component suite",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/provider_budget.py:remaining, interval, cached, remember, credential, from_gateway\nObserved: Budget pacing and persistence behavior has no direct regression evidence in the scoped test suite; an incorrect threshold or cache key would not be caught by existing tests.\nExpected: Add focused tests for `remaining()` with effective_budget/budgets/limit_remaining shapes, `interval()` cadence boundaries, `cached()/remember()` round-trip and corrupt cache, and `from_gateway()` missing env_file refusal.\nEvidence: The component test files in scope (`test_gateway_admin.py`, `test_gateway_context.py`, `test_gateway_contract_text_guard.py`, `test_gateway_deepseek_headroom.py`, `test_gateway_local_json.py`, `test_gateway_optimizer.py`, `test_gateway_price_headroom.py`) do not import or exercise `provider_budget`; no scoped test covers `interval()` threshold branches (`>86400`, `>3600`), `remaining()` fallback keys, or `remember()/cached()` round-trip.\nSuggested change: Create a test module with stub HTTP responses and a temp repo for `cache_path`, covering parsing, interval thresholds, atomic remember, corrupt cache handling, and credential/from_gateway refusal paths.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add or run tests under `tests/sofa/test_provider_budget.py` (or equivalent) that assert the above cases; `rg -n \"provider_budget\" tests/sofa` currently shows no scoped coverage.\nAffected paths: src/sofa/provider_budget.py, tests/sofa\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`provider_budget.py` implements budget parsing, depletion-rate polling cadence, cache persistence and credential lookup. The supplied gateway test inventory has no test module or assertions for these functions, so failure and edge behavior is unverified.\nFinding key: gateway-provider-budget-no-tests\n\nPinned intake evidence: {\"expected\":\"Add focused tests for `remaining()` with effective_budget/budgets/limit_remaining shapes, `interval()` cadence boundaries, `cached()/remember()` round-trip and corrupt cache, and `from_gateway()` missing env_file refusal.\",\"location\":\"src/sofa/provider_budget.py:remaining, interval, cached, remember, credential, from_gateway\",\"observed\":\"Budget pacing and persistence behavior has no direct regression evidence in the scoped test suite; an incorrect threshold or cache key would not be caught by existing tests.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`provider_budget.py` implements budget parsing, depletion-rate polling cadence, cache persistence and credential lookup. The supplied gateway test inventory has no test module or assertions for these functions, so failure and edge behavior is unverified.\",\"sensor\":\"Add or run tests under `tests/sofa/test_provider_budget.py` (or equivalent) that assert the above cases; `rg -n \\\"provider_budget\\\" tests/sofa` currently shows no scoped coverage.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/provider_budget.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-f50daf7f44a0d5982987ea4bd5acde0a"
+      ]
     }
   },
-  "master_sha256": "776a1c12d5f8633532c750cbfbd60436c0c4d9d721c289dbe317bcdc00e5b802"
+  "master_sha256": "776a1c12d5f8633532c750cbfbd60436c0c4d9d721c289dbe317bcdc00e5b802",
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

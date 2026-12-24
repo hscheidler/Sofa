@@ -501,7 +501,15 @@
 
   function initLocalTime() {
     const timezone = currentTimezone();
+    const current = document.cookie.split(";").map((part) => part.trim()).find(
+      (part) => part.startsWith("sofa_timezone="));
     document.cookie = "sofa_timezone=" + encodeURIComponent(timezone) + "; path=/; SameSite=Lax";
+    if (decodeURIComponent((current || "").split("=")[1] || "") !== timezone &&
+        !window.sessionStorage.getItem("sofa_timezone_reloaded")) {
+      try { window.sessionStorage.setItem("sofa_timezone_reloaded", "1"); } catch (err) { /* ignore */ }
+      window.location.reload();
+      return timezone;
+    }
     const formatter = new Intl.DateTimeFormat(undefined, {
       year: "numeric", month: "short", day: "2-digit",
       hour: "2-digit", minute: "2-digit", second: "2-digit"
@@ -640,6 +648,202 @@
     });
   }
 
+  function initItemPopup() {
+    const dialog = document.getElementById("item-popup");
+    if (!dialog) return;
+    const fields = dialog.querySelector("[data-item-fields]");
+    const title = dialog.querySelector("[data-item-title]");
+    const summary = dialog.querySelector("[data-item-summary]");
+    const description = dialog.querySelector("[data-item-description]");
+    const notes = dialog.querySelector("[data-item-notes]");
+    const guidance = dialog.querySelector("[data-item-guidance]");
+    const links = dialog.querySelector("[data-item-links]");
+    const history = dialog.querySelector("[data-item-history]");
+    const metadata = dialog.querySelector("[data-item-metadata]");
+    const status = dialog.querySelector("[data-item-status]");
+    const reopen = dialog.querySelector("[data-item-reopen]");
+    const prioritySelect = dialog.querySelector("[data-item-priority-form] select");
+    const guidanceForm = dialog.querySelector("[data-item-guidance-form]");
+    const priorityForm = dialog.querySelector("[data-item-priority-form]");
+    const retroForm = dialog.querySelector("[data-item-retro-form]");
+    let currentId = "";
+    const say = (text, tone) => {
+      if (!status) return;
+      status.textContent = text || "";
+      status.className = "item-popup-status" + (tone ? " " + tone : "");
+    };
+    const fillList = (node, entries, label) => {
+      if (!node) return;
+      node.replaceChildren();
+      if (!entries || !entries.length) {
+        const li = document.createElement("li");
+        li.className = "muted";
+        li.textContent = label || "None";
+        node.appendChild(li);
+        return;
+      }
+      entries.forEach((entry) => {
+        const li = document.createElement("li");
+        li.textContent = typeof entry === "string" ? entry : JSON.stringify(entry);
+        node.appendChild(li);
+      });
+    };
+    const setField = (label, value) => {
+      if (!fields) return;
+      const row = document.createElement("div");
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      const dd = document.createElement("dd");
+      dd.textContent = value || "—";
+      row.appendChild(dt);
+      row.appendChild(dd);
+      fields.appendChild(row);
+    };
+    const renderItem = (item) => {
+      currentId = item.id || "";
+      if (title) title.textContent = item.title || item.id || "Item details";
+      if (summary) summary.textContent = [
+        item.id, item.status, item.type, item.priority_label,
+        item.next_step ? ("next: " + item.next_step) : "", item.assignee ? ("assignee: " + item.assignee) : ""
+      ].filter(Boolean).join(" · ");
+      if (fields) {
+        fields.replaceChildren();
+        setField("ID", item.id);
+        setField("Status", item.status);
+        setField("Type", item.type);
+        setField("Priority", item.priority_label);
+        setField("Assignee", item.assignee);
+        setField("Queue", item.queue);
+        setField("Next step", item.next_step);
+        setField("Parent", item.parent);
+        setField("Duplicate of", item.duplicate_of);
+        setField("Created", item.created_at);
+        setField("Updated", item.updated_at);
+        setField("Closed", item.closed_at);
+        setField("Close reason", item.close_reason);
+        setField("Labels", (item.labels || []).join(", "));
+      }
+      if (description) description.textContent = item.description || "No description.";
+      fillList(notes, item.notes || [], "No previous-step comments.");
+      fillList(guidance, (item.guidance || []).map((entry) => {
+        const who = entry.actor ? "[" + entry.actor + "] " : "";
+        const when = entry.at ? entry.at + " " : "";
+        return when + who + (entry.text || "");
+      }), "No operator guidance yet.");
+      fillList(links, (item.links || []).map((link) => {
+        const titlePart = link.title ? " — " + link.title : "";
+        const statePart = link.status ? " (" + link.status + ")" : "";
+        return link.type + ": " + link.target + titlePart + statePart;
+      }), "No linked items.");
+      if (history) {
+        history.replaceChildren();
+        if (!item.history || !item.history.length) {
+          const empty = document.createElement("div");
+          empty.className = "muted";
+          empty.textContent = "No recorded history.";
+          history.appendChild(empty);
+        } else {
+          const table = document.createElement("table");
+          const thead = document.createElement("thead");
+          thead.innerHTML = "<tr><th>time</th><th>event</th><th>actor</th><th>details</th></tr>";
+          table.appendChild(thead);
+          const tbody = document.createElement("tbody");
+          item.history.forEach((event) => {
+            const tr = document.createElement("tr");
+            const details = Object.assign({}, event);
+            delete details.at; delete details.event; delete details.actor;
+            delete details.master_sha256; delete details.state_sha256;
+            [event.at || "", event.event || "", event.actor || "", JSON.stringify(details)]
+              .forEach((value) => {
+                const td = document.createElement("td");
+                td.textContent = typeof value === "string" ? value : String(value);
+                tr.appendChild(td);
+              });
+            tbody.appendChild(tr);
+          });
+          table.appendChild(tbody);
+          history.appendChild(table);
+        }
+      }
+      if (metadata) metadata.textContent = JSON.stringify(item.metadata || {}, null, 2);
+      if (prioritySelect) prioritySelect.value = String(item.priority || "2").split("-")[0];
+      if (reopen) reopen.hidden = String(item.status || "") !== "closed";
+      dialog.querySelectorAll("[data-item-id-input]").forEach((input) => { input.value = currentId; });
+      say("", "");
+    };
+    const open = async (itemId) => {
+      say("Loading…", "");
+      if (!dialog.open) {
+        if (typeof dialog.showModal === "function") dialog.showModal(); else dialog.setAttribute("open", "");
+      }
+      try {
+        const response = await fetch("/api/item/" + encodeURIComponent(itemId), {headers: {"Accept": "application/json"}});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load item");
+        renderItem(data);
+      } catch (err) {
+        if (title) title.textContent = "Item details";
+        if (description) description.textContent = "";
+        say(err.message || "Could not load item", "error");
+      }
+    };
+    document.querySelectorAll("tr[data-item-id]").forEach((row) => {
+      const itemId = row.getAttribute("data-item-id") || "";
+      if (!itemId) return;
+      row.addEventListener("click", () => open(itemId));
+      row.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          open(itemId);
+        }
+      });
+    });
+    dialog.querySelectorAll("[data-item-close]").forEach((button) => {
+      button.addEventListener("click", () => dialog.close ? dialog.close() : dialog.removeAttribute("open"));
+    });
+    if (guidanceForm) {
+      guidanceForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const text = String((guidanceForm.querySelector("textarea") || {}).value || "").trim();
+        if (!text) { say("Write a comment or instruction first.", "error"); return; }
+        try {
+          await postJson("/api/control", {action: "guidance", item: currentId, text: text});
+          window.location.reload();
+        } catch (err) { say(err.message || "Guidance failed", "error"); }
+      });
+    }
+    if (priorityForm) {
+      priorityForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+          await postJson("/api/control", {action: "set-priority", item: currentId,
+                                          priority: prioritySelect ? prioritySelect.value : "2"});
+          window.location.reload();
+        } catch (err) { say(err.message || "Priority update failed", "error"); }
+      });
+    }
+    if (reopen) {
+      reopen.addEventListener("click", async () => {
+        try {
+          await postJson("/api/control", {action: "reopen", item: currentId, reason: "reopened from dashboard"});
+          window.location.reload();
+        } catch (err) { say(err.message || "Reopen failed", "error"); }
+      });
+    }
+    if (retroForm) {
+      retroForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const reason = String((retroForm.querySelector('input[name="reason"]') || {}).value || "").trim();
+        const human = String((retroForm.querySelector('input[name="human"]') || {}).value || "").trim();
+        if (!reason) { say("Write a retrospective request first.", "error"); return; }
+        try {
+          await postJson("/api/control", {action: "retrospective", item: currentId, reason: reason, human: human});
+          window.location.reload();
+        } catch (err) { say(err.message || "Retrospective request failed", "error"); }
+      });
+    }
+  }
+
   function initNewIssueForm() {
     document.querySelectorAll("[data-new-issue-form]").forEach((form) => {
       const titleInput = form.querySelector('input[name="title"]');
@@ -690,6 +894,7 @@
     initLocalTime();
     initCharts();
     initAgent();
+    initItemPopup();
     initNewIssueForm();
     initBudgetEditors();
     initPoolEditors();

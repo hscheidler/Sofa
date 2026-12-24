@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-3248090646a3f75606ab53b071a6534d",
-  "rev": 11,
+  "rev": 21,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b34a85dca87cfec58adbfb84",
+    "expires": 1798108328.1073773
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-3248090646a3f75606ab53b071a6534d",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
   ],
-  "updated": "2026-12-23T02:57:52Z",
+  "updated": "2026-12-24T09:32:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -22,7 +25,7 @@
       "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/research.py:43 says 'other open issues'. src/sofa/planning.py:226-227 keeps rows with closed_at >= since. src/sofa/planning.py:198 projects {id,title,description}. src/sofa/gateway.py:538 repeats open-only hint. Item reproduction guard failed with 'SEARCH dict carries no description string' \u2014 wrong index, symptom never tested.",
+        "basis": "Treated as operations per runner directive (work_class operations, impact indirect). Confirmed in source: src/sofa/research.py:43 SEARCH['function']['description'] says 'Search the other open issues in this tracker'; src/sofa/gateway.py:538 tracker hint says 'other open issues'; src/sofa/planning.py:221-227 keeps rows with closed_at >= since; src/sofa/planning.py:198 projects only {id,title,description}. Reproduction evidence supplied by runner: two guard tests (test_description_does_not_claim_open_only_tracker, test_description_names_recently_closed_part_of_pool) are red on unchanged tree. Rejected role 'defect' because the runner fixes work_class to operations; the underlying problem is a wrong instruction in a model-facing tool description, which the skill would otherwise also treat as a behavior defect. Priority normal follows the operations default and the diagnostic benefit; low rejected because the description is shown on every search request and no guard exists today. Cost s justified by three touchpoints (research.py description, gateway.py hint, new/extended test), no API change. Low risk: prompt-text change only, revert restores prior state.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -33,41 +36,56 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the wording and delete the new test; prompt text only, no data or format effect",
+        "rollback": "Revert the wording in src/sofa/research.py SEARCH description and src/sofa/gateway.py tracker hint and remove the new guard test; prompt text only, no data, format or schema effect.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Model reads a returned closed original correctly; next description drift fails a guard"
+        "value": "The dedupe model reads a returned closed original correctly instead of assuming matches are open-only; a guard test makes future drift in the description fail loudly.",
+        "measurement": "null"
       },
       "pool": "chufu",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_research.py",
-          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research -k description: run new guard on unchanged tree, then after reword",
-          "expected": "Guard fails before edit: description contains open-only phrasing and lacks closed/window_seconds. Guard passes after reword. It reads SEARCH['function']['description'], not SEARCH['description'].",
+          "artifact": "tests/sofa/test_research_search_description_guard.py (original reproduction sensor; ported to tests/sofa/test_research.py SearchDescriptionGuards); src/sofa/research.py SEARCH['function']['description']",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research.SearchDescriptionGuards.test_description_does_not_claim_open_only_tracker tests.sofa.test_research.SearchDescriptionGuards.test_description_names_recently_closed_part_of_pool",
+          "expected": "Exit 0 after reword. Both ported guards fail before source edit. Nested description names closed and window_seconds; open-only phrasing absent.",
           "id": "c1",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/research.py:41-52",
-          "check": "Same test asserts research.SEARCH['function']['description'] mentions window_seconds and closed/recently closed",
-          "expected": "Description names open issues plus issues closed within window_seconds",
+          "artifact": "src/sofa/gateway.py _completion tracker hint; tests/sofa/test_research.py SearchDescriptionGuards.test_gateway_hint_names_recently_closed_part_of_pool",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research.SearchDescriptionGuards.test_gateway_hint_names_recently_closed_part_of_pool",
+          "expected": "Exit 0 after reword. New hint guard fails before edit. Tracker hint names recently closed pool rows; open-only claim absent.",
           "id": "c2",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/gateway.py:538",
-          "check": "Same test asserts tracker hint built by gateway._completion carries no open-only claim",
-          "expected": "Hint says issues from the recent pool, not 'other open issues'",
+          "artifact": "src/sofa/research.py search; src/sofa/runner.py tracker_for; src/sofa/planning.py shortlist; tests/sofa/test_shortlist_guards.py TrackerSearchGuards",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research.SearchDescriptionGuards.test_search_result_keeps_match_shape tests.sofa.test_shortlist_guards.TrackerSearchGuards.test_tracker_search_applies_the_pinned_limit_and_cap",
+          "expected": "Exit 0 before and after wording edit. Executed search result keys exactly id,title,description; no status. Existing shortlist guard remains green.",
           "id": "c3",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_runner.py:1234-1265",
-          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-          "expected": "Full suite green; search_issues result keys remain id,title,description",
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa lint; pyproject.toml [tool.ruff.lint]",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0; no new ruff diagnostic.",
           "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa types; pyproject.toml [tool.mypy]",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0; no new mypy diagnostic.",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa unit-tests; tests/ test_*.py discovery",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0; full unfiltered suite; zero failures; no new compiler, analyzer or sanitizer diagnostic.",
+          "id": "c6",
           "kind": "executable"
         }
       ],
@@ -80,9 +98,11 @@
       "touchpoints": [
         "src/sofa/research.py:41-52",
         "src/sofa/gateway.py:538",
-        "tests/sofa/test_research.py"
+        "tests/sofa/test_research.py",
+        "src/sofa/research.py",
+        "src/sofa/gateway.py"
       ],
-      "next_step": "group-operations",
+      "next_step": "related-tasks",
       "released_by": "ceed40ca374c4ae9998bc205057de418",
       "approval_required": false,
       "source": {
@@ -121,9 +141,25 @@
         ]
       },
       "step_runs": [
-        "566da282bfb9482ab6fd68272f5c96a2"
+        "566da282bfb9482ab6fd68272f5c96a2",
+        "2367e3c44e954667a838392821dea358",
+        "26cdf20d38f14c108318a73d63a9e05c",
+        "ff540a9f776f4adcb44eb81ddfa802c8"
       ],
-      "last_step_run": "f86225c50d364273bbe5d4fba1269ca5"
+      "last_step_run": "fa311dc0ed7448769a2006b30ad66e48",
+      "grouping": {
+        "evidence": "Only current task rewords SEARCH description and gateway tracker hint. Candidate sofa-8df22132f6e9e3da909c0ac5ee565ce2 touches research.py SEARCH and gateway.py tool list but changes offered-tool registry, not wording; candidate sofa-e9a2aaec0c90a21562b8ac02f84c22f2 touches search() JSON validation, not description text; sofa-6fba6bcb0a661e3b3e929fc9855c16bc touches sandbox_command. No candidate shares the description-reword diagnostic path.",
+        "members": [],
+        "run": "8134213f62b24b28af315a4752ae4c78"
+      },
+      "disposition": "assessed",
+      "design": "Reword model-facing pool claims only.\n- src/sofa/research.py SEARCH['function']['description']: name open issues plus issues closed within window_seconds.\n- src/sofa/gateway.py _completion tracker hint: same claim.\n- Port original sensor's two named cases into tests/sofa/test_research.py SearchDescriptionGuards. No second sensor file.\n- Add gateway-hint and executed-search shape guards there.\n- src/sofa/planning.py step_context predicate stays unchanged. Recent-closed rows remain included.\n- Matches stay {id,title,description}; no status.\nRejected: status field; shape pinned and out of scope.\nRejected: pool predicate change; inclusion intentional.\nRejected: separate sensor file; duplicates symptom and adds touchpoint.\nBoundaries: tool names, arguments, ranking, limit/cap unchanged.\nExisting gateway-context and shortlist guards stay green.\nRisk low retained; rollback reverts wording and guard.\nacceptance_tests_pre_implementation false; no tests written here.\nOriginal sensor absent at base; runner recorded both cases red at 78a8565d1f6e15669603085f056a7bbf94f54d85.\nTargeted existing research/shortlist tests passed here.\nPrior done block changed: c1 names ported original sensor; checks became literal commands; build checks split into c4-c6.\nBuild: python -m ruff check . enables E4/E9/F; python -m mypy src/sofa src/ottoman src/diwan checks types; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' runs full unfiltered suite.\nEvery command exits zero; zero failures; no new compiler, analyzer or sanitizer diagnostic.\nTask binding pending plan-tasks: wording task c1-c3; end-state c4-c6.\nNo criterion lacks check; no planned task lacks criterion.\nAsk a Human: none.",
+      "impl": {
+        "base": "b3f0e067ce2217963272909e0a2799f947d418c4",
+        "branch": "sofa/task-sofa-3248090646a3f75606ab53b071a6534d",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-3248090646a3f75606ab53b071a6534d",
+        "head": "b3f0e067ce2217963272909e0a2799f947d418c4"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_research -k description: run new guard on unchanged tree, then after reword -> Guard fails before edit: description contains open-only phrasing and lacks closed/window_seconds. Guard passes after reword. It reads SEARCH['function']['description'], not SEARCH['description'].\nSame test asserts research.SEARCH['function']['description'] mentions window_seconds and closed/recently closed -> Description names open issues plus issues closed within window_seconds\nSame test asserts tracker hint built by gateway._completion carries no open-only claim -> Hint says issues from the recent pool, not 'other open issues'\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Full suite green; search_issues result keys remain id,title,description",

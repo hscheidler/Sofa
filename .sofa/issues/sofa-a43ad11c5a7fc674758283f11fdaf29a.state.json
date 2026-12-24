@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-a43ad11c5a7fc674758283f11fdaf29a",
-  "rev": 7,
+  "rev": 18,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-a43ad11c5a7fc674758283f11fdaf29a",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:19Z",
+  "updated": "2026-12-24T01:01:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,26 +22,26 @@
       "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
       "work_class": "operations",
       "assessment": {
-        "basis": ":299-301 single `==` compare, no set membership. :295-298 swallows list() exception. :316-324 assert ref/base only, not row shape. No suite row carries list/dict ref (tests/sofa/test_promote.py:986-1010 fixtures). Payload scenario cites head 0b3ba115 absent here; TypeError unverified at this revision.",
-        "change_risk": "low",
+        "basis": "Operations diagnostic task: work_class stays operations; impact indirect. Current src/sofa/promote.py find_followup (lines 293-301) is `for r in rows: if r.get(\"external_ref\") == ref: return {...}`. No row-shape guard, no log, no isinstance check. No set membership exists here, so reported TypeError (`in refs`) is unverified at this revision: head 0b3ba115 absent (`git cat-file -t 0b3ba115` -> fatal Not a valid object name); base fb95d973. Ran a direct probe with rows [{\"id\":1,\"external_ref\":[\"foreign\"]},{\"id\":2,\"external_ref\":\"sofa-2\"}]: result {'id': 2, 'title': ''}, logged [] \u2014 list/dict external_ref does NOT raise here because `==` is used; nothing is skipped or named. Non-dict row still raises AttributeError on `r.get` (static reasoning), so totality claim is unmet for non-dict rows. Runner evidence states sensor module tests/sofa/test_promote_unhashable_external_ref.py fails; that module is absent in this checkout (grep tests/sofa found no such file). tests/sofa/test_promote.py FollowupIdempotencyTests (lines 986-1013) only exercises string refs via file_followup; no direct find_followup test, no non-string corpus, no log assertion. Severity minor: missing diagnostic and rare malformed-row crash, localized blast radius, no data loss; secondary path not the normal review path. Change risk medium: one method plus test module, additive guard/log, but new behavior lacks direct tests (low rejected: no existing test pins the malformed-row guard; high rejected: no public API/wire change, single component, local revert). Cost s: two touchpoints (src/sofa/promote.py find_followup, tests/sofa/test_promote.py), no API change. Priority normal: operations class default; narrow diagnostic benefit, small effort, moderate test risk; not high because no common/blocking failure, not low because the crash/wrong-shape path aborts a review step and small scope favors dispatch. value_threshold median 0.026624 USD / 17 requests; local guard plus tests exceeds floor, so not-worth-it rejected. performance_only false: no performance claim.",
+        "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
-        "measurement": ":299-301 row loop",
+        "measurement": "src/sofa/promote.py:293-301 find_followup row loop",
         "performance_only": false,
         "priority": "normal",
-        "question": "",
+        "question": "Full TypeError mechanism relies on head 0b3ba115 where refs set membership existed; checkout base fb95d973 has plain `==` and no row-shape guard. Scope must also add non-dict row guard to satisfy totality criteria, beyond the literal non-string external_ref guard.",
         "reversibility": "readily-reversible",
-        "rollback": ":299-301 one-file revert restores prior loop; no data or consumer state touched",
+        "rollback": "Revert the find_followup row-loop guard and debug log in src/sofa/promote.py; no persisted data, store records or consumers change",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "reported-only",
-        "value": "next malformed row names itself in log instead of aborting review step unnamed"
+        "value": "next malformed row names itself instead of aborting review step unnamed; diagnostic-only improvement"
       },
       "pool": "chufu",
-      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_promote.py",
@@ -62,6 +63,48 @@
           "expected": "Every shape returns a match dict or None; totality holds",
           "id": "C3",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_followup_location_probe.py",
+          "check": "test calls file_followup with a finding whose location names a path absent at the anchor revision",
+          "expected": "call raises a refusal naming the path and the revision; no item is created",
+          "id": "cbe21b51-c1-absent-location-refused",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_followup_location_probe.py",
+          "check": "same test files a finding whose location exists at the anchor revision",
+          "expected": "item created and recorded revision equals the anchor the probe checked",
+          "id": "cbe21b51-c2-present-location-filed",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_file.py::SingleWriteDigestTests::test_no_corrective_update_needed",
+          "check": "patch Store.update to raise; call file_issue with description 'Body text with a trailing newline\\n'",
+          "expected": "file_issue returns; no update call; stored metadata.sofa.source.entry_sha256 == sha256(stored description)",
+          "id": "cbe21b51-d49b0726-C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_file.py::SingleWriteDigestTests::test_interrupted_create_keeps_matching_digest",
+          "check": "patch Store.issue to raise immediately after create returns; read persisted record from a fresh Store",
+          "expected": "persisted entry_sha256 == sha256(stored description); store history holds one 'created' event",
+          "id": "cbe21b51-d49b0726-C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_followup.py::FollowupDigestTests::test_digest_is_of_stored_body",
+          "check": "file_followup equivalent with trailing-whitespace body",
+          "expected": "created record digest equals sha256(stored description)",
+          "id": "cbe21b51-d49b0726-C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_followup_anchor_log.py",
+          "check": "test builds Promoter.file_followup with impl.base set to commit A and a checkout HEAD commit B, invokes it, and reads the recorded review.followup_filed event",
+          "expected": "event carries revision=B and reviewed_base=A plus mismatch=true; matching A==B yields mismatch=false",
+          "id": "cbe21b51-d49b0726-8742f560-c1-log-carries-anchor-and-base",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -70,17 +113,247 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "dedupe",
+      "touchpoints": [
+        "src/sofa/project.py",
+        "src/sofa/promote.py",
+        "src/ottoman/store.py",
+        "tests/sofa/test_project_file.py",
+        "tests/sofa/test_promote_followup.py",
+        "tests/sofa/test_promote_followup_anchor_log.py",
+        "tests/sofa/test_promote_followup_location_probe.py",
+        "tests/sofa/test_promote.py"
+      ],
+      "next_step": "define-done",
       "released_by": "13792d7b85244b1cbe3390ef3699c22b",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "fb95d9734113de18f9a939ca46592d602d1b3986",
         "entry_sha256": "a6f57ef91f1cffbb6669f07a75d5f89d9d7f0b3d1cf045c2969d5daeca09dadf"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate matches. src/sofa/promote.py:293-303 find_followup: single `r.get(\"external_ref\") == ref` compare; malformed row shapes only reach this via the loop. Best candidate sofa-06842908ac613372d09a3ec28742f560 (closed) logs reviewed base beside revision in file_followup, not row-shape guard. sofa-493d4e602b5c5c1f7f8ba4c6cba240d8 (closed) is skipped guard proof records in implement.py, different component. Other candidates guard closed_at, memory expires, gateway_rows, ottoman state, decisions tick: same 'guard malformed value' pattern in other files, not same component or fix.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+          "sofa-56d8c0f564196991fd6d327232713bd0",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-b331c87a98b5bd567313b8a04639a0e8",
+          "sofa-b42b16f45c1957394ee2558f80f6b284",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7"
+        ]
+      },
+      "step_runs": [
+        "687f0d7313634493be9c8ba814d6cf67",
+        "45bb645712864e77b2dd67c5319c02ec",
+        "f962aa92927645eca8456f05e256b801"
+      ],
+      "last_step_run": "d6b748f961b34f4ca7c572ce07381c4f",
+      "grouped_tasks": [
+        {
+          "id": "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "title": "Assert the finding location exists at the filed anchor revision",
+          "description": "Nothing checks that a filed finding's location path exists at metadata.sofa.source.revision (src/sofa/promote.py:271-287). All three reported items cited files absent at the recorded anchor.\nBefore store.create, resolve the path from finding.location with git cat-file -e <revision>:<path> using the catalog helper pattern at src/sofa/delivery.py:83. Refuse filing with a named error carrying path and revision when absent.\nCost: one git cat-file per filed followup, once per out-of-scope finding, review flow only, never a hot path.",
+          "parent": "sofa-35qvdp5g6jhstv53",
+          "touchpoints": [
+            "src/sofa/project.py",
+            "src/sofa/promote.py",
+            "src/ottoman/store.py",
+            "tests/sofa/test_project_file.py",
+            "tests/sofa/test_promote_followup.py",
+            "tests/sofa/test_promote_followup_anchor_log.py",
+            "tests/sofa/test_promote_followup_location_probe.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_promote_followup_location_probe.py",
+              "check": "test calls file_followup with a finding whose location names a path absent at the anchor revision",
+              "expected": "call raises a refusal naming the path and the revision; no item is created",
+              "id": "c1-absent-location-refused",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote_followup_location_probe.py",
+              "check": "same test files a finding whose location exists at the anchor revision",
+              "expected": "item created and recorded revision equals the anchor the probe checked",
+              "id": "c2-present-location-filed",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_file.py::SingleWriteDigestTests::test_no_corrective_update_needed",
+              "check": "patch Store.update to raise; call file_issue with description 'Body text with a trailing newline\\n'",
+              "expected": "file_issue returns; no update call; stored metadata.sofa.source.entry_sha256 == sha256(stored description)",
+              "id": "d49b0726-C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_file.py::SingleWriteDigestTests::test_interrupted_create_keeps_matching_digest",
+              "check": "patch Store.issue to raise immediately after create returns; read persisted record from a fresh Store",
+              "expected": "persisted entry_sha256 == sha256(stored description); store history holds one 'created' event",
+              "id": "d49b0726-C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote_followup.py::FollowupDigestTests::test_digest_is_of_stored_body",
+              "check": "file_followup equivalent with trailing-whitespace body",
+              "expected": "created record digest equals sha256(stored description)",
+              "id": "d49b0726-C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote_followup_anchor_log.py",
+              "check": "test builds Promoter.file_followup with impl.base set to commit A and a checkout HEAD commit B, invokes it, and reads the recorded review.followup_filed event",
+              "expected": "event carries revision=B and reviewed_base=A plus mismatch=true; matching A==B yields mismatch=false",
+              "id": "d49b0726-8742f560-c1-log-carries-anchor-and-base",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/promote.py file_followup: revision = self.git(self.repo, 'rev-parse', 'HEAD^{commit}') at line 271, then metadata built and store.create called at line 286; no path check between them. finding.location is written raw into the body at line 277 (no path extraction exists in src/sofa/promote.py). Existing revision-pinned existence helpers: src/sofa/delivery.py files_at (line 81, git ls-tree -rz revision) and source_bodies (line 94, cat-file blob). No test currently calls file_followup; tests/sofa/test_promote.py only tests followup_title/finding/decide (39 tests pass). Runner observation: the reproduction evidence for the parent item holds \u2014 sofa-3rtec36mp36fqzgp, sofa-ignyxymwnsxatktf, sofa-2xsdg4orugader5w cited files absent at their recorded anchors. One attempt to execute file_followup directly failed on missing .sofa/project.json in the sandbox working dir, so the refusal path is code-confirmed, not runtime-reproduced. Rejected alternative: classifying as not-worth-it \u2014 runner value_threshold median 0.043744 USD / 20 requests / 1023 items; this is a local guard in one method plus a new test module, well above that floor, and the wasted downstream cost (manual diagnosis of absent-in-checkout gates) is evidenced by three recorded items.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "delete the probe before store.create; no stored data changes",
+            "scope_changes_cost": false,
+            "severity": "not-applicable",
+            "source_trust": "confirmed-in-code",
+            "value": "Bad anchor caught at filing, earliest checkable point; no manual git cat-file",
+            "measurement": "null"
+          },
+          "base": "b0ad433f87247d434b7e4504c301ad21f92669f5"
+        },
+        {
+          "id": "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "title": "Derive entry_sha256 from the stored body inside the create write",
+          "description": "Location: src/sofa/project.py:76-88 (file_issue), src/sofa/promote.py:275-285 (file_followup). Mechanism: error detection earlier \u2014 compute the digest the store will persist (ottoman/store.py:55-56 strips surrounding whitespace) before create, so no corrective store.update follows. src/sofa/alarm.py absent at HEAD; apply same idiom when it lands.\nWhat it would show: a trusted record whose create is interrupted has a matching digest, no manual repair, history holds one created event with the final rev.\nCost: one strip plus one sha256 at create, already paid; deletes the second write and its crash window. Runtime effect on create is neutral.\nDone: interrupt after the create write leaves entry_sha256 == sha256(stored description).",
+          "parent": "sofa-owfetryv5ezy3rbc",
+          "touchpoints": [
+            "src/sofa/project.py",
+            "src/sofa/promote.py",
+            "src/ottoman/store.py",
+            "tests/sofa/test_project_file.py",
+            "tests/sofa/test_promote_followup.py",
+            "tests/sofa/test_promote_followup_anchor_log.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_project_file.py::SingleWriteDigestTests::test_no_corrective_update_needed",
+              "check": "patch Store.update to raise; call file_issue with description 'Body text with a trailing newline\\n'",
+              "expected": "file_issue returns; no update call; stored metadata.sofa.source.entry_sha256 == sha256(stored description)",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_file.py::SingleWriteDigestTests::test_interrupted_create_keeps_matching_digest",
+              "check": "patch Store.issue to raise immediately after create returns; read persisted record from a fresh Store",
+              "expected": "persisted entry_sha256 == sha256(stored description); store history holds one 'created' event",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote_followup.py::FollowupDigestTests::test_digest_is_of_stored_body",
+              "check": "file_followup equivalent with trailing-whitespace body",
+              "expected": "created record digest equals sha256(stored description)",
+              "id": "C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote_followup_anchor_log.py",
+              "check": "test builds Promoter.file_followup with impl.base set to commit A and a checkout HEAD commit B, invokes it, and reads the recorded review.followup_filed event",
+              "expected": "event carries revision=B and reviewed_base=A plus mismatch=true; matching A==B yields mismatch=false",
+              "id": "8742f560-c1-log-carries-anchor-and-base",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/project.py file_issue builds metadata with hashlib.sha256(description.encode()) then re-reads stored body and issues conditional store.update when digest differs (comment: 'the digest must be of the stored body, not the raw input, or dispatch refuses the record as claim or source changed'). src/ottoman/store.py _dump_master persists f\"{body.strip()}\" and _split_master strips, so trailing-whitespace input mismatches. src/sofa/promote.py file_followup hashes raw body for entry_sha256 and never corrects. tests/sofa/test_project_file.py asserts entry_sha256 equals sha256 of saved[\"description\"], i.e. of the stored body. Runner observation: created test module fails on the interrupted-create case; that reproduction targets a module not present at this base, so it is reported, not re-checked. Runner value_threshold: ledger median completed item 0.052941 USD / 22 requests / 11 runs / 882 items; this change is a local two-file edit plus tests, above that overhead floor, so not-worth-it does not apply. Missing checks: no src/sofa/alarm.py at this revision (verified: ls reports no such file), so the alarm idiom is unverified; tests/sofa/test_promote_followup.py and tests/sofa/test_promote_followup_anchor_log.py named in done criteria are absent from tests/sofa at this revision.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "performance_only": false,
+            "priority": "low",
+            "question": "Does the store expose a single entry point that returns the digest it will persist, or must each caller duplicate store's strip rule? The answer sets whether the fix is one shared helper (touches ottoman/store.py) or two local call sites.",
+            "reversibility": "readily-reversible",
+            "rollback": "git revert of the two create sites restores the prior two-write idiom; no stored data changes and no migration, so no consumer is affected.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Trusted-record create becomes a single write: entry_sha256 already digests the body the store persists, so the second store.update and its crash window disappear. An interrupted create no longer leaves a record whose digest mismatches the stored body, so no manual metadata repair and no dispatch refusal.",
+            "measurement": "null"
+          },
+          "base": "61d8ccfac1180209d84c67dfd50bc4585ad02240"
+        },
+        {
+          "id": "sofa-06842908ac613372d09a3ec28742f560",
+          "title": "Log the reviewed base beside the revision on every review-filed item",
+          "description": "file_followup logs only the filed item id and severity (src/sofa/promote.py:292-293). It records the anchor revision but not the reviewed base, so a wrong anchor is invisible in the step output.\nAdd the anchor revision and the reviewed base (m.impl.base, already in scope at src/sofa/promote.py:113) to the review.followup_filed log event and to metadata origin. Emit a mismatch flag when they differ.\nCost: one log call site, no extra git call, review flow only.",
+          "parent": "sofa-35qvdp5g6jhstv53",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_promote_followup_anchor_log.py",
+              "check": "test builds Promoter.file_followup with impl.base set to commit A and a checkout HEAD commit B, invokes it, and reads the recorded review.followup_filed event",
+              "expected": "event carries revision=B and reviewed_base=A plus mismatch=true; matching A==B yields mismatch=false",
+              "id": "c1-log-carries-anchor-and-base",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/promote.py:271 anchors to checkout HEAD; src/sofa/promote.py:292-293 log omits base; src/sofa/promote.py:113 base in scope. Recorded observation: sensor test fails (reproduction.test_ref tests/sofa/test_promote_revision_anchor.py).",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "revert one log call site; no stored data changes",
+            "scope_changes_cost": false,
+            "severity": "not-applicable",
+            "source_trust": "confirmed-in-code",
+            "value": "an operator sees the anchor mismatch at filing time, before classification"
+          },
+          "base": "b0ad433f87247d434b7e4504c301ad21f92669f5"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: src/sofa/promote.py follow-up path. Current task edits find_followup row loop (promote.py:293-301, external_ref guard + debug log). sofa-722c4e1bae787bbb99160468cbe21b51 edits file_followup before store.create (promote.py:304-361) for location-anchor check and adds tests in tests/sofa/test_promote.py. Same file Promoter.follow-up methods, same file_followup call chain (find_followup called at promote.py:345); tests would live in the same module. Other candidates not grouped: severity/context/escalation tasks edit review round/log path (review(), file_followup only log field), guard-proof and converge tasks edit review context; different symbols/components.",
+        "members": [
+          "sofa-722c4e1bae787bbb99160468cbe21b51"
+        ],
+        "run": "c491ab98a41f4ea0a14746d7f31e18f9"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "List rows [{'id':1,'external_ref':['foreign']},{'id':2,'external_ref':'sofa-2'}]; call find_followup('sofa-2') -> Returns {'id':2,...}; no exception raised\nSame list-row call, capture p.log events -> One event naming offending row id 1 and its external_ref type; match still returned\nfind_followup over row corpus: dict+string ref, dict+list ref, dict+dict ref, dict+None, dict no id, non-dict, empty list -> Every shape returns a match dict or None; totality holds",
-  "master_sha256": "52b947fbc7b156564e1f5eedc6d068acb0c03528e1e0b3933d04080b0e03cc10"
+  "master_sha256": "c10828dbd3e70a7bb7c19ca6d175fed5b60ef9919707ff75615c94bd8dc3fccb"
 }

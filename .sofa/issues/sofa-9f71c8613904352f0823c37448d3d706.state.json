@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-9f71c8613904352f0823c37448d3d706",
-  "rev": 5,
+  "rev": 13,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-9f71c8613904352f0823c37448d3d706",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:19Z",
+  "updated": "2026-12-24T01:51:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -29,17 +30,18 @@
         "cost_band": "s",
         "priority": "normal",
         "source_trust": "reported-only",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "disposition": "assessed",
-        "value": "the next occurrence of this defect is diagnosable from the system's own output",
-        "basis": "the reproduce step could not settle this defect and named the missing evidence",
-        "rollback": "none",
+        "value": "Next mis-encoded stall disable is diagnosable from system output (preflight message value, bundle-seam refusal, dispatch log) without reporter dump or absent stall-alarm module",
+        "basis": "Operations diagnostics task. Runner observation: reproduction at base 84256381e2dbab85788ea025f9ef9d9d72ea61dc6 (source revision f546c7f4) status not-reproduced, kind not-in-current-build, three diagnostic gaps: consumer of bundle['stall_seconds'] absent from workspace; no bundle-time contract assertion at src/sofa/runner.py:190 (bundle_for_step) that stall_seconds is None or positive, never 0; no structured log of effective stall_timeout per step. Repro questions: none; blocker is workspace completeness, not reporter information. Code confirms: src/sofa/runner.py bundle_for_step sets \"stall_seconds\": duration(settings[\"stall_timeout\"]) (line 190) unguarded; src/sofa/operator.py blockers check() emits only f\"invalid operator.{name}\" (no received value) for gate_timeout/step_timeout/stall_timeout/recent_closed_window; src/sofa/recovery.py Recovery.__init__ need(type(stall_seconds) is int and stall_seconds > 0, \"invalid stall/backoff bounds\") and from_profile passes b[\"stall_seconds\"]. No log record of effective stall timeout in runner/implement. config/operator.example.yaml:37 stall_timeout: null is the shipped default, so the near-term diagnostic benefit (observe null/typo encoding at preflight and dispatch) applies whenever default or bad config is used, not only on a defect occurrence; therefore priority normal, not backlog or not-worth-it (measured median item cost 0.026814 USD, sample 1339, well above trivial effort s). Rejected alternative: closing the parent defect or pinning the stall-alarm consumer's None tolerance \u2014 impossible without the consumer module, so classify as diagnostics task on producer side. Rejected priority high: no primary workflow is blocked; preflight/dispatch log is best-effort visibility with low cost and low risk.",
+        "rollback": ":190 expression addition and message/log formatting only; revert commit restores prior message 'invalid operator.<key>' and removes log line; no stored data, wire format or public API changed; consumers unchanged",
         "performance_only": false,
         "scope_changes_cost": false,
-        "question": ""
+        "question": "",
+        "measurement": ":78-80 message formatting and one log record per dispatch; no hot path; existing tests tests/sofa/test_preflight.py, tests/sofa/test_runner.py, tests/sofa/test_recovery.py pin adjacent behavior"
       },
       "pool": "chufu",
-      "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "id": "c1-observable",
@@ -47,6 +49,34 @@
           "check": "the system's own output (a log field, metric, error message or configured check) reports: Supplied workspace omits the stall-alarm consumer of bundle['stall_seconds']; no in-tree check can pin its None tolerance until that module is supplied.",
           "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
           "artifact": "sofa output (log line, metric or check)"
+        },
+        {
+          "artifact": "tests/sofa/test_preflight.py",
+          "check": "blockers(profile, settings with stall_timeout=None)",
+          "expected": "error string contains 'invalid operator.stall_timeout' plus received value 'None'",
+          "id": "0b264e48-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py log-capture test",
+          "check": "bundle_for_step(process='implement', step='worktree', stall_timeout='5m') with log capture",
+          "expected": "one record carrying configured '5m' and effective stall_seconds 300",
+          "id": "0b264e48-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py new bundle seam test, settings shape as :1657",
+          "check": "bundle_for_step(process='implement', step='worktree', settings stall_timeout=None)",
+          "expected": "Refused naming stall_seconds and encoded value 0; no bundle returned",
+          "id": "0b264e48-4272a707-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py same test",
+          "check": "bundle_for_step(process='implement', step='worktree', stall_timeout='5m')",
+          "expected": "no raise; bundle['stall_seconds']==300",
+          "id": "0b264e48-4272a707-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -55,15 +85,219 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "dedupe",
+      "touchpoints": [
+        "src/sofa/operator.py",
+        "src/sofa/runner.py",
+        "tests/sofa/test_preflight.py",
+        "tests/sofa/test_runner.py",
+        "config/operator.example.yaml"
+      ],
+      "next_step": "define-done",
       "released_by": "c8692087b02046a4aca395914b621688",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "f546c7f41c6ebaa6efe43be4f062780039ad3da9",
         "entry_sha256": "26ac62909ceb585f4b3cd5e5a820c70dfb7ffc4330d867d6a05c2b259afead5c"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "The closest matches are sofa-9ed963b (assert positive stall_seconds at the dispatch seam in bundle_for_step) and sofa-336ee81f (log effective stall_timeout and stall_seconds). Both touch the same producer, runner.py:190, but demand different fixes: a dispatch-time refusal or a log line. This item instead asks for a reproducible check on how the consumer of bundle['stall_seconds'] treats None. In /source the only in-tree consumer is Recovery.from_profile (recovery.py:198-200), which passes b['stall_seconds'] to Recovery.__init__; that constructor requires a positive int (recovery.py:183-185), and tests/test_recovery pins stall_seconds=5 or 1 directly. The stall-alarm module named in the item is not in /source, so neither the None-tolerance claim nor the missing module can be confirmed or merged into those two items. separate issue: different root problem (missing consumer evidence) and different fix.",
+        "compared": [
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-1343b18a05285d15229b9c05f083d232",
+          "sofa-136c044651e362d6ea2623dcc766278d",
+          "sofa-145358fcffe99b8717327000df037784",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-336ee81f1454016ba1357cb50b264e48",
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-3a46e8baff50c0e026e714a0ac35c562",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-426564732db1cf22deb8b86ebfd98109",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-56d8c0f564196991fd6d327232713bd0",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-7a9bd398d15b8b2358edd7e1b1bea7ed",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-d7f291b8e367a1f7dbac9bb18b85673d",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "sofa-e5bbed172728136af27c3d7e7e00b26c",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-ec9818824346d4ea82d7ccd915669a78",
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730",
+          "sofa-f32ab3144703798fc0f30adcbc2fea78",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-f966d386ad3c4d17e894dff8f2377e90",
+          "sofa-ff2f2857ac83e105255a42632562d69c"
+        ]
+      },
+      "step_runs": [
+        "0c138c0a0066413cb880f3c3db69dee5",
+        "89c3c7fe5ccf4b1aa9188d1f7bcdf2f7",
+        "dfaea1f171e44d0a8befe162207dfc16"
+      ],
+      "last_step_run": "5b3a5b2c913b49d1bae91bc62214ab68",
+      "grouped_tasks": [
+        {
+          "id": "sofa-336ee81f1454016ba1357cb50b264e48",
+          "title": "Make effective stall_timeout visible in preflight and dispatch log",
+          "description": "Internal style. Batch two visibility fixes, one task. :78-80 echo offending value in 'invalid operator.<key>' for duration bindings. Emit one log record at delivery bundle with configured stall_timeout and effective stall_seconds. Cite :123-125, :190, config/operator.example.yaml:37. Cost: message formatting, one log line per dispatch. No hot path.",
+          "parent": "sofa-275j2pgjvoqbnhih",
+          "touchpoints": [
+            "src/sofa/operator.py",
+            "src/sofa/runner.py",
+            "tests/sofa/test_preflight.py",
+            "tests/sofa/test_runner.py",
+            "config/operator.example.yaml"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_preflight.py",
+              "check": "blockers(profile, settings with stall_timeout=None)",
+              "expected": "error string contains 'invalid operator.stall_timeout' plus received value 'None'",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_runner.py log-capture test",
+              "check": "bundle_for_step(process='implement', step='worktree', stall_timeout='5m') with log capture",
+              "expected": "one record carrying configured '5m' and effective stall_seconds 300",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_runner.py new bundle seam test, settings shape as :1657",
+              "check": "bundle_for_step(process='implement', step='worktree', settings stall_timeout=None)",
+              "expected": "Refused naming stall_seconds and encoded value 0; no bundle returned",
+              "id": "4272a707-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_runner.py same test",
+              "check": "bundle_for_step(process='implement', step='worktree', stall_timeout='5m')",
+              "expected": "no raise; bundle['stall_seconds']==300",
+              "id": "4272a707-c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ":78-80 blockers appends 'invalid operator.<key>' only; :123-125 loop over duration keys; no log site for effective durations in runner/implement. Operator cannot see which value was rejected or accepted.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ":78-80 message string only; one log line per dispatch",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Message text and one log call; revert commit restores prior wording; no stored data or contract change.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Effective stall/gate/step seconds visible in system output, so null or typo encoding is reportable without customer dump."
+          },
+          "base": "f546c7f41c6ebaa6efe43be4f062780039ad3da9"
+        },
+        {
+          "id": "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "title": "Assert positive stall_seconds at dispatch bundle seam",
+          "description": "Internal style. Premise correction. :40-42 duration returns 0, never None. So gap is encoding drift, not None tolerance. Add seam check in bundle_for_step: delivery bundles must carry positive int stall_seconds; else Refused with configured value and encoded value. Cite :190, :183-185, config/operator.example.yaml:37. Cost: one type/int check per dispatch, outside hot path. No consumer change.",
+          "parent": "sofa-275j2pgjvoqbnhih",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_runner.py new bundle seam test, settings shape as :1657",
+              "check": "bundle_for_step(process='implement', step='worktree', settings stall_timeout=None)",
+              "expected": "Refused naming stall_seconds and encoded value 0; no bundle returned",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_runner.py same test",
+              "check": "bundle_for_step(process='implement', step='worktree', stall_timeout='5m')",
+              "expected": "no raise; bundle['stall_seconds']==300",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ":190 bundles duration(settings['stall_timeout']) for delivery; :40-42 duration returns 0 for null/typo, never None; :183-185 Recovery rejects 0 after bundling; preflight :123-125 catches present null but reports only key name; no test triggers seam.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ":190 unguarded until :183; per-dispatch seam, no hot path",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ":190 one-expression seam; revert commit restores prior bundle; no data or format touched; consumers see same positive values.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Mis-encoded stall disable fails at bundle seam naming value, not later as opaque 'invalid stall/backoff bounds'."
+          },
+          "base": "f546c7f41c6ebaa6efe43be4f062780039ad3da9"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: delivery-bundle stall encoding. `src/sofa/runner.py` `bundle_for_step` contains `\"stall_seconds\": duration(settings[\"stall_timeout\"])`; candidate sofa-336ee81f also edits this bundle seam, adding effective stall_timeout/stall_seconds visibility and related preflight/config coverage. Current task's missing stall-alarm consumer is absent from the checkout; `src/sofa/recovery.py` class `Recovery` contains `stall_seconds=b[\"stall_seconds\"]` and requires positive int, but no supplied stall-alarm module was found. Other candidates touch unrelated checks/implement, gateway, or empty touchpoints.",
+        "members": [
+          "sofa-336ee81f1454016ba1357cb50b264e48"
+        ],
+        "run": "250a4104997d47b4bd0135309f7e9f13"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "the system's own output (a log field, metric, error message or configured check) reports: Supplied workspace omits the stall-alarm consumer of bundle['stall_seconds']; no in-tree check can pin its None tolerance until that module is supplied. -> the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",

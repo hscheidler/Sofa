@@ -13,7 +13,8 @@ import os
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from typing import Any, Mapping, Sequence
 
 from . import report
 
@@ -210,12 +211,11 @@ def display_model(
     model: Any,
     catalog: Mapping[str, tuple[Any, Any, Any, str]] | None = None,
 ) -> str:
-    """Return the upstream model name for a controller/ledger model alias.
+    """Return the configured upstream model name for a model id.
 
-    Historical aliases (``strata``, ``z-ai/glm-5.3-flash``,
-    ``deepseek/deepseek-v4.1-flash-1017``) are routing ids, not current
-    model names. The gateway catalog maps each to its configured upstream model;
-    an unknown model is left unchanged so a retired route still renders literally.
+    Current model ids are canonical provider model names. The gateway catalog can
+    still resolve a legacy recorded id when present; an unknown or retired model is
+    left unchanged so it renders literally.
     """
     from .project_config import display_model as resolve_display_model
     if catalog is None:
@@ -394,10 +394,19 @@ def _quality_summary(repo: Path | str | None) -> dict[str, Any]:
     }
 
 
-def _intake_series(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """Daily intake counts for the last seven days, split by queue and by work type."""
+def _display_zone(name):
+    """Return the requested IANA zone, or UTC when it is absent or invalid."""
+    try:
+        return ZoneInfo(str(name)) if name else timezone.utc
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        return timezone.utc
+
+
+def _intake_series(items: list[dict[str, Any]], timezone_name: str = "UTC") -> dict[str, Any]:
+    """Daily intake counts for the last seven local days, split by queue and by work type."""
     from datetime import timedelta
-    now = datetime.now(timezone.utc)
+    zone = _display_zone(timezone_name)
+    now = datetime.now(zone)
     days = [(now - timedelta(days=6 - offset)).strftime("%Y-%m-%d") for offset in range(7)]
     index = {day: idx for idx, day in enumerate(days)}
     queues: dict[str, list[int]] = {}
@@ -406,7 +415,7 @@ def _intake_series(items: list[dict[str, Any]]) -> dict[str, Any]:
         created = _parse_time(row.get("created_at"))
         if created is None:
             continue
-        day = created.astimezone(timezone.utc).strftime("%Y-%m-%d")
+        day = created.astimezone(zone).strftime("%Y-%m-%d")
         if day not in index:
             continue
         pos = index[day]
@@ -433,10 +442,121 @@ def _item_ages(issues: list[Any]) -> dict[str, Any]:
             "max_age_days": round(max(ages), 1)}
 
 
+PRIORITY_LABELS = {
+    "0": "0-urgent",
+    "1": "1-high",
+    "2": "2-normal",
+    "3": "3-low",
+    "4": "4-backlog",
+}
+PRIORITY_RANKS = {int(key): label for key, label in PRIORITY_LABELS.items()}
+
+
+def priority_key(value: Any) -> str:
+    """The numeric prefix of a priority value or label, or the stripped raw value."""
+    raw = str(value or "").strip()
+    prefix = raw.split("-", 1)[0]
+    return prefix if prefix in PRIORITY_LABELS else raw
+
+
+def priority_label(value: Any) -> str:
+    """Canonical display label: ``0-urgent`` through ``4-backlog``; unknown stays literal."""
+    raw = str(value or "").strip()
+    key = priority_key(raw)
+    if key in PRIORITY_LABELS:
+        return PRIORITY_LABELS[key]
+    return raw or "unassigned"
+
+
+def priority_rank(value: Any) -> int:
+    """Numeric sort rank for a raw priority or display label; unknown values sort last."""
+    key = priority_key(value)
+    try:
+        return int(key)
+    except (TypeError, ValueError):
+        return 10**9
+
+
 def _priority_label(row: Mapping[str, Any]) -> str:
-    value = str(row.get("priority") or "").strip()
-    known = {"0": "urgent", "1": "high", "2": "normal", "3": "low", "4": "backlog"}
-    return known.get(value, value or "unset")
+    return priority_label(row.get("priority"))
+
+
+def _runtime_alarm_rows(ledger: Mapping[str, Any], health: Mapping[str, Any],
+                        pool: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Alarms visible from current runtime health and the active ledger pause.
+
+    Historical ledger alarm events are not open alarms: once the pause clears they disappear
+    instead of keeping the Alarms widget red forever.
+    """
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    paused = str((pool or {}).get("paused") or "") if isinstance(pool, Mapping) else ""
+    if paused:
+        matching_at = ""
+        for event in ledger.get("events") or []:
+            if isinstance(event, Mapping) and str(event.get("kind") or "") == "alarm":
+                detail = str(event.get("detail") or "")
+                if detail and (detail in paused or paused in detail):
+                    matching_at = str(event.get("at") or "")
+                    break
+        title = _short(paused, 180)
+        rows.append({
+            "title": title,
+            "severity": "major",
+            "kind": "provider_budget" if "budget" in paused.lower() else "provider_configuration",
+            "key": "ledger-pause",
+            "occurrences": 1,
+            "first_seen": matching_at,
+            "last_seen": matching_at,
+            "silenced_until": "",
+            "state": "open",
+        })
+        seen.add(("ledger", title))
+    for name, check in health.items():
+        if not isinstance(check, Mapping) or check.get("ok") is not False:
+            continue
+        key = ("health", str(name))
+        if key in seen:
+            continue
+        seen.add(key)
+        if str(name) == "interrupted_or_failed":
+            raw_items = check.get("items")
+            items = ([item for item in raw_items if isinstance(item, Mapping)]
+                     if isinstance(raw_items, Sequence) and not isinstance(raw_items, (str, bytes)) else [])
+            if not items:
+                items = [{"id": str(i), "title": str(i), "reason": ""}
+                         for i in (check.get("issues") or []) if i]
+            if items:
+                details = []
+                for item in items[:3]:
+                    label = str(item.get("title") or item.get("id") or "item")
+                    ident = str(item.get("id") or "")
+                    reason = str(item.get("reason") or "")
+                    entry = f"{label} [{ident}]" if ident and ident != label else label
+                    details.append(entry + (f": {reason}" if reason else ""))
+                if len(items) > 3:
+                    details.append(f"and {len(items) - 3} more")
+                rows.append({
+                    "title": f"{len(items)} item(s) held for inspection after repeated failures",
+                    "description": "These items stopped retrying and need inspection: " + "; ".join(details),
+                    "severity": "major", "kind": "health", "key": str(name), "occurrences": len(items),
+                    "first_seen": "", "last_seen": "", "silenced_until": "", "state": "open",
+                })
+                continue
+        detail = _short(check.get("error") or check.get("note") or name, 240)
+        rows.append({
+            "title": f"{name}: {detail}" if detail else str(name),
+            "description": _short(check.get("error") or check.get("note") or "", 600),
+            "severity": "major",
+            "kind": "health",
+            "key": str(name),
+            "occurrences": 1,
+            "first_seen": "",
+            "last_seen": "",
+            "silenced_until": "",
+            "state": "open",
+        })
+    return rows
 
 
 def _rate_equal(left: Any, right: Any) -> bool:
@@ -458,9 +578,11 @@ def build_extras(
     project: Any,
     logs: Any,
     ledger_figures: Mapping[str, Any],
+    health: Mapping[str, Any] | None = None,
+    timezone_name: str = "UTC",
 ) -> dict[str, Any]:
     """Build the M3 snapshot sections from one issues list and one bounded ledger read."""
-    ledger = report.ledger_dashboard(ledger_path)
+    ledger = report.ledger_dashboard(ledger_path, timezone_name=timezone_name)
     titles = {str(row.get("id")): str(row.get("title") or "") for row in items if row.get("id")}
     steps = [{**row, "title": row.get("step") or ""} for row in ledger.get("steps") or []]
     cost_items = [{**row, "title": titles.get(str(row.get("item")), "(untitled)")}
@@ -495,8 +617,14 @@ def build_extras(
     active_days = [day for day in series if day.get("runs") or day.get("cost_usd")]
     throughput = (sum(d.get("done", 0) for d in active_days) / max(1, len(active_days))
                   if active_days else 0.0)
+    ordered_priorities = {PRIORITY_RANKS[rank]: priorities.get(PRIORITY_RANKS[rank], 0)
+                          for rank in sorted(PRIORITY_RANKS)
+                          if priorities.get(PRIORITY_RANKS[rank])}
+    for label, count in sorted(priorities.items()):
+        if label not in ordered_priorities:
+            ordered_priorities[label] = count
     metrics = {
-        "priorities": dict(priorities),
+        "priorities": ordered_priorities,
         "types": dict(types),
         "statuses": dict(statuses),
         "queues": dict(queues),
@@ -585,6 +713,21 @@ def build_extras(
     providers = sorted(merged.values(), key=lambda row: (-float(row.get("cost_usd") or 0),
                                                          str(row.get("provider") or ""),
                                                          str(row.get("model") or "")))
+    alarms = collect_alarms(issues)
+    existing = {(str(row.get("kind") or ""), str(row.get("key") or "")) for row in alarms["items"]}
+    extra = [row for row in _runtime_alarm_rows(ledger, health or {}, pool)
+             if (str(row.get("kind") or ""), str(row.get("key") or "")) not in existing]
+    if extra:
+        rows = [*alarms.get("items", []), *extra]
+        rows.sort(key=lambda row: (0 if row["state"] == "open" else 1,
+                                   ALARM_SEVERITY_ORDER.get(row["severity"], 9),
+                                   row["last_seen"]), reverse=False)
+        counts = Counter(row["severity"] for row in rows if row["state"] == "open")
+        alarms = {"items": rows[:30],
+                  "open": sum(1 for row in rows if row["state"] == "open"),
+                  "silenced": sum(1 for row in rows if row["state"] == "silenced"),
+                  "counts": {name: counts.get(name, 0) for name in
+                             ("critical", "major", "minor", "trivial")}}
     settings = _collect_settings(repo, project, ledger_path, logs)
     settings["budgets"] = {"pool": pool, "provider": budget, "forecast": forecast}
     settings["providers"] = providers
@@ -595,10 +738,10 @@ def build_extras(
         "ledger_items": cost_items,
         "cost_by_provider": providers,
         "budget": {"provider": budget, "pool": pool, "forecast": forecast},
-        "alarms": collect_alarms(issues),
+        "alarms": alarms,
         "experiments": collect_experiments(repo),
         "settings": settings,
         "metrics": metrics,
         "quality": _quality_summary(repo),
-        "intake_series": _intake_series(items),
+        "intake_series": _intake_series(items, timezone_name),
     }

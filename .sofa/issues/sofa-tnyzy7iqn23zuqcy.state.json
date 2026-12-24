@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "sofa-tnyzy7iqn23zuqcy",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2fadbf367bad9af893abea3b",
+    "expires": 1798105295.8193867
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-24T08:42:27Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "55863fe2c3dcdc7491244947a0f3520cd2a3cf13c0e2e4a7a6bfee639be2f70b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report",
+        "finding_key": "ledger-period-spend-duplicated"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report",
+        "finding_key": "ledger-period-spend-duplicated",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Three identical copies of one SQL aggregate define spend for admission, headroom and reporting.",
+        "expected": "One named spend query function used by all three callers so the definition has a single owner.",
+        "evidence": "The same period-spend SQL fragment `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` is repeated in admit, remaining, and report.",
+        "sensor": "grep -n \"COALESCE(SUM(cost)\" src/diwan/__init__.py should return one site after extraction",
+        "suggested_change": "Add a module-level or Ledger-level `_period_spend(db, period)` helper and call it from admit, remaining and report.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report",
+        "expected": "One named spend query function used by all three callers so the definition has a single owner.",
+        "observed": "Three identical copies of one SQL aggregate define spend for admission, headroom and reporting.",
+        "command": "grep -n \"COALESCE(SUM(cost)\" src/diwan/__init__.py should return one site after extraction",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The same period-spend definition `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears in three places serving different callers (hard-limit comparison, reported headroom, and report pool spend). Any change to what counts as period spend must be repeated at all three sites and can drift. Extract it into a single query helper."
+      },
+      "duplicate_sources": {
+        "sofa-pkqbd34nlvqoij2d": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.admit, Ledger.remaining, report\nObserved: Three independent copies of the spend definition can diverge, causing admission and reporting to disagree about the same pool.\nExpected: A single named spend reader is the only definition of period spend and all admissions, remaining calculations and report output use it.\nEvidence: `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` is repeated in admit (hard-limit comparison), remaining (reported headroom) and report (pool[\"spent\"]).\nSuggested change: Add a private _period_spend(db, period) helper returning integer pico-dollars and replace the three inline queries.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Unit test that monkeypatches or spies on the single spend helper and verifies admit, remaining and report all call it, plus a search check for the duplicated SQL fragment.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe period-spend SQL fragment is written identically in admit, remaining and report. A change to what counts as period spend must be repeated at three call sites serving different callers. Extract one query function or method and call it from all three.\nFinding key: ledger-period-spend-dup",
+        "sofa-5y5iky57ub2oaym3": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report\nObserved: The spend definition is duplicated three times; admission, reporting and remaining-headroom can diverge if one site is edited.\nExpected: A single spend query helper consumed by admission, remaining and report, so the accounting rule has one definition.\nEvidence: The same aggregate query `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears in admit, remaining and report(); `tests/diwan/test_ledger_set_budget.py` shows spend accounting is exercised through `requests.cost` sums in `set_budget` too.\nSuggested change: Add `def _period_spend(db, period): return db.execute(\"SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?\", (period,)).fetchone()[0]` and replace the three inline copies.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a test that inserts an interrupted request and asserts admit/remaining/report agree on the resulting spend; existing tests/diwan/test_ledger_set_budget.py and test_ledger_reported_cost.py cover the cost column semantics.\nAffected paths: src/diwan/__init__.py, tests/diwan/test_ledger_set_budget.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` is written identically in `Ledger.admit` (hard-limit comparison), `Ledger.remaining` (headroom report) and `report()` (pool[\"spent\"]). All three must agree on what counts as period spend, but nothing enforces that: a change such as excluding interrupted requests has to be repeated at three sites that serve different callers. Extract a `_period_spend(db, period)` helper on the ledger and call it from all three.\nFinding key: ledger-period-spend-duplication",
+        "sofa-yjahexhmv5otnzd4": "Work class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component ledger \u00b7 class level\nLocation: src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report\nObserved: Three independent copies can disagree about what period spend means.\nExpected: A single named spend query/predicate is used by every caller.\nEvidence: Repeated SQL: `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` (recorded in smell observations for admit, remaining, report); relevant tests: tests/diwan/test_ledger_set_budget.py, tests/diwan/test_ledger_reported_cost.py.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a mutation changing the spend query (for example excluding interrupted requests); verify admit, remaining and report fail together, and run tests/diwan/test_ledger_set_budget.py and test_ledger_reported_cost.py.\nAffected paths: src/diwan/__init__.py, tests/diwan/test_ledger_set_budget.py, tests/diwan/test_ledger_reported_cost.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe period-spend definition is duplicated as SQL in three places, and the surrounding per-method queries are also duplicated. Extract one ledger-owned query helper for spend and budget checks so changes to which requests count (for example interrupted or unsettled requests) cannot diverge between admission gate, displayed headroom, and reporting.\nFinding key: ledger-spend-query-duplication",
+        "sofa-7joybumrrjkvdkor": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.admit; Ledger.remaining; report\nObserved: Period-spend definition duplicated at three call sites in one module.\nExpected: One named SQL constant owns 'what counts toward a period's spend'; all three callers reference it.\nEvidence: Same SQL fragment repeated in `admit` (budget calculation), `remaining`, and the module-level `report()` pool spend projection; observed in the smell record as a shotgun-surgery site with three owners.\nSuggested change: Add a module constant such as PERIOD_SPEND_SQL = 'SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?' and replace the three inline copies with it.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: grep -n 'COALESCE(SUM(cost),0) FROM requests' src/diwan/__init__.py (must match once) plus tests/diwan/test_ledger_set_budget.py\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe definition of 'period spend' (`SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?`) is written identically in `admit` (hard/soft check), `remaining` (reported headroom) and `report()` (pool spent). Three copies serving three callers means any change to what counts toward the cap (e.g. excluding interrupted or unsettled requests) must land in three sites in step or the guard and the report disagree. Hoist it to one named SQL constant and reuse it.\nFinding key: ledger-period-spend-duplication",
+        "sofa-r445kjzvrxhut5p2": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report / Ledger.clear_unreconciled_pause\nObserved: Three copies of the spend definition and three copies of the pause-clearing rule; a semantic change must be repeated verbatim at each.\nExpected: One named helper/constant per definition ('period spend', 'unreconciled pause token', 'pause clears when nothing pending'), reused by every consumer path including the promotion.\nEvidence: `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears in `admit`, in `remaining`, and in `report` (pool[\"spent\"]). The literal `'unreconciled provider request'` is written and compared in `cancel`, `clear_unreconciled_pause`, `clear_reconciled_pause` and an inline predicate in `retire_local_attempt`. `clear_unreconciled_pause` and `clear_reconciled_pause` are near-identical bodies differing by one active-run guard.\nSuggested change: Extract `_period_spend(db, period)` and `_pause_is_reconciled(...)` plus module constants for the pause token; have `admit`, `remaining`, `report` and `retire_local_attempt` call them, and merge the two `clear_*_pause` variants into one method parameterised by the active-run guard.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: tests/diwan/test_ledger_set_budget.py and tests/sofa/test_ledger_wedge_sweep.py; add a unit test that changes the spend rule once and asserts admit, remaining and report agree.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe same period-spend definition and the same pause-state token are written out at multiple sites that serve different consumer tasks. Any change to what counts as period spend, or to the pause vocabulary, requires coordinated edits and will silently diverge one consumer's answer from another's.\nFinding key: period-spend-and-pause-duplication"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52c: src/diwan/__init__.py repeats the identical period-spend query \"SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?\" at three sites: Ledger.admit (:231), Ledger.remaining (:639), and report (:650). Each spans two source lines; the report() site runs on its own verbatim SQL copy. The fourth grep hit at :482 is a per-run aggregate (WHERE run=?), a different contract, so the sensor must scope to the three period queries. No single owner exists; each copy binds period differently from pool/p[\"period\"] locally. Existing ledger tests (tests/diwan/test_ledger_max_input_units.py; tests/sofa/test_report_ledger_shape.py etc.) exercise report and remaining shapes but none assert the three sites share one definition, so the drift risk is real. Pure internal deduplication, behavior preserved: refactoring. Intent fully determined by source; no human scope question. Check to add: test that admits/remaining/report agree after one definition change; grep sensor counts one period-spend SQL site.",
+      "step_runs": [
+        "9259138d3f874436ab9fedc7d6ddc8a5"
+      ],
+      "last_step_run": "78366f1086f2447a954858b9e8549fa5",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "9cef198c3206166bad73674200e6bdbc1d2a8249133f492f9bdd8a4c0f4e03b8"
+}

@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "sofa-md5g3dyutfwdcgxp",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T07:30:09Z",
+  "closed": {
+    "at": "2026-12-24T07:30:09Z",
+    "reason": "Duplicate of sofa-eyhlrb644dlivfta: Same root problem and component: src/diwan/__init__.py:Ledger.retire_local_attempt contains the function-local `from sofa.failure import classify, clean, read_worker_error` (current checkout line 385), reads the pin step_log transcript, and applies the same evidence-ordering plus classify/clean policy. Candidate sofa-eyhlrb644dlivfta names exactly this in its title and evidence: function-local sofa.failure import inside retire_local_attempt with comment keeping failure contract out of import graph; expected injected collaborator/interface; suggested move classification behind injected collaborator. Its sensor (wedge sweep plus patching sofa.failure) and paths match. One behavior-preserving extraction resolves both."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "aa0f36e1f50c190d080c5302f84af58f920fc7fb3d24fe684c49b1eba72b889a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+        "finding_key": "ledger-failure-policy-leak"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+        "finding_key": "ledger-failure-policy-leak",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Ledger owns failure classification policy and depends on a higher layer through a deferred import.",
+        "expected": "Ledger accepts prepared error metadata and owns only persistence; failure classification lives in one failure-policy module.",
+        "evidence": "Function-local `from sofa.failure import classify, clean, read_worker_error`; the method reads the pin's step_log transcript, applies the ordering rule 'caller error, else worker last error line, else row error, else interrupted', manufactures error_class values and trims text to MAX_ERROR_CHARS.",
+        "sensor": "Source check that diwan has no import of sofa; tests for failure classification moved to the failure module and retirement tests pass caller-supplied error/error_class.",
+        "suggested_change": "Extract transcript reading and classification to the caller (controller/runner) or sofa.failure, change retire_local_attempt to take pre-classified error and error_class, and remove the local import.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+        "expected": "Ledger accepts prepared error metadata and owns only persistence; failure classification lives in one failure-policy module.",
+        "observed": "Ledger owns failure classification policy and depends on a higher layer through a deferred import.",
+        "command": "Source check that diwan has no import of sofa; tests for failure classification moved to the failure module and retirement tests pass caller-supplied error/error_class.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "retire_local_attempt performs a function-local import of sofa.failure and re-implements error ordering and classification policy over another component's data. The ledger is a low-level storage component; reaching upward into sofa at call time hides a dependency and adds a second owner for failure policy. Move transcript reading and classification to the caller or a failure module and pass already-cleaned error/error_class values into retirement."
+      },
+      "disposition": "assessed",
+      "evidence": "Ledger.retire_local_attempt (src/diwan/__init__.py:371) does a function-local `from sofa.failure import classify, clean, read_worker_error` at line 385 with a comment acknowledging no cycle guard is needed; it reads pin step_log, selects evidence (caller error, else worker transcript line, else row error), trims to MAX_ERROR_CHARS via clean, and classifies via classify when error_class is None. sofa.failure defines the policy (src/sofa/failure.py: MAX_ERROR_CHARS, classify, clean, read_worker_error). Layering: sofa imports diwan (e.g. src/sofa/runner.py, src/sofa/backup.py), while diwan imports sofa only here. Tests in tests/sofa/test_failure_classifier.py and tests/sofa/test_runner.py call retire_local_attempt with and without caller-supplied error/error_class, and one test (test_runner.py:1740) guards the keyword-only error/error_class contract; behavior-preserving extraction matches the observed invariant. No behavior change requested; scope is internal structure and hidden dependency. Not executed tests; source read only.",
+      "step_runs": [
+        "6222cd7933324aefb53a7eea9211cbec",
+        "c0dca4d22f054229ba2656aca419aac1"
+      ],
+      "last_step_run": "ca7cbfd8575c4cc29044dd61618e5b60",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem and component: src/diwan/__init__.py:Ledger.retire_local_attempt contains the function-local `from sofa.failure import classify, clean, read_worker_error` (current checkout line 385), reads the pin step_log transcript, and applies the same evidence-ordering plus classify/clean policy. Candidate sofa-eyhlrb644dlivfta names exactly this in its title and evidence: function-local sofa.failure import inside retire_local_attempt with comment keeping failure contract out of import graph; expected injected collaborator/interface; suggested move classification behind injected collaborator. Its sensor (wedge sweep plus patching sofa.failure) and paths match. One behavior-preserving extraction resolves both.",
+        "compared": [
+          "sofa-5eknjlop72ungh2b",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-6lqlbv23pr6fhqsh",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-eyhlrb644dlivfta",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-lyeg3qih2nowkfeb",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-spabfqykuyior4xi",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-tk3wyyutx56dlez7",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-wniapek42e3pxpgg",
+          "sofa-wo3xfopd7qfnaazg",
+          "sofa-xb2in3rchjnu6t42",
+          "sofa-yxssa57nt7axqomw"
+        ]
+      },
+      "duplicate_of": "sofa-eyhlrb644dlivfta"
+    }
+  },
+  "master_sha256": "5e5e53fb7c7724b86ab4ef9c5c1512bcafba177b289e9e4bd36ac3f2b264752a"
+}

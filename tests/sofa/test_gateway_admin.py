@@ -13,15 +13,14 @@ class ConfigTests(unittest.TestCase):
     def test_config_rebases_only_the_local_routes_onto_local_base(self):
         config = gw.build_config({"local_base": "http://host.docker.internal:8080/v1"})
         base = {r["model_name"]: r["litellm_params"] for r in config["model_list"]}
-        # `strata` (the classification route) is now a hosted openrouter route too, so it is not rebased onto the
-        # local base; a local `openai/` route would be. The one shipped catalog now has no local route.
-        self.assertEqual(base["strata"]["model"], "openrouter/subquadratic/subq-savant-1.5")
-        self.assertNotIn("api_base", base["strata"])
-        self.assertEqual(base["deepseek/deepseek-v4.1-flash-1017"]["model"],
+        # Both shipped routes are hosted OpenRouter models with their canonical ids, so neither is
+        # rebased onto the local base; a local `openai/` route would be.
+        self.assertEqual(base["mistralai/mistral-5-flash"]["model"],
+                         "openrouter/mistralai/mistral-5-flash")
+        self.assertNotIn("api_base", base["mistralai/mistral-5-flash"])
+        self.assertEqual(base["deepseek/deepseek-v4.1-flash-1214"]["model"],
                          "openrouter/deepseek/deepseek-v4.1-flash-1214")
-        self.assertNotIn("api_base", base["deepseek/deepseek-v4.1-flash-1017"])
-        self.assertEqual(base["z-ai/glm-5.3-flash"]["model"],
-                         "openrouter/subquadratic/subq-savant-1.5")
+        self.assertNotIn("api_base", base["deepseek/deepseek-v4.1-flash-1214"])
 
     def test_write_config_is_idempotent_and_refuses_drift(self):
         config = gw.build_config({})
@@ -42,15 +41,15 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(set(config), {"model_list", "general_settings", "router_settings", "litellm_settings"})
         self.assertNotIn("price_floors", config)
         self.assertEqual([row["model_name"] for row in config["model_list"]],
-                         ["strata", "deepseek/deepseek-v4.1-flash-1017", "z-ai/glm-5.3-flash"])
+                         ["mistralai/mistral-5-flash", "deepseek/deepseek-v4.1-flash-1214"])
         for row in config["model_list"]:
             self.assertEqual(set(row), {"model_name", "litellm_params", "model_info"})
         floors = gw.installed_catalog().get("price_floors")
         if floors is None:
             return  # the catalog may not declare price_floors; the checks below apply once it does
-        self.assertEqual(floors.get("z-ai/glm-5.3-flash"), {"prompt": 0.05, "completion": 0.25},
+        self.assertEqual(floors.get("mistralai/mistral-5-flash"), {"prompt": 0.084, "completion": 0.24},
                          "the verifier route's documented list price floor must match Subquadratic: SubQ Savant 1.5")
-        deepseek_floor = floors.get("deepseek/deepseek-v4.1-flash-1017")
+        deepseek_floor = floors.get("deepseek/deepseek-v4.1-flash-1214")
         if deepseek_floor is not None:
             self.assertEqual(deepseek_floor, {"prompt": 0.034, "completion": 0.60},
                              "a re-pinned deepseek floor must equal the operator-confirmed list price "

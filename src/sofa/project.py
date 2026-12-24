@@ -654,9 +654,10 @@ def main():
             from . import dashboard_runtime
             project_view, ledger, logs = dashboard_context(repo)
 
-            def snapshot_provider():
+            def snapshot_provider(timezone_name="UTC"):
                 with serving(repo, env) as store:
-                    return dashboard_module.build(store, ledger, logs, project_view, repo=repo)
+                    return dashboard_module.build(store, ledger, logs, project_view, repo=repo,
+                                                  timezone_name=timezone_name)
 
             control = control_module.ControlSurface(repo, env, ledger)
             agent = agent_module.DashboardAgent(control=control, repo=repo,
@@ -665,6 +666,13 @@ def main():
             def restart_dashboard():
                 argv = list(getattr(sys, "orig_argv", [sys.executable, *sys.argv]))
                 os.execv(sys.executable, [sys.executable, *argv[1:]])
+
+            def item_detail_provider(item_id):
+                try:
+                    with serving(repo, env) as store:
+                        return dashboard_module.item_detail_from_store(store, item_id, repo=repo)
+                except Exception:
+                    return None
 
             try:
                 with dashboard_runtime.claim(repo, args.port) as state_file:
@@ -681,6 +689,7 @@ def main():
                         agent=agent,
                         state_path=state_file,
                         restart=restart_dashboard,
+                        item_detail=item_detail_provider,
                     )
             finally:
                 agent.stop()

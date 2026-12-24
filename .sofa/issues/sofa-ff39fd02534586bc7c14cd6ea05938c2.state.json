@@ -1,19 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-ff39fd02534586bc7c14cd6ea05938c2",
-  "rev": 15,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 22,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "74ebdbedb23dc31a207b88fb",
+    "expires": 1798108353.7926059
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-ff39fd02534586bc7c14cd6ea05938c2",
     "sofa:q-operations",
     "sofa:deferred:operations-planning.dedupe:1",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T03:24:27Z",
+  "updated": "2026-12-24T09:32:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +27,7 @@
       "base": "5e6f871206a6d8e26e17b41347158a2cbe25e88f",
       "work_class": "operations",
       "assessment": {
-        "basis": "reproduction sensor red on head (tests/sofa/test_classify_indirect_vocabulary_repro.py, run e9587c18); head routing read at src/sofa/runner.py:163-168; prove_guards at src/sofa/implement.py:685-710.",
+        "basis": "Operations diagnostic task; work_class stays operations and impact is indirect. Reproduction sensor red on unchanged head: tests/sofa/test_classify_indirect_vocabulary_repro.py::ScopeCheckVocabularyGuardCoversClassifyIndirect::test_guard_pins_classify_indirect_vocabulary (run e9587c18); no ScopeCheckVocabularyGuard and no 'Project vocabulary' assertion exist on this base (grep over tests/ empty; only ScopeCheckBundleGuard and ContextTokensGuard in tests/sofa/test_runner.py). Head routing read at src/sofa/runner.py:162-168: vocabulary = ([...] if step == \"separate-defects\" else [] if step == \"dedupe\" else [encode(p[\"classification\"]), *vocab.values()]); classify-indirect falls through to full vocabulary today, so head behavior is correct and the defect is the missing pin. prove_guards at src/sofa/implement.py:685-710 executes declared guard mutations, so a per-direction mutation record needs no new logging. Priority normal follows the operations default; effort is one test case plus docstring sync and no production change.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -34,14 +38,15 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the guard case and docstring edit; head runner behavior unchanged in either direction.",
+        "rollback": "Revert the added guard case, its mutation declaration and the ScopeCheckVocabularyGuard docstring edit in tests/sofa/test_runner.py. Head runner behavior is unchanged in either direction (src/sofa/runner.py:162-168 untouched). Residual effect: none; no data, migration or consumers are affected.",
         "scope_changes_cost": false,
         "severity": "not-applicable",
         "source_trust": "confirmed-in-code",
-        "value": "A future classify-indirect-only sweep turns the guard red instead of silently stripping the step's classification vocabulary."
+        "value": "A future classify-indirect-only sweep turns the guard red instead of silently stripping the step's classification vocabulary.",
+        "measurement": "e9587c18"
       },
       "pool": "chufu",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_runner.py",
@@ -77,6 +82,20 @@
           "expected": "Every listed step passes; a step missing from the list fails a case naming that step.",
           "id": "2b883f9b-c2-every-step-pinned",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "Unit test builds the separate-defects bundle, calls answer_schema, asserts 'routing' is in required and its enum is ['routed','clarification']; a result object without routing is rejected by runner.result.",
+          "expected": "separate-defects final answer must state routing explicitly.",
+          "id": "5c3cec25-c1-schema",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planning.py",
+          "check": "Fixture drives planning project with step separate-defects two ways: output routing 'routed', disposition 'assessed' -> item metadata sofa.routing == 'routed' and next_step is pin next; output routing 'clarification' -> gate opened and metadata sofa.routing == 'clarification'.",
+          "expected": "Routing decision is stored and assertable; clarification is the explicit other value.",
+          "id": "5c3cec25-c2-persisted",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -85,8 +104,14 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/runner.py:36-40,280-300,356-358",
+        "src/sofa/planning.py:597-602",
+        "tests/sofa/test_runner.py",
+        "tests/sofa/test_planning.py",
+        "src/sofa/runner.py"
+      ],
+      "next_step": "define-done",
       "released_by": "3d0bb552ce4e48aca79775fec525806b",
       "approval_required": false,
       "source": {
@@ -139,6 +164,53 @@
             "value": "Any step silently losing its vocabulary block is caught once, at the profile list, not per hand-written assertion."
           },
           "base": "5e6f871206a6d8e26e17b41347158a2cbe25e88f"
+        },
+        {
+          "id": "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "title": "Give separate-defects output a routing field consumers can assert",
+          "description": "separate-defects result is work_class+disposition+evidence only (runner.py:36-40 schema via answer_schema; planning.py:597-602). Add `routing` enum `routed|clarification` to the step schema, require it in answer_schema, persist it in metadata and next_step selection, so a test can assert a routing decision was returned rather than inferring it from absence of clarification-needed.",
+          "parent": "sofa-rxvstx26aiyerqeg",
+          "touchpoints": [
+            "src/sofa/runner.py:36-40,280-300,356-358",
+            "src/sofa/planning.py:597-602",
+            "tests/sofa/test_runner.py",
+            "tests/sofa/test_planning.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_runner.py",
+              "check": "Unit test builds the separate-defects bundle, calls answer_schema, asserts 'routing' is in required and its enum is ['routed','clarification']; a result object without routing is rejected by runner.result.",
+              "expected": "separate-defects final answer must state routing explicitly.",
+              "id": "c1-schema",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planning.py",
+              "check": "Fixture drives planning project with step separate-defects two ways: output routing 'routed', disposition 'assessed' -> item metadata sofa.routing == 'routed' and next_step is pin next; output routing 'clarification' -> gate opened and metadata sofa.routing == 'clarification'.",
+              "expected": "Routing decision is stored and assertable; clarification is the explicit other value.",
+              "id": "c2-persisted",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "answer_schema separate-defects keys: runner.py:36-40 work_class, disposition, evidence only. planning.py:597-602 branches on disposition string. runner.py:356-358 validates only handover.next for clarification-needed.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert commit; step answers without routing fail validation only until prompt and schema revert together. Coordinate schema, prompt text and validation in one change.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "A separate-defects routing decision is a stored, testable fact; the acceptance test for this defect can assert it directly."
+          },
+          "base": "b3cda375f23275beb2450f05008e44f0ff2690ce"
         }
       ],
       "research_carry": "- `sed -n '140,185p' src/sofa/runner.py; echo ---; sed -n '660,730p' src/sofa/implement.py; echo ---; grep -n \"Project vocabulary\\|classify-indirect\\|test_runner\" tests/sofa/test_runner.py | head -50; echo ---; wc -l tests/sofa/test_runner.py` -> return INTERNAL_STYLE if step not in HUMAN_FACING else \"\" def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner): from .operator import duration from .profile import load_yaml from .planning import CONTRACTS, PLANNING_PROCESSES from .delivery import DELIVERY_CONTRACTS delivery = process in (\"implement\", \"validate-and-merge\") or (process, step) == (\"internal-defect\",\n- `search_issues` -> \n- `search_issues` -> \n- `grep -n \"class .*Guard\\|dedupe\\|project vocabulary\\|vocabulary\\|prove_guards\\|guards\" tests/sofa/test_runner.py | head -80; echo ---; sed -n '1,60p' tests/sofa/test_runner.py; echo ---; grep -n \"classify-indirect\\|dedupe\" config/process/process.sofa.yaml | head -30` -> 32: for step in (\"implement\", \"protect-tests\", \"classify\", \"dedupe\", \"reproduce\", \"verify-done\", 274: \"remains\": \"Deduplication has not run.\", \"next\": \"Run dedupe on this item.\", 960: planning = {\"p.intake\": dict(queue=\"q\"), \"p.dedupe\": dict(queue=\"q\"), \"p.plan-tasks\": dict(queue=\"q\")} 962: [\"p.plan-tasks\", \"p.dedupe\", \"p.intake\"]) 968: self.assertGreaterEqual(RESEARCH_STEPS, {\"separate-defects\", \n- `search_issues` -> ",
@@ -174,12 +246,22 @@
         ]
       },
       "step_runs": [
-        "07de3212412c4da3a9ff40887f12b1cc"
+        "07de3212412c4da3a9ff40887f12b1cc",
+        "762dbe3e95d54d6bb06d7a87720fa9cd",
+        "9074019f6c8742c9a1d509d5e18c3de2"
       ],
-      "last_step_run": "5663d4e219144996a3c5f0cbcf7f60ea"
+      "last_step_run": "ab0701985873479eb28b4263803d8012",
+      "grouping": {
+        "evidence": "Both touch runner prompt/content and tests/sofa/test_runner.py",
+        "members": [
+          "sofa-614a94f26ba57e25906b62dd5c3cec25"
+        ],
+        "run": "5d5bcc00bb764bdbad86b169adce5d7c"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Add case test_classify_indirect_keeps_the_full_vocabulary; run `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py` and `prove_guards` on its declared mutation. -> Case green on head; red under the classify-indirect-only mutation; proof record names that mutation, not the C5 both-swept one.\nIn the same case assert bundle['prompt'] contains 'Project vocabulary:' and each of the five pinned blocks (dispositions, risk, severity, priority, estimate-bands). -> All five assertions pass; any missing block fails the case by name.\nReread the guard class docstring after the case exists; compare each named failure condition to a case that reds under its mutation. -> Every docstring-claimed failure is caught by a named case; no uncovered claim remains.",
-  "master_sha256": "34dc88de78758c668f114d8878ea5cb8485a842cf17f67b20e787311f3e4ecdd",
+  "master_sha256": "b557964962a3e0b9022f61644434477b8e166b272aa5ee092179f88d98c749a3",
   "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

@@ -50,9 +50,15 @@ criteria, stop and report a configuration error instead of choosing.
 
 4. Make every criterion machine-checkable. For each, name the check that
    measures it: a test, a build warning, a static analyzer diagnostic, a
-   command with its exit status, or a diff property. A criterion with no
-   check is a prose note and is not accepted by the next step. Pin each check
-   to a documented contract, requirement, or a decision item. Where nothing
+   command with its exit status, or a diff property. An `executable` check is
+   one literal shell command runnable from the repository root in the task
+   environment: no `cd /source`, no prose instructions, no space-separated
+   unittest selector, and no dependency on a container, tool or env var that
+   the project checks do not provide. Use a module-qualified unittest case
+   name and put any required environment assignment in the same command; use
+   `checklist` only when no command can observe the contract. A criterion with
+   no executable check is a prose note and is not accepted by the next step.
+   Pin each check to a documented contract, requirement, or a decision item. Where nothing
    documents the expectation, record the ambiguity and route it to Ask a
    Human instead of choosing one: guessing lets a test assert the symptom and
    stay green through a fix. A revision pin (a sha recorded beside a

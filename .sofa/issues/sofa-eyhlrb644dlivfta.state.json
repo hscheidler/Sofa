@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "sofa-eyhlrb644dlivfta",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c3800ab35144082ba9715477",
+    "expires": 1798107036.3353162
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-24T09:12:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3818e53454e8de319cb6e99e516714bda648209461fe8014c1bfb762225eac7f"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+        "finding_key": "ledger-local-sofa-failure-import"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+        "finding_key": "ledger-local-sofa-failure-import",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The ledger imports external failure handling during a state transition and processes transcript data.",
+        "expected": "Explicit, stable dependency or interface for failure classification with defined handling of untrusted text.",
+        "evidence": "Smell: function-local `from sofa.failure import classify, clean, read_worker_error` inside a ledger method, with comment that it keeps the failure contract out of the ledger's import graph.",
+        "sensor": "Run existing wedge sweep tests plus a test patching sofa.failure to raise and asserting controlled behavior.",
+        "suggested_change": "Move classification behind an injected collaborator or documented interface and validate/truncate untrusted transcript text at that boundary.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "src/sofa/failure.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.retire_local_attempt",
+        "expected": "Explicit, stable dependency or interface for failure classification with defined handling of untrusted text.",
+        "observed": "The ledger imports external failure handling during a state transition and processes transcript data.",
+        "command": "Run existing wedge sweep tests plus a test patching sofa.failure to raise and asserting controlled behavior.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Function-local import from sofa.failure means untrusted worker error/transcript text is classified using a boundary not declared in ledger dependencies, and any import failure surfaces at runtime during retirement."
+      },
+      "duplicate_sources": {
+        "sofa-md5g3dyutfwdcgxp": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.retire_local_attempt\nObserved: Ledger owns failure classification policy and depends on a higher layer through a deferred import.\nExpected: Ledger accepts prepared error metadata and owns only persistence; failure classification lives in one failure-policy module.\nEvidence: Function-local `from sofa.failure import classify, clean, read_worker_error`; the method reads the pin's step_log transcript, applies the ordering rule 'caller error, else worker last error line, else row error, else interrupted', manufactures error_class values and trims text to MAX_ERROR_CHARS.\nSuggested change: Extract transcript reading and classification to the caller (controller/runner) or sofa.failure, change retire_local_attempt to take pre-classified error and error_class, and remove the local import.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Source check that diwan has no import of sofa; tests for failure classification moved to the failure module and retirement tests pass caller-supplied error/error_class.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nretire_local_attempt performs a function-local import of sofa.failure and re-implements error ordering and classification policy over another component's data. The ledger is a low-level storage component; reaching upward into sofa at call time hides a dependency and adds a second owner for failure policy. Move transcript reading and classification to the caller or a failure module and pass already-cleaned error/error_class values into retirement.\nFinding key: ledger-failure-policy-leak"
+      },
+      "disposition": "assessed",
+      "evidence": "Ledger.retire_local_attempt has function-local import from sofa.failure (src/diwan/__init__.py). Comment says deferred lookup keeps failure contract out of ledger import graph and supports per-call test replacement. Explicit error/error_class params exist. Untrusted text handling verified in src/sofa/failure.py: clean bounds text to MAX_ERROR_CHARS, removes NUL, handles surrogates; read_worker_error bounds scans and tolerates missing/malformed transcript. tests/sofa/test_failure_classifier.py covers truncation, abort resistance, and mock patching of sofa.failure.read_worker_error. src/sofa/controller.py calls retire_local_attempt with and without preclassified error_class. Requested change is structural interface/dependency refactoring preserving behavior, not observed defect. Tests not run. Duplicate source sofa-md5g3dyutfwdcgxp overlaps; dedupe owns that.",
+      "step_runs": [
+        "96560f1e55be4b63b56d8a1d0b70c157"
+      ],
+      "last_step_run": "41f222e1b26f46d5b4935df0e7b72230",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "f584b79abbdda0c5f1fa89cafc8038037131560723d0529eec2f97ae516afd0b"
+}

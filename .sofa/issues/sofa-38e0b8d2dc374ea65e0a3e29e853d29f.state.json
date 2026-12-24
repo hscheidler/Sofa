@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
-  "rev": 5,
-  "status": "open",
+  "rev": 16,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
-    "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:task-sofa-38e0b8d2dc374ea65e0a3e29e853d29f"
   ],
-  "updated": "2026-12-21T05:52:17Z",
-  "closed": null,
+  "updated": "2026-12-24T00:43:47Z",
+  "closed": {
+    "at": "2026-12-24T00:43:47Z",
+    "reason": "Grouped into sofa-6754512798b4f1764a2e5087dd3b4edb: Same symbol Worker.model_turn request accounting. Current task adds implement.request_timeout around gateway.infer; candidate 38e0b adds input_tokens to implement.request at the adjacent log call (implement.py:527) in the same try/begin_request block. One edit covers both request-fact logs; tests extend existing model_turn fixtures."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -21,26 +22,26 @@
       "base": "6369ae209759ada1d1ff9e4644def8609c113617",
       "work_class": "operations",
       "assessment": {
-        "basis": "implement.py:757 bound=sum(bytes)+64; implement.py:769 begin_request(run, route, bound, cap) books raw bytes; implement.py:770 logs input_bound=bound only; diwan/__init__.py:99-101 requests has max_input and input columns; no ratio emit anywhere in src/sofa. Gap quote: 'No paired per-request log fields for booked max_input and provider-reported input tokens'",
+        "basis": "work_class=operations: product is the factory's own diagnostics. src/sofa/implement.py Worker.model_turn: `bound = sum(len(m[\"content\"].encode()) + 64 for m in messages) + 64`; `request = self.ledger.begin_request(run, route, bound, cap)`; `self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound)`; then `receipt, actual, tin, tout, choices = gateway.infer(...)` and `self.ledger.settle(request, receipt, actual, tin, tout)`. tin is already returned by src/sofa/gateway.py StaticModel.infer (`return receipt, actual, *tokens, data.get(\"choices\")`), so the fix is to emit the same record after infer (before settle, so a refused settle is still logged) with `input_tokens=tin`. impact=indirect per operations rule. severity=minor: matches 'missing diagnostic' criterion (diagnostics defects). The measurement itself is still obtainable from the ledger DB: src/diwan/__init__.py Ledger.create defines `requests(... max_input INTEGER,max_output INTEGER,... input INTEGER,output INTEGER,cost INTEGER)`, so the log field is a convenience/single-record diagnostic, not the only source. likelihood=always for the gap (every implement.request record lacks input_tokens); occurrence of the underlying over-booking condition is unmeasured (no measured case in evidence), which is exactly why the diagnostic is wanted. Work-class check: request is one dict field in a log call plus a test; no tokenizer, no extra inference, no schema/wire change. Rejected alternative: adding a new log event after settle instead of extending implement.request \u2014 rejected because the item explicitly wants booked and settled tokens in one record, and logging after infer but before settle preserves the record on settle refusal. Test location caveat: the done criterion names tests/sofa/test_gateway_context.py, but that file exercises sofa.gateway._completion only (GatewayContextContractTests.start_step calls _completion); the implement.request log is emitted by Worker.model_turn, whose harness is tests/sofa/test_implement.py (line 1266 calls w.model_turn). Grep shows no existing test or parser references implement.request or input_bound, so coverage is missing around the changed behavior. Gap 2 reading confirmed: Ledger requests table already stores max_input and input (src/diwan/__init__.py), so no task is needed for that half. cost_band=s: two touchpoints (src/sofa/implement.py one log call, one test file), no test rewrite, no API change. change_risk=low: one log call, additive field, no public API. reversibility=readily-reversible: delete the field/log. priority=normal: customer/maintenance impact is indirect but the unmet need is concrete (manual DB query needed for ratio measurement on every implement turn); effort is minimal and risk low; not high because no workflow is blocked and the underlying over-booking is rare and fail-closed contained.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
-        "likelihood": "rare",
+        "likelihood": "always",
         "measurement": "settle-time log field pairs booked bound and provider input tokens per implement turn",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "revert one log call at implement.py:772; no schema or wire change",
+        "rollback": "Remove `input_tokens=tin` (and restore log placement) in src/sofa/implement.py Worker.model_turn's `self.log(\"implement.request\", ...)` call; no schema, stored data, migration or external consumer to restore \u2014 grep finds no parser of implement.request in src or tests.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "makes bytes-per-token computable from system output on every implement settle"
+        "value": "Every implement turn emits one `implement.request` log record carrying both booked `input_bound` (token estimate) and provider-reported `input_tokens=tin`, so bytes-per-token is computable from system output without the ledger DB or extra inference."
       },
       "pool": "chufu",
-      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_gateway_context.py",
@@ -48,6 +49,13 @@
           "expected": "one implement.request record pairs booked=bound with input_tokens=tin",
           "id": "d1-log-paired-tokens",
           "kind": "executable"
+        },
+        {
+          "id": "c766278d-c1-observable",
+          "kind": "executable",
+          "check": "the system's own output (a log field, metric, error message or configured check) reports: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+          "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+          "artifact": "sofa output (log line, metric or check)"
         }
       ],
       "required_links": [
@@ -56,17 +64,92 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "dedupe",
+      "touchpoints": [
+        "src/sofa/implement.py",
+        "tests/sofa/test_gateway_context.py"
+      ],
+      "next_step": "define-done",
       "released_by": "de0c88b099264af59caa89f4c70593c1",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "6369ae209759ada1d1ff9e4644def8609c113617",
         "entry_sha256": "9338fe8629d5878f4590469e1b42e1e98e651efa3a4d4867ec4a36ee26d33d4a"
-      }
+      },
+      "duplicate_sources": {
+        "sofa-136c044651e362d6ea2623dcc766278d": "Parent item could not be reproduced. Close the diagnostic gap so the next occurrence is reproducible: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file."
+      },
+      "grouped_tasks": [
+        {
+          "id": "sofa-136c044651e362d6ea2623dcc766278d",
+          "title": "Make the unreproducible defect observable: No ledger column or metric recording settled input tokens against token_estimate",
+          "description": "Parent item could not be reproduced. Close the diagnostic gap so the next occurrence is reproducible: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+          "parent": "sofa-zt3wz7z5aidgsumc",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "id": "c1-observable",
+              "kind": "executable",
+              "check": "the system's own output (a log field, metric, error message or configured check) reports: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+              "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+              "artifact": "sofa output (log line, metric or check)"
+            }
+          ],
+          "assessment": {
+            "impact": "indirect",
+            "likelihood": "regular",
+            "severity": "not-applicable",
+            "change_risk": "low",
+            "reversibility": "readily-reversible",
+            "cost_band": "s",
+            "priority": "normal",
+            "source_trust": "reported-only",
+            "evidence_strength": "static-reasoning",
+            "disposition": "assessed",
+            "value": "the next occurrence of this defect is diagnosable from the system's own output",
+            "basis": "the reproduce step could not settle this defect and named the missing evidence",
+            "rollback": "none",
+            "performance_only": false,
+            "scope_changes_cost": false,
+            "question": ""
+          },
+          "base": "6369ae209759ada1d1ff9e4644def8609c113617"
+        }
+      ],
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Work wants input_tokens=tin in implement.request log at src/sofa/implement.py:770 on every implement turn, pairing booked bound with settled tin. Closest candidate sofa-5b2abad89fcf723b14d4f962d2d72956 is closed and differs: it asks for a diwan settle event only when settle refuses usage (src/diwan/__init__.py settle mismatch check, 'input_tokens > q[\"max_input\"] or output_tokens > q[\"max_output\"]'), carrying request/run/route identity. Different component (src/diwan/__init__.py vs src/sofa/implement.py). Different trigger (refusal path only vs every implement turn before/around settle). One fix does not resolve both: adding tin to implement.request at src/sofa/implement.py:770 does not emit on diwan settle refusal, and adding a diwan refusal event does not give per-turn paired log records. Other candidates rejected: sofa-3eb3973008806181f678d903fecd6437 (measure per-route bytes-per-token constant), sofa-c31090abb3d194c0d16d36737284995e (begin_request refusal message/event, closed), sofa-87904860afb6bf66a94492d7dcb27283 (name max_input unit), sofa-6754512798b4f1764a2e5087dd3b4edb (timeout log), sofa-5ebc751f636f1403095f6eea2ac8b3bc (review finding counts/context bytes), sofa-8dd4bb027aceefece24f6fb8129836c3 (test pin for settle refusal), sofa-498c21dbfacf40973ffa1bd83b5f5653 (provider-error deferrals in report), sofa-19c348a208ddd4df69cf703ba8109b43 (openrouter headroom event), sofa-a0fed1fe592f06da433b3c1f8d5ef446 (request.priced), sofa-d7649f3e7c4738e0a2f761e44a133b47 (reservation liveness). At base, src/sofa/implement.py:769 begins request, :770 logs input_bound only, :772 settles with tin; src/diwan/__init__.py requests table already stores max_input and input. Search method: two search_issues queries across open plus recently closed pool (window 2592000s), inspected src/sofa/implement.py and src/diwan/__init__.py at checkout.",
+        "compared": [
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-b42b16f45c1957394ee2558f80f6b284",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-d7649f3e7c4738e0a2f761e44a133b47"
+        ]
+      },
+      "step_runs": [
+        "7fe14e1340f14942aefb62e0bc79c71d",
+        "cf1a27a36eef4a1081efeaf97d00adc5",
+        "b8b0774b5fff4595a02bdbab645bb6a1"
+      ],
+      "last_step_run": "70c48d03fd554121915f77325fb088cb",
+      "grouping": {
+        "evidence": "Only sofa-ff2f2857ac83e105255a42632562d69c shares path tests/sofa/test_gateway_context.py and seam src/sofa/gateway.py token_estimate/BYTES_PER_TOKEN_FLOOR (src/sofa/gateway.py:294-306; runner call src/sofa/gateway.py:616). This task edits src/sofa/implement.py:769-772 log field input_tokens; src/sofa/gateway.py untouched by this work. Other candidates: tests/diwan not present (ls tests/diwan shows only __init__.py), sofa-8dd4bb... and sofa-19c348... touch src/diwan/__init__.py settle/event; sofa-5ebc... touches src/sofa/promote.py; sofa-e790..., sofa-498c..., sofa-020d..., sofa-8084... touch unrelated controller/report/store paths.",
+        "members": [],
+        "run": "67e07af1d7ed4caa9bd8dd2eee47826e"
+      },
+      "disposition": "assessed",
+      "grouped_into": "sofa-6754512798b4f1764a2e5087dd3b4edb"
     }
   },
   "acceptance_criteria": "drive implement step with stub gateway returning tin far above the booked bound, capture self.log records -> one implement.request record pairs booked=bound with input_tokens=tin",
-  "master_sha256": "74fb0c215f2758d6891b67dc739a73916bbce9dab3319df762df96dc69e77885"
+  "master_sha256": "44d73de80f563cbb262537a68e9ac97cf29521806bd5baa4e408636292a8e302"
 }

@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from sofa import dashboard, dashboard_control, gateway, gateway_optimizer, project_planner
 
 
-DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
+DEEPSEEK = "deepseek/deepseek-v4.1-flash-1214"
 
 
 def _project(repo: Path, optimizer: str | None = None) -> None:

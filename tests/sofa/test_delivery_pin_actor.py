@@ -8,6 +8,7 @@ The delivery run pin (src/sofa/delivery.py, Delivery.model) feeds digest(pin) in
 
 import contextlib
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from diwan import PROJECT_ACTOR, project_flat_rate_pin
@@ -56,14 +57,12 @@ class DeliveryPinAdmission(unittest.TestCase):
     def test_delivery_pin_key_input_has_no_claim_actor_and_admitted_actor_is_project(self):
         route = {"provider": "strata", "model": "local-model", "version": "v1",
                  "input_usd_per_token": 0, "output_usd_per_token": 0}
-        instance = Delivery.__new__(Delivery)
-        instance.version = "v-test"
-        instance.gateway = _RefusingGateway()
-        instance.select_route = lambda step, reviewer: route
-        instance.bundles = {"implement": {"routes": [route], "tokens": 5, "iterations": 3,
-                                          "skill_version": "skill-test"}}
+        bundles = {"implement": {"routes": [route], "tokens": 5, "iterations": 3,
+                                 "skill_version": "skill-test"}}
         ledger = _RecordingLedger()
-        instance.ledger = ledger
+        instance = Delivery.for_task(Path(__file__).resolve().parent, ledger, object(), bundles,
+                                     ports={"gateway": _RefusingGateway(),
+                                            "select_route": lambda step, reviewer: route})
         task = {"id": "sofa-test-item", "metadata": {"sofa": {
             "parent": "sofa-test-parent",
             "delivery": {"base": "b" * 40, "head": "h" * 40, "round": 0}}}}

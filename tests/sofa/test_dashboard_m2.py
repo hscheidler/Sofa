@@ -421,7 +421,7 @@ class FormattingAndTableTests(unittest.TestCase):
                     "failures": {}},
         )
         html = dashboard._html(snapshot, "status", csrf_token="tok").decode("utf-8")
-        self.assertIn("work items (all statuses): 1,480", html)
+        self.assertIn("all statuses in the store", html)
         self.assertIn("$1,234,567.89", html)
         self.assertIn('<td class="num">1,234</td>', html)
         self.assertIn("Visible item", html)
@@ -433,7 +433,7 @@ class FormattingAndTableTests(unittest.TestCase):
         self.assertIn(">title", items_html)
         self.assertIn("sort-link", items_html)
         self.assertNotIn("<th>id</th>", items_html)
-        self.assertNotIn("sofa-hidden-id", items_html)
+        self.assertNotIn("<td>sofa-hidden-id</td>", items_html)
 
         inbox_html = dashboard._html(snapshot, "inbox", csrf_token="tok").decode("utf-8")
         self.assertIn("Visible decision", inbox_html)
@@ -444,7 +444,7 @@ class FormattingAndTableTests(unittest.TestCase):
         progress_html = dashboard._html(snapshot, "in-progress", csrf_token="tok").decode("utf-8")
         self.assertNotIn("<th>id</th>", progress_html)
         self.assertIn("Visible item", progress_html)
-        self.assertIn("Send guidance", progress_html)
+        self.assertIn("Add guidance", progress_html)
         self.assertIn("Request retrospective", progress_html)
 
     def test_currency_precision_uses_four_digits_when_subcent_cost_needs_it(self):

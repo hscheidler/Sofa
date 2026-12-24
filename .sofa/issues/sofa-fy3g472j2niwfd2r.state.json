@@ -1,17 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-fy3g472j2niwfd2r",
-  "rev": 4,
+  "rev": 26,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 4,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:planning-rerun:internal-defect.classify:1",
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-23T05:39:49Z",
+  "updated": "2026-12-23T18:18:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,12 +65,66 @@
       "disposition": "not-worth-it",
       "evidence": "Reported crash cannot occur: src/sofa/gateway_admin.py:read_env_file validates `if not env.get(\"OPENROUTER_API_KEY\"): raise Refused(f\"gateway env file must set OPENROUTER_API_KEY: {path}\")` after parsing, so a missing or empty key in the env file raises Refused naming key and path, not KeyError. provider_budget.credential binds only `gateway_admin.read_env_file(binding[\"env_file\"])[\"OPENROUTER_API_KEY\"]` (src/sofa/provider_budget.py:credential); grep shows its only caller is from_gateway (src/sofa/provider_budget.py:from_gateway), which first checks `if not binding.get(\"env_file\"): raise Refused(...)`. Direct credential call with a binding dict lacking \"env_file\" would KeyError on binding lookup, but that is an internal helper with a single guarded caller and not the reported scenario. The proposed unit test (temp env file lacking OPENROUTER_API_KEY, assert Refused) would already pass via read_env_file. Evidence gathered by reading source; test suite not executed. Premise false, no change warranted.",
       "step_runs": [
-        "2d3d9a241d7648f6abe9f2651b781fe6"
+        "2d3d9a241d7648f6abe9f2651b781fe6",
+        "f312eb4152c144e191d6dd4b5dcf1f56",
+        "705fce1bf295420a8da85ac5ee036a0b"
       ],
-      "last_step_run": "1c79849e92344c159d4c0d3d1c02ec0c",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "last_step_run": "f7e510fc938148759931c7029cd8f7c1",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "low-value-candidates",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Premise false in source. src/sofa/gateway_admin.py:read_env_file raises Refused for missing/empty key: `if not env.get(\"OPENROUTER_API_KEY\"): raise Refused(f\"gateway env file must set OPENROUTER_API_KEY: {path}\")`. src/sofa/provider_budget.py:credential calls read_env_file(binding[\"env_file\"])[\"OPENROUTER_API_KEY\"]; no KeyError from env dict. binding[\"env_file\"] KeyError only for direct helper call; from_gateway guards `if not binding.get(\"env_file\")`. Candidates checked: sofa-f64qimu4zxhhsh6m (binding typing, different fix); sofa-kzksekcfe5jggcd5 (missing tests, broader); sofa-2rvn5kvwygmawhry (remaining malformed payloads); none same root. Note: reporter's suggested test would already pass via read_env_file; no test run.",
+        "compared": [
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-3fdsalwgivv7vsel",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-dwi2yr6u3txttttt",
+          "sofa-ecoucr4vma7avl7l",
+          "sofa-ewdsjxpnoiqhwpvy",
+          "sofa-f4gfi6el7zlwhnkv",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-kzksekcfe5jggcd5",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-peainksblysky62d",
+          "sofa-v4okefxhfilyraqp"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/provider_budget.py:credential",
+          "sensor": "Unit test with a temp env file lacking OPENROUTER_API_KEY and a binding whose env_file points at it; assert Refused. Run `python -m unittest tests.sofa.test_provider_budget`.",
+          "expected": "Missing OPENROUTER_API_KEY is reported as Refused with a message naming the env file/key, consistent with from_gateway and remaining.",
+          "observed": "A misconfigured env file missing the key crashes with KeyError instead of the Refused error contract used everywhere else in the module.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "from_gateway wraps a missing env_file in a Refused, and remaining wraps transport failures in Refused, but credential indexes the parsed env dict directly, so a machine gateway env file that omits OPENROUTER_API_KEY raises an unwrapped KeyError from another module's parser. Callers that catch Refused to report 'provider budget unavailable' will instead get an unexpected exception traceback."
+        }
+      },
+      "research_carry": "- `sed -n '1,70p' src/sofa/provider_budget.py; echo '---'; sed -n '190,235p' src/sofa/gateway_admin.py; echo '---'; grep -n \"def load_binding\" -A 20 src/sofa/gateway_admin.py; echo '---'; grep -rn \"credential(\" src/sofa tests/sofa | grep -v \"def credential\"` -> \"\"\"The OpenRouter provider budget: the credit its key can still spend. A budget belongs to the provider, not to a project or a model. Every OpenRouter-backed route (GLM, DeepSeek) draws down one key, and OpenRouter is the only authority on what is left, so Sofa reads the remaining credit from OpenRouter instead of counting it locally. \"\"\" import json import os import time import urllib.error impor",
+      "assessment": {
+        "basis": "Reported missing-OPENROUTER_API_KEY KeyError does not occur. src/sofa/gateway_admin.py:read_env_file validates `if not env.get(\"OPENROUTER_API_KEY\"): raise Refused(f\"gateway env file must set OPENROUTER_API_KEY: {path}\")`. src/sofa/provider_budget.py:credential only returns `gateway_admin.read_env_file(binding[\"env_file\"])[\"OPENROUTER_API_KEY\"]`; the membership check is inside read_env_file. Checked by running credential against a private temp env file containing only another key: read_env_file and provider_budget.credential both raised `Refused gateway env file must set OPENROUTER_API_KEY: <temp path>`. The reporter's suggested unit test would already pass. `python -m unittest tests.sofa.test_provider_budget tests.sofa.test_gateway_admin` ran 21 tests, OK; `python -m unittest tests.sofa.test_provider_budget -v` passed (RemainingTests, IntervalTests). grep shows credential's only caller is src/sofa/provider_budget.py:from_gateway, which guards `if not binding.get(\"env_file\"): raise Refused(\"the gateway binding carries no env file for the provider key\")`; load_binding rejects missing/non-string env_file with `Refused(f\"gateway binding must carry endpoint and env_file: {path}\")`. The only real deviation found is the rejected alternative: direct `provider_budget.credential({})` raises `KeyError: 'env_file'` (verified by running), an internal helper with one guarded caller, so impact is indirect, occurrence rare, severity minor (localized error-contract inconsistency, no affected caller). Priority backlog because no identified affected caller exists. Expected benefit is below the measured resolution overhead (runner value_threshold: basis ledger-median-completed-item, median_cost_usd 0.031807, median_requests 18.0, median_runs 8.0, sample_items 1214), so disposition is not-worth-it. Missing check: full unit-test suite not run; only the two relevant modules were run.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "value_threshold: basis=ledger-median-completed-item median_cost_usd=0.031807 median_requests=18.0 median_runs=8.0 sample_items=1214",
+        "performance_only": false,
+        "priority": "backlog",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "No change made; nothing to roll back. If a defensive guard were later added to src/sofa/provider_budget.py:credential, reverting that single commit restores prior state; no public API, data, or consumer is affected.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "not-worth-it"
+      }
     }
   },
-  "master_sha256": "0a3a9b68c7097ea45aa0446abc93b1f5236e6872e79a56da7250e4608b619c37"
+  "master_sha256": "0a3a9b68c7097ea45aa0446abc93b1f5236e6872e79a56da7250e4608b619c37",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged\nSofa step internal-defect.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step internal-defect.classify exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: ValueError: cited path absent at base revision: /tmp/tmpgbm95wfp/gw.env; deferred 2; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: /tmp/.../e.env; deferred 3; no retry charged\nPlanning failure; released for a fresh attempt 1/3: Sofa step internal-defect.classify exited 1; policy: rerun"
 }

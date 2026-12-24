@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-spabfqykuyior4xi",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d99f629f7e2e5d497e6acc6d",
+    "expires": 1798106094.440691
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-24T08:56:20Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "8453a66b38aaaddeda1088e60dcdb84be36cad06e431994760210ab691464c5c"
+      },
+      "work_class": "other",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "admit-retire-partial-failure-state"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "admit-retire-partial-failure-state",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "No in-scope test asserts the post-failure state after `admit` raises HardLimit (pause persisted, no stale reserved run) or after `retire_local_attempt` is interrupted between its two write transactions.",
+        "expected": "Each refusal path leaves a documented, test-pinned state: either nothing written or the pause + queued state intended, so callers can recover without manual repair.",
+        "evidence": "Heatmap observation: `admit` raises `HardLimit('budget-exhausted; work remains queued')` after persisting a pause while other methods raise plain `Refused`; `retire_local_attempt` performs 'two separate write transactions, pin/ownership/state validation, ... run update, conditional pool unpause, and event emission.'",
+        "sensor": "Run a ledger test that forces HardLimit in admit and asserts pool paused reason and absence of a reserved run; simulate a mid-retire failure and assert run/request/pause state.",
+        "suggested_change": "Split each multi-transaction path so state changes and their failure behavior are explicit; add failure-injection tests asserting pool, runs, and requests after refusal/interruption.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "expected": "Each refusal path leaves a documented, test-pinned state: either nothing written or the pause + queued state intended, so callers can recover without manual repair.",
+        "observed": "No in-scope test asserts the post-failure state after `admit` raises HardLimit (pause persisted, no stale reserved run) or after `retire_local_attempt` is interrupted between its two write transactions.",
+        "command": "Run a ledger test that forces HardLimit in admit and asserts pool paused reason and absence of a reserved run; simulate a mid-retire failure and assert run/request/pause state.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`admit` performs pause/recovery checks, insert and event writes, and later raises `HardLimit` after persisting a pause; `retire_local_attempt` combines two write transactions plus an event. The error paths (e.g. HardLimit after pause) need tests proving the pool pause and run state are consistent and retryable, not half-applied."
+      },
+      "disposition": "context-only",
+      "evidence": "Ledger.transaction (src/diwan/__init__.py) exposes commit/rollback; HardLimit raised from admit after _pause must roll back. No defect substantiated.",
+      "step_runs": [
+        "52741487d93a4f33b1935e65ff5356e2"
+      ],
+      "last_step_run": "270a1ea8b65142539cf01bda1eab52ce",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "cdd200de99a14418d16b4bbce8510012ee408b72eb48338c4580e1b15d72339f"
+}

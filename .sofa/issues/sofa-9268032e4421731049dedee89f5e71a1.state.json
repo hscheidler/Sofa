@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-9268032e4421731049dedee89f5e71a1",
-  "rev": 9,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 15,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "caa9ddccd7695ff8064e2334",
+    "expires": 1798108244.505419
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-9268032e4421731049dedee89f5e71a1",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T03:00:47Z",
+  "updated": "2026-12-24T09:30:44Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -22,7 +26,7 @@
       "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/planning.py:226-227 parses with no try/except (read). src/ottoman/store.py:186-199 writes unknown keys verbatim. src/sofa/storage.py:35-38 honors a pre-existing flat closed_at. Reproduction ran fromisoformat('garbage') -> ValueError.",
+        "basis": "Confirmed: src/sofa/planning.py step_context dedupe branch (around lines 219-232) has no try/except around datetime.fromisoformat(r[\"closed_at\"].replace(\"Z\", \"+00:00\")) and no activity import. Ran python: datetime.fromisoformat('not-a-timestamp') -> ValueError: Invalid isoformat string: 'not-a-timestamp'. src/sofa/activity.py:23 defines activity(event, **fields) printing JSON to stderr via line(); signature matches required call. src/sofa/storage.py _shape maps closed_at from shaped.get('closed_at', closed.get('at') if isinstance(closed, dict) else None) with no format validation; tests/sofa/test_storage.py:36-48 only checks flat closed_at exposure. Recommend: default normal per project priority override `class: operations -> default: normal`; diagnostic value high for a blocking failure mode but rarity and small blast radius argue against high. Rejected reading: backlog/low because occurrence requires a malformed stored timestamp; rejected because the fix is tiny (cost s), local, and removes a total dedupe-step failure for every item on the path.",
         "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
@@ -33,14 +37,15 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the try/except and activity import in src/sofa/planning.py; no stored data or contract changes.",
+        "rollback": "Revert the try/except and the sofa.activity import/call in src/sofa/planning.py; delete tests/sofa/test_planning_malformed_closed_at.py. No stored data, schema or public contract changes; activity line is additive stderr output.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Turns a per-path dedupe stall into one named diagnostic line."
+        "value": "Turns a per-path dedupe stall into one named diagnostic line and closes the recorded test-coverage gap.",
+        "measurement": "runner value_threshold: ledger-median-completed-item median_cost_usd 0.034147, median_requests 19.0, median_runs 9.0, sample_items 1174; expected benefit is a diagnostic/robustness fix, not a speedup, and cost band s is well within the median."
       },
       "pool": "chufu",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
@@ -63,8 +68,11 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/planning.py",
+        "tests/sofa/test_planning_malformed_closed_at.py"
+      ],
+      "next_step": "define-done",
       "released_by": "a824675ff6ce46e99e363d1b185d2375",
       "approval_required": false,
       "source": {
@@ -104,9 +112,17 @@
         ]
       },
       "step_runs": [
-        "f32bf35b6f954e189dae8fbaad816698"
+        "f32bf35b6f954e189dae8fbaad816698",
+        "389baa141365406dbb7305401b7385ec",
+        "31039ecc2e6045c4b98bc741e08c33db"
       ],
-      "last_step_run": "27c4b99e63e74238bb7574c2b8232e80"
+      "last_step_run": "abeceee121c54840914ab13d93587337",
+      "grouping": {
+        "evidence": "Shared area: closed_at parse guard. Candidates touching planning.py differ in symbol: checked_output (sofa-2875d4f5...), criteria artifact (sofa-ba78087b...), gate refs (sofa-e5bbed17...), gate step count (sofa-08c4b0ef...), routing enum (sofa-614a94f2...), README sensor (sofa-b518843c...); none touch step_context dedupe pool predicate src/sofa/planning.py:226-231. closed_at-named tasks target other seams: _shape seam sofa-c6f865f1... emits path 'storage._shape' and flags every consumer; write boundary Store.update sofa-e791b55d...; seam contract test sofa-403b0b64...; explicitly exclude planning reader guard. Remaining tasks touch ottoman, install, unrelated files. No shared file/symbol with this item.",
+        "members": [],
+        "run": "b748712552704056a638019c8b1cbf9d"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_planning_malformed_closed_at -v -> Pool build completes with no exception; malformed row excluded from ctx['_pool']; fresh closed row '2099-01-01T00:00:00Z' still present.\nSame module, capture stderr: one closed row with closed_at 'not-a-timestamp' at path 'src/notes.md', call planning.step_context(..., pin step=dedupe) -> One JSON activity line event=issue.closed_at_invalid carrying issue=<row id>, closed_at='not-a-timestamp', path='src/notes.md'; no traceback.",
