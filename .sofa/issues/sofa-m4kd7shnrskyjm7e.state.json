@@ -1,19 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-m4kd7shnrskyjm7e",
-  "rev": 23,
+  "rev": 26,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "318f2f89d68539d52f12d12d",
+    "expires": 1798086168.9512286
+  },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect",
-    "sofa:deferred:imported-refactoring.classify-indirect:2",
-    "sofa:needs-inspection"
+    "sofa:deferred:imported-refactoring.classify-indirect:2"
   ],
-  "updated": "2026-12-23T19:47:04Z",
+  "updated": "2026-12-24T03:26:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,11 +68,12 @@
       "evidence": "I inspected src/sofa/quality.py and tests/sofa/test_quality.py at revision f80fa52. The reporter's observation holds. `_read_json` (src/sofa/quality.py:231) only raises `QualityError` on OSError/JSON parse failure or when the top-level value is not a dict. `SCHEMA = 1` and `SCORING_VERSION = 1` are written by `_score_snapshot` in the `schema` and `scoring.version`/`family_weights` fields. No reader checks them. `schema` appears only in writer code (lines 758, 785, 1255, 1467, 2067-2076), never in a reader check. `_load_history` (line 1280) catches `QualityError` and silently skips bad files. `latest_snapshot` (line 1513) returns `_read_json(path)` directly. `statistics_for_review` (line 1527) and `render_report` (line 1381) dereference `components`, `scoring`, `revision`, `component_map` and `scan`. `_compatible` (line 1294) compares only `previous.get(\"scoring\") == current.get(\"scoring\")` and ignores `schema`. My own check ran the module from src with temp `.sofa/quality` fixtures. `latest.json` = `{\"schema\": 1}` was accepted by `latest_snapshot` and `statistics_for_review` returned no error, with `heatmap` = `{\"schema\": 1}`. `_load_history` accepted `{}`, `{\"schema\": 999}` and `{\"components\": \"oops\"}` without error. `render_report` with malformed history raised `TypeError: string indices must be integers`, not `QualityError`. `review_tasks({\"components\": \"oops\"})` raised `AttributeError: 'str' object has no attribute 'get'`. Test gap is confirmed. tests/sofa/test_quality.py has no malformed-schema, truncated-snapshot or wrong-type snapshot tests, and no `QualityError` assertions. The only snapshot-like fixture is a scan-status dict with `\"schema\": 1` in `test_controller_status_reports_an_active_command_line_quality_scan`. The cited `test_quality_html.py` does not exist in this revision, and there is no HTML quality reader in src/sofa here. Unknown: whether any external consumer writes snapshots at a different schema. Within this repo only `_save_snapshot` writes `SCHEMA = 1`, and no migration code exists. Class: refactoring. The request hardens internal snapshot loading with schema/shape validation, explicit `QualityError` and tests, and asks for no new user-facing capability and no product decision. Disposition: assessed, since the code facts are directly verifiable and the change is actionable.",
       "step_runs": [
         "d8ac47cc57364e6daec7d682e72ebe8d",
-        "30bd6576b08e49289e8ffcb37743e8dd"
+        "30bd6576b08e49289e8ffcb37743e8dd",
+        "b847a03a3df04acda4e1b7b9871a0fef"
       ],
-      "last_step_run": "48b59f0d787c4e598f7fb9a1b7c5078e",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "last_step_run": "b5fdf17c14f04a1cbaec34afc58bcb50",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Closest candidate is sofa-3v4bvbgqtsgd3cj3. Its locus is src/sofa/quality.py:_score_snapshot; it asks for explicit nullability docs, a weights digest or SCORING_VERSION bump guard, and replacing chained .get accessors with accessor helpers. This item is about loading malformed/future snapshots in _read_json, _load_history, latest_snapshot, statistics_for_review and render_report, raising QualityError on missing keys or wrong types; no review of _score_snapshot or docs. Different fix and primary failure mode: this validates document reads; sofa-3v4bvbgqtsgd3cj3 documents writer schema and accessors. Shared contract theme only; related, not duplicate. Another match, sofa-6orqbenoq6mkk7ju, is documentation only; sofa-rabfciijpttqvdtk concerns _snapshot_path metadata. Search method: two search_issues queries over open plus recently closed items for exact title and for snapshot schema validation terms; inspected src/sofa/quality.py at _read_json, _load_history, _compatible, latest_snapshot and tests/sofa/test_quality.py. Missing check: the candidate sofa-3v4bvbgqtsgd3cj3 description was truncated in search results, so I could not see all proposed changes there.",
@@ -221,7 +223,53 @@
       "research_carry": "- `cd /source && grep -n \"def _read_json\\|def _load_history\\|def latest_snapshot\\|def statistics_for_review\\|def render_report\\|def _compatible\\|def _save_snapshot\\|^SCHEMA\\|^SCORING_VERSION\\|def _delta_section\\|def _trend_section\\|def review_tasks\" src/sofa/quality.py; echo ===; sed -n 228,242p src/sofa/quality.py; echo ===; sed -n 1274,1312p src/sofa/quality.py; echo ===; sed -n 1508,1552p src/sofa/quality.py; echo ===; sed -n 1420,1442p src/sofa/quality.py` -> 32:SCHEMA = 1 119:SCORING_VERSION = 1 231:def _read_json(path): 1280:def _load_history(repo): 1294:def _compatible(previous, current): 1299:def _delta_section(previous, current): 1351:def _trend_section(history, current): 1381:def render_report(current, previous=None, history=()): 1427:def _save_snapshot(repo, snapshot): 1513:def latest_snapshot(repo): 1527:def statistics_for_review(repo): 2080:de\n- `cd /source && grep -rn \"quality\" src/sofa/*.py | grep -v \"^src/sofa/quality.py\" | head -40; echo ===; grep -n \"def test_\" tests/sofa/test_quality.py; echo ===; grep -rn \"QualityError\\|malformed\\|schema\" tests/sofa/test_quality.py | head -20; echo ===; ls tests/sofa | grep -i quality` -> src/sofa/controller.py:1068: if \"quality_scan\" not in result: src/sofa/controller.py:1070: from .quality import active_scan_status src/sofa/controller.py:1071: quality_scan = active_scan_status(repo) src/sofa/controller.py:1072: if quality_scan: src/sofa/controller.py:1073: result[\"quality_scan\"] = quality_scan src/sofa/controller.py:1200: from .quality import active_scan_status src/sofa/controlle",
       "duplicate_sources": {
         "sofa-3v4bvbgqtsgd3cj3": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_score_snapshot\nObserved: Field presence and nullability are undocumented and re-derived at each consumer; a FAMILY_WEIGHTS edit without a SCORING_VERSION bump makes old and new densities compare as like-for-like; schema drift surfaces only at render time.\nExpected: A versioned, validating snapshot schema (with nullability documented per field) and a compatibility rule that cannot be satisfied by changing weights without invalidating numeric deltas.\nEvidence: Smell evidence in _delta_section/_trend_section: `(old.get(\"families\") or {}).get(family).get(\"raw_density\")` and `next((c for c in snap.get(\"components\") or [] if c[\"id\"] == cid), None)`. tests/sofa/test_quality_html.py snapshot()/component() hand-build the schema including `\"raw_density\": None` for not_applicable and `scoring or {\"version\": 1, \"family_weights\": ...}`; test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas shows compatibility is judged from that block. SCORING_VERSION = 1 and FAMILY_WEIGHTS are independent module constants.\nSuggested change: Validate snapshots on load against a documented schema (required keys, nullable raw_density/relative_score), record a weights digest or bump SCORING_VERSION when FAMILY_WEIGHTS changes, and route renderers through accessor helpers rather than chained .get calls.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_quality_html tests.sofa.test_quality -v, plus a test that changes FAMILY_WEIGHTS while keeping SCORING_VERSION and asserts deltas are reported as not comparable.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality_html.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe snapshot document is an implicit dict schema assembled in _score_snapshot and consumed by the Markdown/HTML renderers and review statistics. Consumers navigate it defensively ((old.get(\"families\") or {}).get(family).get(\"raw_density\"), next((c for c in snap.get(\"components\") or [] ...))) and tests rebuild the same 13-field component shape by hand. Numeric-delta compatibility is decided by comparing the `scoring` block, so changing FAMILY_WEIGHTS without bumping SCORING_VERSION silently keeps stale deltas 'comparable'.\nFinding key: snapshot-schema-implicit-scoring-compat"
-      }
+      },
+      "assessment": {
+        "basis": "Confirmed in src/sofa/quality.py at f80fa52: `_read_json` only checks dict; `SCHEMA = 1` (line 32) and `SCORING_VERSION = 1` (line 119) written, never read; `_load_history` (line 1280) skips only QualityError; `latest_snapshot` (line 1513) returns raw dict; `statistics_for_review` (line 1527), `review_tasks` (line 2080), `render_report` (line 1381) dereference fields; `_compatible` (line 1294) compares only `scoring`, ignoring `schema`. Tests: tests/sofa/test_quality.py has no malformed-schema/wrong-type/QualityError snapshot tests; only test_cli_scan_and_report_run_on_demand (line 424) checks 'no quality snapshot' refusal, and test_controller_status_reports_an_active_command_line_quality_scan (line 464) writes a scan-status dict with schema 1. No tests/sofa/test_quality_html.py exists at this revision. Runner-observed checks executed against src/sofa/quality.py with temporary fixtures: latest_snapshot accepted {}, {\"schema\": 999}, {\"schema\": 1}, {\"schema\":1,\"components\":\"oops\"}; statistics_for_review accepted empty/future snapshots and raised AttributeError for string `components`; review_tasks raised AttributeError for string `components`; _load_history accepted {}, {\"schema\": 999} and wrong-type docs; _compatible returned True for schema 999 vs schema 1 with equal scoring; render_report raised TypeError (string indices) for malformed previous `components`; render_report with malformed history returned a report. Callers: src/sofa/planning.py:387-391 uses statistics_for_review and catches QualityError only; src/sofa/project.py:627 uses latest_snapshot for `sofa quality report`. Rejected alternative: classifying as enhancement/API change \u2014 the change adds validation to internal readers and a typed existing QualityError, with no new product capability or public API change; expected error behaviour is the issue's stated fix, not a new public contract. Rejected priority backlog: this is not an unmeasured performance claim and tests show concrete silent-acceptance/crash behaviour, though no current blocked workflow was evidenced, so normal rather than high.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "indirect_criteria: no direct defect reproduction; indirect criterion matched 'recurring extra work confined to one component with a known workaround' only partially; value factors below",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "classify-indirect: Validate snapshot schema and required fields on read (quality-snapshot-schema-validation)",
+        "reversibility": "readily-reversible",
+        "rollback": "Behavior-preserving validation is reversible by reverting the change to src/sofa/quality.py; no on-disk snapshot format change and no data migration are required. A bad validation rule could reject previously loadable snapshots; rollback restores prior permissive reading, and snapshots are regenerated by `scan_project`/_save_snapshot. Consumers affected are internal quality readers (`_load_history`, `latest_snapshot`, `statistics_for_review`, `review_tasks`, `render_report`) and their callers in src/sofa/planning.py and src/sofa/project.py. Recovery evidence: existing snapshot files remain untouched by validation; no destructive operation.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Moderate indirect value: shared reader surface in one component, narrow fix, confirmed silent acceptance and crash paths; no evidence of repeated defects or blocked work."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Snapshot readers validate the schema version and required structure before use, raise `QualityError` for malformed documents, and either migrate known old versions or explicitly mark unsupported/incompatible snapshots.\",\"location\":\"src/sofa/quality.py:_read_json / snapshot loading\",\"observed\":\"A syntactically valid but truncated snapshot such as `{}`, a document missing `components`/`scan`, a wrong field type, or a future schema can be loaded as generic dict state; downstream report/delta/statistics code then crashes on missing keys or produces misleading comparisons instead of an explicit incompatible-format error.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The generic JSON reader only verifies that the value is a dict. Snapshots carry `schema` and `scoring` versions and a nested shape that report, statistics and HTML consumers dereference, but malformed or unsupported snapshots are not visibly rejected with a clear durability error.\",\"sensor\":\"Add tests that place `{}` and `{\\\"schema\\\": 999}` in `heatmaps/` and `latest.json` and assert report/statistics paths raise a clear `QualityError` or emit an incompatibility warning; add a wrong-field-type case for `components`.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add tests that place `{}` and `{\"schema\": 999}` in `heatmaps/` and `latest.json` and assert report/statistics paths raise a clear `QualityError` or emit an incompatibility warning; add a wrong-field-type case for `components`.",
+          "expected": "Snapshot readers validate the schema version and required structure before use, raise `QualityError` for malformed documents, and either migrate known old versions or explicitly mark unsupported/incompatible snapshots. (observed: A syntactically valid but truncated snapshot such as `{}`, a document missing `components`/`scan`, a wrong field type, or a future schema can be loaded as generic dict state; downstream report/delta/statistics code then crashes on missing keys or produces misleading comparisons instead of an explicit incompatible-format error.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Validate snapshot schema and required fields on read",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component quality \u00b7 class level\nLocation: src/sofa/quality.py:_read_json / snapshot loading\nObserved: A syntactically valid but truncated snapshot such as `{}`, a document missing `components`/`scan`, a wrong field type, or a future schema can be loaded as generic dict state; downstream report/delta/statistics code then crashes on missing keys or produces misleading comparisons instead of an explicit incompatible-format error.\nExpected: Snapshot readers validate the schema version and required structure before use, raise `QualityError` for malformed documents, and either migrate known old versions or explicitly mark unsupported/incompatible snapshots.\nEvidence: `_read_json` only raises on invalid JSON or when the top-level value is not a dict; `SCHEMA = 1` and `SCORING_VERSION = 1` are written by the scanner, while `test_quality_html.py` only exercises `scoring.version`/`family_weights` incompatibility. No snapshot key/type/schema validation is visible in the reader path.\nSuggested change: Add a `_validate_snapshot` helper called by `_load_history`/latest/report readers: check schema version, required top-level keys, list/dict types and scoring envelope; reject unknown future schema and handle unsupported past versions explicitly.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add tests that place `{}` and `{\"schema\": 999}` in `heatmaps/` and `latest.json` and assert report/statistics paths raise a clear `QualityError` or emit an incompatibility warning; add a wrong-field-type case for `components`.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe generic JSON reader only verifies that the value is a dict. Snapshots carry `schema` and `scoring` versions and a nested shape that report, statistics and HTML consumers dereference, but malformed or unsupported snapshots are not visibly rejected with a clear durability error.\nFinding key: quality-snapshot-schema-validation\n\nPinned intake evidence: {\"expected\":\"Snapshot readers validate the schema version and required structure before use, raise `QualityError` for malformed documents, and either migrate known old versions or explicitly mark unsupported/incompatible snapshots.\",\"location\":\"src/sofa/quality.py:_read_json / snapshot loading\",\"observed\":\"A syntactically valid but truncated snapshot such as `{}`, a document missing `components`/`scan`, a wrong field type, or a future schema can be loaded as generic dict state; downstream report/delta/statistics code then crashes on missing keys or produces misleading comparisons instead of an explicit incompatible-format error.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The generic JSON reader only verifies that the value is a dict. Snapshots carry `schema` and `scoring` versions and a nested shape that report, statistics and HTML consumers dereference, but malformed or unsupported snapshots are not visibly rejected with a clear durability error.\",\"sensor\":\"Add tests that place `{}` and `{\\\"schema\\\": 999}` in `heatmaps/` and `latest.json` and assert report/statistics paths raise a clear `QualityError` or emit an incompatibility warning; add a wrong-field-type case for `components`.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-00ff5297c495e86580c62cbbe1b04e08"
+      ]
     }
   },
   "master_sha256": "0f48cf266dfa5ec0f00174797be5607da26472adf34725246591d6346d0d37aa",
