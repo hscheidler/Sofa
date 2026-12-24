@@ -119,3 +119,35 @@ def triage_parked(store, repo, *, limit=5, now=None):
         taken.append({"issue": item["id"], "action": "referee",
                       "kind": request["kind"], "resume": request["resume"]})
     return taken
+
+def triage_held(store, repo, *, limit=5):
+    """Release stale inspection holds once and clear closed-item hold labels.
+
+    A held item carries ``sofa:needs-inspection`` plus the exhausted ``sofa:retry:*`` counter that
+    caused it.  Clearing the hold and its retry counters gives the item a fresh attempt under the
+    current code/config; the marker prevents an automatic loop if the failure is still real.
+    Closed items never remain in the controller's alarm list once their stale hold label is gone.
+    """
+    actions = []
+    for item in store.list(status="open"):
+        labels = set(item.get("labels") or [])
+        if "sofa:needs-inspection" not in labels or len(actions) >= limit:
+            continue
+        m = (item.get("metadata") or {}).get("sofa") or {}
+        rem = m.setdefault("remediation", {})
+        if rem.get("held_release"):
+            continue
+        release = {"issue": item["id"], "cause": "stale inspection hold released",
+                   "at": item.get("updated")}
+        rem["held_release"] = release
+        remove = ["sofa:needs-inspection", *[l for l in labels if l.startswith("sofa:retry:")]]
+        store.update(item["id"], metadata={"sofa": m}, remove=sorted(set(remove)),
+                     set={"assignee": None, "status": "open"})
+        actions.append({"issue": item["id"], "action": "release-hold"})
+    for item in store.list(status="closed"):
+        labels = set(item.get("labels") or [])
+        if "sofa:needs-inspection" in labels and len(actions) < limit:
+            store.update(item["id"], remove=["sofa:needs-inspection"])
+            actions.append({"issue": item["id"], "action": "clear-closed-hold"})
+    return actions
+
