@@ -11,14 +11,17 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from .activity import activity, record
-from .gateway import NotDispatched, daily_budget_reason, daily_budget_reset, json_body, local_json
+from .gateway import (NotDispatched, daily_budget_reason, daily_budget_reset, json_body, local_json,
+                      reported_usage_cost)
+from . import gateway_optimizer
 from diwan import Ledger, Refused, encode
 from .opencode import run_turn
 from .profile import ROOT, digest, load_profile, profile_name, resource
 from .project import serving
-from .project_config import (classifier_deployments, classifier_headers, context_tokens, ledger_path, load_workflow,
-                             local_file, local_models, model_inventory, project_models, read_json, state_dir,
-                             validate_timing, write_json, write_jsonl)
+from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, classifier_deployments, classifier_headers,
+                             context_tokens, ledger_path, load_workflow, local_file, local_models,
+                             model_inventory, project_models, read_json, state_dir, validate_timing,
+                             write_json, write_jsonl)
 from .runner import answer_schema, bundle_for_step, dispatch, reserve_classes
 from .research import RESEARCH_STEPS, check_sandbox
 
@@ -57,6 +60,11 @@ def scan_command():
 def quality_scan_command():
     '''The subprocess the monthly quality heatmap compute producer runs.'''
     return [sys.executable, "-I", str(Path(__file__).with_name("quality_scan.py")), "--scan"]
+
+
+def retrospective_review_command():
+    '''The subprocess the weekly retrospective memory review producer runs.'''
+    return [sys.executable, "-I", str(Path(__file__).with_name("self_improvement.py")), "--review"]
 
 
 def quality_review_command(mode):
@@ -133,6 +141,8 @@ def steps(repo, cfg, template):
               for key, path in files.items() if key.endswith("/SKILL.md")}
     result = {}
     quality_result = {}
+    retrospective_result = {}
+    operations_result = {}
     for proc in p["processes"]:
         # The project controller schedules single-queue, model-only planning steps. The implementation
         # process is built below; validate-and-merge and the scheduled producers are not scheduled here.
@@ -141,11 +151,20 @@ def steps(repo, cfg, template):
         # scanner module beside this file; the module itself reads SOFA_PROJECT_ROOT and the state dir at run time.
         compute_producer = (proc["name"] == "self-improvement"
                             and isinstance(proc.get("in"), list))
+        retrospective_producer = (proc["name"] == "retrospective-review"
+                                  and isinstance(proc.get("in"), list))
         from .quality import QUALITY_PROCESS_ENTRY_STEPS, QUALITY_PROCESS_MODES
         quality_producer = (proc["name"] in QUALITY_PROCESS_MODES
                             and isinstance(proc.get("in"), list))
         if (proc["name"] not in template["processes"] or proc["name"] in ("implement", "validate-and-merge")
-                or not (isinstance(proc.get("in"), str) or compute_producer or quality_producer)):
+                or not (isinstance(proc.get("in"), str) or compute_producer or quality_producer
+                        or retrospective_producer)):
+            continue
+        if retrospective_producer:
+            entry_step = proc["graph"].split("->")[0].strip()
+            retrospective_result[proc["name"] + "." + entry_step] = dict(
+                type="chore", timeout_seconds=max(8 * op["timeout"], 1800), process=proc["name"],
+                stamp=stamp, command=retrospective_review_command(), next=None)
             continue
         if quality_producer:
             mode = QUALITY_PROCESS_MODES[proc["name"]]
@@ -153,13 +172,18 @@ def steps(repo, cfg, template):
             if mode == "heatmap":
                 command = quality_scan_command()
                 timeout = max(8 * op["timeout"], 1800)
-            else:
+            elif mode == "project":
                 command = quality_review_command(mode)
-                timeout = max(12 * op["timeout"], 3600) if mode == "project" else max(8 * op["timeout"], 1800)
+                timeout = max(12 * op["timeout"], 3600)
+            else:
+                # A daily review now runs every area perspective for one component in a single chore.
+                command = quality_review_command(mode)
+                timeout = max(16 * op["timeout"], 3600)
             quality_result[proc["name"] + "." + entry_step] = dict(
                 type="chore", timeout_seconds=timeout, process=proc["name"], stamp=stamp,
                 command=command, next=None)
             continue
+        result_target = operations_result if proc["name"] == "operations-planning" else result
         for step in (s.strip() for s in proc["graph"].split("->")):
             spec = p["steps"].get(step)
             if compute_producer:
@@ -178,9 +202,10 @@ def steps(repo, cfg, template):
             extras = dict(slots)
             if extras and daily:
                 extras["daily_requests"] = daily
-            result[proc["name"] + "." + step] = dict(
+            route_op = define_done_op(op) if step == "define-done" else op
+            result_target[proc["name"] + "." + step] = dict(
                 type="chore", timeout_seconds=op["timeout"]+30, queue=proc["in"], cursor=step,
-                process=proc["name"], stamp=stamp, model=classifier_op(op, step)["model"],
+                process=proc["name"], stamp=stamp, model=classifier_op(route_op, step)["model"],
                 **({"first": True} if step == "separate-defects" else {}),
                 **extras,
                 **skills[p["steps"][step]["skill"]])
@@ -237,10 +262,18 @@ def steps(repo, cfg, template):
     # empty or malformed list leaves every emitted step undeclared, which must be refused
     # loudly rather than served in graph emission order.
     ordered_result = result if planning_order is None else ordered(result, planning_order)
+    for spec in operations_result.values():
+        spec["declared_profile"] = declared
+        spec["resolved_profile"] = resolved
+    ordered_result.update(operations_result)
     for spec in quality_result.values():
         spec["declared_profile"] = declared
         spec["resolved_profile"] = resolved
     ordered_result.update(quality_result)
+    for spec in retrospective_result.values():
+        spec["declared_profile"] = declared
+        spec["resolved_profile"] = resolved
+    ordered_result.update(retrospective_result)
     return ordered_result
 
 
@@ -376,12 +409,34 @@ def classifier_op(op, step, *, resolved=False):
     return {**op, **route}
 
 
+def define_done_op(op):
+    """Route define-done on the independent verifier model and rates.
+
+    The profile model rule and requirements put definition of done under a model different from the
+    implementer, including on fallback.  The operator binds one implementer and one verifier; planning
+    steps otherwise run on the implementer's ``model``, so define-done would collide with the ledger's
+    independence check unless it is rebased onto the verifier route here.
+    """
+    verifier = op.get("verifier_model")
+    if not isinstance(verifier, str) or not verifier.strip() or verifier == op.get("model"):
+        return op
+    output = op.get("verifier_output")
+    if type(output) is not int or output <= 0:
+        output = max(int(op.get("output") or 0), DEFAULT_VERIFIER_OUTPUT_TOKENS)
+    return {**op, "model": verifier,
+            "input_usd_per_token": op.get("verifier_input_usd_per_token", 0),
+            "output_usd_per_token": op.get("verifier_output_usd_per_token", 0),
+            "output": output}
+
+
 def health(repo, *, research=True, slot=None, step=None):
     private = state_dir(repo)
     # A classification step is served by the operator's local classifier (classifier_op), so report and health-check
     # the model that will actually run it, not the planner the step is otherwise labelled with.
     op = classifier_op(select_model(private, read_json(local_file(private, "operator.json")), slot), step,
                        resolved=slot is not None)
+    if step == "define-done":
+        op = define_done_op(op)
     check_model(op)
     if research:
         check_research(op)
@@ -435,9 +490,10 @@ def structured_output_unsupported(exc):
 
 
 class StaticModel:
-    def __init__(self, op, log=None, *, schema=None, research=False):
+    def __init__(self, op, log=None, *, schema=None, research=False, repo=None):
         self.op = op
         self.log = log
+        self.repo = Path(repo) if repo is not None else None
         self.schema = schema
         self.research = research
         self.strata = False
@@ -445,6 +501,7 @@ class StaticModel:
         self.previous_request = None
         self.previous_messages = []
         self.previous_tools = None
+        self.reported_costs: dict[str, float] = {}
 
     def health(self, route):
         if route["model"] != self.op["model"] or route["options"].get("deployment") != self.op.get("deployment"):
@@ -475,6 +532,15 @@ class StaticModel:
                 if self.schema is not None else {"type": "json_object"})
         if max_output is not None:
             body["max_tokens"] = max_output
+        if self.repo is not None:
+            optimizer = gateway_optimizer.current(self.repo)
+        else:
+            configured = self.op.get("gateway_optimizer")
+            optimizer = (gateway_optimizer.normalize(configured) if configured is not None
+                         else gateway_optimizer.DEFAULT_OPTIMIZER)
+        extra_body = gateway_optimizer.request_extra_body(route["model"], optimizer, messages, tools)
+        if extra_body is not None:
+            body["extra_body"] = extra_body
         url = self.op["base"]+"/chat/completions"
         if self.log:
             prefix = len(self.previous_messages)
@@ -543,6 +609,9 @@ class StaticModel:
                 actual = actual.removeprefix("openrouter/")
         if actual != route["model"] or not data.get("id"):
             raise Refused("missing provider receipt or response from a different model")
+        reported_cost = reported_usage_cost(data.get("usage"))
+        if reported_cost is not None:
+            self.reported_costs[request] = reported_cost
         return (data["id"], route, data["usage"]["prompt_tokens"], data["usage"]["completion_tokens"], data["choices"])
 
 
@@ -643,6 +712,8 @@ def plan(repo, private, log, path):
     if pooled != bool(slot):
         raise Refused("worker classification slot does not match the approved workflow")
     op = classifier_op(select_model(private, op, slot), step, resolved=slot is not None)
+    if step == "define-done":
+        op = define_done_op(op)
 
     def pinned(name):
         data = files[name].read_bytes()
@@ -658,7 +729,7 @@ def plan(repo, private, log, path):
     bundle["final_answer_reserve_seconds"] = op.get("final_answer_reserve_seconds", 0)
     bundle["prompt"] += "\nUse the shortest answer that satisfies this step. Don't repeat the issue or omit required evidence."
     research = step in RESEARCH_STEPS
-    model = StaticModel(op, log, schema=answer_schema(bundle), research=research)
+    model = StaticModel(op, log, schema=answer_schema(bundle), research=research, repo=repo)
     serve_store = partial(serving, repo, os.environ)
     with serve_store() as store:
         dispatch(Ledger(ledger_path(repo)), store, LocalTraces(private), model, bundle,

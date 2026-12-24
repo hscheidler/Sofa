@@ -5,6 +5,7 @@ import os
 import secrets
 import signal
 import tempfile
+import time
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -32,8 +33,8 @@ PROJECT = {
     "test/unit.cpp": """
 #include "../value.h"
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <string>
 int main(int argc, char** argv) {
     if (argc == 4 && std::strcmp(argv[1],"--list-tests") == 0) {
@@ -42,10 +43,8 @@ int main(int argc, char** argv) {
         return 0;
     }
     bool ok = value() >= 0;
-    // Controlled fault injection: this value fails only in the runner's merge-check mount.
-    std::ifstream mounts("/proc/self/mountinfo");
-    for (std::string line; std::getline(mounts,line);)
-        if (line.find("/merge-") != std::string::npos && value() == 1) ok = false;
+    // Controlled fault injection: fail only when the runner sets this flag.
+    if (value() == 1 && std::getenv("SOFA_UNIT_FAULT") != nullptr) ok = false;
     std::puts("nonnegative value");
     std::puts(ok ? "All tests passed (1 assertion in 1 test case)" : "test cases: 1 | 1 failed");
     return ok ? 0 : 1;
@@ -279,6 +278,9 @@ class CompiledDelivery(unittest.TestCase):
                     pass
 
 
+_STOP_TIMEOUT_SECONDS = 30.0
+
+
 @contextmanager
 def stopped_child(action):
     """Fork one child, stop it at its injected boundary, kill only that pid."""
@@ -291,14 +293,31 @@ def stopped_child(action):
             import traceback
             traceback.print_exc()
         os._exit(88)
-    _, status = os.waitpid(pid, os.WUNTRACED)
-    if not os.WIFSTOPPED(status):
-        raise RuntimeError("fixture child missed interruption point: " + str(status))
+    deadline = time.monotonic() + _STOP_TIMEOUT_SECONDS
     try:
+        while True:
+            waited, status = os.waitpid(pid, os.WUNTRACED | os.WNOHANG)
+            if waited == pid:
+                break
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"fixture child did not stop within {_STOP_TIMEOUT_SECONDS:.0f}s"
+                )
+            time.sleep(0.01)
+        if not os.WIFSTOPPED(status):
+            raise RuntimeError(
+                "fixture child missed interruption point: " + str(status)
+            )
         yield pid
     finally:
-        os.kill(pid, signal.SIGKILL)
-        os.waitpid(pid, 0)
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            os.waitpid(pid, 0)
+        except ChildProcessError:
+            pass
 
 
 def stop_here():

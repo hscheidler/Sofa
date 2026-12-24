@@ -142,6 +142,43 @@ def build(store, steps, count=10):
     return rows[:count] if count > 0 else rows
 
 
+def _selector_labels(labels):
+    """One selector's label group as the flat tuple `Store.ready_from` compares against rows.
+
+    ``controller.step_selector`` names a step's queue labels as a group; a caller that already
+    passes flat labels keeps them, so both shapes reach the same filter instead of matching nothing.
+    """
+    flat = []
+    for label in labels or ():
+        if isinstance(label, (list, tuple)):
+            flat.extend(label)
+        else:
+            flat.append(label)
+    return tuple(flat)
+
+
+def build_queue(store, steps, count=0):
+    """Rows in the order the controller would claim them: step order first, then the claim key.
+
+    `sofa list` and the scheduler must not disagree, so the records are read once, each step asks
+    `Store.ready_ordered` for its ready rows with the same key `claim_ready_from` uses, and the rows are
+    appended in `steps` order with no global re-sort: a higher-priority task of a later step does not
+    jump ahead of the first step's queue. A positive count caps the list after that ordering.
+    """
+    from .controller import step_selector
+
+    records = store.records()
+    dependents = _dependent_index(store, records)
+    started = started_issues(records)
+    rows = []
+    for name in steps:
+        labels, excluded, type_ = step_selector(steps, name)
+        for task in store.ready_ordered(records, labels=_selector_labels(labels), exclude=excluded,
+                                        type=type_, step=name):
+            rows.append(_row(store, task, name, _dependents(dependents, task["id"]), started))
+    return rows[:count] if count > 0 else rows
+
+
 def render(rows):
     """One line per task: '<task id> <task title> for <issue id> <issue title>: <step>'."""
     return "".join(
@@ -149,3 +186,55 @@ def render(rows):
             id=row["id"], title=_flatten(row.get("title")), issue_id=row["issue_id"],
             issue_title=_flatten(row.get("issue_title")), step=row["step"])
         for row in rows)
+
+
+COLUMNS = ("taskid", "title", "priority", "type", "next step", "dependents")
+RIGHT = (2, 5)
+
+
+def _table(headers, rows, *, right=()):
+    """Fixed-width lines: header, a rule of dashes, then one line per row.
+
+    A local copy of the report's table, not an import of its private helper: the list
+    and the report drift independently, and `rendered` cells already carry no control
+    character. Columns are two spaces apart and the named ones right-aligned, so a
+    caller can print the result without adding a newline of its own.
+    """
+    widths = [len(header) for header in headers]
+    for cells in rows:
+        for position, cell in enumerate(cells):
+            if len(cell) > widths[position]:
+                widths[position] = len(cell)
+
+    def line(cells):
+        parts = []
+        for position, cell in enumerate(cells):
+            pad = " " * (widths[position] - len(cell))
+            parts.append(pad + cell if position in right else cell + pad)
+        return "  ".join(parts)
+
+    lines = [line(headers), line(["-" * width for width in widths])]
+    lines.extend(line(cells) for cells in rows)
+    return "\n".join(lines) + "\n"
+
+
+def render_table(rows):
+    """Six-column table of the claimable tasks, one terminal line per task.
+
+    Titles and every other reporter-supplied cell go through `_flatten` first, so a
+    CR, LF or TAB inside one cannot split a row or move the cursor. With no rows the
+    header and its dashes still print, so an empty queue reads as empty rather than
+    as a failure.
+    """
+    body = [
+        (
+            _flatten(row.get("id")),
+            _flatten(row.get("title")),
+            str(_priority(row)),
+            _flatten(row.get("type")),
+            _flatten(row.get("step")),
+            _flatten(row.get("dependents", 0)),
+        )
+        for row in rows
+    ]
+    return _table(COLUMNS, body, right=RIGHT)

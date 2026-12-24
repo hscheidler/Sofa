@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
-  "rev": 36,
-  "status": "open",
+  "rev": 134,
+  "status": "closed",
   "assignee": null,
   "lease": null,
-  "priority": 3,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:retry:implement.verify-done:2",
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-18T06:47:49Z",
-  "closed": null,
+  "updated": "2026-12-20T07:36:22Z",
+  "closed": {
+    "at": "2026-12-20T07:36:22Z",
+    "reason": "Merged pull request #427: Pin rejected_head recoverability and full-suite green"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -90,7 +93,7 @@
         "src/sofa/promote.py:449-499",
         "config/process/process.sofa.yaml"
       ],
-      "next_step": "implement",
+      "next_step": "closed-successful",
       "released_by": "8a5bbc1eaebd4345b045d4b9dfaa9049",
       "approval_required": true,
       "decision": {
@@ -125,8 +128,7 @@
       "impl": {
         "base": "e9d954cda52082ae5a9ebc258c89f80d9d05abcd",
         "branch": "sofa/task-sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
-        "head": "c83c4346c4a6a9aca5ccf0b70d3f3cb94ad9b95b",
+        "head": "bedff0603491cc627beab9a381be97f176739aff",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -368,7 +370,7 @@
           "test_a_refused_forge_merge_keeps_the_rejected_record",
           "test_the_push_branch_stubs_of_the_promote_suite_stay_intact"
         ],
-        "protection_head": "c83c4346c4a6a9aca5ccf0b70d3f3cb94ad9b95b",
+        "protection_head": "1d30809ca63332db40cfcb4a06bfc564fe2b7911",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1831,14 +1833,14 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "c83c4346c4a6a9aca5ccf0b70d3f3cb94ad9b95b",
+        "test_inventory_revision": "bedff0603491cc627beab9a381be97f176739aff",
         "guards": [
           {
             "criterion": "C6-rejected-head-recoverable",
             "path": "tests/sofa/test_promote.py",
             "case": "RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record",
-            "wrong_change": "merge()/finish_rejected_reset() consumes the reject record on re-entry: impl['merge_conflict'] cleared right after the pending reset completes, before the checks and publish succeed, so a checks-failed merge re-entry returns to implement with durable rejected_head gone; a later re-entry cannot recover",
-            "evidence": "Drives real Promoter.merge re-entry fixture. Reject record {outcome: rejected, rejected_head: OURS0, theirs: THEIRS0, paths}. Reset completes via git fake. run_checks stubbed failing. Asserts 'implement' AND outcome/rejected_head/theirs intact in impl.merge_conflict. Static trace: passes at head; fails under the premature clear at promote.py finish_rejected_reset.",
+            "wrong_change": "finish_rejected_reset() consumes the reject record on re-entry: impl['merge_conflict'] cleared right after the pending reset completes, before the checks and a successful publish, so a checks-failed re-entry returns to implement with durable rejected_head gone and no later recovery",
+            "evidence": "Drives real Promoter.merge re-entry fixture (outcome=rejected, rejected_head=OURS0, theirs=THEIRS0, paths=[src/sofa/x.py], round=1); finish_rejected_reset completes via the git fake, run_checks stubbed failing. Asserts return 'implement' AND outcome/rejected_head/theirs/paths intact. Green at head c83c4346 (1460/1460 per supplied checks). Under the mutation the record is emptied before run_checks and mc.get('outcome') returns None, so the case fails on its own assertEqual. Write-ahead ordering of the reject record stays pinned by existing inventory case tests.sofa.test_promote.MergeConflictTests.test_the_reject_record_is_persisted_before_the_worktree_reset; direct-victim checks-exit pinned by tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero and test_failures_lists_the_failing_case_names.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "        self.log(\"implement.merge_conflict_reset_resumed\", head=head)",
@@ -1849,8 +1851,8 @@
             "criterion": "C6-rejected-head-recoverable",
             "path": "tests/sofa/test_promote.py",
             "case": "RejectedHeadSurvivabilityTests.test_a_refused_forge_merge_keeps_the_rejected_record",
-            "wrong_change": "same premature clear, surfaced on the second failure exit: forge merge refuses with clean local trial merge, so send_to_rework runs; a change clearing merge_conflict before this point drops rejected_head on the refused-merge rework instead of carrying it",
-            "evidence": "Same fixture. run_checks passes, merge_pull_request stubbed False, trial_merge_conflicts stubbed [] (clean trial, no conflict_cursor rewrite). Asserts 'implement' AND outcome 'rejected' + rejected_head 'OURS0' survive. Deliberately avoids conflict route: conflict_cursor is the declared legitimate record writer (promote.py conflict_cursor).",
+            "wrong_change": "same premature clear surfaced on the refusal exit: forge merge refuses with a clean local trial merge, so the generic rework route runs; a change clearing merge_conflict before that point drops rejected_head on the refused-merge rework instead of carrying it",
+            "evidence": "Same fixture on the refusal exit: run_checks passes, merge_pull_request stubbed False, trial_merge_conflicts stubbed [] (conflict_cursor stays the sole legitimate record writer). Green at head; under the mutation the record is emptied before the refusal exit and assertEqual(mc.get('rejected_head'), 'OURS0') fails on this case's own assertion. Mutation preimage verified exactly-once against supplied src/sofa/promote.py: the resume log line occurs once, in finish_rejected_reset.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "        self.log(\"implement.merge_conflict_reset_resumed\", head=head)",
@@ -1860,33 +1862,45 @@
           {
             "criterion": "C7-existing-promote-tests-green",
             "path": "tests/sofa/test_promote.py",
-            "case": "TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact",
-            "wrong_change": "a pinned push_branch stub is deleted or its recording body rewritten so MergeConflictTests publishing cases stop observing the push (pinned stubs at tests/sofa/test_promote.py:438,469,523,548,572 plus no-op peers)",
-            "evidence": "Reads own module source (Path(__file__).read_text). Asserts recording-stub count >=3 and no-op-stub count >=6. Head counts: recording 3, no-op 6. Any deletion or body rewrite drops a count and fails. Threshold fixed 4->3: head holds exactly 3 recording stubs; prior value made guard red at head.",
+            "case": "MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
+            "wrong_change": "a pinned push_branch recording stub is deleted or its recording body rewritten so the resolved-conflict publishing case stops observing the push (the resolution is pushed but the case sees an empty pushed list)",
+            "evidence": "Existing inventory case, referenced not duplicated (it is the recording stub's direct victim). Under the declared exactly-once three-line deletion push_branch is unstubbed, the real publish runs silently through the git fake, pushed stays empty and the case fails on its own assertEqual(pushed, ['sofa/task-sofa-1']); at head it passes (1460/1460). Preimage verified exactly-once against the supplied source: the other two recording stubs (test_unresolvable_conflict_rejects_and_reschedules_current_task, test_a_plain_rework_outcome_keeps_the_ordinary_rework_route) are each preceded by 'p.run_checks = lambda tree: {\"passed\": True}' and followed by 'p.close_item = lambda *a, **kw: None', so the three-line old (test_inventory_revision line + recording stub + closed.append close_item) matches only inside test_resolved_conflict_reenters_review_not_merge. The ambiguous single-line preimage of the previous attempt is replaced by this unambiguous one \u2014 the failed/weak C7 proof this retry fixes.",
             "mutation": {
               "path": "tests/sofa/test_promote.py",
-              "old": "        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])\n        p.close_item = lambda *a, **kw: closed.append(a)",
-              "new": "        p.close_item = lambda *a, **kw: closed.append(a)"
+              "old": "        p.test_inventory_revision = lambda tree: \"RESOLVED1\"\n        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])\n        p.close_item = lambda *a, **kw: closed.append(a)",
+              "new": "        p.test_inventory_revision = lambda tree: \"RESOLVED1\"\n        p.close_item = lambda *a, **kw: closed.append(a)"
+            }
+          },
+          {
+            "criterion": "C7-existing-promote-tests-green",
+            "path": "tests/sofa/test_promote.py",
+            "case": "TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact",
+            "wrong_change": "a pinned push_branch stub is deleted (or the pin thresholds weakened) so the promote suite loses its publish observation while every surviving stub keeps the remaining live cases green",
+            "evidence": "Content pin reading its own module source, rebuilt per the referee directive: both needles are now assembled by string concatenation (\"        p.push_branch = lambda tree, im: \" + 'pushed.append(im[\"impl\"][\"branch\"])' and + \"None\"), so neither needle occurs contiguously inside the pin's own literals. Head counts are therefore exactly the true stub counts \u2014 3 recording stubs (test_resolved_conflict_reenters_review_not_merge, test_unresolvable_conflict_rejects_and_reschedules_current_task, test_a_plain_rework_outcome_keeps_the_ordinary_rework_route) and 6 no-op stubs (resolver-turn-diff, operator-approved-gate, out-of-scope-edit-refused, committed-resolution-not-replayed, resolution-before-head-write-not-replayed, forge-refusal-conflict-resolves-on-task-tree) \u2014 against assertGreaterEqual thresholds 3 and 6 kept unchanged. Deleting any single stub drops its count below threshold and the case fails on its own assertion; at head it passes. This removes the self-match off-by-one the referee identified (old head counts 4/7 let a single-stub deletion slip through); no threshold was lowered and no assertion removed.",
+            "mutation": {
+              "path": "tests/sofa/test_promote.py",
+              "old": "        p.test_inventory_revision = lambda tree: \"RESOLVED1\"\n        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])\n        p.close_item = lambda *a, **kw: closed.append(a)",
+              "new": "        p.test_inventory_revision = lambda tree: \"RESOLVED1\"\n        p.close_item = lambda *a, **kw: closed.append(a)"
             }
           },
           {
             "criterion": "C8-build-clean",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "a source edit introduces a ruff diagnostic (undefined name F821) so the pinned 'python -m ruff check .' leg of C8-build-clean goes red on the candidate revision",
-            "evidence": "Existing inventory case, no duplicate added. Executes pinned ruff check over whole repository inside the suite the C8 command runs unfiltered. Mutation injects undefined-name probe into promote.py refusal_body; ruff exits nonzero; guard case fails by assertion. Mypy leg pinned by sibling case TestMypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check.",
+            "wrong_change": "a source edit introduces a ruff diagnostic (undefined name, F821) so the pinned 'python -m ruff check .' leg of C8-build-clean goes red on the candidate revision",
+            "evidence": "Existing inventory case, referenced not duplicated. Runs the pinned ruff check over the whole repository inside the unfiltered suite; prior runner proof: the F821 probe injected into src/sofa/promote.py refusal_body made ruff exit nonzero and the case failed by assertion (method=mutation, proof=pass). Preimage exactly-once: 'def refusal_body(exc):' is defined once in the supplied source. Mypy leg pinned by tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check; suite leg by the C9 guard.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "def refusal_body(exc):",
-              "new": "def refusal_body(exc):\n    _c8_guard_probe = _c8_undefined_symbol  # F821 probe\n"
+              "new": "def refusal_body(exc):\n    _c8_guard_probe = _c8_undefined_symbol  # F821 probe"
             }
           },
           {
             "criterion": "C9-existing-promote-tests-green-repeat",
             "path": "tests/sofa/test_promote.py",
             "case": "TestFileStubPins.test_the_full_suite_command_stays_the_unfiltered_project_check",
-            "wrong_change": "narrowing the C8 unit-tests command in config/process/process.sofa.yaml (a -s module filter or narrower discovery target) so 'the full unfiltered suite' silently stops including tests.sofa.test_promote",
-            "evidence": "Reads config/process/process.sofa.yaml; asserts exact token \"discover -s tests -t . -p 'test_*.py'\" and \"name: unit-tests\" present. Mutation narrows -s tests to -s tests/sofa; token breaks; assertion fails. Complements test_process_check_commands_guard and test_checks.test_a_filtered_or_empty_suite_is_not_a_pass.",
+            "wrong_change": "narrowing the C8 unit-tests command in config/process/process.sofa.yaml (a -s module filter or narrower discovery target) so 'the full unfiltered suite' silently stops including tests.sofa.test_promote and C7 stops being part of C8",
+            "evidence": "Reads config/process/process.sofa.yaml; asserts the exact token \"discover -s tests -t . -p 'test_*.py'\" and \"name: unit-tests\" stay present. Green at head; under the narrowing mutation the token breaks ('discover -s tests/sofa' lacks the substring) and the case fails on its own assertIn. Mutation preimage exactly-once in the supplied profile. Complements tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard and tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
@@ -1895,68 +1909,741 @@
           }
         ],
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "C6-rejected-head-recoverable",
-              "verdict": "pass",
-              "evidence": "src/sofa/promote.py:478-491 \u2014 merge() re-entry calls finish_rejected_reset then integrate_main only; finish_rejected_reset resets the worktree and never writes impl.merge_conflict. Reject record written once at src/sofa/promote.py:644-649; send_to_rework clears only polish/last_correction. conflict_cursor is the only other writer, and only for a fresh conflict. Guards RejectedHeadSurvivabilityTests in tests/sofa/test_promote.py force both failed exits (checks failed, refused forge merge with clean trial) and assert outcome/rejected_head/theirs/paths survive."
+              "path": "src/sofa/promote.py",
+              "excerpt": "        rejected = conflict.get(\"rejected_head\")"
+            },
+            {
+              "id": "C6-rejected-head-recoverable",
+              "path": "src/sofa/promote.py",
+              "excerpt": "            impl[\"polish\"] = None"
+            },
+            {
+              "id": "C6-rejected-head-recoverable",
+              "path": "src/sofa/promote.py",
+              "excerpt": "        impl[\"merge_conflict\"] = {**record, \"round\": prior_round + 1}"
             },
             {
               "id": "C7-existing-promote-tests-green",
-              "verdict": "pass",
-              "evidence": "tests/sofa/test_promote.py \u2014 push_branch stubs (lambda tree, im: None at lines 469, 548, 572 and the recording stub at 438, 523) are unchanged; the change appends RejectedHeadSurvivabilityTests and TestFileStubPins only, editing no assertion, fixture or skip. Criterion names lines 438/469/523/548/572; the recording stub sits at multiple sites and TestFileStubPins pins the counts, so any drift fails loudly."
+              "path": "tests/sofa/test_promote.py",
+              "excerpt": "        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])"
+            },
+            {
+              "id": "C7-existing-promote-tests-green",
+              "path": "tests/sofa/test_promote.py",
+              "excerpt": "class RejectedHeadSurvivabilityTests(unittest.TestCase):"
             },
             {
               "id": "C8-build-clean",
-              "verdict": "pass",
-              "evidence": "config/process/process.sofa.yaml project_checks.sofa \u2014 lint (ruff check .), types (mypy src/sofa src/ottoman src/diwan) and unit-tests (unfiltered discovery) are unchanged; the change is test-file only, adds no src/ or config/pyproject.toml edit, so ruff and mypy surface matches baseline. Baseline per input: 791 passed, 1 failed only in the absent-divergence guard."
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            },
+            {
+              "id": "C8-build-clean",
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
             },
             {
               "id": "C9-existing-promote-tests-green-repeat",
-              "verdict": "pass",
-              "evidence": "config/process/process.sofa.yaml unit-tests cmd stays \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\" \u2014 full unfiltered discovery, no filter, so tests.sofa.test_promote is inside it; TestFileStubPins pins that substring and pyproject.toml's discover pattern is untouched."
+              "path": "tests/sofa/test_promote.py",
+              "excerpt": "        self.assertIn(\"discover -s tests -t . -p 'test_*.py'\", profile)"
             }
           ]
         },
-        "corrections": 2,
-        "implement_head": "33cd7c6ea1814d38e85c5572fa14dda7702322f8",
+        "corrections": 3,
+        "implement_head": "bedff0603491cc627beab9a381be97f176739aff",
         "guard_proofs": [
           {
             "criterion": "C6-rejected-head-recoverable",
             "case": "RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "bedff0603491cc627beab9a381be97f176739aff"
           },
           {
             "criterion": "C6-rejected-head-recoverable",
             "case": "RejectedHeadSurvivabilityTests.test_a_refused_forge_merge_keeps_the_rejected_record",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "bedff0603491cc627beab9a381be97f176739aff"
+          },
+          {
+            "criterion": "C7-existing-promote-tests-green",
+            "case": "MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
+            "path": "tests/sofa/test_promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "bedff0603491cc627beab9a381be97f176739aff"
           },
           {
             "criterion": "C7-existing-promote-tests-green",
             "case": "TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "tests/sofa/test_promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "bedff0603491cc627beab9a381be97f176739aff"
+          },
+          {
+            "criterion": "C8-build-clean",
+            "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "bedff0603491cc627beab9a381be97f176739aff"
           },
           {
             "criterion": "C9-existing-promote-tests-green-repeat",
             "case": "TestFileStubPins.test_the_full_suite_command_stays_the_unfiltered_project_check",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "config/process/process.sofa.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "bedff0603491cc627beab9a381be97f176739aff"
           }
         ],
         "guard_rejections": [],
-        "guard_repair_seen": [
-          "ba5e6b031d2bd65f98ae605884c847fb120367463907d1a3bba99fa420a82454"
-        ]
+        "criterion_records": {
+          "head": "bedff0603491cc627beab9a381be97f176739aff",
+          "records": {
+            "C7-existing-promote-tests-green": {
+              "id": "C7-existing-promote-tests-green",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_promote -v",
+              "exit": 0,
+              "output": "test_an_all_addressed_round_accepts_even_with_major_severities (tests.sofa.test_promote.AddressedFindingTests.test_an_all_addressed_round_accepts_even_with_major_severities) ... ok\ntest_an_empty_placeholder_finding_does_not_block_accept (tests.sofa.test_promote.AddressedFindingTests.test_an_empty_placeholder_finding_does_not_block_accept) ... ok\ntest_one_open_finding_still_reworks (tests.sofa.test_promote.AddressedFindingTests.test_one_open_finding_still_reworks) ... ok\ntest_review_convergence_compares_the_open_set_not_all_findings (tests.sofa.test_promote.AddressedFindingTests.test_review_convergence_compares_the_open_set_not_all_findings) ... ok\ntest_review_convergence_ignores_minor_only_growth (tests.sofa.test_promote.AddressedFindingTests.test_review_convergence_ignores_minor_only_growth) ... ok\ntest_the_owner_text_marks_a_finding_addressed_without_a_status_field (tests.sofa.test_promote.AddressedFindingTests.test_the_owner_text_marks_a_finding_addressed_without_a_status_field) ... ok\ntest_probe_reads_the_reviewed_base_not_the_worktree (tests.sofa.test_promote.BaseProbeTests.test_probe_reads_the_reviewed_base_not_the_worktree) ... ok\ntest_review_records_the_base_and_probe_result (tests.sofa.test_promote.BaseProbeTests.test_review_records_the_base_and_probe_result) ... ok\ntest_a_finding_that_survives_the_limit_escalates (tests.sofa.test_promote.DecisionTests.test_a_finding_that_survives_the_limit_escalates) ... ok\ntest_a_first_review_never_escalates (tests.sofa.test_promote.DecisionTests.test_a_first_review_never_escalates) ... ok\ntest_a_growing_open_set_escalates (tests.sofa.test_promote.DecisionTests.test_a_growing_open_set_escalates) ... ok\ntest_a_minor_only_growth_does_not_escalate (tests.sofa.test_promote.DecisionTests.test_a_minor_only_growth_does_not_escalate) ... ok\ntest_a_non_rework_previous_does_not_escalate (tests.sofa.test_promote.DecisionTests.test_a_non_rework_previous_does_not_escalate) ... ok\ntest_a_reject_carries_the_fix_not_a_signature (tests.sofa.test_promote.DecisionTests.test_a_reject_carries_the_fix_not_a_signature) ... ok\ntest_a_reject_with_minor_findings_reworks_not_polishes (tests.sofa.test_promote.DecisionTests.test_a_reject_with_minor_findings_reworks_not_polishes) ... ok\ntest_a_same_count_improvement_does_not_escalate (tests.sofa.test_promote.DecisionTests.test_a_same_count_improvement_does_not_escalate) ... ok\ntest_a_same_count_worsening_escalates_and_names_the_severity (tests.sofa.test_promote.DecisionTests.test_a_same_count_worsening_escalates_and_names_the_severity) ... ok\ntest_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising (tests.sofa.test_promote.DecisionTests.test_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising) ... ok\ntest_an_unaddressed_finding_gets_another_rework_first (tests.sofa.test_promote.DecisionTests.test_an_unaddressed_finding_gets_another_rework_first) ... ok\ntest_critical_findings_gate (tests.sofa.test_promote.DecisionTests.test_critical_findings_gate) ... ok\ntest_finding_enums_are_normalized (tests.sofa.test_promote.DecisionTests.test_finding_enums_are_normalized) ... ok\ntest_followup_title_uses_the_fix_not_the_location (tests.sofa.test_promote.DecisionTests.test_followup_title_uses_the_fix_not_the_location) ... ok\ntest_major_findings_rework (tests.sofa.test_promote.DecisionTests.test_major_findings_rework) ... ok\ntest_minor_findings_polish (tests.sofa.test_promote.DecisionTests.test_minor_findings_polish) ... ok\ntest_no_findings_accepts (tests.sofa.test_promote.DecisionTests.test_no_findings_accepts) ... ok\ntest_polish_is_a_final_pass_not_blocked_by_the_correction_cap (tests.sofa.test_promote.DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap) ... ok\ntest_pre_existing_findings_are_out_of_scope (tests.sofa.test_promote.DecisionTests.test_pre_existing_findings_are_out_of_scope) ... ok\ntest_reject_without_a_finding_becomes_blocked (tests.sofa.test_promote.DecisionTests.test_reject_without_a_finding_becomes_blocked) ... ok\ntest_review_report_lists_the_findings_and_decision (tests.sofa.test_promote.DecisionTests.test_review_report_lists_the_findings_and_decision) ... ok\ntest_rework_clears_a_prior_polish_with_an_rfc_null (tests.sofa.test_promote.DecisionTests.test_rework_clears_a_prior_polish_with_an_rfc_null) ... ok\ntest_scope_splits_in_scope_from_pre_existing (tests.sofa.test_promote.DecisionTests.test_scope_splits_in_scope_from_pre_existing) ... ok\ntest_the_prior_keyword_is_accepted (tests.sofa.test_promote.DecisionTests.test_the_prior_keyword_is_accepted) ... ok\ntest_the_report_pairs_each_followup_with_its_bead_title_and_id (tests.sofa.test_promote.DecisionTests.test_the_report_pairs_each_followup_with_its_bead_title_and_id) ... ok\ntest_the_report_separates_pre_existing_followups_from_this_change (tests.sofa.test_promote.DecisionTests.test_the_report_separates_pre_existing_followups_from_this_change) ... ok\ntest_unknown_findings_rework (tests.sofa.test_promote.DecisionTests.test_unknown_findings_rework) ... ok\ntest_an_empty_base_blob_and_a_free_text_location_are_unprobed (tests.sofa.test_promote.EmptyBlobProbeTests.test_an_empty_base_blob_and_a_free_text_location_are_unprobed) ... ok\ntest_file_followup_has_no_checkout_head_anchor (tests.sofa.test_promote.FileFollowupSourceGuardTests.test_file_followup_has_no_checkout_head_anchor) ... ok\ntest_file_issue_still_anchors_the_checkout_head (tests.sofa.test_promote.FileIssueAnchorBoundaryTests.test_file_issue_still_anchors_the_checkout_head) ... ok\ntest_cause_and_signature_survive_normalization_and_stabilize_the_key (tests.sofa.test_promote.FindingCausePreservationTests.test_cause_and_signature_survive_normalization_and_stabilize_the_key) ... ok\ntest_a_none_status_reads_the_observed_or_fix_text (tests.sofa.test_promote.FindingStatusTests.test_a_none_status_reads_the_observed_or_fix_text) ... ok\ntest_a_none_status_uses_the_observed_or_fix_result (tests.sofa.test_promote.FindingStatusTests.test_a_none_status_uses_the_observed_or_fix_result) ... ok\ntest_an_explicit_status_wins (tests.sofa.test_promote.FindingStatusTests.test_an_explicit_status_wins) ... ok\ntest_marker_prose_in_the_observed_text_keeps_a_finding_open (tests.sofa.test_promote.FindingStatusTests.test_marker_prose_in_the_observed_text_keeps_a_finding_open) ... ok\ntest_the_owner_markers_derive_a_status_when_the_field_is_absent (tests.sofa.test_promote.FindingStatusTests.test_the_owner_markers_derive_a_status_when_the_field_is_absent) ... ok\ntest_a_missing_theirs_resets_to_origin_main (tests.sofa.test_promote.FinishRejectedResetTests.test_a_missing_theirs_resets_to_origin_main) ... ok\ntest_a_record_without_the_rejected_outcome_is_a_no_op (tests.sofa.test_promote.FinishRejectedResetTests.test_a_record_without_the_rejected_outcome_is_a_no_op) ... ok\ntest_a_refused_reset_is_logged_not_raised (tests.sofa.test_promote.FinishRejectedResetTests.test_a_refused_reset_is_logged_not_raised) ... ok\ntest_a_refused_rev_parse_is_logged_not_raised (tests.sofa.test_promote.FinishRejectedResetTests.test_a_refused_rev_parse_is_logged_not_raised) ... ok\ntest_a_rework_that_already_committed_is_never_discarded (tests.sofa.test_promote.FinishRejectedResetTests.test_a_rework_that_already_committed_is_never_discarded) ... ok\ntest_a_worktree_still_on_the_rejected_head_is_reset_on_reentry (tests.sofa.test_promote.FinishRejectedResetTests.test_a_worktree_still_on_the_rejected_head_is_reset_on_reentry) ... ok\ntest_the_merge_reentry_resets_before_integrating_main (tests.sofa.test_promote.FinishRejectedResetTests.test_the_merge_reentry_resets_before_integrating_main) ... ok\ntest_an_uppercase_base_is_recorded_in_the_canonical_lowercase_form (tests.sofa.test_promote.FollowupBaseSpellingTests.test_an_uppercase_base_is_recorded_in_the_canonical_lowercase_form) ... ok\ntest_a_refiled_finding_reuses_the_existing_item (tests.sofa.test_promote.FollowupIdempotencyTests.test_a_refiled_finding_reuses_the_existing_item) ... ok\ntest_filed_item_metadata_keeps_the_source_record_shape (tests.sofa.test_promote.FollowupMetadataShapeTests.test_filed_item_metadata_keeps_the_source_record_shape) ... ok\ntest_a_blank_finding_has_no_legacy_ref_and_never_matches (tests.sofa.test_promote.FollowupProbeTests.test_a_blank_finding_has_no_legacy_ref_and_never_matches) ... ok\ntest_a_broken_store_list_degrades_to_no_match_and_logs (tests.sofa.test_promote.FollowupProbeTests.test_a_broken_store_list_degrades_to_no_match_and_logs) ... ok\ntest_find_followup_probe_accepts_the_cause_ref_and_the_legacy_ref (tests.sofa.test_promote.FollowupProbeTests.test_find_followup_probe_accepts_the_cause_ref_and_the_legacy_ref) ... ok\ntest_followup_probe_matches_legacy_triple_ref (tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref) ... ok\ntest_followup_probe_still_dedups_the_cause_ref (tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_still_dedups_the_cause_ref) ... ok\ntest_malformed_rows_are_skipped_without_raising (tests.sofa.test_promote.FollowupProbeTests.test_malformed_rows_are_skipped_without_raising) ... ok\ntest_the_legacy_ref_is_the_documented_triple_digest (tests.sofa.test_promote.FollowupProbeTests.test_the_legacy_ref_is_the_documented_triple_digest) ... ok\ntest_file_followup_anchors_to_the_reviewed_base_and_cited_paths_exist_there (tests.sofa.test_promote.FollowupRevisionAnchorTests.test_file_followup_anchors_to_the_reviewed_base_and_cited_paths_exist_there) ... ok\ntest_every_cited_location_is_present_at_the_recorded_revision (tests.sofa.test_promote.FollowupSnapshotTests.test_every_cited_location_is_present_at_the_recorded_revision) ... ok\ntest_a_clean_trial_merge_on_a_forge_refusal_keeps_the_rework_route (tests.sofa.test_promote.MergeConflictTests.test_a_clean_trial_merge_on_a_forge_refusal_keeps_the_rework_route) ... ok\ntest_a_committed_resolution_is_not_replayed_on_reentry (tests.sofa.test_promote.MergeConflictTests.test_a_committed_resolution_is_not_replayed_on_reentry) ... ok\ntest_a_conflict_after_an_operator_approved_gate_returns_to_merge (tests.sofa.test_promote.MergeConflictTests.test_a_conflict_after_an_operator_approved_gate_returns_to_merge) ... ok\ntest_a_conflict_routes_even_without_forge_access (tests.sofa.test_promote.MergeConflictTests.test_a_conflict_routes_even_without_forge_access) ... ok\ntest_a_first_conflict_round_reaches_the_resolver (tests.sofa.test_promote.MergeConflictTests.test_a_first_conflict_round_reaches_the_resolver) ... ok\ntest_a_forge_refusal_conflict_resolves_on_the_task_tree (tests.sofa.test_promote.MergeConflictTests.test_a_forge_refusal_conflict_resolves_on_the_task_tree) ... ok\ntest_a_missing_pull_request_number_is_reopened_not_refused (tests.sofa.test_promote.MergeConflictTests.test_a_missing_pull_request_number_is_reopened_not_refused) ... ok\ntest_a_parked_conflict_records_the_latest_attempts_provenance (tests.sofa.test_promote.MergeConflictTests.test_a_parked_conflict_records_the_latest_attempts_provenance) ... ok\ntest_a_plain_rework_outcome_keeps_the_ordinary_rework_route (tests.sofa.test_promote.MergeConflictTests.test_a_plain_rework_outcome_keeps_the_ordinary_rework_route) ... ok\ntest_a_repeated_conflict_parks_at_the_round_cap (tests.sofa.test_promote.MergeConflictTests.test_a_repeated_conflict_parks_at_the_round_cap) ... ok\ntest_a_resolution_committed_before_the_head_write_is_not_replayed (tests.sofa.test_promote.MergeConflictTests.test_a_resolution_committed_before_the_head_write_is_not_replayed) ... ok\ntest_a_return_to_review_keeps_the_pull_request_queue_label (tests.sofa.test_promote.MergeConflictTests.test_a_return_to_review_keeps_the_pull_request_queue_label) ... ok\ntest_a_stale_trial_worktree_is_reclaimed_and_a_young_one_is_kept (tests.sofa.test_promote.MergeConflictTests.test_a_stale_trial_worktree_is_reclaimed_and_a_young_one_is_kept) ... ok\ntest_a_trial_merge_probe_leaves_no_scratch_directory_behind (tests.sofa.test_promote.MergeConflictTests.test_a_trial_merge_probe_leaves_no_scratch_directory_behind) ... ok\ntest_an_oserror_cleanup_failure_keeps_the_probe_result_and_prunes (tests.sofa.test_promote.MergeConflictTests.test_an_oserror_cleanup_failure_keeps_the_probe_result_and_prunes) ... ok\ntest_an_out_of_scope_edit_is_refused_not_written (tests.sofa.test_promote.MergeConflictTests.test_an_out_of_scope_edit_is_refused_not_written) ... ok\ntest_an_unmeasurable_fresh_base_diff_keeps_the_round_cap (tests.sofa.test_promote.MergeConflictTests.test_an_unmeasurable_fresh_base_diff_keeps_the_round_cap) ... ok\ntest_an_unresolvable_resolution_rejects_and_resets_without_pushing (tests.sofa.test_promote.MergeConflictTests.test_an_unresolvable_resolution_rejects_and_resets_without_pushing) ... ok\ntest_an_unresolvable_resolution_that_parks_skips_the_reset (tests.sofa.test_promote.MergeConflictTests.test_an_unresolvable_resolution_that_parks_skips_the_reset) ... ok\ntest_an_unresolvable_resolution_with_a_refused_reset_still_returns_to_implement (tests.sofa.test_promote.MergeConflictTests.test_an_unresolvable_resolution_with_a_refused_reset_still_returns_to_implement) ... ok\ntest_conflict_is_recorded_as_machine_readable_outcome (tests.sofa.test_promote.MergeConflictTests.test_conflict_is_recorded_as_machine_readable_outcome) ... ok\ntest_conflict_paths_never_push_or_force_push_main (tests.sofa.test_promote.MergeConflictTests.test_conflict_paths_never_push_or_force_push_main) ... ok\ntest_first_conflict_writes_the_exact_record_key_set (tests.sofa.test_promote.MergeConflictTests.test_first_conflict_writes_the_exact_record_key_set) ... ok\ntest_forge_refusal_with_local_conflict_uses_conflict_outcome (tests.sofa.test_promote.MergeConflictTests.test_forge_refusal_with_local_conflict_uses_conflict_outcome) ... ok\ntest_main_moving_a_conflicted_path_grants_one_fresh_resolution_round (tests.sofa.test_promote.MergeConflictTests.test_main_moving_a_conflicted_path_grants_one_fresh_resolution_round) ... ok\ntest_main_moving_without_conflicted_path_change_keeps_the_round_cap (tests.sofa.test_promote.MergeConflictTests.test_main_moving_without_conflicted_path_change_keeps_the_round_cap) ... ok\ntest_no_forge_credentials_report_non_mergeable_and_keep_the_rework_route (tests.sofa.test_promote.MergeConflictTests.test_no_forge_credentials_report_non_mergeable_and_keep_the_rework_route) ... ok\ntest_probe_failures_are_unknown_never_a_conflict (tests.sofa.test_promote.MergeConflictTests.test_probe_failures_are_unknown_never_a_conflict) ... ok\ntest_resolved_conflict_reenters_review_not_merge (tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge) ... ok\ntest_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only (tests.sofa.test_promote.MergeConflictTests.test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only) ... ok\ntest_the_reject_record_is_persisted_before_the_worktree_reset (tests.sofa.test_promote.MergeConflictTests.test_the_reject_record_is_persisted_before_the_worktree_reset) ... ok\ntest_unresolvable_conflict_rejects_and_reschedules_current_task (tests.sofa.test_promote.MergeConflictTests.test_unresolvable_conflict_rejects_and_reschedules_current_task) ... ok\ntest_a_busy_forge_refusal_is_transient_not_a_conflict (tests.sofa.test_promote.MergeRefusalTests.test_a_busy_forge_refusal_is_transient_not_a_conflict) ... ok\ntest_a_genuine_non_mergeable_refusal_is_not_transient (tests.sofa.test_promote.MergeRefusalTests.test_a_genuine_non_mergeable_refusal_is_not_transient) ... ok\ntest_a_missing_stored_record_falls_back_to_the_plain_payload (tests.sofa.test_promote.MetadataPatchTests.test_a_missing_stored_record_falls_back_to_the_plain_payload) ... ok\ntest_a_store_read_fault_fails_closed_and_logs (tests.sofa.test_promote.MetadataPatchTests.test_a_store_read_fault_fails_closed_and_logs) ... ok\ntest_project_validate_persists_the_patch_with_explicit_nulls (tests.sofa.test_promote.MetadataPatchTests.test_project_validate_persists_the_patch_with_explicit_nulls) ... ok\ntest_removed_review_map_keys_are_nulled_for_the_rfc_merge (tests.sofa.test_promote.MetadataPatchTests.test_removed_review_map_keys_are_nulled_for_the_rfc_merge) ... ok\ntest_review_honors_a_prior_operator_merge_approval (tests.sofa.test_promote.OperatorMergeApprovalTests.test_review_honors_a_prior_operator_merge_approval) ... ok\ntest_defaults_when_unclassified (tests.sofa.test_promote.PerspectiveTests.test_defaults_when_unclassified) ... ok\n",
+              "truncated": true,
+              "status": "executed",
+              "reason": ""
+            },
+            "C8-build-clean": {
+              "id": "C8-build-clean",
+              "command": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "All checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:104: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:342: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:275: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:241: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:242: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:327: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:336: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:578: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:133: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1133: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1141: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1145: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 56 source files\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmpsaefulu6/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpiowc6xhe/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpiowc6xhe/prefix/lib/sofa/venvs/gateway/bin/litellm\n.................install: creating the LiteLLM gateway venv: /fast/tmp4ufxhkw2/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp4ufxhkw2/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................implement.carry_discarded reason=no_entry key=k-new\n............................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12b071f4c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af5ea110>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.......................................................................................................................................................................................................................................................................................................................{\"time\":\"2026-12-20T07:15:51.837597+00:00\",\"event\":\"controller.started\",\"pid\":2019,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T07:15:51.838089+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-vv6m3lu8/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T07:15:51.839697+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-vv6m3lu8/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T07:15:51.840237+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-co3flabq/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T07:15:51.840404+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T07:15:51.990488+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-vv6m3lu8/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T07:15:51.990536+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T07:15:52.192250+00:00\",\"event\":\"controller.stopped\",\"pid\":2019,\"error\":null}\n...........................................................................................{\"time\":\"2026-12-20T07:15:54.212558+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpidrhjk_h/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T07:15:54.213199+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpkgg3x6d2/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T07:15:54.213449+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpkgg3x6d2/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n......................................................................................................................................................................................................................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af779b70>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af77b5b0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af77ad40>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af77b1f0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af77b2e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af77b100>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af77b880>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af6f0220>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7d12af77ae30>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..................................................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n............................................{\"time\":\"2026-12-20T07:16:12.588675+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request body: k1 (trigger key already fired)\"}\n.{\"time\":\"2026-12-20T07:16:12.589450+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request: k1\"}\n.........................\n----------------------------------------------------------------------\nRan 1460 tests in 35.629s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_proof_carry": {
+          "head": "bedff0603491cc627beab9a381be97f176739aff",
+          "digest": "747180e16ac3ec698c57a40c7b48ad37168e8fcee74d52e480eae9b4e9f5009a",
+          "proofs": [
+            {
+              "criterion": "C6-rejected-head-recoverable",
+              "case": "RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "bedff0603491cc627beab9a381be97f176739aff"
+            },
+            {
+              "criterion": "C6-rejected-head-recoverable",
+              "case": "RejectedHeadSurvivabilityTests.test_a_refused_forge_merge_keeps_the_rejected_record",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "bedff0603491cc627beab9a381be97f176739aff"
+            },
+            {
+              "criterion": "C7-existing-promote-tests-green",
+              "case": "MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
+              "path": "tests/sofa/test_promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "bedff0603491cc627beab9a381be97f176739aff"
+            },
+            {
+              "criterion": "C7-existing-promote-tests-green",
+              "case": "TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact",
+              "path": "tests/sofa/test_promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "bedff0603491cc627beab9a381be97f176739aff"
+            },
+            {
+              "criterion": "C8-build-clean",
+              "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "bedff0603491cc627beab9a381be97f176739aff"
+            },
+            {
+              "criterion": "C9-existing-promote-tests-green-repeat",
+              "case": "TestFileStubPins.test_the_full_suite_command_stays_the_unfiltered_project_check",
+              "path": "config/process/process.sofa.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "bedff0603491cc627beab9a381be97f176739aff"
+            }
+          ]
+        },
+        "scope_expansions": [],
+        "guard_failure": "unit-tests: FAIL: test_the_push_branch_stubs_of_the_promote_suite_stay_intact (tests.sofa.test_promote.TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact) | AssertionError: 4 != 3 | FAILED (failures=1)",
+        "noop": [
+          {
+            "id": "C6-rejected-head-recoverable",
+            "path": "src/sofa/promote.py",
+            "excerpt": "        rejected = conflict.get(\"rejected_head\")"
+          },
+          {
+            "id": "C6-rejected-head-recoverable",
+            "path": "src/sofa/promote.py",
+            "excerpt": "            impl[\"polish\"] = None"
+          },
+          {
+            "id": "C6-rejected-head-recoverable",
+            "path": "src/sofa/promote.py",
+            "excerpt": "        impl[\"merge_conflict\"] = {**record, \"round\": prior_round + 1}"
+          },
+          {
+            "id": "C7-existing-promote-tests-green",
+            "path": "tests/sofa/test_promote.py",
+            "excerpt": "        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])"
+          },
+          {
+            "id": "C7-existing-promote-tests-green",
+            "path": "tests/sofa/test_promote.py",
+            "excerpt": "class RejectedHeadSurvivabilityTests(unittest.TestCase):"
+          },
+          {
+            "id": "C8-build-clean",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+          },
+          {
+            "id": "C8-build-clean",
+            "path": "pyproject.toml",
+            "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+          },
+          {
+            "id": "C9-existing-promote-tests-green-repeat",
+            "path": "tests/sofa/test_promote.py",
+            "excerpt": "        self.assertIn(\"discover -s tests -t . -p 'test_*.py'\", profile)"
+          }
+        ],
+        "referee_rounds": 1,
+        "referee_questions": [
+          "guard_repair_stalled | protect-tests | guard proof failed: c7-existing-promote-tests-green (testfilestubpins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact, tests/sofa/test_promote.py): the suite failed, but not on the guard's own case"
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "guard_repair_stalled",
+            "decision": "retry",
+            "root_cause": "Guard weak, criterion itself fine. C7 pin self-matches its own string literal. TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact reads tests/sofa/test_promote.py via Path(__file__); its recording needle '        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])' occurs once inside the pin's own literal, so head count is 4 (3 real recording stubs + 1 literal), not the 3 the evidence claims. Under the C7 mutation (exactly-once deletion of the test_resolved_conflict_reenters_review_not_merge stub) count drops only to 3, assertGreaterEqual(count, 3) still passes, pin survives. Suite therefore failed only on the direct victim MergeConflictTests.test_resolved_conflict_reenters_review_not_merge: detail 'the suite failed, but not on the guard's own case', proof weak. Same off-by-one on the no-op needle: head count 7 vs asserted >= 6, so a no-op stub deletion would also slip through. Mechanical repair: needles must not self-match.",
+            "instruction": "In tests/sofa/test_promote.py, fix TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact so its counted needles no longer match the pin's own source: build both needles by string concatenation (recording: \"        p.push_branch = lambda tree, im: \" + 'pushed.append(im[\"impl\"][\"branch\"])', no-op: \"        p.push_branch = lambda tree, im: \" + \"None\"), keeping assertGreaterEqual thresholds 3 and 6 as the true stub counts so deleting any single stub drops the count below threshold and flips the pin.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "guard proof failed: C7-existing-promote-tests-green (TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact, tests/sofa/test_promote.py): the suite failed, but not on the guard's own case",
+            "at": "2026-12-20T05:25:12Z"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C6-rejected-head-recoverable",
+              "verdict": "pass",
+              "evidence": "Read src/sofa/promote.py at head bedff060. Reject record written once: resolve_conflict sets outcome='rejected', rejected_head before send_to_rework. No clear before publish: merge() re-entry keeps record on checks-fail exit and forge-refusal exit; success path closes item; finish_rejected_reset reads record, resets worktree, preserves record; conflict_cursor writes only live-conflict records. Executed mutation proof at head bedff060: inserting impl['merge_conflict'] = {} after resume log made RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record and test_a_refused_forge_merge_keeps_the_rejected_record fail on own assertEqual (method=mutation, proof=pass, both cases). Both cases green in executed C7 record (exit 0). Stale range hints 478-491/644-649 ignored; judged current code by symbol."
+            },
+            {
+              "id": "C7-existing-promote-tests-green",
+              "verdict": "pass",
+              "evidence": "Executed record: 'PYTHONPATH=src python -m unittest tests.sofa.test_promote -v', exit 0. Visible cases all ok: MergeConflictTests.test_resolved_conflict_reenters_review_not_merge, FinishRejectedResetTests.*, AddressedFindingTests.*, plus new RejectedHeadSurvivabilityTests and TestFileStubPins. Stub pin green: >=3 recording and >=6 no-op push_branch stubs (TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact). Stub-deletion mutation failed test_resolved_conflict_reenters_review_not_merge under mutation (proof=pass). Stale line hints 438,469,523,548,572: src now at line 1605; hint only, no weakening found."
+            },
+            {
+              "id": "C8-build-clean",
+              "verdict": "pass",
+              "evidence": "Executed record: compound command exit 0. ruff 'All checks passed!'; mypy 'Success: no issues found in 56 source files' (only pre-existing annotation-unchecked notes, same config as baseline); unittest 1460/1460 OK versus baseline 1456/1456: exactly +4 added guard cases, zero new failure, zero new diagnostic. Staleness note reported: criterion text claims '791 passed' \u2014 stale metadata, head count 1460; note does not flip verdict. Diff touches tests/sofa/test_promote.py only; build configuration unchanged."
+            },
+            {
+              "id": "C9-existing-promote-tests-green-repeat",
+              "verdict": "pass",
+              "evidence": "C8 command is unfiltered discovery: 'discover -s tests -t . -p test_*.py', matching config/process/process.sofa.yaml project_checks.sofa unit-tests entry. test_promote sits inside that discovery: its cases are in test_inventory at head bedff060 and the full 1460-test run is OK. Guard TestFileStubPins.test_the_full_suite_command_stays_the_unfiltered_project_check green at head; narrowing mutation '-s tests/sofa' failed the case under mutation (proof=pass). No filter used."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Four criteria, two executed records, supplied sources. One sitting.",
+            "missing": "src/sofa/implement.py not supplied though description cites implement.py:608-621,1266. Judged C6 from promote.py plus executed proofs.",
+            "wanted": "Attach implement.py beside promote.py for checklist reads. Removes the one indirect read.",
+            "cost": "Effort went to reading merge/resolve_conflict/finish_rejected_reset paths and matching guard proofs to executed C7 output. Little retry.",
+            "friction": "Stale hints needed handling: ranges 478-491, 644-649; stub lines 438,469,523,548,572; claim '791 passed' versus count 1460. Rules covered each; no wasted re-derivation.",
+            "cheaper": "unsure",
+            "notes": "All criteria have executed evidence at head bedff060; no unverifiable verdict. Suite grew 1456 to 1460 from four added guards; diff purely additive, so integrity intact."
+          },
+          "handover": {
+            "done": "Verified task sofa-e48fb9ad0b0543e3319b92dda7e6ffa8 at head bedff060 versus base e9d954c. C6, C7, C8, C9 all pass. Integrity sensors-intact; implement diff adds only RejectedHeadSurvivabilityTests and TestFileStubPins to tests/sofa/test_promote.py.",
+            "remains": "Nothing for this verify round. Process continues: verify-quality, review-prepare, referee, pull-request queue.",
+            "next": "Runner: consume this verdict and advance sofa-e48fb9ad0b0543e3319b92dda7e6ffa8 to verify-quality with head bedff060 diff-vs-base e9d954c.",
+            "decided": "C6 pass from supplied-source read plus two executed mutation proofs; rejected alternative: unverifiable for unread implement.py \u2014 executed proofs cover the claim. C8 pass despite stale '791 passed' text; rejected alternative: failing on stale metadata \u2014 staleness note never flips a verdict.",
+            "invariants": "Keep push_branch stubs (>=3 recording, >=6 no-op) and unfiltered discover command in config/process/process.sofa.yaml. Never edit existing promote cases. rejected_head record survives failed publish exits.",
+            "verified": "Executed records: C7 module run exit 0; C8 compound lint+types+suite exit 0, 1460/1460 OK; six mutation proofs proof=pass at head bedff060; baseline 1456/1456 at e9d954c.",
+            "assumed": "mypy annotation-unchecked notes and unittest ResourceWarning/SyntaxWarning noise pre-exist; not new diagnostics. implement.py behavior inferred from promote.py and executed proofs, not read directly."
+          },
+          "unverifiable": [],
+          "coverage": "Read supplied src/sofa/promote.py (merge, resolve_conflict, finish_rejected_reset, conflict_cursor), tests/sofa/test_promote.py, config/process/process.sofa.yaml, pyproject.toml. Runner-executed checks consumed: lint, types, full suite (baseline 1456/1456; head 1460/1460), C7 module run, six guard mutation proofs at head bedff060, all proof=pass. Could not reach: src/sofa/implement.py (not supplied; cited call sites implement.py:608-621,1266 covered indirectly by executed proofs); no shell to re-run anything.",
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
+            "notes": [
+              {
+                "kind": "range",
+                "criterion": "C6-rejected-head-recoverable",
+                "path": "src/sofa/promote.py",
+                "range": "478-491",
+                "symbol": "path",
+                "line": 630,
+                "message": "src/sofa/promote.py:478-491 cites path, which head defines at line 630",
+                "head": "path = location.split(\":\", 1)[0].strip()"
+              },
+              {
+                "kind": "range",
+                "criterion": "C6-rejected-head-recoverable",
+                "path": "src/sofa/promote.py",
+                "range": "644-649",
+                "symbol": "path",
+                "line": 630,
+                "message": "src/sofa/promote.py:644-649 cites path, which head defines at line 630",
+                "head": "path = location.split(\":\", 1)[0].strip()"
+              },
+              {
+                "kind": "range",
+                "criterion": "C7-existing-promote-tests-green",
+                "path": "tests/sofa/test_promote.py",
+                "range": "438,469,523,548,572",
+                "symbol": "src",
+                "line": 1605,
+                "message": "tests/sofa/test_promote.py:438,469,523,548,572 cites src, which head defines at line 1605",
+                "head": "src = inspect.getsource(Promoter.file_followup)"
+              },
+              {
+                "kind": "count",
+                "criterion": "C8-build-clean",
+                "claimed": 791,
+                "counts": 1460,
+                "message": "criterion claims 791 passed, records count 1460",
+                "head": "passed=1460"
+              }
+            ],
+            "checked": 5,
+            "skipped": []
+          }
+        },
+        "prediction": {
+          "probability": 0.7,
+          "checklist": {
+            "review-behavior": "Evidence: diff adds RejectedHeadSurvivabilityTests to tests/sofa/test_promote.py. Two failure exits pinned. Failed publish: run_checks -> {'passed': False}, merge returns 'implement'. Refused forge: merge_pull_request -> False, trial_merge_conflicts -> []. Both assert merge_conflict record intact: outcome rejected, rejected_head OURS0, theirs THEIRS0, paths, round 1. No production code in diff. Gap: src/sofa/promote.py merge/finish_rejected_reset not supplied. Stub surface (git, tree, forge, log) not statically confirmable complete. Behavior claim rests on C7 run.",
+            "review-test-evidence": "Evidence: new tests live in tests/sofa/test_promote.py, matched by C8 discovery pattern 'test_*.py'. TestFileStubPins pins profile command unfiltered: 'discover -s tests -t . -p test_*.py' plus 'name: unit-tests'. Description reports C7/C8 green, no new diagnostic vs baseline 791 passed, 1 pre-existing failed absent-divergence guard. Gap: no runner-executed C7/C8 output in input. Reported-only claim, hypothesis strength. Not executable in this step. C9 only partially evidenced by pin test.",
+            "review-readability": "Evidence: docstrings state C6/C7/C9 intent. Test names self-describe scenarios. Fixture comment documents prior AttributeError and why class does not inherit MergeConflictTests. Gap: full file style unseen. Long new lines risk ruff E501 if enforced. Only C8 run settles it.",
+            "review-error-handling": "Evidence: both tests exercise failure exits and assert durable reject record survives. That is the error-path contract. Baseline context FinishRejectedResetTests pins order ['reset', 'integrate']. Gap: unexecuted. Unexpected stub calls would surface only as runtime errors under C7."
+          },
+          "retrospective": {
+            "fit": "Right-sized for static diff review. Executable criteria C7/C8 do not fit no-tool review step.",
+            "missing": "Runner-executed C7/C8 output. src/sofa/promote.py merge source. src/sofa/implement.py. config/process/process.sofa.yaml. Full tests/sofa/test_promote.py. None attached to review package.",
+            "wanted": "last_check results field plus the four cited source files inside review input. That lack is the entire gap.",
+            "cost": "Effort went to re-reading diff hunk and criteria hunting for results not present. No command could run. No tools given.",
+            "friction": "Criteria marked kind executable but no results supplied. Skill mandates a verdict while input forbids LGTM. Forced judgment call.",
+            "cheaper": "yes",
+            "notes": "Evidence absence is delivery gap, not change defect. findings empty means checked scope found none, not correctness guarantee."
+          },
+          "handover": {
+            "done": "Reviewed supplied diff: tests/sofa/test_promote.py hunk adds RejectedHeadSurvivabilityTests and TestFileStubPins. Mapped four assigned perspectives to evidence. No defect observed in change as diffed. Verdict blocked, required evidence unavailable.",
+            "remains": "1. Attach C7/C8 executed output, re-run review gate. 2. Verify C6: read src/sofa/promote.py merge path and src/sofa/implement.py rework path for any clear of impl.merge_conflict.rejected_head before successful publish. 3. Confirm push_branch stub counts in tests/sofa/test_promote.py: recording >=3, no-op >=6.",
+            "next": "Run C8 command: ruff check, mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Attach last_check output to review step.",
+            "decided": "blocked over LGTM: required test-evidence C7/C8 results and C6 sources absent from input, no tool access. Prediction only per step contract. Rejected reject: no observed change defect; checks exist and cover new tests via discovery pattern, so gap is evidence delivery, not the change.",
+            "invariants": "push_branch stub strings in tests/sofa/test_promote.py: recording >=3, no-op >=6. Profile unit-tests command stays unfiltered discovery. impl.merge_conflict.rejected_head record, outcome plus rejected_head plus theirs plus paths plus round, must survive failed publish and refused merge until reworked publish.",
+            "verified": "Nothing executed. No tool access this step. Static read of supplied diff and criteria only.",
+            "assumed": "Description green C7/C8 claim accurate and current for head bedff060. promoter, FakeStore, item helpers exist module-level. Baseline 791 passed, 1 failed absent-divergence guard pre-existing and tolerated. Mypy scope excludes tests per C8 command."
+          },
+          "probability_basis": "Test-only diff, coherent fixture, reported-only green C7/C8. Residual risk: stub counts, ruff line length, git-stub surface, claim staleness.",
+          "verdict": "blocked",
+          "verdict_reason": "Required review-test-evidence evidence (C7/C8 runner output) and C6 sources absent from input. No tool access to execute. Prediction only per step contract; no LGTM issued. No open change finding. Block is evidence delivery gap, not defect.",
+          "round": "Verification/checklist pass after T1/T2 rework. previous_findings not supplied, nothing to re-check. No new findings, not divergent. Convergence not closable until C7/C8 evidence attaches.",
+          "findings": [],
+          "perspectives_reviewed": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling"
+          ],
+          "checks_run": "None. Review step has no tool access. C7/C8 executable criteria not run here. No executed results supplied.",
+          "missing_evidence": "C7/C8 executed output. src/sofa/promote.py merge path. src/sofa/implement.py rework path. config/process/process.sofa.yaml. Full tests/sofa/test_promote.py beyond diff hunk.",
+          "unreviewed_areas": "Production paths src/sofa/promote.py, src/sofa/implement.py. Not supplied. C6 read not repeatable here. Remainder of tests/sofa/test_promote.py and profile file unseen."
+        },
+        "review": {
+          "base": "e9d954cda52082ae5a9ebc258c89f80d9d05abcd",
+          "head": "bedff0603491cc627beab9a381be97f176739aff",
+          "stat": "tests/sofa/test_promote.py | 77 ++++++++++++++++++++++++++++++++++++++++++++++\n 1 file changed, 77 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1460,
+                  "passed": 1460
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C6-rejected-head-recoverable",
+                "verdict": "pass",
+                "evidence": "Read src/sofa/promote.py at head bedff060. Reject record written once: resolve_conflict sets outcome='rejected', rejected_head before send_to_rework. No clear before publish: merge() re-entry keeps record on checks-fail exit and forge-refusal exit; success path closes item; finish_rejected_reset reads record, resets worktree, preserves record; conflict_cursor writes only live-conflict records. Executed mutation proof at head bedff060: inserting impl['merge_conflict'] = {} after resume log made RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record and test_a_refused_forge_merge_keeps_the_rejected_record fail on own assertEqual (method=mutation, proof=pass, both cases). Both cases green in executed C7 record (exit 0). Stale range hints 478-491/644-649 ignored; judged current code by symbol."
+              },
+              {
+                "id": "C7-existing-promote-tests-green",
+                "verdict": "pass",
+                "evidence": "Executed record: 'PYTHONPATH=src python -m unittest tests.sofa.test_promote -v', exit 0. Visible cases all ok: MergeConflictTests.test_resolved_conflict_reenters_review_not_merge, FinishRejectedResetTests.*, AddressedFindingTests.*, plus new RejectedHeadSurvivabilityTests and TestFileStubPins. Stub pin green: >=3 recording and >=6 no-op push_branch stubs (TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact). Stub-deletion mutation failed test_resolved_conflict_reenters_review_not_merge under mutation (proof=pass). Stale line hints 438,469,523,548,572: src now at line 1605; hint only, no weakening found."
+              },
+              {
+                "id": "C8-build-clean",
+                "verdict": "pass",
+                "evidence": "Executed record: compound command exit 0. ruff 'All checks passed!'; mypy 'Success: no issues found in 56 source files' (only pre-existing annotation-unchecked notes, same config as baseline); unittest 1460/1460 OK versus baseline 1456/1456: exactly +4 added guard cases, zero new failure, zero new diagnostic. Staleness note reported: criterion text claims '791 passed' \u2014 stale metadata, head count 1460; note does not flip verdict. Diff touches tests/sofa/test_promote.py only; build configuration unchanged."
+              },
+              {
+                "id": "C9-existing-promote-tests-green-repeat",
+                "verdict": "pass",
+                "evidence": "C8 command is unfiltered discovery: 'discover -s tests -t . -p test_*.py', matching config/process/process.sofa.yaml project_checks.sofa unit-tests entry. test_promote sits inside that discovery: its cases are in test_inventory at head bedff060 and the full 1460-test run is OK. Guard TestFileStubPins.test_the_full_suite_command_stays_the_unfiltered_project_check green at head; narrowing mutation '-s tests/sofa' failed the case under mutation (proof=pass). No filter used."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Four criteria, two executed records, supplied sources. One sitting.",
+              "missing": "src/sofa/implement.py not supplied though description cites implement.py:608-621,1266. Judged C6 from promote.py plus executed proofs.",
+              "wanted": "Attach implement.py beside promote.py for checklist reads. Removes the one indirect read.",
+              "cost": "Effort went to reading merge/resolve_conflict/finish_rejected_reset paths and matching guard proofs to executed C7 output. Little retry.",
+              "friction": "Stale hints needed handling: ranges 478-491, 644-649; stub lines 438,469,523,548,572; claim '791 passed' versus count 1460. Rules covered each; no wasted re-derivation.",
+              "cheaper": "unsure",
+              "notes": "All criteria have executed evidence at head bedff060; no unverifiable verdict. Suite grew 1456 to 1460 from four added guards; diff purely additive, so integrity intact."
+            },
+            "handover": {
+              "done": "Verified task sofa-e48fb9ad0b0543e3319b92dda7e6ffa8 at head bedff060 versus base e9d954c. C6, C7, C8, C9 all pass. Integrity sensors-intact; implement diff adds only RejectedHeadSurvivabilityTests and TestFileStubPins to tests/sofa/test_promote.py.",
+              "remains": "Nothing for this verify round. Process continues: verify-quality, review-prepare, referee, pull-request queue.",
+              "next": "Runner: consume this verdict and advance sofa-e48fb9ad0b0543e3319b92dda7e6ffa8 to verify-quality with head bedff060 diff-vs-base e9d954c.",
+              "decided": "C6 pass from supplied-source read plus two executed mutation proofs; rejected alternative: unverifiable for unread implement.py \u2014 executed proofs cover the claim. C8 pass despite stale '791 passed' text; rejected alternative: failing on stale metadata \u2014 staleness note never flips a verdict.",
+              "invariants": "Keep push_branch stubs (>=3 recording, >=6 no-op) and unfiltered discover command in config/process/process.sofa.yaml. Never edit existing promote cases. rejected_head record survives failed publish exits.",
+              "verified": "Executed records: C7 module run exit 0; C8 compound lint+types+suite exit 0, 1460/1460 OK; six mutation proofs proof=pass at head bedff060; baseline 1456/1456 at e9d954c.",
+              "assumed": "mypy annotation-unchecked notes and unittest ResourceWarning/SyntaxWarning noise pre-exist; not new diagnostics. implement.py behavior inferred from promote.py and executed proofs, not read directly."
+            },
+            "unverifiable": [],
+            "coverage": "Read supplied src/sofa/promote.py (merge, resolve_conflict, finish_rejected_reset, conflict_cursor), tests/sofa/test_promote.py, config/process/process.sofa.yaml, pyproject.toml. Runner-executed checks consumed: lint, types, full suite (baseline 1456/1456; head 1460/1460), C7 module run, six guard mutation proofs at head bedff060, all proof=pass. Could not reach: src/sofa/implement.py (not supplied; cited call sites implement.py:608-621,1266 covered indirectly by executed proofs); no shell to re-run anything.",
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
+              "notes": [
+                {
+                  "kind": "range",
+                  "criterion": "C6-rejected-head-recoverable",
+                  "path": "src/sofa/promote.py",
+                  "range": "478-491",
+                  "symbol": "path",
+                  "line": 630,
+                  "message": "src/sofa/promote.py:478-491 cites path, which head defines at line 630",
+                  "head": "path = location.split(\":\", 1)[0].strip()"
+                },
+                {
+                  "kind": "range",
+                  "criterion": "C6-rejected-head-recoverable",
+                  "path": "src/sofa/promote.py",
+                  "range": "644-649",
+                  "symbol": "path",
+                  "line": 630,
+                  "message": "src/sofa/promote.py:644-649 cites path, which head defines at line 630",
+                  "head": "path = location.split(\":\", 1)[0].strip()"
+                },
+                {
+                  "kind": "range",
+                  "criterion": "C7-existing-promote-tests-green",
+                  "path": "tests/sofa/test_promote.py",
+                  "range": "438,469,523,548,572",
+                  "symbol": "src",
+                  "line": 1605,
+                  "message": "tests/sofa/test_promote.py:438,469,523,548,572 cites src, which head defines at line 1605",
+                  "head": "src = inspect.getsource(Promoter.file_followup)"
+                },
+                {
+                  "kind": "count",
+                  "criterion": "C8-build-clean",
+                  "claimed": 791,
+                  "counts": 1460,
+                  "message": "criterion claims 791 passed, records count 1460",
+                  "head": "passed=1460"
+                }
+              ],
+              "checked": 5,
+              "skipped": []
+            }
+          },
+          "prediction": {
+            "probability": 0.7,
+            "checklist": {
+              "review-behavior": "Evidence: diff adds RejectedHeadSurvivabilityTests to tests/sofa/test_promote.py. Two failure exits pinned. Failed publish: run_checks -> {'passed': False}, merge returns 'implement'. Refused forge: merge_pull_request -> False, trial_merge_conflicts -> []. Both assert merge_conflict record intact: outcome rejected, rejected_head OURS0, theirs THEIRS0, paths, round 1. No production code in diff. Gap: src/sofa/promote.py merge/finish_rejected_reset not supplied. Stub surface (git, tree, forge, log) not statically confirmable complete. Behavior claim rests on C7 run.",
+              "review-test-evidence": "Evidence: new tests live in tests/sofa/test_promote.py, matched by C8 discovery pattern 'test_*.py'. TestFileStubPins pins profile command unfiltered: 'discover -s tests -t . -p test_*.py' plus 'name: unit-tests'. Description reports C7/C8 green, no new diagnostic vs baseline 791 passed, 1 pre-existing failed absent-divergence guard. Gap: no runner-executed C7/C8 output in input. Reported-only claim, hypothesis strength. Not executable in this step. C9 only partially evidenced by pin test.",
+              "review-readability": "Evidence: docstrings state C6/C7/C9 intent. Test names self-describe scenarios. Fixture comment documents prior AttributeError and why class does not inherit MergeConflictTests. Gap: full file style unseen. Long new lines risk ruff E501 if enforced. Only C8 run settles it.",
+              "review-error-handling": "Evidence: both tests exercise failure exits and assert durable reject record survives. That is the error-path contract. Baseline context FinishRejectedResetTests pins order ['reset', 'integrate']. Gap: unexecuted. Unexpected stub calls would surface only as runtime errors under C7."
+            },
+            "retrospective": {
+              "fit": "Right-sized for static diff review. Executable criteria C7/C8 do not fit no-tool review step.",
+              "missing": "Runner-executed C7/C8 output. src/sofa/promote.py merge source. src/sofa/implement.py. config/process/process.sofa.yaml. Full tests/sofa/test_promote.py. None attached to review package.",
+              "wanted": "last_check results field plus the four cited source files inside review input. That lack is the entire gap.",
+              "cost": "Effort went to re-reading diff hunk and criteria hunting for results not present. No command could run. No tools given.",
+              "friction": "Criteria marked kind executable but no results supplied. Skill mandates a verdict while input forbids LGTM. Forced judgment call.",
+              "cheaper": "yes",
+              "notes": "Evidence absence is delivery gap, not change defect. findings empty means checked scope found none, not correctness guarantee."
+            },
+            "handover": {
+              "done": "Reviewed supplied diff: tests/sofa/test_promote.py hunk adds RejectedHeadSurvivabilityTests and TestFileStubPins. Mapped four assigned perspectives to evidence. No defect observed in change as diffed. Verdict blocked, required evidence unavailable.",
+              "remains": "1. Attach C7/C8 executed output, re-run review gate. 2. Verify C6: read src/sofa/promote.py merge path and src/sofa/implement.py rework path for any clear of impl.merge_conflict.rejected_head before successful publish. 3. Confirm push_branch stub counts in tests/sofa/test_promote.py: recording >=3, no-op >=6.",
+              "next": "Run C8 command: ruff check, mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Attach last_check output to review step.",
+              "decided": "blocked over LGTM: required test-evidence C7/C8 results and C6 sources absent from input, no tool access. Prediction only per step contract. Rejected reject: no observed change defect; checks exist and cover new tests via discovery pattern, so gap is evidence delivery, not the change.",
+              "invariants": "push_branch stub strings in tests/sofa/test_promote.py: recording >=3, no-op >=6. Profile unit-tests command stays unfiltered discovery. impl.merge_conflict.rejected_head record, outcome plus rejected_head plus theirs plus paths plus round, must survive failed publish and refused merge until reworked publish.",
+              "verified": "Nothing executed. No tool access this step. Static read of supplied diff and criteria only.",
+              "assumed": "Description green C7/C8 claim accurate and current for head bedff060. promoter, FakeStore, item helpers exist module-level. Baseline 791 passed, 1 failed absent-divergence guard pre-existing and tolerated. Mypy scope excludes tests per C8 command."
+            },
+            "probability_basis": "Test-only diff, coherent fixture, reported-only green C7/C8. Residual risk: stub counts, ruff line length, git-stub surface, claim staleness.",
+            "verdict": "blocked",
+            "verdict_reason": "Required review-test-evidence evidence (C7/C8 runner output) and C6 sources absent from input. No tool access to execute. Prediction only per step contract; no LGTM issued. No open change finding. Block is evidence delivery gap, not defect.",
+            "round": "Verification/checklist pass after T1/T2 rework. previous_findings not supplied, nothing to re-check. No new findings, not divergent. Convergence not closable until C7/C8 evidence attaches.",
+            "findings": [],
+            "perspectives_reviewed": [
+              "review-behavior",
+              "review-test-evidence",
+              "review-readability",
+              "review-error-handling"
+            ],
+            "checks_run": "None. Review step has no tool access. C7/C8 executable criteria not run here. No executed results supplied.",
+            "missing_evidence": "C7/C8 executed output. src/sofa/promote.py merge path. src/sofa/implement.py rework path. config/process/process.sofa.yaml. Full tests/sofa/test_promote.py beyond diff hunk.",
+            "unreviewed_areas": "Production paths src/sofa/promote.py, src/sofa/implement.py. Not supplied. C6 read not repeatable here. Remainder of tests/sofa/test_promote.py and profile file unseen."
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/promote.py:478-491, src/sofa/promote.py:644-649",
+              "check": "Read rework/publication path for any write clearing impl.merge_conflict.rejected_head before a successful publish",
+              "expected": "rejected_head survives until the task is reworked and published; no earlier clear.",
+              "id": "C6-rejected-head-recoverable",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote -v",
+              "expected": "All existing promote tests pass unchanged (push_branch stubs at tests/sofa/test_promote.py:438,469,523,548,572 untouched).",
+              "id": "C7-existing-promote-tests-green",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "All three green; no new ruff/mypy/unittest diagnostic versus baseline (last_check: 791 passed, 1 failed only in the absent-divergence guard).",
+              "id": "C8-build-clean",
+              "kind": "executable"
+            },
+            {
+              "artifact": "pyproject.toml",
+              "check": "Confirm C7 is part of the full suite in C8, no filter used",
+              "expected": "Full unfiltered suite run, not a subset.",
+              "id": "C9-existing-promote-tests-green-repeat",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
+          "head": "bedff0603491cc627beab9a381be97f176739aff",
+          "base": "e9d954cda52082ae5a9ebc258c89f80d9d05abcd",
+          "opened": true,
+          "number": 427,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/427",
+          "note": "pull request already open"
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Diff test-only. Production code untouched.\nClassified high kept. No downgrade allowed.\nClassification driver: thin coverage of changed behavior.\nPatch adds coverage only. No caller-visible contract change.\nNo public API, wire format, migration, on-disk format surface.\nRollback: revert deletes added test classes. Readily reversible.\nreview-behavior: checks fixtures hit real merge re-entry path, not a fake route.\nreview-test-evidence: checks pins can fail on a wrong change.\nRest of high perspective set not needed: additive tests, no design, durability or state edit.\nOne reviewer. Within high cap 3. Matches low-level count for same perspective pair.",
+          "evidence": "Diff head 1d30809 vs base e9d954c: only tests/sofa/test_promote.py changed.\nRejectedHeadSurvivabilityTests: two cases force FAILED publish exits (run_checks passed=False; merge_pull_request=False). Assert merge_conflict.rejected_head, outcome, theirs, paths survive return to implement.\nTestFileStubPins: counts push_branch stub patterns (>=3 recording, >=6 no-op); pins unit-tests discover command in config/process/process.sofa.yaml.\nTouchpoint src/sofa/promote.py:449-499 absent from diff. config/process/process.sofa.yaml only read by pin, not edited.\nNo executed suite result at head supplied to this step. Static read only.\nAssessment facts used: severity minor, reversibility readily-reversible, source_trust confirmed-in-code.",
+          "head": "1d30809ca63332db40cfcb4a06bfc564fe2b7911"
+        },
+        "adversarial_review": {
+          "head": "1d30809ca63332db40cfcb4a06bfc564fe2b7911",
+          "base": "e9d954cda52082ae5a9ebc258c89f80d9d05abcd",
+          "decision": "polish",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "rejected-head-survivability-pin-omits-round-key": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_promote.py::RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record (test_a_refused_forge_merge_keeps_the_rejected_record likewise asserts a subset)",
+              "scenario": "A future wrong change in src/sofa/promote.py pops only the round key from impl['merge_conflict'] on re-entry, leaving outcome, rejected_head, theirs and paths intact: both survivability cases pass, the case docstring's promise that 'a wrong change that consumes the record ... fails here' is not fully kept, and the round-cap state that governs a fresh resolution round after main moves is silently dropped while every guard stays green.",
+              "expected": "The survivability pin fails when any key of the reject record is consumed before a successful publish, so the pin covers the full written record key set.",
+              "observed": "The pin asserts outcome, rejected_head, theirs and paths in the failed-publish case and outcome and rejected_head in the refused-merge case, but never round; test_first_conflict_writes_the_exact_record_key_set confirms round is part of the written record. The mutation-proved sensor catches whole-record clearing but not a partial pop of round.",
+              "evidence": "Supplied diff of tests/sofa/test_promote.py at head 1d30809: the failed-publish case's assertion block ends at self.assertEqual(mc.get('paths'), ['src/sofa/x.py']) with no round assertion; guard_proofs show the modeled mutation clears the whole record and both cases fail on their own outcome/rejected_head assertions, so partial-key consumption lies outside the proven sensor. The demanded assertion would be green at head (fixture writes round: 1 and nothing clears the record before publish).",
+              "impact": "No direct customer damage: recovery of rejected_head, theirs and paths is unaffected. At worst a future partial clear of round silently resets or miscounts conflict-resolution rounds, changing when main moving a conflicted path grants a fresh resolution round.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add the round assertion to the failed-publish survivability case so the pin covers the full record key set (exact edit in mutation; the refused-merge case may mirror the same line). One line, bounded polish pass, no further review needed.",
+              "cause": "rejected-head-survivability-pin-omits-round-key",
+              "signature": "481ce1415a3901c9b921b7f76fa5bac97254fb7725949efebdf660a8f1e68a8e"
+            }
+          },
+          "open": {
+            "rejected-head-survivability-pin-omits-round-key": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_promote.py::RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record (test_a_refused_forge_merge_keeps_the_rejected_record likewise asserts a subset)",
+              "scenario": "A future wrong change in src/sofa/promote.py pops only the round key from impl['merge_conflict'] on re-entry, leaving outcome, rejected_head, theirs and paths intact: both survivability cases pass, the case docstring's promise that 'a wrong change that consumes the record ... fails here' is not fully kept, and the round-cap state that governs a fresh resolution round after main moves is silently dropped while every guard stays green.",
+              "expected": "The survivability pin fails when any key of the reject record is consumed before a successful publish, so the pin covers the full written record key set.",
+              "observed": "The pin asserts outcome, rejected_head, theirs and paths in the failed-publish case and outcome and rejected_head in the refused-merge case, but never round; test_first_conflict_writes_the_exact_record_key_set confirms round is part of the written record. The mutation-proved sensor catches whole-record clearing but not a partial pop of round.",
+              "evidence": "Supplied diff of tests/sofa/test_promote.py at head 1d30809: the failed-publish case's assertion block ends at self.assertEqual(mc.get('paths'), ['src/sofa/x.py']) with no round assertion; guard_proofs show the modeled mutation clears the whole record and both cases fail on their own outcome/rejected_head assertions, so partial-key consumption lies outside the proven sensor. The demanded assertion would be green at head (fixture writes round: 1 and nothing clears the record before publish).",
+              "impact": "No direct customer damage: recovery of rejected_head, theirs and paths is unaffected. At worst a future partial clear of round silently resets or miscounts conflict-resolution rounds, changing when main moving a conflicted path grants a fresh resolution round.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add the round assertion to the failed-publish survivability case so the pin covers the full record key set (exact edit in mutation; the refused-merge case may mirror the same line). One line, bounded polish pass, no further review needed.",
+              "cause": "rejected-head-survivability-pin-omits-round-key",
+              "signature": "481ce1415a3901c9b921b7f76fa5bac97254fb7725949efebdf660a8f1e68a8e"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "cddf96b343907e372903f300cca5496bdf2b2d40f472d1ecb729cf7bc5652721",
+        "review_posted_key": "cddf96b343907e372903f300cca5496bdf2b2d40f472d1ecb729cf7bc5652721",
+        "review_findings_to_address": {
+          "rejected-head-survivability-pin-omits-round-key": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_promote.py::RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record (test_a_refused_forge_merge_keeps_the_rejected_record likewise asserts a subset)",
+            "scenario": "A future wrong change in src/sofa/promote.py pops only the round key from impl['merge_conflict'] on re-entry, leaving outcome, rejected_head, theirs and paths intact: both survivability cases pass, the case docstring's promise that 'a wrong change that consumes the record ... fails here' is not fully kept, and the round-cap state that governs a fresh resolution round after main moves is silently dropped while every guard stays green.",
+            "expected": "The survivability pin fails when any key of the reject record is consumed before a successful publish, so the pin covers the full written record key set.",
+            "observed": "The pin asserts outcome, rejected_head, theirs and paths in the failed-publish case and outcome and rejected_head in the refused-merge case, but never round; test_first_conflict_writes_the_exact_record_key_set confirms round is part of the written record. The mutation-proved sensor catches whole-record clearing but not a partial pop of round.",
+            "evidence": "Supplied diff of tests/sofa/test_promote.py at head 1d30809: the failed-publish case's assertion block ends at self.assertEqual(mc.get('paths'), ['src/sofa/x.py']) with no round assertion; guard_proofs show the modeled mutation clears the whole record and both cases fail on their own outcome/rejected_head assertions, so partial-key consumption lies outside the proven sensor. The demanded assertion would be green at head (fixture writes round: 1 and nothing clears the record before publish).",
+            "impact": "No direct customer damage: recovery of rejected_head, theirs and paths is unaffected. At worst a future partial clear of round silently resets or miscounts conflict-resolution rounds, changing when main moving a conflicted path grants a fresh resolution round.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add the round assertion to the failed-publish survivability case so the pin covers the full record key set (exact edit in mutation; the refused-merge case may mirror the same line). One line, bounded polish pass, no further review needed.",
+            "cause": "rejected-head-survivability-pin-omits-round-key",
+            "signature": "481ce1415a3901c9b921b7f76fa5bac97254fb7725949efebdf660a8f1e68a8e",
+            "head_location": "tests/sofa/test_promote.py::RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record (test_a_refused_forge_merge_keeps_the_rejected_record likewise asserts a subset)",
+            "head_revision": "1d30809ca63332db40cfcb4a06bfc564fe2b7911"
+          }
+        },
+        "review_responses": {
+          "481ce1415a3901c9b921b7f76fa5bac97254fb7725949efebdf660a8f1e68a8e": "Added round assertion to both RejectedHeadSurvivabilityTests cases; pin now covers the full written reject-record key set, including round."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2525,
+                "passed": 2525
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "cddf96b343907e372903f300cca5496bdf2b2d40f472d1ecb729cf7bc5652721",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Read the full supplied diff (tests/sofa/test_promote.py only, two purely additive classes) against base e9d954c / head 1d30809 and judged all four criteria from supplied executed evidence: unit-tests 1460/1460 OK at head vs 1456/1456 at base with the delta exactly the four new cases (C7, C8, C9, and integrity evidence that no existing case was edited or dropped); ruff and mypy clean with no new diagnostic versus baseline. All six guard_proofs are method=mutation proof=pass at head, each detail showing its guard case failing the modeled wrong change on its own assertion: whole-record clear of impl['merge_conflict'] before run_checks fails both RejectedHeadSurvivabilityTests exits; deleting the push_branch recording stub fails test_resolved_conflict_reenters_review_not_merge on its own assertEqual; the stub-count pin fails single-stub deletion (needles concatenation-assembled, so head counts are the true 3 recording / 6 no-op against thresholds >=3 / >=6 with no self-match); the F821 probe fails the pinned ruff leg; narrowing the profile cmd fails the unfiltered-suite pin. The survivability cases drive the real Promoter.merge re-entry fixture (outcome=rejected, rejected_head=OURS0, theirs=THEIRS0, paths=[src/sofa/x.py], round=1) through the checks-fail exit and the clean-trial-merge forge-refusal exit and assert the record survives; the self-contained fixture correctly avoids the inherited self.fake_git AttributeError of the previous attempt. No production code changed, so no caller-visible behavior moved; the C6 no-earlier-clear claim is accepted from the mutation proofs plus the verification block's writer enumeration (src/sofa/promote.py body was not supplied for direct reading). Checks were not re-executed by this step: no execution tools were available to this perspective; every result cited is a supplied runner-executed record or proof.\", \"findings\": [{\"id\": \"F1\", \"signature\": \"introduced | tests/sofa/test_promote.py::RejectedHeadSurvivabilityTests | survivability pin does not cover a partial clear of the reject record (round key)\", \"cause\": \"rejected-head-survivability-pin-omits-round-key\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_promote.py::RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record (test_a_refused_forge_merge_keeps_the_rejected_record likewise asserts a subset)\", \"scenario\": \"A future wrong change in src/sofa/promote.py pops only the round key from impl['merge_conflict'] on re-entry, leaving outcome, rejected_head, theirs and paths intact: both survivability cases pass, the case docstring's promise that 'a wrong change that consumes the record ... fails here' is not fully kept, and the round-cap state that governs a fresh resolution round after main moves is silently dropped while every guard stays green.\", \"expected\": \"The survivability pin fails when any key of the reject record is consumed before a successful publish, so the pin covers the full written record key set.\", \"observed\": \"The pin asserts outcome, rejected_head, theirs and paths in the failed-publish case and outcome and rejected_head in the refused-merge case, but never round; test_first_conflict_writes_the_exact_record_key_set confirms round is part of the written record. The mutation-proved sensor catches whole-record clearing but not a partial pop of round.\", \"evidence\": \"Supplied diff of tests/sofa/test_promote.py at head 1d30809: the failed-publish case's assertion block ends at self.assertEqual(mc.get('paths'), ['src/sofa/x.py']) with no round assertion; guard_proofs show the modeled mutation clears the whole record and both cases fail on their own outcome/rejected_head assertions, so partial-key consumption lies outside the proven sensor. The demanded assertion would be green at head (fixture writes round: 1 and nothing clears the record before publish).\", \"impact\": \"No direct customer damage: recovery of rejected_head, theirs and paths is unaffected. At worst a future partial clear of round silently resets or miscounts conflict-resolution rounds, changing when main moving a conflicted path grants a fresh resolution round.\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"trivial\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Add the round assertion to the failed-publish survivability case so the pin covers the full record key set (exact edit in mutation; the refused-merge case may mirror the same line). One line, bounded polish pass, no further review needed.\", \"demands_guard\": \"RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record asserts the full reject-record key set including round on the failed-publish re-entry\", \"mutation\": {\"path\": \"tests/sofa/test_promote.py\", \"old\": \"        self.assertEqual(mc.get(\\\"theirs\\\"), \\\"THEIRS0\\\")\\n        self.assertEqual(mc.get(\\\"paths\\\"), [\\\"src/sofa/x.py\\\"])\", \"new\": \"        self.assertEqual(mc.get(\\\"theirs\\\"), \\\"THEIRS0\\\")\\n        self.assertEqual(mc.get(\\\"paths\\\"), [\\\"src/sofa/x.py\\\"])\\n        self.assertEqual(mc.get(\\\"round\\\"), 1)\"}}], \"round\": \"First review of candidate head 1d30809 (a retry of this task; previous_findings is empty, so there is no prior finding set to converge against). The single newcomer F1 is trivial, so this round converges: no blocking-open growth, no escalation, polish route, merge without another review.\", \"perspectives\": [\"review-behavior\"], \"checks\": [\"lint (python -m ruff check .): passed, no diagnostics at head (supplied record)\", \"types (python -m mypy src/sofa src/ottoman src/diwan): passed, exit 0 on both sides; head annotation-unchecked notes sit on src files the diff never touches (supplied record)\", \"unit-tests (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'): passed 1460/1460 at head vs 1456/1456 at base e9d954c; delta is exactly the four new cases (supplied record)\", \"guard proofs: all six method=mutation proof=pass at head 1d30809; each sensor fails its modeled wrong change on its own assertion (supplied records)\"], \"missing_evidence\": \"The src/sofa/promote.py body was not supplied, so the C6 no-earlier-clear claim could only be judged from the executed mutation proofs and the verification block's writer enumeration, not from reading production source. The implement-vs-protection diff was not supplied; pure-addition hunks plus the runner's integrity override stand in for that comparison.\", \"unreviewed\": \"The production rework/publication path (src/sofa/promote.py rework and publication sections) beyond what the guard preimages and the verification block cover; other assigned perspectives (test-evidence, error-handling, and the rest of the risk-level rotation) are outside this step.\", \"retrospective\": {\"fit\": \"right-sized. One additive test-file diff, four criteria, six guard proofs, all judged from supplied executed records in a single pass; no step needed was missing.\", \"missing\": \"src/sofa/promote.py was not supplied. The C6 no-earlier-clear checklist claim could only be accepted indirectly from the runner-executed mutation proofs and the verification block's enumeration of merge_conflict writers (conflict_cursor and resolve_conflict's rejected branch); a base-vs-head source view of the rework/publication path would have allowed re-deriving it directly.\", \"wanted\": \"The production source (or a base-vs-head view of src/sofa/promote.py) beside the diff, paired with the guard preimage records, so the checklist criterion C6 could be read against the code instead of only against its proofs.\", \"cost\": \"Effort went to reconciling the three guard-preimage records against the diff (exactly-once preimages, the concatenation-assembled needles, true head counts 3/6 versus the old self-match 4/7) and to tracing both re-entry exits against the existing FinishRejectedResetTests and MergeConflictTests inventory. No re-runs were needed because proofs were already present.\", \"friction\": \"The stale 'last_check: 791 passed, 1 failed' text inside the C8 expected string disagrees with the supplied executed baseline (1456 green at base, 1460 at head) and had to be explicitly superseded by the recorded evidence; nothing else forced unneeded work.\", \"cheaper\": \"unsure\", \"notes\": \"All guard_proofs are method=mutation proof=pass at head 1d30809 and every detail states the guard case failed under the mutation, so the sensors are live rather than replayed claims. The +4 suite delta exactly matching the four new cases is itself evidence that no existing case was dropped. F1 is the only finding: trivial, open, polish route.\"}, \"handover\": {\"done\": \"review-behavior for task sofa-e48fb9ad on candidate head 1d30809 is complete: full supplied diff read (tests/sofa/test_promote.py, additive classes RejectedHeadSurvivabilityTests and TestFileStubPins), all four criteria C6-C9 judged from supplied executed records, all six guard_proofs reconciled. Verdict LGTM, change_risk low, one trivial finding F1.\", \"remains\": \"Runner routes F1 to a bounded polish pass: add the round assertion to the failed-publish survivability case; no other step input changes and no further review round is needed.\", \"next\": \"Open tests/sofa/test_promote.py at RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record and apply F1.mutation (add self.assertEqual(mc.get('round'), 1) after the paths assertion), then re-run the promote module and the full suite.\", \"decided\": \"Verdict LGTM (not reject): every criterion C6-C9 passes on executed evidence and all sensors are mutation-proved live; the only open finding is trivial, which routes to polish per the verdict rules. Rejected alternative: treating the missing round assertion as not-a-finding - kept because the case docstring promises a wrong change consuming the record fails there, and a partial pop of round would not fail it. change_risk low (not medium): test-only additive change in one file whose revert restores the prior state exactly.\", \"invariants\": \"impl.merge_conflict.rejected_head must survive every failed publish until reworked and published; the promote-suite push_branch stub counts stay at 3 recording / 6 no-op (TestFileStubPins thresholds); config/process/process.sofa.yaml unit-tests stays the unfiltered discovery 'discover -s tests -t . -p test_*.py'.\", \"verified\": \"Supplied executed records only: unit-tests 1460/1460 OK at head versus 1456/1456 at base e9d954c with delta exactly the four new cases; C7 and C8 criterion records exit 0; all six guard_proofs method=mutation proof=pass at head 1d30809. No check was re-run by this step.\", \"assumed\": \"The C6 source claim (sole merge_conflict writers are conflict_cursor and resolve_conflict's rejected branch; finish_rejected_reset clears nothing) is accepted from the runner's verification block and the mutation proofs because src/sofa/promote.py was not supplied; also that integrate_main returning (False, []) is a non-fatal nothing-to-integrate outcome, inferred from suite greenness and the re-entry inventory.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"perspective\": \"review-test-evidence\", \"round\": 1, \"converged\": true, \"evidence\": \"First review round, previous_findings empty, so no signature matching was owed. Diff vs base e9d954c is pure addition to tests/sofa/test_promote.py: RejectedHeadSurvivabilityTests (two cases) and TestFileStubPins (two cases); no production code, no existing case edited, deleted, renamed or weakened (C7 record exit 0 on tests.sofa.test_promote). Supplied checks all green: ruff exit 0, mypy exit 0, full unfiltered unittest 1460/1460 (baseline 1456/1456 at e9d954c \\u2014 delta is exactly the four new cases, no new ruff/mypy/unittest diagnostic; the stale 'last_check: 791 passed, 1 failed' text in C8 is superseded by the executed baseline record). Guard proofs all executed at head 1d30809, method=mutation, proof=pass: both RejectedHeadSurvivabilityTests cases FAILED under the src/sofa/promote.py finish_rejected_reset mutation that empties impl['merge_conflict'] immediately after the resume log \\u2014 before run_checks and before any successful publish \\u2014 so the C6 sensor is live on both failure exits (checks-failed return 'implement' and forge-refusal rework return 'implement'); MergeConflictTests.test_resolved_conflict_reenters_review_not_merge failed under the push_branch-recording-stub deletion (referenced, not duplicated, by the pin); TestFileStubPins head counts are exactly 3 recording and 6 no-op stubs because the needles are string-concatenated, which removes the self-match off-by-one of the previous attempt, so any single deleted stub trips assertGreaterEqual(3)/assertGreaterEqual(6) with no threshold lowered; narrowing the profile unit-tests command to tests/sofa failed test_the_full_suite_command_stays_the_unfiltered_project_check, pinning C9 as part of C8. Assertion quality: both new cases drive the real Promoter.merge through a self-contained, fully stubbed, deterministic fixture (no network, no real git) and verify observable results \\u2014 the merge return value plus the durable record fields outcome/rejected_head/theirs/paths \\u2014 sufficient to catch a premature clear; the fixture drives the genuine reset re-entry (git rev-parse HEAD answers OURS0 == rejected_head), not an unrealistic double. C6 source read agrees: sole merge_conflict writers are conflict_cursor and resolve_conflict's rejected branch; finish_rejected_reset only resets --hard and clears nothing. Scope and scenarios checked: checks-failed publish exit, forge-refused merge exit, stub deletion, profile-command narrowing, full-suite greenness, existing promote stub inventory intact. Unreviewed/unavailable: production rework/publication code beyond the supplied read-only path (no diff there to judge from this perspective), live forge behavior (stubbed by design), and no cross-round input (implementer_responses absent).\", \"findings\": [], \"scope\": \"C6-rejected-head-recoverable, C7-existing-promote-tests-green, C8-build-clean, C9-existing-promote-tests-green-repeat; tests/sofa/test_promote.py additions only\", \"unreviewed\": \"live forge execution and any production path beyond the supplied read of src/sofa/promote.py rework/publication; none of it is changed by this diff\", \"handover\": {\"done\": \"review-test-evidence round 1 for task sofa-e48fb9ad at candidate head 1d30809 complete: reviewed the supplied diff (pure additions to tests/sofa/test_promote.py \\u2014 RejectedHeadSurvivabilityTests and TestFileStubPins), judged all four criteria C6\\u2013C9 pass, verdict LGTM with zero findings and change_risk low.\", \"remains\": \"the process runner merges this perspective report with the other resolved review perspectives; no rework is demanded from the implementer for this perspective.\", \"next\": \"runner coordinator merges the perspective verdicts for head 1d30809; if the merged verdict is LGTM, publication proceeds without another review round.\", \"decided\": \"LGTM over reject because every executed check is green (1460/1460) and all six guard proofs are live mutation evidence at head, not replayed claims; LGTM over blocked because no required evidence was unavailable for this perspective. Rejected alternative: demanding a reset-argv assertion inside the new survivability fixture \\u2014 not filed, because the reset-target behavior is already pinned by the existing FinishRejectedResetTests cases and the new cases correctly scope themselves to C6 record survival.\", \"invariants\": \"promote-suite push_branch stubs stay intact (TestFileStubPins, thresholds 3/6 with concatenated needles); config/process/process.sofa.yaml unit-tests command stays the unfiltered discovery 'discover -s tests -t . -p test_*.py'; impl.merge_conflict.rejected_head survives every failed publish until the task is reworked and published.\", \"verified\": \"judged from supplied executed records only: lint exit 0, types exit 0, unit-tests 1460/1460 OK; guard_proofs method=mutation proof=pass at head 1d30809; baseline record 1456/1456 at e9d954c compared against head delta. I ran no commands myself.\", \"assumed\": \"the supplied diff vs base e9d954c is the full candidate diff for this test-only change (pure additions, so no hidden edit to an existing acceptance case); FakeStore, promoter and item fixtures behave as the rest of the promote suite assumes them to.\"}, \"retrospective\": {\"fit\": \"right-sized: one test-file diff, four criteria, executed check records and mutation proofs supplied; done in one pass.\", \"missing\": \"none \\u2014 the diff, checks, guard proofs and test inventory were complete for this perspective.\", \"wanted\": \"none.\", \"cost\": \"effort went to reading the six guard preimage records and reconciling the stale 'last_check: 791 passed, 1 failed' text inside C8 against the executed baseline (1456 green); no re-running was needed.\", \"friction\": \"C8's expected text cites a stale last_check that contradicts the supplied executed baseline record; resolved against executed evidence only.\", \"cheaper\": \"unsure\", \"notes\": \"all six guard_proofs state the guard case failed under the mutation \\u2014 real live sensors, not claims. previous_findings empty and implementer_responses null: no cross-round signature work applied.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },
   "acceptance_criteria": "Read rework/publication path for any write clearing impl.merge_conflict.rejected_head before a successful publish -> rejected_head survives until the task is reworked and published; no earlier clear.\nPYTHONPATH=src python -m unittest tests.sofa.test_promote -v -> All existing promote tests pass unchanged (push_branch stubs at tests/sofa/test_promote.py:438,469,523,548,572 untouched).\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All three green; no new ruff/mypy/unittest diagnostic versus baseline (last_check: 791 passed, 1 failed only in the absent-divergence guard).\nConfirm C7 is part of the full suite in C8, no filter used -> Full unfiltered suite run, not a subset.",
-  "master_sha256": "90ce0613f4e60006d35e07c2449848de35b46a35f7baf4f1d2a9a702f07b5fb8"
+  "master_sha256": "90ce0613f4e60006d35e07c2449848de35b46a35f7baf4f1d2a9a702f07b5fb8",
+  "notes": "Sofa step implement.verify-done exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.verify-done exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }

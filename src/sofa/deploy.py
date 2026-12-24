@@ -102,16 +102,17 @@ def write_state(repo, state):
     path.chmod(0o600)
 
 
-def _installer():
+def _installer(repo=None):
     """The shipped installer's ``install`` action, loaded by name at call time.
 
     The installer ships beside the ``sofa`` package (``src/install/install.py``), so it is a
     top-level module, not a ``sofa`` submodule: the package-relative spelling named a module that
     does not exist and failed the type check (import-not-found). The call-time lookup keeps this
     module's pending/state readers usable on a host that carries no installer, and keeps the
-    controller's lazy import of this module cheap.
+    controller's lazy import of this module cheap. Installed CLIs may carry no top-level ``install``
+    module, so the checkout's own ``src/install/install.py`` is loaded by path as a fallback.
     """
-    from importlib import import_module
+    from importlib import import_module, util
     tried = []
     for name in ("install", "install.install"):
         try:
@@ -123,6 +124,20 @@ def _installer():
         if callable(action):
             return action
         tried.append(name + " (no install action)")
+    if repo is not None:
+        candidate = Path(repo) / "src" / "install" / "install.py"
+        if candidate.is_file():
+            try:
+                spec = util.spec_from_file_location("sofa_shipped_install", candidate)
+                if spec is not None and spec.loader is not None:
+                    module = util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    action = getattr(module, "install", None)
+                    if callable(action):
+                        return action
+                    tried.append("repo:src/install/install.py (no install action)")
+            except Exception as exc:  # noqa: BLE001 - surface the path failure as a named refusal
+                tried.append(f"repo:src/install/install.py ({exc})")
     # A named refusal, not a bare AttributeError: the deploy run records it as deploy.failed with
     # the target kept, so the next launch retries the install instead of exec'ing a stale tree.
     raise ImportError("no shipped installer entry point: tried " + ", ".join(tried))
@@ -130,7 +145,7 @@ def _installer():
 
 def install(repo, prefix=None):
     """Install the checkout at ``repo`` through the shipped installer."""
-    return _installer()(repo, LIB if prefix is None else prefix)
+    return _installer(repo)(repo, LIB if prefix is None else prefix)
 
 
 def _launcher(prefix=None):

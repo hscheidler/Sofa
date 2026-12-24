@@ -49,7 +49,12 @@ values. If the block is missing, stop and report a configuration error.
    it. Each criterion names the test or artifact that encodes it and stays
    part of the task's work order; criteria are not materialized as separate
    tracker chores or todo items.
-   - Write criteria a verifier can check, not "the code looks right".
+   - Write criteria a verifier can check, not "the code looks right". An
+     `executable` criterion's check is one literal shell command runnable from
+     the repository root in the task environment: no `cd /source`, no prose,
+     no space-separated unittest selector, and no tool or container the
+     configured checks do not provide; use the module-qualified test name and
+     inline any needed environment variable.
    - The reproduction test stays a criterion and is marked protected: the
      implementer does not edit or delete it directly; a later `protect-tests`
      turn may update an existing protected test or pin only through a

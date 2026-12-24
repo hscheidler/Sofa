@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "id": "sofa-aabwnsxf7hogcq62",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T19:25:31Z",
+  "closed": {
+    "at": "2026-12-23T19:25:31Z",
+    "reason": "Duplicate of sofa-2ls6kh4cwsjqpv26: Original sofa-2ls6kh4cwsjqpv26 is open and names the same src/sofa/quality.py pair active_scan_status/_pid_alive. It lists the same gaps: corrupt/unreadable record, non-int pid, non-POSIX host, PermissionError reported as alive. Source confirms: _pid_alive returns False for os.name != \"posix\" and pid <= 0; PermissionError -> True; OSError -> False; active_scan_status returns None on QualityError. tests/sofa/test_quality.py test_active_scan_status_ignores_dead_process_records covers only pid 99999999 and os.getpid()."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "84ba8187a82d8fb4126c50f077d2e947415dfb3a4f7f1f9f3247dfd59b52682c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_pid_alive/active_scan_status",
+        "finding_key": "scan-status-liveness-unknown-paths"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_pid_alive/active_scan_status",
+        "finding_key": "scan-status-liveness-unknown-paths",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Test evidence covers the dead-PID and live-PID paths only; non-POSIX, permission-denied probe, generic OSError and malformed scan-status JSON are unverified, and a single bool/None result conflates alive, dead and unknown.",
+        "expected": "Active-scan status behavior for alive, dead and unknown liveness and for corrupt or unreadable status files is explicit and covered by tests.",
+        "evidence": "The only visible status test writes `{\"pid\": 99999999, \"message\": \"stale\"}` and `{\"pid\": os.getpid(), \"message\": \"scanning\"}`. The implementation separately handles `os.name != \"posix\"`, `ProcessLookupError`, `PermissionError`, generic `OSError` and `QualityError` from `_read_json`.",
+        "sensor": "Add unit tests patching `os.name`, patching `os.kill` to raise PermissionError and OSError, and writing invalid JSON to `.sofa/quality/scan-status.json`; assert the contract for `active_scan_status`. Run `python -m unittest tests.sofa.test_quality`.",
+        "suggested_change": "Either document and test the current platform/error semantics or return an explicit alive/dead/unknown status, then add targeted tests for non-POSIX, permission errors, generic OSError and malformed status files.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_pid_alive/active_scan_status",
+        "expected": "Active-scan status behavior for alive, dead and unknown liveness and for corrupt or unreadable status files is explicit and covered by tests.",
+        "observed": "Test evidence covers the dead-PID and live-PID paths only; non-POSIX, permission-denied probe, generic OSError and malformed scan-status JSON are unverified, and a single bool/None result conflates alive, dead and unknown.",
+        "command": "Add unit tests patching `os.name`, patching `os.kill` to raise PermissionError and OSError, and writing invalid JSON to `.sofa/quality/scan-status.json`; assert the contract for `active_scan_status`. Run `python -m unittest tests.sofa.test_quality`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The scan status implementation has several semantic branches that the visible tests do not exercise. `_pid_alive` rejects every non-POSIX host, treats PermissionError as alive and other OSError as dead; `active_scan_status` returns None both for dead PIDs and unreadable JSON. Add tests that pin these failure modes or refactor the result to distinguish alive, dead and unknown."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at the item's revision. src/sofa/quality.py `_pid_alive` (about line 182) returns False for non-int/<=0/non-POSIX, False on ProcessLookupError, True on PermissionError, False on generic OSError; `active_scan_status` returns None when scan-status.json is missing, when `_read_json` raises QualityError (unreadable or non-object JSON), or when the record is not a dict or the PID probe is false. `_read_json` wraps OSError/ValueError into QualityError. tests/sofa/test_quality.py covers only the live-PID, dead-PID, absent-file and controller-status cases: `test_active_scan_status_ignores_dead_process_records` writes `{\"pid\": 99999999,...}` and `{\"pid\": os.getpid(),...}`, and `test_controller_status_reports_an_active_command_line_quality_scan` writes a valid full record. No test patches `os.name` to non-posix, makes `os.kill` raise PermissionError or generic OSError, or writes malformed/non-object JSON to scan-status.json. Reporter's observations match the source; behavior change is not requested, only pinning current semantics with tests (or an equivalent explicit alive/dead/unknown status), which is non-behavioral test coverage work classed as refactoring. Test suite `python -m unittest tests.sofa.test_quality` was not run in this step.",
+      "step_runs": [
+        "e17083e52fbe4aad868277b4f8047337",
+        "2aa93b9f165743c9a5c34ece87ab864b"
+      ],
+      "last_step_run": "f714ea53f86d46c082658390dade0404",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Original sofa-2ls6kh4cwsjqpv26 is open and names the same src/sofa/quality.py pair active_scan_status/_pid_alive. It lists the same gaps: corrupt/unreadable record, non-int pid, non-POSIX host, PermissionError reported as alive. Source confirms: _pid_alive returns False for os.name != \"posix\" and pid <= 0; PermissionError -> True; OSError -> False; active_scan_status returns None on QualityError. tests/sofa/test_quality.py test_active_scan_status_ignores_dead_process_records covers only pid 99999999 and os.getpid().",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-iiyy53i5ygksuvuz",
+          "sofa-ikud7nbudxozcr7k",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-v5cdt476u6l6dyqd",
+          "sofa-vizn4k7mse2mshug",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-za2sby55lkc7etfb",
+          "sofa-zdmblnrs4doyhls5"
+        ]
+      },
+      "duplicate_of": "sofa-2ls6kh4cwsjqpv26"
+    }
+  },
+  "master_sha256": "116219372ee7f51a312b8ffc558dca51b9111dca9d12a00dbb9bf6c5f5f1e3a0"
+}

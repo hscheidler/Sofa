@@ -1,3 +1,4 @@
+import contextlib
 import copy
 import tempfile
 import unittest
@@ -71,12 +72,22 @@ class RecordingStore:
         self.updates.append((args, kwargs))
 
 
+class _LedgerDB:
+    """Minimal ledger transaction target for Delivery construction in unit tests."""
+
+    def execute(self, *args, **kwargs):
+        return None
+
+
 class CountingLedger:
     """The ledger's correction accounting: a round past the cap raises CorrectionLimit, as its contract says."""
 
     def __init__(self, cap):
         self.cap = cap
         self.calls = []
+
+    def transaction(self):
+        return contextlib.nullcontext(_LedgerDB())
 
     def correction(self, item, round_, cap):
         self.calls.append((item, round_, cap))
@@ -90,6 +101,9 @@ class OrderingLedger:
 
     def __init__(self):
         self.calls = []
+
+    def transaction(self):
+        return contextlib.nullcontext(_LedgerDB())
 
     def correction(self, item, round_, cap):
         self.calls.append((item, round_, cap))
@@ -105,6 +119,9 @@ class PermissiveLedger:
     def __init__(self):
         self.calls = []
 
+    def transaction(self):
+        return contextlib.nullcontext(_LedgerDB())
+
     def correction(self, item, round_, cap):
         self.calls.append((item, round_, cap))
 
@@ -117,13 +134,9 @@ class CorrectionBranches(unittest.TestCase):
     corrections table (diwan/__init__.py:444-451).
     """
 
-    def _delivery(self, tmp):
-        instance = Delivery.__new__(Delivery)
-        instance.state = Path(tmp)
-        instance.actor = "sofa-delivery"
-        instance.store = RecordingStore()
-        instance.ledger = CountingLedger(2)
-        return instance
+    def _delivery(self, tmp, ledger=None):
+        return Delivery.for_task(Path(tmp), ledger if ledger is not None else CountingLedger(2),
+                                 RecordingStore(), {})
 
     @staticmethod
     def _task(cap, round_):
@@ -136,9 +149,8 @@ class CorrectionBranches(unittest.TestCase):
         from diwan import Ledger
 
         with tempfile.TemporaryDirectory() as tmp:
-            delivery = self._delivery(tmp)
             database = Path(tmp) / "ledger.db"
-            delivery.ledger = Ledger.create(database, 100, 200)
+            delivery = self._delivery(tmp, Ledger.create(database, 100, 200))
             task = self._task(2, 0)
             with mock.patch("sofa.delivery.persist") as persist:
                 with mock.patch("sofa.delivery.cursor_labels", return_value=set()):
@@ -210,13 +222,9 @@ class DeliveryCorrectionPolicy(unittest.TestCase):
     """c10-delivery-loop: a correction past the risk verify_rounds_max still parks at the cap, the round
     counter never resets, and a retryable correction returns the loop to implement."""
 
-    def _delivery(self, tmp, cap):
-        instance = Delivery.__new__(Delivery)
-        instance.state = Path(tmp)
-        instance.actor = "sofa-delivery"
-        instance.store = RecordingStore()
-        instance.ledger = CountingLedger(cap)
-        return instance
+    def _delivery(self, tmp, cap, ledger=None):
+        return Delivery.for_task(Path(tmp), ledger if ledger is not None else CountingLedger(cap),
+                                 RecordingStore(), {})
 
     @staticmethod
     def _task(cap, round_):
@@ -249,8 +257,7 @@ class DeliveryCorrectionPolicy(unittest.TestCase):
 
     def test_typeerror_ledger_decides_locally_and_records_the_bypass(self):
         with tempfile.TemporaryDirectory() as tmp:
-            delivery = self._delivery(tmp, 2)
-            delivery.ledger = OrderingLedger()
+            delivery = self._delivery(tmp, 2, OrderingLedger())
             task = self._task(2, 0)
             with mock.patch("sofa.delivery.persist"):
                 with mock.patch("sofa.delivery.cursor_labels", return_value=set()):
@@ -270,8 +277,7 @@ class DeliveryCorrectionPolicy(unittest.TestCase):
 
     def test_ledger_that_allows_a_past_cap_round_does_not_get_the_park(self):
         with tempfile.TemporaryDirectory() as tmp:
-            delivery = self._delivery(tmp, 2)
-            delivery.ledger = PermissiveLedger()
+            delivery = self._delivery(tmp, 2, PermissiveLedger())
             task = self._task(2, 0)
             with mock.patch("sofa.delivery.persist"):
                 with mock.patch("sofa.delivery.cursor_labels", return_value=set()):

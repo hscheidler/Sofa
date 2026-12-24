@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "id": "sofa-vifzh7x2bs2qiyxu",
+  "rev": 13,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
+  ],
+  "updated": "2026-12-23T18:54:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d072d116fd2faee5d70e6ea14221aed9cd9f00e6d0e1c2e7e315fff080cc2dbb"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_infer_test_owner",
+        "finding_key": "quality-quadratic-ownership-inference"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_infer_test_owner",
+        "finding_key": "quality-quadratic-ownership-inference",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Ownership inference repeatedly runs pattern matching across all files for each component, with no shared index.",
+        "expected": "Ownership resolution is computed once per scan (or indexed by basename/stem) so test ownership inference costs O(files + components) rather than re-matching all component/file pairs.",
+        "evidence": "Observed implementation evidence: a comprehension `any(_strip_ext(PurePosixPath(p).name).lower() == stem.lower() for p in files if _explicit_owner(p, [c]) is not None)` sits inside the outer component loop, calling full path ownership matching for every (component, file) pair.",
+        "sensor": "Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.",
+        "suggested_change": "Return/invert _owner_map into a path->component index, pre-index file stems once, and infer test owners from those indexes without calling _explicit_owner per component/file pair.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_infer_test_owner",
+        "expected": "Ownership resolution is computed once per scan (or indexed by basename/stem) so test ownership inference costs O(files + components) rather than re-matching all component/file pairs.",
+        "observed": "Ownership inference repeatedly runs pattern matching across all files for each component, with no shared index.",
+        "command": "Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_infer_test_owner is called while resolving ownership and nests a full _explicit_owner match for every component against every file. That makes ownership inference O(components x files x patterns) over the whole repository and hides ownership semantics in a generator. Precompute a path-to-component map/index once and infer test ownership from it."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Concrete expression in src/sofa/quality.py, _infer_test_owner (line ~415): \"stem_matches = [c for c in components if stem.lower() == c[\"id\"].lower() or stem.lower() == c[\"name\"].lower() or any(_strip_ext(PurePosixPath(p).name).lower() == stem.lower() for p in files if _explicit_owner(p, [c]) is not None)]\". This comprehension is evaluated per component c, and _explicit_owner(p, [c]) re-runs _matches over c's patterns for every file p; _infer_test_owner is itself called per unowned test path from _owner_map (lines ~438-446: \"if owner is None and _is_test_path(path): owner = _infer_test_owner(path, components, files)\"), so unowned tests x components x files x patterns. _owner_map is called at multiple points: _fill_unowned (line ~679), scan_project (line ~1493), and report/task path (line ~2185), so the cost repeats per scan. _explicit_owner (line ~379) also linearly scans all components for each path, so even the existing full pass is O(files x components x patterns), and the requested path->component index would serve both. Existing tests: tests/sofa/test_quality.py has make_repo with src/alpha/a.py, src/beta/b.py, tests/test_a.py, tests/test_beta.py, and ComponentDiscoveryTests.test_structural_map_assigns_source_and_mirrored_tests (line ~75) asserting owners of src/alpha/a.py -> alpha, tests/test_a.py -> alpha, tests/test_beta.py -> beta. No existing test counts _explicit_owner calls or exercises _infer_test_owner directly (grep finds only src/sofa/quality.py uses). Behavior-preserving goal (same ownership outputs, cheaper inference) => refactoring. Not run: a call-counting or scaled benchmark; item's proposed sensor (mock counting _explicit_owner calls during discover_components asserting sub-quadratic growth) is absent from tests and would need to be added. Unknown: exact runtime impact on large repos, and whether equal-cost paths should be cached inside a single _owner_map call vs across callers (all callers are per-scan, in-process).",
+      "step_runs": [
+        "65050ccc10834f698c70ad5ba616cf73",
+        "48c652333e5f4f05a5de3918f5c2d3b5",
+        "8b5156c00048484882d518ed06ff007a"
+      ],
+      "last_step_run": "eccebe0b3e6b4bfa84dc0998d000fe04",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item: quadratic _infer_test_owner cost. src/sofa/quality.py:_infer_test_owner ~line 415 runs per-component comprehension calling _explicit_owner(p,[c]) for each file; _owner_map ~line 438 invokes it per unowned test path. Nearest candidates: sofa-orc3fm6gezbjvvjy, sofa-kyz5mgtitzh2sqf5, sofa-lhv6iksb66blolkh all target dead duplicate branch/stale comment/one matcher in _explicit_owner/_validate_partition/_fill_unowned; they are readability/contract merges and do not address repeated _explicit_owner calls or stem indexing in _infer_test_owner. sofa-4yifwlnieyjpqoj2, sofa-v7yj3eddzo6w4ioh concern repeated file reads in _chunk_files/_scan_slices/_score_snapshot. No candidate same root cause; fix here is ownership index, distinct from removing dead branch.",
+        "compared": [
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-ctwxbr7zntzilozs",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-kyz5mgtitzh2sqf5",
+          "sofa-lhv6iksb66blolkh",
+          "sofa-orc3fm6gezbjvvjy",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-zbqgq3sbajrpb6c3"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:_infer_test_owner",
+          "sensor": "Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.",
+          "expected": "Ownership resolution is computed once per scan (or indexed by basename/stem) so test ownership inference costs O(files + components) rather than re-matching all component/file pairs.",
+          "observed": "Ownership inference repeatedly runs pattern matching across all files for each component, with no shared index.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "_infer_test_owner is called while resolving ownership and nests a full _explicit_owner match for every component against every file. That makes ownership inference O(components x files x patterns) over the whole repository and hides ownership semantics in a generator. Precompute a path-to-component map/index once and infer test ownership from it."
+        }
+      },
+      "research_carry": "[],\"origin\":\"structural\"})\n    files=quality.list_repo_files(repo)\n    calls=[0]\n    orig=quality._explicit_owner\n    def counting(p,cs):\n        calls[0]+=1\n        return orig(p,cs)\n    t=time.perf_counter()\n    with mock.patch.object(quality,\"_explicit_owner\",counting):\n        owners=quality._owner_map(files, comps)\n    dt=time.perf_counter()-t\n    return len(files),len(comps),calls[0],dt,len(owners)\n\nfor n in (5,20):\n    with tempfile.TemporaryDirectory() as tmp:\n        print(n, \"components x 5 files, 5 tests:\", build(tmp, n, 5, 5))\nEOF` -> Killed\n- `search_issues` -> \n- `cd /source && timeout 20 env PYTHONPATH=src python - <<'EOF'\nimport tempfile, time, sys\nfrom pathlib import Path\nfrom unittest import mock\nfrom sofa import quality\n\ndef build(tmp, n_comp, n_files_each, test_each):\n    repo = Path(tmp)/\"repo\"; repo.mkdir()\n    for i in range(n_comp):\n        d = repo/\"src\"/f\"c{i}\"; d.mkdir(parents=True)\n        for j in range(n_files_each):\n            (d/f\"m{j}.py\").write_text(\"x = 1\\n\")\n    (repo/\"tests\").mkdir()\n    for i in range(test_each):\n        (repo/\"tests\"/f\"test_zz{i}.py\").write_text(\"assert True\\n\")\n    comps=[{\"id\":f\"c{i}\",\"name\":f\"C{i}\",\"kind\":\"module-group\",\"paths\":[f\"src/c{i}/**\"],\"test_paths\":[],\"origin\":\"structural\"} for i in range(n_comp)]\n    files=quality.list_repo_files(repo)\n    calls=[0]\n    orig=quality._explicit_owner\n    def counting(p,cs):\n        calls[0]+=1\n        return orig(p,cs)\n    t=time.perf_counter()\n    with mock.patch.object(quality,\"_explicit_owner\",counting):\n        owners=quality._owner_map(files, comps)\n    dt=time.perf_counter()-t\n    return len(files),len(comps),calls[0],round(dt,4),len(owners)\n\nfor n in (2,5,10,20,40):\n    with tempfile.TemporaryDirectory() as tmp:\n        print(n, \"components x 5 files, 5 tests:\", build(tmp, n, 5, 5)); sys.stdout.flush()\nEOF` -> 2 components x 5 files, 5 tests: (348, 2, 190356, 0.5291, 3) 5 components x 5 files, 5 tests: (348, 5, 468408, 1.2735, 7) 10 components x 5 files, 5 tests: (348, 10, 929508, 2.6359, 9) Killed\n- `cd /source && timeout 40 env PYTHONPATH=src python - <<'EOF'\nimport time\nfrom sofa import quality\nfiles = quality.list_repo_files(\"/source\")\nprint(\"files\", len(files))\ntry:\n    mapping = quality.discover_components(\"/source\")\nexcept Exception as e:\n    print(\"discover err\", type(e).__name__, e)\n    mapping = None\nif mapping:\n    comps = mapping[\"components\"]\n    print(\"components\", len(comps))\n    calls=[0]\n    orig=quality._explicit_owner\n    def counting(p,cs):\n        calls[0]+=1\n        return orig(p,cs)\n    import unittest.mock as mock\n    t=time.perf_counter()\n    with mock.patch.object(quality,\"_explicit_owner\",counting):\n        owners=quality._owner_map(files, comps)\n    print(\"calls\", calls[0], \"seconds\", round(time.perf_counter()-t,4), \"owned\", len(owners))\nEOF` -> files 348 discover err OSError [Errno 30] Read-only file system: '/source/.sofa/quality/components.json.xqs9niuo'\n- `cd /source && timeout 60 env PYTHONPATH=src python - <<'EOF'\nimport time, unittest.mock as mock\nfrom sofa import quality\nfiles = quality.list_repo_files(\"/source\")\ncomps = quality._structural_components(\"/source\", files)\nprint(\"files\", len(files), \"components\", len(comps), [c[\"id\"] for c in comps][:20])\ncalls=[0]\norig=quality._explicit_owner\ndef counting(p,cs):\n    calls[0]+=1\n    return orig(p,cs)\nt=time.perf_counter()\nwith mock.patch.object(quality,\"_explicit_owner\",counting):\n    owners=quality._owner_map(files, comps)\nprint(\"total _explicit_owner calls\", calls[0], \"seconds\", round(time.perf_counter()-t,4), \"owned\", len(owners))\n# count only calls made from _infer_test_owner\ncalls2=[0]\ndef counting2(p,cs):\n    calls2[0]+=1\n    return orig(p,cs)\nt=time.perf_counter()\nwith mock.patch.object(quality,\"_explicit_owner\",counting2):\n    for p in files:\n        o=quality._explicit_owner(p, comps)\n        if o is None and quality._is_test_path(p):\n            quality._infer_test_owner(p, comps, files)\nprint(\"infer-phase _explicit_owner calls\", calls2[0], \"seconds\", round(time.perf_counter()-t,4))\nEOF` -> files 348 components 4 ['diwan', 'install', 'ottoman', 'sofa'] total _explicit_owner calls 2133 seconds 0.0082 owned 337 infer-phase _explicit_owner calls 2133 seconds 0.0093\n- `cd /source && grep -rn \"quality review\\|quality-review\\|not-worth-it\\|value_threshold\" docs/design | head -40` -> docs/design/workflow-overview.svg:318:<text x=\"966\" y=\"858.4\" font-size=\"10.0\" font-weight=\"500\" fill=\"#526072\" text-anchor=\"start\" >disposition not-worth-it</text> docs/design/process-definition.md:45:| `low-value-candidates` | `classify`/`classify-indirect` disposition `not-worth-it` | scheduled improvement review (`review-low-value-candidates`) | grouped-or-dropped | docs/design/process-definit\n- `cd /source && sed -n '1470,1510p' src/sofa/quality.py && echo ---- && sed -n '2170,2200p' src/sofa/quality.py && echo ---- && grep -c \"\" src/sofa/quality.py && ls tests/sofa | head -30` -> def report(message): status[\"updated_at\"] = _iso(_utc()) status[\"message\"] = message try: _write_json(status_path, status) except OSError: pass _progress(progress, message) def finish_status(): try: current = _read_json(status_path) if current.get(\"pid\") == os.getpid(): status_path.unlink(missing_ok=True) except (OSError, QualityError): pass try: _write_json(status_path, status) report(f\"scanning \n- `cd /source && sed -n '590,625p' docs/design/process-definition.md && echo ---- && sed -n '310,330p' docs/design/process-definition.md && echo ---- && grep -rn \"low-value-candidates\\|below the measured\" docs/design/process-definition.md | head` -> revision, location, scenario/evidence and severity. They do not enter the tracker until the scheduled `review-file-memory` step promotes a coherent group whose expected benefit clears the system's measured overhead. The scanner is the only consumer and also removes stale, already fixed, duplicate or not-worth-doing entries while leaving unselected observations in place for later reviews. Removing ",
+      "assessment": {
+        "basis": "Work item sofa-vifzh7x2bs2qiyxu: refactoring, finding quality-quadratic-ownership-inference, review-state-resources daily, component quality, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Checked /source/src/sofa/quality.py: _explicit_owner at line 379 scans all components; _infer_test_owner at line 415 loops components and calls _explicit_owner(p, [c]) per file at line 430; _owner_map at line 438 calls _infer_test_owner per unowned test. Check result on /source: 348 files, 4 components, _owner_map made 2133 _explicit_owner calls (1785 from _infer_test_owner) in 0.0086s. Synthetic scaling check: N=2 -> 165 calls, N=4 -> 525, N=8 -> 1845, N=16 -> 6885, N=32 -> 26565 (quadratic in N). Runner value_threshold: median_cost_usd 0.030657, median_requests 18, median_runs 8, sample_items 1243; estimated effort M is above the floor so item is assessed, not not-worth-it. Severity minor chosen over major: no broken workflow or wrong result, only extra work in quality component; workaround exists via cached map. Risk medium chosen over high: behavior-preserving one-file change with existing tests but no call-count test pins the optimization. Priority normal follows refactoring class default; no queue override applies.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": true,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert the single commit touching /source/src/sofa/quality.py and restore prior _owner_map/_infer_test_owner definitions. Affected consumers: callers at quality.py:679, :1493, :2185 only; no stored data format change. Recovery evidence: existing tests assert identical owner mapping (tests/sofa/test_quality.py:82-84: src/alpha/a.py->alpha, tests/test_a.py->alpha, tests/test_beta.py->beta). Residual effects: none beyond cached .sofa/quality/components.json which holds component definitions, not owner map.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: nested generator in /source/src/sofa/quality.py:_infer_test_owner hides ownership semantics; reading needs _explicit_owner and _matches. how much later work is cheaper: _owner_map called at quality.py:679 (_fill_unowned), :1493 (scan_project), :2185 (report); each call redoes per-component full matching. how much development the component carries: quality.py has 5 commits all 2026-12-19, 348 repo files, 4 structural components (diwan, install, ottoman, sofa). confusion cost: comprehension `any(_strip_ext(PurePosixPath(p).name).lower() == stem.lower() for p in files if _explicit_owner(p, [c]) is not None)` sits inside component loop and is easy to misread. spread: pattern isolated to _infer_test_owner, low copy probability. fix risk: behavior-preserving refactor with existing owner_map assertions in tests/sofa/test_quality.py:82, no call-count test yet."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Ownership resolution is computed once per scan (or indexed by basename/stem) so test ownership inference costs O(files + components) rather than re-matching all component/file pairs.\",\"location\":\"src/sofa/quality.py:_infer_test_owner\",\"observed\":\"Ownership inference repeatedly runs pattern matching across all files for each component, with no shared index.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_infer_test_owner is called while resolving ownership and nests a full _explicit_owner match for every component against every file. That makes ownership inference O(components x files x patterns) over the whole repository and hides ownership semantics in a generator. Precompute a path-to-component map/index once and infer test ownership from it.\",\"sensor\":\"Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.",
+          "expected": "Ownership resolution is computed once per scan (or indexed by basename/stem) so test ownership inference costs O(files + components) rather than re-matching all component/file pairs. (observed: Ownership inference repeatedly runs pattern matching across all files for each component, with no shared index.)",
+          "artifact": "Unit"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Avoid quadratic per-component ownership inference",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_infer_test_owner\nObserved: Ownership inference repeatedly runs pattern matching across all files for each component, with no shared index.\nExpected: Ownership resolution is computed once per scan (or indexed by basename/stem) so test ownership inference costs O(files + components) rather than re-matching all component/file pairs.\nEvidence: Observed implementation evidence: a comprehension `any(_strip_ext(PurePosixPath(p).name).lower() == stem.lower() for p in files if _explicit_owner(p, [c]) is not None)` sits inside the outer component loop, calling full path ownership matching for every (component, file) pair.\nSuggested change: Return/invert _owner_map into a path->component index, pre-index file stems once, and infer test owners from those indexes without calling _explicit_owner per component/file pair.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_infer_test_owner is called while resolving ownership and nests a full _explicit_owner match for every component against every file. That makes ownership inference O(components x files x patterns) over the whole repository and hides ownership semantics in a generator. Precompute a path-to-component map/index once and infer test ownership from it.\nFinding key: quality-quadratic-ownership-inference\n\nPinned intake evidence: {\"expected\":\"Ownership resolution is computed once per scan (or indexed by basename/stem) so test ownership inference costs O(files + components) rather than re-matching all component/file pairs.\",\"location\":\"src/sofa/quality.py:_infer_test_owner\",\"observed\":\"Ownership inference repeatedly runs pattern matching across all files for each component, with no shared index.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_infer_test_owner is called while resolving ownership and nests a full _explicit_owner match for every component against every file. That makes ownership inference O(components x files x patterns) over the whole repository and hides ownership semantics in a generator. Precompute a path-to-component map/index once and infer test ownership from it.\",\"sensor\":\"Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9cd4aaec9911754f60e38f3372d5d890"
+      ]
+    }
+  },
+  "master_sha256": "2d3a1d88a33928414fe918f228c6326895e923132cf014fd8505b114635e556b",
+  "notes": "Re-observed by quality daily review (review-performance) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-performance \u00b7 component quality \u00b7 function level\nLocation: src/sofa/quality.py:_infer_test_owner\nObserved: For every component, the function iterates the full file list and invokes `_explicit_owner` for each candidate, recomputing path parsing and pattern matching instead of indexing by stem or sharing an ownership lookup.\nExpected: Component-to-test ownership inference is driven by a precomputed file-name/stem index or the existing owner map, with explicit ownership matching done once per relevant path.\nEvidence: Recorded smell evidence: a single comprehension `any(_strip_ext(PurePosixPath(p).name).lower() == stem.lower() for p in files if _explicit_owner(p, [c]) is not None)` sits inside an outer component loop, nesting filename derivation, lowercase comparison, and a full ownership match for each component/file pair; described as quadratic in components \u00d7 files.\nSuggested change: Build an index from normalized test filename stem (or path) to paths once, then match component stems against that index. Reuse `_owner_map` or pass precomputed ownership results rather than calling `_explicit_owner` inside the per-component/per-file generator.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Instrument `_explicit_owner` or `_infer_test_owner` during `discover_components`/`_owner_map` on a synthetic repo with many components and files; assert call count grows linearly rather than as components \u00d7 files. Run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`_infer_test_owner` checks each component's id/stem against every file by re-deriving filenames and calling `_explicit_owner` inside a nested generator. This makes ownership inference roughly O(components \u00d7 files \u00d7 patterns) and repeats the same path matching already performed elsewhere. Precompute filename stems and/or reuse the owner map so test ownership can be resolved in one pass.\nFinding key: quality-infer-test-owner-quadratic\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged"
+}

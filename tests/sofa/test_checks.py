@@ -92,6 +92,16 @@ class CheckTests(unittest.TestCase):
             execute, _ = fake([(0, ""), (0, ""), summary])
             self.assertFalse(run(".", COMMANDS, execute=execute)["passed"])
 
+    def test_the_execute_seam_still_receives_tree_command_timeout(self):
+        seen = []
+
+        def execute(tree, command, timeout):
+            seen.append((tree, command, timeout))
+            return 0, ""
+
+        run("/tmp/tree", COMMANDS[:1], execute=execute)
+        self.assertEqual(seen, [("/tmp/tree", "ruff check .", 1800)])
+
     def test_a_timeout_is_not_a_pass(self):
         import subprocess
 

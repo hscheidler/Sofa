@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "id": "sofa-35usaxo75a7h6xtq",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T18:46:04Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2a415f6cbe1b02572448d67a435462b2da9f0aeea62026d0d26b90f1516684dd"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_scan_slices/_score_snapshot",
+        "finding_key": "quality-coverage-state-contract"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_scan_slices/_score_snapshot",
+        "finding_key": "quality-coverage-state-contract",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.",
+        "expected": "A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals.",
+        "evidence": "Observed smell evidence: coverage cells created and mutated in place inside _scan_slices (keys files_total, files_inspected, lines_total, lines_inspected, status, truncated) are consumed directly by _score_snapshot, which re-declares the same literal dict as a fallback and re-derives status/ratios from the raw keys; both functions must be edited together when coverage bookkeeping changes. Coverage status is a bare string ('complete'/'partial'/'unscored'/'not_applicable') dispatched by string comparison.",
+        "sensor": "Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.",
+        "suggested_change": "Extract coverage helpers (new_coverage, finalize_coverage, coverage_ratio) or a small dataclass used by both _scan_slices and _score_snapshot; replace duplicated default dicts and string-status branches with that single API.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_scan_slices/_score_snapshot",
+        "expected": "A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals.",
+        "observed": "Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.",
+        "command": "Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Coverage cells are mutable dicts created and mutated inside _scan_slices and later interpreted directly by _score_snapshot, which re-declares the same literal default and re-derives status/ratios from raw keys. Status strings are bare values dispatched at several sites. This implicit shared schema can drift when coverage bookkeeping changes. Introduce one coverage record/constructor with finalization and ratio helpers used by both phases."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/quality.py:_scan_slices builds coverage as plain dicts: `coverage[(cid, family)] = {\"files_total\":..., \"files_inspected\": set(), \"lines_total\":..., \"lines_inspected\": 0, \"status\": \"unscored\" if paths else \"not_applicable\", \"truncated\": False}`; mutation happens in-place at four sites (`[\"truncated\"] = True` on model-call exception, unexamined files, truncated slices; `cov[\"files_inspected\"].add(path)` / `cov[\"lines_inspected\"] += ...`), and a final loop assigns status (not_applicable/complete/partial/unscored) and sorts files_inspected. src/sofa/quality.py:_score_snapshot re-declares the identical literal as fallback in nested family_score (`coverage.get((cid, family)) or {\"files_total\": 0, \"files_inspected\": [], \"lines_total\": 0, \"lines_inspected\": 0, \"status\": \"not_applicable\", \"truncated\": False}`) and re-derives status/ratios from raw keys: `families[family][\"status\"] not in (\"not_applicable\",)`, `all(families[f][\"status\"] == \"complete\" ...)`, and `coverage_ratio = sum(ratios)/len(ratios)` from `cell[\"lines_inspected\"] / cell[\"lines_total\"]`. Other string-status consumers exist: `_render_report` checks `cell.get(\"status\") == \"not_applicable\"` and `(cell or {}).get(\"status\") not in (None, \"not_applicable\")`. tests/sofa/test_quality.py:183 contains `test_slice_failure_marks_component_provisional_not_clean` (existence verified by grep; body not read, test not run). Work is internal structure without behavior change, matching the suggested coverage record/helpers used by both phases. No genuine scope question: internal design choice decided from evidence.",
+      "step_runs": [
+        "21bc041bd59f496c8cfb1b10c8c3e3e6",
+        "9bcebc8c4484432096627836a3e863de",
+        "cf92cf92be314c08b42ac602d0cc9e2e"
+      ],
+      "last_step_run": "b49ee750d96b4edaab58dc143f90b5d2",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same root problem. sofa-4yifwlnieyjpqoj2 and sofa-v7yj3eddzo6w4ioh concern repeated file reads and bounded reading (_read_text/_chunk_files), not coverage-cell schema ownership. sofa-cgmoucdkscryvmp2 concerns splitting _score_snapshot concerns; sofa-yvqmyl24sovhoeb6 concerns decomposing _scan_slices and truncation limits. sofa-3v4bvbgqtsgd3cj3 concerns snapshot document schema/scoring compatibility. sofa-ahfky3lf4jh4j3s7 concerns registries for family/process tables. sofa-t2jtpudwahagd7mg concerns module split. sofa-6orqbenoq6mkk7ju concerns SCORING_VERSION documentation. None proposes a coverage record/helper owning fields, finalization and ratio derivation shared by _scan_slices and _score_snapshot. Confirm item's core smell still present: src/sofa/quality.py:_scan_slices creates raw coverage dicts (lines ~1002-1008), mutates them in place (`coverage[(cid, family)][\"truncated\"] = True`, `cov[\"files_inspected\"].add`, `cov[\"lines_inspected\"] +=`), and _score_snapshot re-declares fallback literal (`\"files_total\": 0, ...`) and re-derives status/ratio from raw keys. Pool search: 8 queries, 8 results each, window 2592000s.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-3v4bvbgqtsgd3cj3",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-ahfky3lf4jh4j3s7",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-jtubtq6x6ehzbiqj",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-wf7lw2p2ddzestav",
+          "sofa-xugtqqxffznnb2ya",
+          "sofa-yvqmyl24sovhoeb6",
+          "sofa-z7z5av7dmzaciwet"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:_scan_slices/_score_snapshot",
+          "sensor": "Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.",
+          "expected": "A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals.",
+          "observed": "Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Coverage cells are mutable dicts created and mutated inside _scan_slices and later interpreted directly by _score_snapshot, which re-declares the same literal default and re-derives status/ratios from raw keys. Status strings are bare values dispatched at several sites. This implicit shared schema can drift when coverage bookkeeping changes. Introduce one coverage record/constructor with finalization and ratio helpers used by both phases."
+        }
+      },
+      "assessment": {
+        "basis": "Static code reading at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/quality.py:_scan_slices creates coverage[(cid, family)] as plain dict with keys files_total, files_inspected (set), lines_total, lines_inspected, status, truncated (around lines 1002-1008). In-place mutation at four sites: coverage[...] [\"truncated\"] = True on model-call exception, unexamined files and truncated slices; cov[\"files_inspected\"].add(path); cov[\"lines_inspected\"] +=. Final loop assigns status not_applicable/complete/partial/unscored and sorts files_inspected. src/sofa/quality.py:_score_snapshot consumes coverage at nested family_score: coverage.get((cid, family)) or literal fallback dict with the same keys and status not_applicable (lines 1159-1161); re-derives status/ratios from raw keys: status == \"complete\", status in (\"partial\", \"complete\"), status not in (\"not_applicable\",), coverage_ratio from cell[\"lines_inspected\"] / cell[\"lines_total\"] (lines 1185-1234). Other string-status consumers: _heatmap_cell checks cell.get(\"status\") == \"not_applicable\"; statistics_for_review checks (cell or {}).get(\"status\") not in (None, \"not_applicable\"). Callers of module: src/sofa/controller.py, src/sofa/project.py, src/sofa/planning.py, src/sofa/quality_scan.py; only quality.py owns the coverage schema. Existing tests: tests/sofa/test_quality.py has 20 tests including test_scan_scores_components_relative_to_the_project and test_slice_failure_marks_component_provisional_not_clean (line 183), which pin scored/provisional status behavior. Test run outcome: PYTHONPATH=/source/src python -m unittest tests.sofa.test_quality failed with 14 errors because sandbox blocks git init inside temp repo (tests/sofa/test_quality.py:_git calls git init), not because of code failures; test results therefore unverified in this environment. No numeric statistic threshold named this item; it came from daily component review (review-state-resources), heatmap component score 31.74, status provisional, coverage 0.3889; duplication rate, defect density and change density unknown/unmeasured. Severity: minor under indirect_criteria ('recurring extra work confined to one component with a known workaround'); not major (no repeated defects or blocked changes evidenced), not critical (no unsafe required change without workaround). Risk: low because behavior-preserving internal cleanup in one file group with existing tests and no public API change; cost m because several functions/touchpoints in one component and tests should be extended; alternative low cost rejected because more than 3 touchpoints/functions and tests need extension. Priority low: localized optional internal cleanup with modest value; rejected normal class default because no blocked workflow and no current beneficiary beyond maintainers. Disposition assessed: benefit is modest but concrete and > measured runner overhead floor context; not not-worth-it because explicit duplicated schema and fallback with drift risk is evidenced, and work fits one component. Not performance-only; no measurement reference supplied for this step.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "Runner evidence value_threshold: ledger-median-completed-item, median_cost_usd 0.030909, median_requests 18, median_runs 8, sample_items 1239, window_seconds 2592000; no separate measurement reference for this item.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the single change in src/sofa/quality.py (and accompanying tests/sofa/test_quality.py tests). No on-disk data migration; existing heatmap JSON snapshots keep consuming the same fields if serialized dict shape is preserved. Evidence: all coverage keys and status strings are in src/sofa/quality.py; snapshot writer in _score_snapshot emits family fields and scan summary, no external database. Residual effect only if a serialized coverage shape changes; keep dict-compatible output or update tests.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Small internal maintenance gain: one coverage schema shared by two phases in src/sofa/quality.py lowers future drift risk; no observed defect or blocked change."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals.\",\"location\":\"src/sofa/quality.py:_scan_slices/_score_snapshot\",\"observed\":\"Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Coverage cells are mutable dicts created and mutated inside _scan_slices and later interpreted directly by _score_snapshot, which re-declares the same literal default and re-derives status/ratios from raw keys. Status strings are bare values dispatched at several sites. This implicit shared schema can drift when coverage bookkeeping changes. Introduce one coverage record/constructor with finalization and ratio helpers used by both phases.\",\"sensor\":\"Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.",
+          "expected": "A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals. (observed: Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.)",
+          "artifact": "Unit"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Make coverage-cell state an owned contract shared by scan and scoring",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_scan_slices/_score_snapshot\nObserved: Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.\nExpected: A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals.\nEvidence: Observed smell evidence: coverage cells created and mutated in place inside _scan_slices (keys files_total, files_inspected, lines_total, lines_inspected, status, truncated) are consumed directly by _score_snapshot, which re-declares the same literal dict as a fallback and re-derives status/ratios from the raw keys; both functions must be edited together when coverage bookkeeping changes. Coverage status is a bare string ('complete'/'partial'/'unscored'/'not_applicable') dispatched by string comparison.\nSuggested change: Extract coverage helpers (new_coverage, finalize_coverage, coverage_ratio) or a small dataclass used by both _scan_slices and _score_snapshot; replace duplicated default dicts and string-status branches with that single API.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nCoverage cells are mutable dicts created and mutated inside _scan_slices and later interpreted directly by _score_snapshot, which re-declares the same literal default and re-derives status/ratios from raw keys. Status strings are bare values dispatched at several sites. This implicit shared schema can drift when coverage bookkeeping changes. Introduce one coverage record/constructor with finalization and ratio helpers used by both phases.\nFinding key: quality-coverage-state-contract\n\nPinned intake evidence: {\"expected\":\"A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals.\",\"location\":\"src/sofa/quality.py:_scan_slices/_score_snapshot\",\"observed\":\"Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Coverage cells are mutable dicts created and mutated inside _scan_slices and later interpreted directly by _score_snapshot, which re-declares the same literal default and re-derives status/ratios from raw keys. Status strings are bare values dispatched at several sites. This implicit shared schema can drift when coverage bookkeeping changes. Introduce one coverage record/constructor with finalization and ratio helpers used by both phases.\",\"sensor\":\"Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-ff82e6a9fba1cfffd6b0d6fdfbe51718"
+      ]
+    }
+  },
+  "master_sha256": "6d1a6b4fdae2fdbf3441a07b5476a8255d9fa74e637ada1e96cb2d6a51062070"
+}
