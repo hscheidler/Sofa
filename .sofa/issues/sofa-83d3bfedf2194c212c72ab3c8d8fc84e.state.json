@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
-  "rev": 17,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 18,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "4f555b71380957e0c34b3a0d",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T23:57:29Z",
+  "updated": "2026-12-24T00:00:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,23 +26,23 @@
       "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
       "work_class": "operations",
       "assessment": {
-        "basis": ": prove_guard returns dict(criterion, case, path, proof, detail), no head. : carry stores head+digest but the final proof records do not. Item says staleness only discoverable by text-matching after the fact.",
+        "basis": "Confirmed by probe: prove_guard records at src/sofa/implement.py:897-940 carry only criterion/case/path/proof/detail; prove_guards writes impl['guard_proof_carry'] with tree_head() at src/sofa/implement.py:893 but appends proof records without head (probe output: proof keys ['case','detail','proof'], has head False, carry head set). src/sofa/implement.py:1259 stores prove_guards output verbatim in impl['guard_proofs']; src/sofa/promote.py:147 passes impl.get('guard_proofs', []) unchanged into review context. Stale-old rejection path (src/sofa/implement.py:930-936) returns before any worktree and is pinned git-inert by tests/sofa/test_implement.py:226-257; stamping head only where prove_guards appends kept pass/weak/fail records keeps that path git-inert. Exact-equality assertions on guard_proofs at tests/sofa/test_implement.py:325, 347, 423 need head added; new fault-shaped tests required. promote.py needs no code change. Rejected alternative: stamp head inside prove_guard (would add git call to stale-old path and violate all-rejected git-inert requirement). Severity minor: missing diagnostic, no workflow blocked; impact indirect per operations diagnostic rule; likelihood regular because guard record drift is observed (runner evidence: C4 record old-string absent at head). Risk low: one source file, additive internal key, existing tests pin behavior and are extended; rollback is commit revert with readers using .get. Cost m: tests extended (existing equality expectations plus new head/stale tests) though source change is tiny. Priority normal: operations default, clear diagnostic value for review staleness check (sofa-0a0072 consumes proof heads), small effort and low risk, but narrow single-field improvement and no blocked primary workflow.",
         "change_risk": "low",
-        "cost_band": "s",
+        "cost_band": "m",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "regular",
-        "measurement": ": reconcile head carried in impl['guard_proof_carry'] with the final record",
+        "measurement": ": none (operations diagnostic; value is machine-readable provenance of proof records, not speedup)",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": ": revert record-shape addition; readers use .get so absent head is tolerated",
+        "rollback": ": revert the commit; proof records already stored keep the additive 'head' key and current readers use .get so absent head is tolerated; no migration or stored-data restore needed",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "A proof record can state the revision it was proved against, so staleness is machine-judgeable instead of text-matched later."
+        "value": "A guard proof record states the revision it was proved against, so stale proofs are machine-judgeable rather than text-matched later."
       },
       "pool": "chufu",
       "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
@@ -196,7 +196,7 @@
         "tests/sofa/test_guard_case_pins_head_content.py",
         "tests/sofa/test_dashboard.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "2d1d29cbbfa242d5a88ee1c1945f3733",
       "approval_required": false,
       "source": {
@@ -226,9 +226,10 @@
       },
       "step_runs": [
         "8821841e58b742ea881cc2ecadc5ed6f",
-        "663babb31bc54a888d22087c6bf0cff2"
+        "663babb31bc54a888d22087c6bf0cff2",
+        "bec61a54d38143228e16869bb0e04797"
       ],
-      "last_step_run": "357a14e0b7df4c0eb6f165e2ed111cf6",
+      "last_step_run": "0b2163f0ee984835aed4fb9a73bd1de4",
       "grouped_tasks": [
         {
           "id": "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -563,7 +564,8 @@
           "sofa-0255da12876c80ad05666a3fc59e5b30"
         ],
         "run": "357a14e0b7df4c0eb6f165e2ed111cf6"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Fake prove_guard returns a pass proof; call prove_guards on a tree whose HEAD is a known sha; read the returned proof. -> proof[\"head\"] == the tree HEAD sha; a stale-old rejected proof still performs no git call (tests/sofa/test_implement.py:236-256 stays green).\nRun prove_guards twice at the same HEAD, then change the fake HEAD and run again. -> Every pass record names the head it was proved at; carried proofs keep their own head; no record is emitted without a head except the stale-old rejection (which names path and excerpt).",

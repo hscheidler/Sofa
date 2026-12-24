@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
-  "rev": 375,
+  "rev": 377,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f8227db9c1d5861f253196ce",
-    "expires": 1798073229.902621
+    "token": "d189642ae6b2161679f425bd",
+    "expires": 1798073934.4546134
   },
   "priority": 0,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:deferred:implement.protect-tests:3",
     "sofa:deferred:implement.verify-done:13",
     "sofa:deferred:implement.implement:9",
-    "sofa:next-verify-quality"
+    "sofa:next-review-prepare"
   ],
-  "updated": "2026-12-23T23:50:30Z",
+  "updated": "2026-12-24T00:01:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -102,7 +102,7 @@
         "src/sofa/project_planner.py",
         "tests/sofa/test_check_sandbox_docstring_contract.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "review-prepare",
       "released_by": "91d6aecd575e46e8890d6cf760c11e12",
       "approval_required": false,
       "impl": {
@@ -3427,30 +3427,30 @@
           }
         },
         "prediction": {
-          "probability": 0.94,
+          "probability": 0.9,
           "checklist": {
-            "review-behavior": "No blocking finding. `src/sofa/research.py:check_sandbox` keeps its parameter-free signature; docstring records nonzero returncode, `subprocess.TimeoutExpired`, and spawn `OSError` surfacing as `diwan.Refused` naming the failed step. Code catches `TimeoutExpired` and `OSError` and keeps the existing nonzero-returncode `Refused`. Diff touches only `src/sofa/research.py` plus new tests under `tests/sofa/`; no `TemporaryDirectory` or `mkdtemp` added.",
-            "review-test-evidence": "No blocking finding. New tests cover timeout (`test_probe_timeout_surfaces_as_refused_naming_the_failed_step`), spawn `OSError` (`test_spawn_oserror_surfaces_as_refused_naming_the_failed_step`), nonzero returncode (`test_nonzero_returncode_surfaces_as_refused_naming_the_failed_step`), signature/controller ERRORS/check_research seam (`test_the_boundary_refusal_machinery_stays_untouched`), docstring tokens (`test_docstring_records_the_failure_contract`), and C7 temp-dir plus `test_*.py` discovery guards (`test_check_sandbox_scope_guards.py`). Full suite not run in this step; supplied head record reports 2454/2454 passing.",
-            "review-readability": "No blocking finding. `check_sandbox` docstring states the failure contract and 5 s wall clock; `Refused` messages name the probe step and preserve the original exception with `from exc`. Tests are descriptively named. The hard-coded `5 s` text matches `timeout=5`.",
-            "review-error-handling": "No blocking finding. `subprocess.TimeoutExpired`, `OSError`, and nonzero returncode all become `diwan.Refused`; `from exc` preserves the original cause; the boundary test asserts `diwan.Refused` remains in `controller.ERRORS`. No unhandled failure remains in the stated contract."
+            "review-behavior": "pass: src/sofa/research.py check_sandbox keeps its parameter-free signature and preserves all three refusal paths; timeout and spawn OSError messages now consistently begin with 'offline shell check failed:' and nonzero returncode already raises Refused naming the failed check. has no TemporaryDirectory/mkdtemp scope. Behavior is exercised by the new tests.",
+            "review-test-evidence": "pass: tests/sofa/test_check_sandbox_boundary_guards.py and tests/sofa/test_check_sandbox_docstring_contract.py stub research.subprocess.run and drive the real check_sandbox for subprocess.TimeoutExpired, OSError, and nonzero CompletedProcess; they assert diwan.Refused plus the failure text. tests/sofa/test_check_sandbox_scope_guards.py guards against TemporaryDirectory/mkdtemp and checks test_*.py discovery. The docstring cases are differential against the base because inspect.getdoc(research.check_sandbox) is None on the protection base.",
+            "review-readability": "pass: the new check_sandbox docstring states the failure contract concisely, and the message strings are clear and aligned across the three failure cases. No broad refactor or hidden behavior was added.",
+            "review-error-handling": "pass: subprocess.TimeoutExpired and OSError are converted to diwan.Refused with the failed-check prefix and chained with 'from exc'; the nonzero returncode path still raises Refused and includes stderr or returncode. No error is swallowed."
           },
           "retrospective": {
-            "fit": "Right-sized: one function contract plus focused guard tests.",
-            "missing": "No shell execution was available for the C8 build and test command.",
-            "wanted": "Runner-supplied C8 command output directly in the review input.",
-            "cost": "Effort went to tracing `check_sandbox`, `controller.ERRORS`, and the test seams.",
-            "friction": "Stale line hint (210-218) required locating `check_sandbox` by name near line 440.",
+            "fit": "Right-sized: one docstring contract and two message prefixes in src/sofa/research.py, plus three focused guard modules under tests/sofa/.",
+            "missing": "Runner-executed outputs for the C1 check_sandbox guard command, ruff, mypy, and the full unittest suite; only the diff and criteria were supplied.",
+            "wanted": "The actual command outputs for C1-boundary-diff and C8-build-* so the review would rest on executed evidence rather than static reasoning.",
+            "cost": "Most effort went into tracing the mock seams in tests/sofa/test_check_sandbox_boundary_guards.py and confirming each timeout, OSError, and returncode path against check_sandbox.",
+            "friction": "The task line hint for check_sandbox (210-219) is stale; the function is near line 442 at head, so it had to be located by symbol per the skill instruction.",
             "cheaper": "unsure",
-            "notes": "No files were modified."
+            "notes": "Static review found no blocking defect. The test suite covers the changed error paths and the boundary invariants (parameter-free signature, diwan.Refused in controller.ERRORS, check_research propagation, no temp-dir scope)."
           },
           "handover": {
-            "done": "Reviewed diff bfae9e54..1c1b9448 for task sofa-4c95662eac74fcd2f3d36dee71c6c54b; no blocking findings.",
-            "remains": "Independent execution of C8 is not done in this review step.",
-            "next": "If execution evidence is required, run `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
-            "decided": "Accepted the docstring plus `Refused` catches as satisfying the failure contract. Rejected treating the new timeout/OSError catches as scope creep because the contract explicitly says those failures surface as `Refused` and the tests exercise them.",
-            "invariants": "No change outside `src/sofa/research.py` and new `tests/sofa/test_check_sandbox_*.py`; no signature change; no `TemporaryDirectory` or `mkdtemp` added.",
-            "verified": "Static review of the supplied diff and test code only; no commands executed in this step.",
-            "assumed": "The supplied head record (2454/2454 passing) is accurate and the stated test seams resolve as described in `src/sofa/project_planner.py` and `src/sofa/controller.py`."
+            "done": "Reviewed diff for sofa-4c95662eac74fcd2f3d36dee71c6c54b: src/sofa/research.py check_sandbox docstring and timeout/OSError message prefixes; tests/sofa/test_check_sandbox_boundary_guards.py; tests/sofa/test_check_sandbox_docstring_contract.py; tests/sofa/test_check_sandbox_scope_guards.py.",
+            "remains": "No blocking work identified in the diff. Runner still needs to execute the C1 and C8 commands on head b83b44f7 to replace static reasoning with executed evidence.",
+            "next": "Run: env PYTHONPATH=src python -m unittest tests.sofa.test_check_sandbox_boundary_guards tests.sofa.test_check_sandbox_docstring_contract tests.sofa.test_check_sandbox_scope_guards, then the C8 ruff, mypy, and full unittest commands.",
+            "decided": "Treated the timeout/OSError message prefix change as in-contract alignment with the nonzero-returncode message, not scope creep. Rejected flagging the absence of TemporaryDirectory because C7 explicitly says adding one is unrequested scope and the scope guard enforces its absence.",
+            "invariants": "check_sandbox must remain parameter-free; controller.ERRORS must contain diwan.Refused; check_sandbox must not introduce TemporaryDirectory or mkdtemp; src/sofa/project_planner.py and src/sofa/controller.py are unchanged by this diff.",
+            "verified": "No commands were run in this step. Review was static against the supplied diff and task criteria.",
+            "assumed": "Assumed the runner's head b83b44f7 passes the C1 guard command and the C8 ruff, mypy, and full unittest commands; those results were not supplied."
           }
         },
         "review": {

@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-0a007266b295f12fd42dbfce601540d6",
-  "rev": 12,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 13,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "050a231592ae866028f30147",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-0a007266b295f12fd42dbfce601540d6",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T23:54:14Z",
+  "updated": "2026-12-23T23:58:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,19 +26,19 @@
       "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
       "work_class": "operations",
       "assessment": {
-        "basis": ": review passes impl['guard_proofs'] into the reviewer context with no head comparison. : resolve_conflict commits a resolution head, runs checks, pushes, and returns to REVIEW without re-proving guards, so older proofs reach reviewers unmarked. : prove_guard rejects absent old text at the proving tree, so gap 2 is covered; drift after the proving head is the remaining hole.",
+        "basis": "promote.py Promoter.review passes guard_proofs=impl.get(\"guard_proofs\", []) unchanged into the reviewer context (src/sofa/promote.py:147) while head is already computed as self.git(tree, \"rev-parse\", \"HEAD\") (src/sofa/promote.py:143), so no head comparison exists. resolve_conflict commits the resolution head and returns to REVIEW without re-proving guards (src/sofa/promote.py:590-596). Prerequisite sofa-83d3bfedf2194c212c72ab3c8d8fc84e adds the recorded head field in src/sofa/implement.py prove_guard/prove_guards; proof records currently carry no head field (grep guard_proofs shows only implement.py:1193, implement.py:1259, promote.py:147). Severity minor: diagnostics/review-evidence defect with localized blast radius and workaround (reviewer can inspect head manually); likelihood regular because any conflict resolution returns to review with older proofs. Risk low: one component (promote.py) plus its test, internal context payload, no public API or wire-format change, working tests in tests/sofa/test_promote.py pin review behavior. Cost s: 2 touchpoints (src/sofa/promote.py review, tests/sofa/test_promote.py), test extension local, no test rewrite.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "indirect",
         "likelihood": "regular",
-        "measurement": ": review context proof heads vs git rev-parse HEAD in promote.review",
+        "measurement": "none",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": ": revert the marking helper; restore raw impl['guard_proofs'] into the review context",
+        "rollback": "revert the stale-head marking helper in src/sofa/promote.py Promoter.review; restore guard_proofs=impl.get(\"guard_proofs\", []) raw into the review context",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
@@ -74,7 +74,7 @@
         "tests/sofa/test_implement.py",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "2d1d29cbbfa242d5a88ee1c1945f3733",
       "approval_required": false,
       "source": {
@@ -107,14 +107,16 @@
       },
       "step_runs": [
         "b49837f22f3e44c2936632b7eb06223d",
-        "5a081c16ac1c4eafb3f1ded13589abbd"
+        "5a081c16ac1c4eafb3f1ded13589abbd",
+        "acb71cc835674388aa972d3470ae3323"
       ],
-      "last_step_run": "ac7f434510fe4353856fea23d1e08989",
+      "last_step_run": "93f08992538b4635b8e9a737b119fb38",
       "grouping": {
         "evidence": "Same guard-proof record area. Current task consumes recorded head in src/sofa/promote.py review context guard_proofs. Candidate sofa-83d3bfedf2194c212c72ab3c8d8fc84e adds that recorded head in src/sofa/implement.py prove_guard/prove_guards, prerequisite with overlapping record shape and tests. No other candidate edits guard-proof heads.",
         "members": [],
         "run": "ac7f434510fe4353856fea23d1e08989"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Build an m with a guard proof whose head is sha A and a tree HEAD of sha B; build the review context (or its extracted helper). -> The proof is presented as proof=\"rejected\", reason=\"stale-head\", and names its recorded head A and current head B; the run logs implement.guard_proof_stale_head with both shas.\nBuild an m with a proof whose head equals the tree HEAD. -> The proof is presented unchanged as pass; no stale-head log line is emitted.",
