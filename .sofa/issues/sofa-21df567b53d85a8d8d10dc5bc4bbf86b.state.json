@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
-  "rev": 101,
+  "rev": 110,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ec273ab19f6838807d2a644d",
-    "expires": 1798077926.3985622
+    "token": "77fad92222e08a73e8b316db",
+    "expires": 1798078762.7545943
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:5"
+    "sofa:deferred:implement.implement:7",
+    "sofa:waiting"
   ],
-  "updated": "2026-12-24T01:06:37Z",
+  "updated": "2026-12-24T01:20:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -100,21 +99,18 @@
         "tests/sofa/test_spec_workflow.py",
         "tests/sofa/test_stamp_bytes_value.py"
       ],
-      "next_step": "implement",
+      "next_step": "human-gate",
       "released_by": "f9084dbed6864f8791912fb5517dcff2",
       "approval_required": true,
       "decision": {
-        "id": "sofa-n3ky623tqknfv4t3",
+        "id": "sofa-lz5x4widu25jpmnd",
         "run": "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
         "owner": "vscode",
-        "question": "Correction limit 4 reached and the referee retry limit is exhausted for sofa-21df567b53d85a8d8d10dc5bc4bbf86b. Resume cursor: implement. Last failure: Correction limit 4 reached: check-build failed: unit-tests: FAIL: test_strata_comment_does_not_claim_cap_equals_a_different_rate (tests.sofa.test_gateway_price_headroom.StrataCommentRuleTest.test_strata_comment_does_not_claim_cap_equals_a_different_rate) | AssertionError: 'headroom' not found in '  # kind hosted: metered, so it carries an endpoint and a key reference. the\\n  # reference is the name of the environment variable, never the secret.. Approve with operator direction to resume this step, or deny to park the task.",
-        "deadline": "2026-12-27T00:46:09+00:00",
-        "state": "superseded",
+        "question": "Correction limit 4 reached and the referee already answered essentially this same question without progress for sofa-21df567b53d85a8d8d10dc5bc4bbf86b. Resume cursor: implement. Last failure: Correction limit 4 reached: check-build failed: unit-tests: FAIL: test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it (tests.sofa.test_registry_read_path_guard.RegistryReadPathGuard.test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it) | AssertionError: True is not false : config/gateway/strata.yaml must be deleted | FAILED (failures=1). Approve with operator direction to resume this step, or deny to park the task.",
+        "deadline": "2026-12-31T01:20:16+00:00",
+        "state": "waiting",
         "queue": "ready-for-implementation",
-        "resume": "implement",
-        "actor": "sofa-close",
-        "at": "2026-12-20T03:55:51.604568+00:00",
-        "answer": "forwarded to referee"
+        "resume": "implement"
       },
       "decisions": [
         {
@@ -2521,18 +2517,16 @@
           }
         ],
         "implement_head": "8726e0a5936619d9165fe024063d51963403774f",
-        "corrections": 4,
+        "corrections": 5,
         "acknowledgement": {
           "criteria": [
             {
               "id": "C8",
-              "state": "partial",
-              "evidence": "src/install/install.py install(): registry copied via `if registry.is_file(): put(registry, share / \"config\" / \"models/models.yaml\")`; report._upstream_providers reads `project_config.local_file(project_config.SHARED / \"config\" / \"models\", \"models.yaml\")`; tests/sofa/test_model_timing.py catalog_aliases() reads REGISTRY models ids; tests/install/test_install.py and tests/sofa/test_report_protection.py pin ('models','models.yaml'). Only unmet part: `(ROOT/'config'/'gateway'/'strata.yaml').exists()` is still True in this workspace."
+              "evidence": "src/install/install.py install(): puts config/models/models.yaml when present, no strata.yaml put. tests/install/test_install.py _source() writes models/models.yaml; ExistingArtifactsTest expects [\"models.yaml\",\"planner-timing.json\",\"static.json\"]. tests/sofa/test_report_protection.py EXPECTED_PROVIDERS strata='strata'; spy expects {('models','models.yaml')}. tests/sofa/test_model_timing.py catalog_aliases() reads REGISTRY=config/models/models.yaml [\"models\"]. UNMET: tests/sofa/test_registry_read_path_guard.py test_c8_gateway_catalog_is_gone asserts not (ROOT/'config'/'gateway'/'strata.yaml').exists(); head still holds an empty config/gateway/strata.yaml (sources content \"\"), so the case is still red."
             },
             {
               "id": "C9",
-              "state": "reported-by-referee",
-              "evidence": "referee_directive: ruff and mypy pass, unit suite 2119 passed / 1 failed, the one failure being the strata.yaml path existence."
+              "evidence": "Not run here. Previous check-build failed only on test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it (tests/sofa/test_registry_read_path_guard.py); no ruff/mypy diagnostic reported."
             }
           ]
         },
@@ -2604,6 +2598,6 @@
     }
   },
   "acceptance_criteria": "`PYTHONPATH=src python -m unittest tests.install.test_install tests.sofa.test_report_protection tests.sofa.test_model_timing` -> Install no longer `put()`s `config/gateway/strata.yaml` (`src/install/install.py:112`); report-protection asserts the registry path instead of `('gateway','strata.yaml')` (`test_report_protection.py:87`); model-timing guard enumerates registry ids (not `config/gateway/*.yaml`) and still fails when an id lacks integer `context_tokens`. Red today if the catalog is deleted without these edits.\n`python -m ruff check .` then `python -m mypy src/sofa src/ottoman src/diwan` then `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> Exit zero on the candidate revision, full unfiltered suite, no new ruff/mypy diagnostic. Applies to every task (config/process/process.sofa.yaml:330-334). Environment caveat: sandbox-only errors (`getpwuid(): uid not found: 1000`, `sqlite3 disk I/O error`, missing `/workspaces`) are pre-existing here and must be shown pre-existing, not masked.",
-  "master_sha256": "aff1e5ade7298f6af591e207d4133ad120e3c7089c57c074a323935aaee0d76c",
-  "notes": "Planning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 5; no retry charged"
+  "master_sha256": "ccfce6cd6a14997a8adf4e4f61c34152b98e27f5f6514e2a633974d03db94404",
+  "notes": "Planning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 5; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 520; deferred 7; no retry charged"
 }
