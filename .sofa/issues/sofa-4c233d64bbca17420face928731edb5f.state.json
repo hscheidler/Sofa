@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-4c233d64bbca17420face928731edb5f",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-4c233d64bbca17420face928731edb5f",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-24T23:05:09Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "36bfebab5e94424980af2c2d1617f989",
+      "parent": "sofa-wrs5f6xjcfnbvpxk",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Source reads confirm item. src/diwan/__init__.py:Ledger.__init__ sets self.local = threading.local(); connection() creates sqlite3.connect into self.local.db; close() closes only getattr(self.local, 'db'); __del__ calls close() inside try/except Exception. Controller creates Ledger per operation (e.g. src/sofa/controller.py:751, 1310, 2568) and a responder thread exists at controller.py:2414 without confirmed Ledger use. Production multithread sharing not confirmed. Severity minor matches indirect criterion 'recurring extra work confined to one component with a known workaround': workaround is to call close() on each thread. No measured defect or lock failure in this step. Risk medium: one component and file, no API change, tests exist over Ledger but don't pin multi-thread close, so behavior-preservation relies on extended tests. Rollback readily-reversible: single file patch, tests re-run, no schema change. Cost m: one component, extended tests, no API change. Priority low: localized lifecycle cleanup with no confirmed current multi-thread beneficiary; rejected normal because no measured lock failure. Disposition assessed; expected benefit may exceed $0.022 median overhead but value is unmeasured concurrency hardening.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert src/diwan/__init__.py connection/close/__del__ changes. No schema or data change. Re-run ledger tests. Consumers unaffected if no external API. Residual: connections opened under patched tracking code will close on revert's __del__.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: Ledger.local.db set in Ledger.connection(), cleared in close()/__del__ (src/diwan/__init__.py). Handle trackable only by implicit thread state. Unknown thread count per Ledger in production. Later work cheaper: one close() releases all per-thread handles. Fewer residual -wal/-shm locks. Touchpoints: one file, src/diwan/__init__.py, plus one sensor test. Development weight: Ledger has 33 references outside src/diwan/__init__.py, including 9 controller sites (src/sofa/controller.py:751,1310,1337,1381,1399,1635,2568); 193 Ledger references in tests. Estimated measure: controller ledger_gate calls share a Ledger only in tests (tests/sofa/test_ledger_wedge_sweep.py) and production uses per-call Ledger(...). No observed concurrent multi-thread Ledger in this step. Confusion cost: moderate. close() docstring says 'Release this thread's connection'; __del__ silently swallows close() errors. Much of code never calls close(), relying on __del__. Spread: pattern per-thread local in Ledger is single site. No other component copies this pattern. Fix risk: medium. No test alive pins multi-thread close behavior. One test relies on close() releasing the file (tests/sofa/test_runner.py:651)."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error.",
+          "expected": "Connection handles are tracked and deterministically closed, with an explicit error when closing mid-transaction, and no reliance on __del__ for release. (observed: Per-thread connections are created on demand, untracked, and only the creating thread's handle is closed by close()/__del__.)",
+          "artifact": "A"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-wrs5f6xjcfnbvpxk",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/diwan/__init__.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "36bfebab5e94424980af2c2d1617f989",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error. -> Connection handles are tracked and deterministically closed, with an explicit error when closing mid-transaction, and no reliance on __del__ for release. (observed: Per-thread connections are created on demand, untracked, and only the creating thread's handle is closed by close()/__del__.)",
+  "master_sha256": "9acbf9f9f2dfd5fbe17cfeed1eacb93c4bc9434a1eb07be922c877ca48e3931c"
+}
