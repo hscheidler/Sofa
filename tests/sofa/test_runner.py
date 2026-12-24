@@ -1838,6 +1838,43 @@ class AccountingTests(unittest.TestCase):
             usage, = self.ledger.usage(run)
             self.assertEqual((usage["state"], usage["receipt"], usage["output"]), ("settled", reply["id"], 3))
 
+    def test_pause_refusal_names_the_run_state_and_pending_check(self):
+        run = self.ledger.admit([{**pin(routes=[FREE], ceiling=0), 'claim_actor': PROJECT_ACTOR}])
+        request = self.ledger.begin_request(run, FREE, 4, 4)
+        self.ledger.pause('unreconciled provider request')
+        self.assertFalse(self.ledger.clear_unreconciled_pause())
+        self.assertFalse(self.ledger.clear_reconciled_pause())
+        with self.assertRaises(Refused) as caught:
+            self.ledger.resume(operator='x')
+        text = str(caught.exception)
+        self.assertIn(run, text)
+        self.assertIn('reserved', text)
+        self.assertIn('pending', text)
+        self.assertNotEqual(text, 'unreconciled request')
+        self.ledger.not_sent(request)
+        self.assertFalse(self.ledger.clear_unreconciled_pause())
+        with self.assertRaises(Refused) as caught:
+            self.ledger.resume(operator='x')
+        text = str(caught.exception)
+        self.assertIn(run, text)
+        self.assertIn('reserved', text)
+        self.assertIn('active', text)
+
+    def test_clear_pause_success_paths_keep_their_resume_events(self):
+        self.ledger.pause('unreconciled provider request')
+        self.assertTrue(self.ledger.clear_unreconciled_pause())
+        self.assertIsNone(self.ledger.paused_reason())
+        self.ledger.pause('unreconciled provider request')
+        self.assertTrue(self.ledger.clear_reconciled_pause())
+        self.assertIsNone(self.ledger.paused_reason())
+        with self.ledger.transaction() as db:
+            details = [row[0] for row in db.execute(
+                "SELECT detail FROM events WHERE kind='resume' ORDER BY rowid")]
+        self.assertEqual(details, [
+            'boot: stale unreconciled-request pause cleared; no pending request or run',
+            'reconciled unreconciled-request pause cleared; no pending request',
+        ])
+
     def test_only_project_local_attempts_can_retire_without_a_receipt(self):
         for actor, route in ((None, FREE), ("different-controller", FREE), (PROJECT_ACTOR, PRIMARY)):
             run = self.ledger.admit([{**pin(routes=[route]), "claim_actor": actor}])
