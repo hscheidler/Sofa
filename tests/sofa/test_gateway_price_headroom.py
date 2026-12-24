@@ -2,8 +2,8 @@
 
 Written from the documented contract, not from current output:
 
-- the verifier route (model_name subquadratic/subq-savant-1.5) stays present in the
-  installed catalog, routes to openrouter/subquadratic/subq-savant-1.5 and keeps
+- the verifier route (model_name mistralai/mistral-5-flash) stays present in the
+  installed catalog, routes to openrouter/mistralai/mistral-5-flash and keeps
   no-fallback routing;
 - its declared rate stays at or above the documented list price, so a
   reservation covers the list price, and its routing cap stays strictly above
@@ -20,7 +20,7 @@ Written from the documented contract, not from current output:
   when it is absent, so deleting the map would silence that guard), and every declared
   floor stays at or below the route's declared rate, with the deepseek entry either
   removed or re-pinned at the confirmed $0.034/$0.60 list, never the stale 0.045/0.25;
-- the blocks this change must not touch (subquadratic/subq-savant-1.5, router_settings,
+- the blocks this change must not touch (mistralai/mistral-5-flash, router_settings,
   litellm_settings) stay pinned to their documented values;
 - the zero-price/`:free` extra-classifier rule in project_config stays intact.
 
@@ -34,11 +34,11 @@ from decimal import Decimal
 from sofa import project_config
 from sofa.gateway_admin import installed_catalog
 
-VERIFIER_SUFFIX = "subq-savant-1.5"
+VERIFIER_SUFFIX = "mistral-5-flash"
 PER_MILLION = Decimal(1000000)
 # The verifier route's documented real list price, USD per million tokens.
-LIST_PROMPT = Decimal("0.05")
-LIST_COMPLETION = Decimal("0.25")
+LIST_PROMPT = Decimal("0.084")
+LIST_COMPLETION = Decimal("0.24")
 
 
 def catalog_text():
@@ -75,10 +75,10 @@ def glm_row(testcase):
     catalog = installed_catalog()
     rows = [r for r in catalog["model_list"] if r["model_name"].endswith(VERIFIER_SUFFIX)]
     if not rows:
-        testcase.fail("subq-savant-1.5 route not found in the installed catalog")
+        testcase.fail("mistral-5-flash route not found in the installed catalog")
     if len(rows) > 1:
         names = ", ".join(r["model_name"] for r in rows)
-        testcase.fail(f"ambiguous subq-savant-1.5 suffix match: {len(rows)} entries: {names}; "
+        testcase.fail(f"ambiguous mistral-5-flash suffix match: {len(rows)} entries: {names}; "
                       "resolve the catalog duplication")
     return rows[0]
 
@@ -87,7 +87,7 @@ class VerifierRoutePriceHeadroomTest(unittest.TestCase):
 
     def test_subq_savant_route_is_present_in_catalog(self):
         row = glm_row(self)
-        self.assertEqual(row["litellm_params"]["model"], "openrouter/subquadratic/subq-savant-1.5")
+        self.assertEqual(row["litellm_params"]["model"], "openrouter/mistralai/mistral-5-flash")
         self.assertFalse(row["litellm_params"]["extra_body"]["provider"]["allow_fallbacks"])
 
     def test_subq_savant_route_cap_is_strictly_above_declared_rate(self):
@@ -160,11 +160,11 @@ class StrataCommentRuleTest(unittest.TestCase):
     """SubQ Savant's declared rate sits below its routing cap, so its comment must say headroom, not equality."""
 
     def test_subq_savant_comment_does_not_claim_cap_equals_a_different_rate(self):
-        comments = block_comments(catalog_text(), "subquadratic/subq-savant-1.5").lower()
+        comments = block_comments(catalog_text(), "mistralai/mistral-5-flash").lower()
         self.assertIn("headroom", comments,
-                      "strata's rate (0.05/0.25 per million) is below its cap (0.06/0.30); say headroom")
+                      "strata's rate (0.084/0.24 per million) is below its cap (0.12/0.33); say headroom")
         self.assertNotIn("equal to the routing cap", comments,
-                         "strata's rate is 0.05/0.25 per million but its cap is 0.06/0.30, so no equality claim")
+                         "strata's rate is 0.084/0.24 per million but its cap is 0.12/0.33, so no equality claim")
 
 
 class DeepseekRoutePriceHeadroomTest(unittest.TestCase):
@@ -281,8 +281,8 @@ class PriceFloorsMapGuardTest(unittest.TestCase):
             "early-returns when it is absent, so deleting the map would silence the "
             "floor<=rate check instead of guarding anything")
         self.assertEqual(
-            floors.get("subquadratic/subq-savant-1.5"), {"prompt": 0.05, "completion": 0.25},
-            "the verifier route's documented list price floor must match Subquadratic: SubQ Savant 1.5")
+            floors.get("mistralai/mistral-5-flash"), {"prompt": 0.084, "completion": 0.24},
+            "the verifier route's documented list price floor must match Subquadratic: Mistral 5 Flash")
         rows = {r["model_name"]: r["litellm_params"] for r in catalog["model_list"]}
         for name, floor in floors.items():
             self.assertIn(name, rows, f"price floor declared for unknown route {name}")
@@ -324,25 +324,25 @@ class CatalogBoundaryGuardTest(unittest.TestCase):
     def test_untouched_blocks_stay_pinned(self):
         catalog = installed_catalog()
         rows = {r["model_name"]: r for r in catalog["model_list"]}
-        strata = rows["subquadratic/subq-savant-1.5"]["litellm_params"]
+        strata = rows["mistralai/mistral-5-flash"]["litellm_params"]
         # `strata` is now a hosted openrouter route (moved off the operator's local qwen host), so the
         # single-slot cap and the upstream request_timeout no longer apply.
-        self.assertEqual(strata["model"], "openrouter/subquadratic/subq-savant-1.5")
+        self.assertEqual(strata["model"], "openrouter/mistralai/mistral-5-flash")
         self.assertEqual(strata["max_parallel_requests"], 8)
         self.assertNotIn("request_timeout", strata)
         # Strata's declared rates and routing cap are pinned as a pair, so a silent edit to either side of
         # the route is caught here (test_strata_price_pin_guard.py pins the same numbers on their own).
-        self.assertEqual(strata["input_cost_per_token"], 5.0e-8)
-        self.assertEqual(strata["output_cost_per_token"], 2.5e-7)
+        self.assertEqual(strata["input_cost_per_token"], 8.4e-8)
+        self.assertEqual(strata["output_cost_per_token"], 2.4e-7)
         strata_provider = strata["extra_body"]["provider"]
         self.assertFalse(strata_provider["allow_fallbacks"])
-        self.assertEqual(strata_provider["max_price"], {"prompt": 0.06, "completion": 0.30})
+        self.assertEqual(strata_provider["max_price"], {"prompt": 0.12, "completion": 0.33})
         # Strata's rate sits BELOW its cap (deepseek's equality rule does not apply here): both sides are
         # compared x1e6 with Decimal, so a cap that falls to or under the declared rate goes red instead of
         # passing as headroom, and the rate x1e6 must still equal the cited list price.
-        self.assertEqual(Decimal(str(strata["input_cost_per_token"])) * PER_MILLION, Decimal("0.05"),
+        self.assertEqual(Decimal(str(strata["input_cost_per_token"])) * PER_MILLION, Decimal("0.084"),
                          "strata input rate x1e6 must equal the cited list price 0.05 per million")
-        self.assertEqual(Decimal(str(strata["output_cost_per_token"])) * PER_MILLION, Decimal("0.25"),
+        self.assertEqual(Decimal(str(strata["output_cost_per_token"])) * PER_MILLION, Decimal("0.24"),
                          "strata output rate x1e6 must equal the cited list price 0.25 per million")
         self.assertGreater(Decimal(str(strata_provider["max_price"]["prompt"])),
                            Decimal(str(strata["input_cost_per_token"])) * PER_MILLION,
@@ -350,7 +350,7 @@ class CatalogBoundaryGuardTest(unittest.TestCase):
         self.assertGreater(Decimal(str(strata_provider["max_price"]["completion"])),
                            Decimal(str(strata["output_cost_per_token"])) * PER_MILLION,
                            "strata completion cap 0.30/M must stay strictly above the declared rate 0.25/M")
-        self.assertNotIn("equal to the routing cap", block_comments(catalog_text(), "subquadratic/subq-savant-1.5").lower(),
+        self.assertNotIn("equal to the routing cap", block_comments(catalog_text(), "mistralai/mistral-5-flash").lower(),
                          "strata's rate is 0.05/0.25 per million, below its 0.06/0.30 cap; say headroom")
         self.assertEqual(catalog["router_settings"], {"num_retries": 0, "fallbacks": []})
         self.assertEqual(catalog["litellm_settings"], {"num_retries": 0, "cache": False})

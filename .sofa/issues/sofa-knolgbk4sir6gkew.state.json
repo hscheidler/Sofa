@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "id": "sofa-knolgbk4sir6gkew",
+  "rev": 12,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T22:28:41Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "8baeae8747641683e591a32d37dbcac2356c11bf7224ef9ea0e1811712da47e4"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "ledger",
+        "level": "file",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py:test_runs_table_without_requests_degrades_to_empty_cost; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:test_requests_only_ledger_keeps_the_cost_half; tests/sofa/test_report_ledger_shape_surface.py:setUp",
+        "finding_key": "ledger-report-test-fixture-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "file",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py:test_runs_table_without_requests_degrades_to_empty_cost; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:test_requests_only_ledger_keeps_the_cost_half; tests/sofa/test_report_ledger_shape_surface.py:setUp",
+        "finding_key": "ledger-report-test-fixture-duplication",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Four separate DDL/fixture implementations for the same half-formed ledger shapes, with inconsistent column sets and id types.",
+        "expected": "One shared test helper builds runs-only, requests-only and malformed ledgers so the shapes are defined once and tests state only their intent.",
+        "evidence": "The runs/requests DDL and the create-connect-commit-close fixture dance are re-implemented in four modules: inline `CREATE TABLE runs (id TEXT, item TEXT, step TEXT, state TEXT, timestamp TEXT, error TEXT, error_class TEXT)` plus insert in test_report_foreign_ledger_gate.py, RUNS_DDL/RUNS_COLUMNS constants plus `_ledger_file` in test_report_ledger_column_contract.py, `_seed(path, statements)` with the same two CREATE TABLE statements in test_report_ledger_shape.py, and a fourth inline runs-table DDL in the shape-surface setUp.",
+        "sensor": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface",
+        "suggested_change": "Add a shared helper module with builders for runs-only, requests-only, tableless and malformed ledgers, and reuse it across the four report test modules.",
+        "affected_paths": [
+          "tests/sofa/test_report_foreign_ledger_gate.py",
+          "tests/sofa/test_report_ledger_column_contract.py",
+          "tests/sofa/test_report_ledger_shape.py",
+          "tests/sofa/test_report_ledger_shape_surface.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py:test_runs_table_without_requests_degrades_to_empty_cost; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:test_requests_only_ledger_keeps_the_cost_half; tests/sofa/test_report_ledger_shape_surface.py:setUp",
+        "expected": "One shared test helper builds runs-only, requests-only and malformed ledgers so the shapes are defined once and tests state only their intent.",
+        "observed": "Four separate DDL/fixture implementations for the same half-formed ledger shapes, with inconsistent column sets and id types.",
+        "command": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Four report/ledger test modules each hand-write a runs/requests table and connect-commit-close fixture, with slight variations (one has no `state`, one uses INTEGER id, one inserts two rows). Drift between these fixtures makes it hard to tell whether a failure reflects a contract change or a test-fixture difference. Extract a shared ledger fixture helper module for the report/ledger tests."
+      },
+      "duplicate_sources": {
+        "sofa-csyy6ncqgnxrc5ry": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_foreign_ledger_gate.py / test_report_ledger_column_contract.py / test_report_ledger_shape.py / test_report_ledger_shape_surface.py / tests/sofa/test_ledger_wedge_sweep.py\nObserved: Each test module restates the ledger's table layout and store stub; violations of the real ledger schema go undetected and a schema change forces edits across many independent test files.\nExpected: A single shared test helper (e.g. tests/ledger_fixtures.py or a diwan test support module) that builds ledger files via the real Ledger.create plus explicit degradation scenarios, and one shared store stub; tests that need to mutate pin JSON go through a public ledger accessor.\nEvidence: Smells recorded: 'test-code duplication' \u2014 runs/requests DDL and create-connect-commit-close dance re-implemented in four modules (inline `CREATE TABLE runs (id TEXT, item TEXT, step TEXT, state TEXT, timestamp TEXT, error TEXT, error_class TEXT)` in test_report_foreign_ledger_gate.py, RUNS_DDL/RUNS_COLUMNS + `_ledger_file` in test_report_ledger_column_contract.py, `_seed(path, statements)` with the same CREATE TABLE pair in test_report_ledger_shape.py, a fourth inline DDL in test_report_ledger_shape_surface.py:setUp); near-identical `_Store` stubs in test_report_foreign_ledger_gate.py and test_report_ledger_shape_surface.py plus three `_FakeStore` copies; 'test-code duplication' \u2014 identical local `class RefusingStore` in two WedgeSweepTests cases; 'mystery guest' \u2014 test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep reaches `with self.ledger.transaction() as db:` and directly updates the `runs.pin` column via SQL.\nSuggested change: Add a shared fixture module providing `make_ledger(path, runs=..., requests=..., tables=...)`, `runs_only_ledger(path)`, `corrupt_ledger(path)`, a `StubStore`, and a `write_pin(ledger, run, **fields)` helper implemented over the ledger API; replace the duplicated DDL and stub classes with it.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Grep for duplicate `CREATE TABLE runs`/`CREATE TABLE requests` and `class _Store`/`_FakeStore`/`RefusingStore` definitions under tests/; run the affected report and ledger suites after consolidation.\nAffected paths: tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py, tests/sofa/test_ledger_wedge_sweep.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nSeven ledger test modules hand-roll runs/requests DDL, stub stores and pin JSON instead of using a shared helper, and several tests reach into the ledger's private schema. This duplicates the schema contract in tests, so a ledger column or pin change requires editing many test files and the tests pin wrong schemas (e.g. runs with an `issue` column that the ledger never creates).\nFinding key: ledger-test-fixture-duplication",
+        "sofa-jktxc5lglfhqiv4g": "Work class: refactoring\nQuality review: daily \u00b7 review-documentation \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py\nObserved: Four competing inline schema definitions with no shared source or comment tying them to the ledger's documented column contract.\nExpected: One documented fixture helper (or constants exported from diwan) defines the runs/requests shapes the report reader is contracted to accept, and each test says which documented contract it samples (full ledger, runs-only, requests-only, column-degraded).\nEvidence: Smell record test-code duplication (high confidence): 'The runs/requests DDL and the create-connect-commit-close fixture dance are re-implemented in four modules' with the listed column lists, including runs(id TEXT, issue TEXT, ...) in the shape-surface setUp vs runs(id, item, step, state, timestamp, error, error_class) elsewhere.\nSuggested change: Introduce one shared test helper module (or constants) documenting the canonical runs/requests column shapes and the degraded variants, replace the four inline DDL blocks, and align the `issue` vs `item` column to the real schema with a comment pointing at the ledger contract.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface -- after extracting a shared fixture, grep for 'CREATE TABLE runs' should find it in one place.\nAffected paths: tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nFour test modules each hand-write LEDGER-shaped SQLite DDL with different and sometimes stale columns, so the tests document conflicting pictures of the ledger schema: test_report_foreign_ledger_gate.py creates runs(id, item, step, state, timestamp, error, error_class); test_report_ledger_column_contract.py declares RUNS_DDL with id INTEGER and RUNS_COLUMNS; test_report_ledger_shape.py creates requests(route, input, output, cost); test_report_ledger_shape_surface.py creates a different runs(id, issue, state, error_class) (column `issue`, not `item`). None of them reference the real Ledger.create schema, so a reader cannot tell which shape is authoritative and the fixtures drift silently.\nFinding key: ledger-report-ddl-duplication-docs",
+        "sofa-2aqdcpq42babpk3s": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_foreign_ledger_gate.py:_Store\nObserved: Duplicated fixtures and duplicated assertions verify the same contract through several unrelated injection points.\nExpected: One shared fixture module provides a runs-only ledger builder and a minimal stub store; each test module asserts only its discriminating condition.\nEvidence: _Store defined in test_report_foreign_ledger_gate.py (list/ready) and test_report_ledger_shape_surface.py (list only), plus _FakeStore duplicated verbatim inside two methods of the shape-surface module; the runs DDL is re-inlined in test_report_foreign_ledger_gate.py, test_report_ledger_column_contract.py (RUNS_DDL), test_report_ledger_shape.py (_seed) and test_report_ledger_shape_surface.py:setUp; the empty-shape assertions (cost [], requests 0, spent_pico_usd 0) appear in three modules.\nSuggested change: Extract a tests/sofa/_ledger_fixtures.py with runs_only_ledger(), well_formed_ledger() and StubStore, and delete the per-module copies; keep the differing assertions (e.g. report.build caller surface, column guards) distinct.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest discover -s tests/sofa -p 'test_report_*ledger*.py'\nAffected paths: tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_shape_surface.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_column_contract.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nFive report-ledger test modules re-implement the same runs/requests DDL, the create-connect-commit close dance and near-identical _Store stubs, so schema changes must be mirrored in five places and the modules assert the same empty-shape quad three times.\nFinding key: report-ledger-test-duplication",
+        "sofa-gvpcezezyqikfpcn": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_foreign_ledger_gate.py:_Store; tests/sofa/test_report_ledger_shape_surface.py:_Store; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:_seed\nObserved: The runs-only ledger fixture and the stub store are copied into four test modules with slight variations (e.g. `list() -> []` vs `list(**kwargs) -> []`).\nExpected: One shared test helper module providing the runs-only/well-formed ledger factory and a minimal stub Store, imported by the four report test modules.\nEvidence: Four independent runs-table DDL definitions appear across the four files; `_Store` and `_FakeStore` stubs with `list()`/`ready()`/`health()` are declared in test_report_foreign_ledger_gate.py and test_report_ledger_shape_surface.py, and `_FakeStore` is re-declared verbatim inside two methods of the shape-surface file.\nSuggested change: Create a shared tests/sofa/ledger_fixtures.py exposing `runs_only_ledger(tmpdir)`, `well_formed_ledger(tmpdir)` and a `StubStore` class (list/ready/health), then have the four report test modules import and reuse them.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Refactor then run `python -m unittest discover -s tests/sofa -p 'test_report_*.py'`; assert no duplicate CREATE TABLE runs DDL remains across those files.\nAffected paths: tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_shape_surface.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe runs/requests DDL and the create-connect-commit-close fixture dance are re-implemented in four report test modules: `test_report_foreign_ledger_gate.py` inlines `CREATE TABLE runs (id,item,step,state,timestamp,error,error_class)`, `test_report_ledger_column_contract.py` defines RUNS_DDL/RUNS_COLUMNS plus `_ledger_file`/`_runs_only_ledger`, `test_report_ledger_shape.py` defines `_seed(path, statements)` with the same two CREATE TABLE statements, and `test_report_ledger_shape_surface.py` inlines a fourth runs-table DDL in setUp. Each stub `_Store` class is also near-identical across the modules and duplicated verbatim inside two methods. This quadruples maintenance of the fixture contract that the report reader depends on and lets one module's fixture drift from the others while all still claim to test the same ledger shape.\nFinding key: report-test-fixture-duplication"
+      },
+      "disposition": "assessed",
+      "evidence": "Finding confirmed at revision. tests/sofa/test_report_foreign_ledger_gate.py:32 inline CREATE TABLE runs (id TEXT, columns id/item/step/state/timestamp/error/error_class) plus sqlite insert in test_runs_table_without_requests_degrades_to_empty_cost; tests/sofa/test_report_ledger_column_contract.py:27 RUNS_DDL (id INTEGER) plus _ledger_file helper and requests DDL at line 61; tests/sofa/test_report_ledger_shape.py:19 _seed(path, statements) plus CREATE TABLE runs/requests literals; tests/sofa/test_report_ledger_shape_surface.py:44 fourth runs DDL, plus _FakeStore at lines 59 and 99; tests/sofa/test_ledger_wedge_sweep.py:135,206 duplicate local RefusingStore classes. Four modules re-declare the same half-formed ledger shapes with drifting column sets and id types. No shared ledger fixture module exists under tests/sofa (grep for fixture/helper/support returned only these files). Internal test-fixture consolidation, no behavior change, so refactoring. Test suite not run here; check/sensor is python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface. Scope question unresolved: whether to limit consolidation to the four report modules or include test_ledger_wedge_sweep.py and the private-schema pin writes noted by the companion component-level item (ledger-test-fixture-duplication).",
+      "step_runs": [
+        "28b0e57297134d309c7a151b2de5a546",
+        "6dedd414c84a43d0bca11fbe03524033",
+        "945c139de1284f9c9c8116a1ef934d78"
+      ],
+      "last_step_run": "d6e1c1d71222433bac4a54a147325167",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate duplicates. Closest candidates: sofa-6hai2dwzmqphkdtz (consolidate production schema ownership in src/diwan/__init__.py and src/sofa/report.py; rejected: different deliverable, production schema not test fixtures); sofa-f545mk3o7kinpbex (document ledger API contract; rejected: docstring, not fixture extraction); sofa-zpxatlnpx6n57rel and sofa-jeaolzikwy2jba (other test suites, runner/delivery; rejected: different modules); sofa-525i6ktqmsumgq62 (runner test scaffolds; rejected: different component). No item covers the four report/ledger test modules. Source confirms duplication: inline `CREATE TABLE runs (id TEXT, item...)` in test_report_foreign_ledger_gate.py:32; `RUNS_DDL`/`_runs_only_ledger` in test_report_ledger_column_contract.py:27,37-61; `_seed` in test_report_ledger_shape.py:19,38-58; fourth runs DDL in test_report_ledger_shape_surface.py:44. No shared fixture module found under tests/sofa. Note: git grep shows further copies in tests/sofa/test_report.py, test_report_missing_requests_table.py, test_report_protection.py, test_report_render_parity.py; companion component item ledger-test-fixture-duplication not in dedupe pool search results.",
+        "compared": [
+          "sofa-3ghszalzl6jifaxs",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-auonacxh7ajveprx",
+          "sofa-d72jcbgfdbwgpjhh",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-nwbugltlkdqhfcnm",
+          "sofa-om6mouzokbz74par",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-ynpsxabtg2kjkdj4",
+          "sofa-zgtxf6ehhft772zt",
+          "sofa-zpxatlnpx6n57rel",
+          "sofa-zqjmf4n6bugclg6a"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/test_report_foreign_ledger_gate.py:test_runs_table_without_requests_degrades_to_empty_cost; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:test_requests_only_ledger_keeps_the_cost_half; tests/sofa/test_report_ledger_shape_surface.py:setUp",
+          "sensor": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface",
+          "expected": "One shared test helper builds runs-only, requests-only and malformed ledgers so the shapes are defined once and tests state only their intent.",
+          "observed": "Four separate DDL/fixture implementations for the same half-formed ledger shapes, with inconsistent column sets and id types.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Four report/ledger test modules each hand-write a runs/requests table and connect-commit-close fixture, with slight variations (one has no `state`, one uses INTEGER id, one inserts two rows). Drift between these fixtures makes it hard to tell whether a failure reflects a contract change or a test-fixture difference. Extract a shared ledger fixture helper module for the report/ledger tests."
+        }
+      },
+      "assessment": {
+        "basis": "Finding key ledger-report-test-fixture-duplication, origin quality-review component ledger, revision f80fa52. Confirmed in /source: four modules re-implement connect-commit-close DDL (test_report_foreign_ledger_gate.py:32, test_report_ledger_column_contract.py:27-68, test_report_ledger_shape.py:19-58, test_report_ledger_shape_surface.py:44-56); canonical schema lives in src/diwan/__init__.py:93,98. Test-only fixture consolidation; no src/ change, no public API or behaviour change, so indirect. Severity minor: recurring extra work confined to one component (test ledger fixtures) with no downstream effect from the smell itself. Chosen scope: four report modules with a new shared helper module (one new file + four edits). Rejected alternative: fold into the component-level ledger-test-fixture-duplication redesign; rejected because this item is a file-level finding with a smaller, low-risk scope to close sooner. Rejected alternative: replace inline DDL with real diwan Ledger.create; rejected here because several tests intentionally build half-formed and malformed shapes that the real creator cannot produce. Priority low: no behavior change and current tests pass; duplicates existing schema maintenance cost on every later ledger change but do not block it. Not not-worth-it: with cost_band m, size exceeds the median completed item overhead, but recurrence across five-plus modules and companion items gives sufficient cumulative value; measured median cost 0.022338 USD/17 requests/5 runs from runner value_threshold.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the single helper module plus four test edits restores prior test files; no runtime data, store or on-disk ledger affected; no consumer beyond test modules; recovery evidence is the four unittest modules listed in the sensor.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: four separate half-formed ledger fixtures live in tests/sofa/test_report_foreign_ledger_gate.py (:32), test_report_ledger_column_contract.py (RUNS_DDL, _ledger_file, _runs_only_ledger, _well_formed_ledger), test_report_ledger_shape.py (_seed, :35-58) and test_report_ledger_shape_surface.py (setUp, :44-56); each differs in id types (TEXT vs INTEGER vs PRIMARY KEY) and columns (issue vs item); one folder is not small. later work cheaper: a real schema change in src/diwan/__init__.py (:93 runs, :98 requests) must be mirrored into four independent fixture files; duplication also spreads further (tests/sofa/test_report.py, test_report_missing_requests_table.py, test_report_protection.py, test_dashboard.py, test_report_render_parity.py). of project development carries: four report/ledger modules; open items touch the same files (companion items sofa-2aqdcpq42babpk3s, sofa-csyy6ncqgnxrc5ry, sofa-gvpcezezyqikfpcn, sofa-jktxc5lglfhqiv4g). confusion cost: moderate-high; fixtures carry column sets that the real ledger never creates (issue vs item in shape_surface, id INTEGER) so a reader can misread the contract; documented column contract in test_report_ledger_column_contract.py is authoritative. spread: high; the same DDL is copied in tests/sofa/test_report_missing_requests_table.py:22 and others; a shared helper gives the pattern to follow. fix risk: low-to-medium; behaviour unchanged, no src/ change, no API change; risk is breaking a test's discriminating fixture. unknowns: no test kill rate or defect density statistic was supplied."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One shared test helper builds runs-only, requests-only and malformed ledgers so the shapes are defined once and tests state only their intent.\",\"location\":\"tests/sofa/test_report_foreign_ledger_gate.py:test_runs_table_without_requests_degrades_to_empty_cost; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:test_requests_only_ledger_keeps_the_cost_half; tests/sofa/test_report_ledger_shape_surface.py:setUp\",\"observed\":\"Four separate DDL/fixture implementations for the same half-formed ledger shapes, with inconsistent column sets and id types.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Four report/ledger test modules each hand-write a runs/requests table and connect-commit-close fixture, with slight variations (one has no `state`, one uses INTEGER id, one inserts two rows). Drift between these fixtures makes it hard to tell whether a failure reflects a contract change or a test-fixture difference. Extract a shared ledger fixture helper module for the report/ledger tests.\",\"sensor\":\"python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface",
+          "expected": "One shared test helper builds runs-only, requests-only and malformed ledgers so the shapes are defined once and tests state only their intent. (observed: Four separate DDL/fixture implementations for the same half-formed ledger shapes, with inconsistent column sets and id types.)",
+          "artifact": "python"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Ledger tests re-implement the same runs/requests DDL and fixture dance in four modules",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component ledger \u00b7 file level\nLocation: tests/sofa/test_report_foreign_ledger_gate.py:test_runs_table_without_requests_degrades_to_empty_cost; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:test_requests_only_ledger_keeps_the_cost_half; tests/sofa/test_report_ledger_shape_surface.py:setUp\nObserved: Four separate DDL/fixture implementations for the same half-formed ledger shapes, with inconsistent column sets and id types.\nExpected: One shared test helper builds runs-only, requests-only and malformed ledgers so the shapes are defined once and tests state only their intent.\nEvidence: The runs/requests DDL and the create-connect-commit-close fixture dance are re-implemented in four modules: inline `CREATE TABLE runs (id TEXT, item TEXT, step TEXT, state TEXT, timestamp TEXT, error TEXT, error_class TEXT)` plus insert in test_report_foreign_ledger_gate.py, RUNS_DDL/RUNS_COLUMNS constants plus `_ledger_file` in test_report_ledger_column_contract.py, `_seed(path, statements)` with the same two CREATE TABLE statements in test_report_ledger_shape.py, and a fourth inline runs-table DDL in the shape-surface setUp.\nSuggested change: Add a shared helper module with builders for runs-only, requests-only, tableless and malformed ledgers, and reuse it across the four report test modules.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface\nAffected paths: tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nFour report/ledger test modules each hand-write a runs/requests table and connect-commit-close fixture, with slight variations (one has no `state`, one uses INTEGER id, one inserts two rows). Drift between these fixtures makes it hard to tell whether a failure reflects a contract change or a test-fixture difference. Extract a shared ledger fixture helper module for the report/ledger tests.\nFinding key: ledger-report-test-fixture-duplication\n\nPinned intake evidence: {\"expected\":\"One shared test helper builds runs-only, requests-only and malformed ledgers so the shapes are defined once and tests state only their intent.\",\"location\":\"tests/sofa/test_report_foreign_ledger_gate.py:test_runs_table_without_requests_degrades_to_empty_cost; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:test_requests_only_ledger_keeps_the_cost_half; tests/sofa/test_report_ledger_shape_surface.py:setUp\",\"observed\":\"Four separate DDL/fixture implementations for the same half-formed ledger shapes, with inconsistent column sets and id types.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Four report/ledger test modules each hand-write a runs/requests table and connect-commit-close fixture, with slight variations (one has no `state`, one uses INTEGER id, one inserts two rows). Drift between these fixtures makes it hard to tell whether a failure reflects a contract change or a test-fixture difference. Extract a shared ledger fixture helper module for the report/ledger tests.\",\"sensor\":\"python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/test_report_foreign_ledger_gate.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-8c90f9211c0c9aa0406676e8fb4f6d7f"
+      ]
+    }
+  },
+  "master_sha256": "ef1da2793c64a7041b10861b18eed50c289a44e2dcc16ee6f47389de47a45f9e"
+}

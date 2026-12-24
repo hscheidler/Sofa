@@ -1574,7 +1574,7 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                                csrf_token="tok").decode("utf-8")
         self.assertIn("Model pools", html)
         self.assertIn("deepseek/deepseek-v4.1-flash-1214", html)
-        self.assertIn("subquadratic/subq-savant-1.5", html)
+        self.assertIn("mistralai/mistral-5-flash", html)
         self.assertNotIn("deepseek/deepseek-v4.1-flash-1017", html)
         self.assertIn("planner", pools)
         self.assertIn("planner / controller checks", html)
@@ -1596,10 +1596,10 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertEqual(pools["assistant"]["display_model"], "deepseek/deepseek-v4.1-flash-1214")
         self.assertEqual(pools["implementation"]["display_model"],
                          "deepseek/deepseek-v4.1-flash-1214")
-        self.assertEqual(pools["classification"]["display_model"], "subquadratic/subq-savant-1.5")
-        self.assertEqual(pools["verification"]["display_model"], "subquadratic/subq-savant-1.5")
-        self.assertAlmostEqual(pools["verification"]["input_usd_per_million"], 0.05)
-        self.assertAlmostEqual(pools["verification"]["output_usd_per_million"], 0.25)
+        self.assertEqual(pools["classification"]["display_model"], "deepseek/deepseek-v4.1-flash-1214")
+        self.assertEqual(pools["verification"]["display_model"], "mistralai/mistral-5-flash")
+        self.assertAlmostEqual(pools["verification"]["input_usd_per_million"], 0.084)
+        self.assertAlmostEqual(pools["verification"]["output_usd_per_million"], 0.24)
         provider_section = html[html.index("<h2>Provider spend</h2>"):]
         self.assertIn("$3.7500", provider_section)
         chart_select = html[html.index('data-chart-target="provider-spend"'):
@@ -1828,8 +1828,8 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             settings = dashboard_m3._collect_settings(repo, {}, repo / "ledger.db", repo / "logs")
         self.assertEqual(settings["model_providers"].get("strata"), "local")
         pools = {row["pool"]: row for row in settings["model_pools"]}
-        self.assertEqual(pools["classification"]["display_model"], "subquadratic/subq-savant-1.5")
-        self.assertIn("subquadratic/subq-savant-1.5", pools["classification"]["members"])
+        self.assertEqual(pools["classification"]["display_model"], "deepseek/deepseek-v4.1-flash-1214")
+        self.assertIn("deepseek/deepseek-v4.1-flash-1214", pools["classification"]["members"])
         for row in pools.values():
             self.assertNotIn("strata", row["members"])
         base = _snapshot()
@@ -1859,7 +1859,7 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         pools_start = rendered.index("<h2>Model pools</h2>")
         pools_end = rendered.index("</section>", pools_start)
         self.assertNotIn("strata", rendered[pools_start:pools_end])
-        self.assertIn("subquadratic/subq-savant-1.5", rendered[pools_start:pools_end])
+        self.assertIn("mistralai/mistral-5-flash", rendered[pools_start:pools_end])
 
     def test_settings_budget_shows_no_limit_instead_of_not_read_yet_after_a_read(self):
         base = _snapshot()

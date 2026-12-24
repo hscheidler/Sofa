@@ -1,18 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-5302ce481191346d67609225d34305b5",
-  "rev": 16,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 32,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c49319ae8ad3ff7490841a0a",
+    "expires": 1798155481.3541982
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-5302ce481191346d67609225d34305b5",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-define-done"
+    "sofa:next-define-done",
+    "sofa:deferred:operations-planning.define-done:5"
   ],
-  "updated": "2026-12-24T00:13:04Z",
+  "updated": "2026-12-24T22:38:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -279,9 +284,11 @@
         ],
         "run": "f7dea33c163b48a5982b937f2290246d"
       },
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "research_carry": "- `sed -n '1,220p' src/sofa/checks.py; printf '\\n-- check tests --\\n'; grep -nE '^class |^    def test_' tests/sofa/test_checks.py; printf '\\n-- project commands --\\n'; sed -n '321,375p' config/process/process.sofa.yaml` -> \"\"\"Revision-bound project checks: run the profile's `project_checks.<project>.commands` in a candidate worktree and judge the result \u2014 the evidence the local merge metric needs. Chufu's Catch2 path stays in candidate_checks; this runs any project's declared commands (for Sofa: ruff, mypy, the unittest suite) and reads their output. It never executes a command from a work item or a model. \"\"\" impor\n- `grep -nE 'def test_inventory|def pending_guard|def apply_model_step|last_check|inventory_placeholder|loader_failure' src/sofa/implement.py; printf '\\n-- inventory body --\\n'; sed -n '748,795p' src/sofa/implement.py; printf '\\n-- pending body --\\n'; sed -n '1170,1215p' src/sofa/implement.py; sed -n '1270,1325p' src/sofa/implement.py` -> 756: def test_inventory(self, tree): 941: ctx[\"checks\"], ctx[\"guards\"] = impl.get(\"last_check\"), impl.get(\"guards\", []) 966: impl[\"last_check\"] = report 970: # check-build runs overwrite last_check, so it would otherwise be lost. 991: impl[\"last_check\"] = report 1028: def apply_model_step(self, task, m, step, out, tree): 1054: impl[\"last_check\"] = report 1189: def pending_guard(guard, inventory): \n- `printf '%s\\n' '-- implement test symbols --'; grep -nE '^class (TestInventoryTests|GuardPendingTests)|^    def test_' tests/sofa/test_implement.py; printf '%s\\n' '-- inventory tests --'; grep -nA100 -B3 'class TestInventoryTests' tests/sofa/test_implement.py; printf '%s\\n' '-- pending tests --'; sed -n '90,165p' tests/sofa/test_implement.py` -> -- implement test symbols -- 40: def test_safe_path_rejects_traversal_and_absolute(self): 46: def test_apply_edits_creates_and_replaces_exactly_once(self): 53: def test_apply_edits_applies_several_edits_to_one_file_in_order(self): 59: def test_apply_edits_rejects_ambiguous_overwrite_and_secret(self): 70: def test_a_mutation_may_replace_every_occurrence(self): 80: def test_apply_edits_treats_a_re_d\n- `printf '%s\\n' '-- integrity --'; sed -n '1,240p' tests/sofa/test_suite_integrity.py; printf '%s\\n' '-- required paths --'; for f in tests/sofa/test_module_import_sensor.py tests/sofa/test_inventory_collection_env_repro.py config/tests/excluded-modules.yaml; do if test -e \"$f\"; then echo \"present $f\"; else echo \"absent $f\"; fi; done; printf '%s\\n' '-- revision --'; git rev-parse HEAD` -> -- integrity -- \"\"\"Guard the configured unit-test discovery itself. The gate runs ``PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'``. Two wrong changes stay green under that command: a test module whose file name escapes the pattern silently drops out of the suite, and a collected module whose tests only a pytest-style runner would pick up collects zero cases. Sandbox help\n- `read_memory` -> \n- `search_issues` -> \n- `grep -nB10 -A16 'test_inventory(' src/sofa/implement.py; printf '\\n-- protect-tests branch --\\n'; sed -n '1028,1135p' src/sofa/implement.py; printf '\\n-- context --\\n'; sed -n '900,1005p' src/sofa/implement.py` -> 746- try: 747- self.git(self.repo, \"worktree\", \"remove\", \"--force\", str(scratch)) 748- except Refused: 749- pass 750- 751- def proof_failures(self, proofs): 752- parts = [\"%s (%s, %s): %s\" % (p.get(\"criterion\"), p.get(\"case\"), p.get(\"path\"), p.get(\"detail\")) 753- for p in proofs if p.get(\"proof\") in (\"fail\", \"weak\")] 754- return \"guard proof failed: \" + \" | \".join(parts) if parts else \"guard proof\n- `sed -n '275,305p' tests/sofa/test_implement.py; sed -n '600,628p' tests/sofa/test_implement.py; printf '\\n-- check test tail --\\n'; sed -n '1,115p' tests/sofa/test_checks.py` -> self.assertEqual(w.normalize_touchpoint(\"tests/test_profile.py:44-51 (read-only, protected)\"), \"tests/test_profile.py\") self.assertEqual(w.normalize_touchpoint(\"tests/ (26 files, read-only)\"), \"tests\") def test_known_case_accepts_the_forms_a_model_uses(self): inventory = [\"tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing\"] w = worker() for form in (\"test_ins\n- `read_memory` -> \n- `python - <<'PY'\nimport inspect, unittest.loader\nprint(inspect.getsource(unittest.loader._FailedTest))\nPY` -> class _FailedTest(case.TestCase): _testMethodName = None def __init__(self, method_name, exception): self._exception = exception super(_FailedTest, self).__init__(method_name) def __getattr__(self, name): if name != self._testMethodName: return super(_FailedTest, self).__getattr__(name) def testFailure(): raise self._exception return testFailure"
     }
   },
   "acceptance_criteria": "Run the exclusion guard on an inventory holding a placeholder for a module absent from config/tests/excluded-modules.yaml, then for a module listed there with reason and owner. -> Undeclared module fails naming the module; declared module passes; empty list means every discovery module must import.",
-  "master_sha256": "e4549389eb16d946a764e514a15045b86dd3fa2ab3de87c073c2f9c07cfa691d"
+  "master_sha256": "e4549389eb16d946a764e514a15045b86dd3fa2ab3de87c073c2f9c07cfa691d",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: config/tests/excluded-modules.yaml; deferred 2; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: config/tests/excluded-modules.yaml; deferred 3; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: config/tests/excluded-modules.yaml; deferred 4; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: config/tests/excluded-modules.yaml; deferred 5; no retry charged"
 }
