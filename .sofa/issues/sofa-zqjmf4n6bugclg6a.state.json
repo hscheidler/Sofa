@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-zqjmf4n6bugclg6a",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "660b18e342b6320220066a24",
+    "expires": 1798106493.4344454
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:35:28Z",
+  "updated": "2026-12-24T09:02:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Run `python -m unittest discover tests/diwan` plus a timing probe that settles 10k requests then times 1000 admit() calls; also `grep -n \"JOIN runs ON runs.id=run\" src/diwan/__init__.py` should return one site.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Each admission and report recomputes period spend with the same correlated aggregate over requests JOIN runs. Under a project with many settled requests this is a full scan on every admit/remaining/report call, and the definition is duplicated in three sites so it can drift. Centralise the period-spend query in one helper and index requests(run) (or cache/maintain a running total per period in the pool row) so admission cost is O(1) rather than O(rows)."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Three sites duplicate period spend query: src/diwan/__init__.py Ledger.admit (SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?), Ledger.remaining, and report(). No index on requests.run in Ledger.create DDL. Same JOIN also in begin_request (family query) and settle path. All three callers scan requests table per call. Behavior-preserving refactor: one helper plus index or maintained aggregate. Existing tests tests/diwan/test_ledger_max_input_units.py only cover input units; no timing probe run yet, so O(1) claim remains unverified. Intent clear from evidence; no scope question.",
+      "step_runs": [
+        "8be8bfb7f4034fc6a04d9aad25b11e1d"
+      ],
+      "last_step_run": "eefe928fc53546a095a4b0c872d7b4af",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "acbc54b2ffb6b2bba1d7e63c7b59d3e1451851f318744c50db1b0b5ae597cfa1"

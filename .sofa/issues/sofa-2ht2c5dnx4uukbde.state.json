@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-2ht2c5dnx4uukbde",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5d6496eaddf5623a5bd6c563",
+    "expires": 1798106587.6122735
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:36:11Z",
+  "updated": "2026-12-24T09:04:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "`grep -n \"json.loads(\" src/diwan/__init__.py` plus `python -m unittest tests.diwan tests.sofa.test_ledger_wedge_sweep`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Pin documents are stored as JSON TEXT and re-parsed ad hoc at ~7 call sites inside methods that already hold a transaction. Each parse allocates a dict per row and each site re-implements the same field access (routes, allowance, classifier_slot, delivery_key), so hot loops such as reserved_with_pending/begin_request decode the same stored string repeatedly. Introduce one typed pin accessor (e.g. a small decode function or dataclass in the ledger) and reuse it instead of inline json.loads at each call site."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Observation confirmed. src/diwan/__init__.py has inline pin decoding at many sites: begin_request (json.loads(r[\"pin\"]) at lines ~468, ~472, ~487), settle (line ~532), defer_local_attempt (~399), retire_local_attempt (~410) and admit (~229), plus detail/route loads. Shared predicates classifier_pin (line 51) and project_flat_rate_pin (line 62) exist but decode stays per call site, so repeated parses in one method (begin_request parses r[\"pin\"] three times). No behavior change requested: same data, same validation, so refactoring. Proposed single accessor is internal design; route as assessed. Check not run: sensor `python -m unittest tests.diwan tests.sofa.test_ledger_wedge_sweep`; test_ledger_wedge_sweep module not located in tests/sofa listing, tests/diwan only has test_ledger_max_input_units.py, so sensor path may be stale.",
+      "step_runs": [
+        "2a087e390fbc467bbbe2dc7236bb60d2"
+      ],
+      "last_step_run": "6f936294452346049edd68c6060faf81",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "9ef8d81b79458528efea0126d2e3d67485ac62549473a30043eebcd9de247ff9"

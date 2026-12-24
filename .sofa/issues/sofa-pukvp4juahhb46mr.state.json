@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-pukvp4juahhb46mr",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "206cf1d4d45e138b2fdb50a0",
+    "expires": 1798106878.0243237
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T06:37:49Z",
+  "updated": "2026-12-24T09:10:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "9ed696f104b8d811ba33e07fb6d0350a2f8bfb3b7edaf7b1fd8017edb60d5e27"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +64,15 @@
         "command": "tests/diwan/test_ledger_prior_runs.py; add a ledger test inserting malformed pin into runs and asserting Refused rather than ValueError.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Settle fetches a run's pin from the DB and json.loads it directly, so malformed or corrupt pin text propagates ValueError instead of a controlled refusal. It also uses PIN data to decide rates without validating limits."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Settle (src/diwan/__init__.py:532) does json.loads(runs.pin) with no guard; malformed pin text raises ValueError after UPDATE requests commits, so run stays reserved. Same unguarded parse in begin_request (line 468, 472), admit (line 229), defer_local_attempt (367), retire_local_attempt (410). retire_local_attempt already has defensive pattern around lines 399-401 (try json.loads except -> stored={}), so guard exists elsewhere; settle lacks it. Also pin.get(\"recovery_event\") at 533 uses field without validation; pin routes used for rate checks at 53, 67, 487. Test files: tests/diwan/test_ledger_prior_runs.py does not exist; only tests/diwan/test_ledger_max_input_units.py exists and tests Refused on over-budget settle. No test covers malformed pin. src/sofa/implement.py:1269 and gateway.py:648 call settle; occurrences of except Refused in callers (runner.py, implement) do not catch ValueError, so raw ValueError propagates. Reporter claims 7 sites; verified sites in src/diwan/__init__.py: 229, 367, 399, 410, 468, 472, 487, 532. Disposition assessed: clear contract of bounded refusal vs raw exception, missing test is work to add. Retrospective: fit small, read two files, no missing; cheaper yes. Handover: done inspected diwan __init__; next add accessor and wrap settle decode into Refused, test inserting malformed pin.",
+      "step_runs": [
+        "50097afc1e204b28a5a9ab2426e7dfe7"
+      ],
+      "last_step_run": "3c279c4b33e542edb3484496fe21ddc6",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d89659ebc9d479c6e45d561121fd47a232adfd49a14f9a0fec4357dc12c82d54"
