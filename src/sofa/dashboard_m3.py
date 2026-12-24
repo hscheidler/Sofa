@@ -520,7 +520,7 @@ def _runtime_alarm_rows(ledger: Mapping[str, Any], health: Mapping[str, Any],
             continue
         seen.add(key)
         if str(name) == "interrupted_or_failed":
-            raw_items = check.get("items") if isinstance(check.get("items"), Sequence) else []
+            raw_items: Any = check.get("items") if isinstance(check.get("items"), Sequence) else []
             items = [item for item in raw_items if isinstance(item, Mapping)]
             if not items:
                 items = [{"id": str(i), "title": str(i), "reason": ""}
