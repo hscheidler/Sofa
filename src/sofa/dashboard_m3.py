@@ -520,8 +520,9 @@ def _runtime_alarm_rows(ledger: Mapping[str, Any], health: Mapping[str, Any],
             continue
         seen.add(key)
         if str(name) == "interrupted_or_failed":
-            raw_items = check.get("items") if isinstance(check.get("items"), Sequence) else []
-            items = [item for item in raw_items if isinstance(item, Mapping)]
+            raw_items = check.get("items")
+            items = ([item for item in raw_items if isinstance(item, Mapping)]
+                     if isinstance(raw_items, Sequence) and not isinstance(raw_items, (str, bytes)) else [])
             if not items:
                 items = [{"id": str(i), "title": str(i), "reason": ""}
                          for i in (check.get("issues") or []) if i]
@@ -728,6 +729,16 @@ def build_extras(
                   "counts": {name: counts.get(name, 0) for name in
                              ("critical", "major", "minor", "trivial")}}
     settings = _collect_settings(repo, project, ledger_path, logs)
+    try:
+        from .project_config import load_workflow
+        from .profile import declared_profile_name, load_profile
+        from .triggers import scheduled_task_rows
+        if repo is not None:
+            _cfg, template, _shared = load_workflow(repo)
+            profile, _versions = load_profile(name=declared_profile_name(template))
+            settings["scheduled_tasks"] = scheduled_task_rows(profile, issues)
+    except Exception:
+        settings.setdefault("scheduled_tasks", [])
     settings["budgets"] = {"pool": pool, "provider": budget, "forecast": forecast}
     settings["providers"] = providers
     return {
