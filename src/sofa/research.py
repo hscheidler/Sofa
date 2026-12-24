@@ -449,6 +449,10 @@ def check_sandbox():
     its 5 s wall clock, and a nonzero returncode from the probe command (missing
     prlimit, sed/awk/git, /dev/null or unprivileged namespaces) each raise
     Refused here.
+
+    Only the leading sandbox binary is spawned by Python, so a missing prlimit,
+    sed/awk/git, /dev/null or unprivileged namespaces arrives through the
+    nonzero-returncode branch, not the OSError branch.
     """
     probe = [*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
              "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
