@@ -18,7 +18,7 @@ REGISTRY = (
     / "config" / "models" / "models.yaml"
 )
 DEEPSEEK_ID = "deepseek/deepseek-v4.1-flash-1214"
-STRATA_ID = "subquadratic/subq-savant-1.5"
+STRATA_ID = "deepseek/deepseek-v4.1-flash-1214"
 ERROR_NEEDLE = "config/models/models.yaml"
 
 

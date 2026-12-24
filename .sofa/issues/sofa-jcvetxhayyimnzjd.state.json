@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "sofa-jcvetxhayyimnzjd",
+  "rev": 10,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T09:30:46Z",
+  "closed": {
+    "at": "2026-12-24T08:39:40Z",
+    "reason": "Duplicate of sofa-etoynknchh6tjkwc: Candidate sofa-etoynknchh6tjkwc same root and component.\nBoth cite src/diwan/__init__.py Ledger.active_event / Ledger.admit / report.\nBoth name recovery_ops, deliveries, check_attempts.\nSource grep: Ledger.create creates pool/runs/requests/corrections/events.\nSource grep: report() probes sqlite_master for 'deliveries' and 'recovery_ops'.\nSource grep: admit and settle run UPDATE recovery_ops SET progress.\nOne fix resolves both: declare ledger interfaces.\nOther candidates rejected.\nsofa-u3ziftrgz7lfqumt: also foreign schema, but scope is mutation guard only.\nsofa-nexezlhdk75wqi7f: closed, runner-only raw SQL.\nsofa-vn254d6dqlqomxbb: test-pinning focus.\nsofa-f3c7koydm3r7bfvm: documentation only."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a8e64e115dbea605202666eca1043256cd6b5a44817e7794e1b20ab2d16a13ce"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "raw-sql-crosses-ledger-boundary"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "raw-sql-crosses-ledger-boundary",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Cross-component SQL duplicates the ledger's schema and state vocabulary; the ledger also reads schema it does not own.",
+        "expected": "One owner per table with a narrow public method; consumers (report, decisions, delivery, runner) call ledger APIs instead of SQL, and tables owned by recovery/delivery either move into the ledger's schema or are reached through a declared collaborator.",
+        "evidence": "`report()` probes `sqlite_master` for 'deliveries', 'holds', 'recovery_ops' and joins `check_attempts` and `sqlite_master`-gated tables; `active_event` and `admit` read/update `recovery_ops` (never created by `Ledger.create`). Elsewhere `sofa/decisions.py:adopt_pending` runs `SELECT id,output FROM runs WHERE item=? AND trace=? AND state='done'`, `sofa/delivery.py` runs `SELECT paused FROM pool`, `sofa/runner.py:_prior_model_session` runs its own `SELECT id,pin,error_class FROM runs ...` (the very query `PRIOR_RUNS_QUERY` already centralises in diwan), and `sofa/report.py:_ledger` re-implements the ledger column contract.",
+        "sensor": "grep for `FROM runs` / `FROM requests` / `FROM pool` outside src/diwan; tests/diwan/test_ledger_prior_runs.py already pins the prior-runs seam \u2014 extend that pattern to the other call sites.",
+        "suggested_change": "Give the ledger a public method for each consumer task (pool pause state, run lookup by item/step, accepted deliveries, recovery progress) and migrate the listed modules to it; drop `report()`'s knowledge of tables it does not own or route it through those methods.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "src/sofa/report.py",
+          "src/sofa/delivery.py",
+          "src/sofa/decisions.py",
+          "src/sofa/runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "expected": "One owner per table with a narrow public method; consumers (report, decisions, delivery, runner) call ledger APIs instead of SQL, and tables owned by recovery/delivery either move into the ledger's schema or are reached through a declared collaborator.",
+        "observed": "Cross-component SQL duplicates the ledger's schema and state vocabulary; the ledger also reads schema it does not own.",
+        "command": "grep for `FROM runs` / `FROM requests` / `FROM pool` outside src/diwan; tests/diwan/test_ledger_prior_runs.py already pins the prior-runs seam \u2014 extend that pattern to the other call sites.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The ledger's correctness depends on tables it never creates (`recovery_ops`, `deliveries`, `check_attempts`), and several sibling modules (report, decisions, delivery, runner, controller, improvements, backup) execute raw SQL against `runs`/`requests`/`pool`. Consumers therefore cannot rely on a stable API and a schema change ripples across components; the report entry point in particular reconstructs other subsystems' projections."
+      },
+      "disposition": "assessed",
+      "evidence": "Source at f80fa52 confirms the premise.\nsrc/diwan/__init__.py `Ledger.create` creates pool/runs/requests/corrections/events.\nsrc/diwan/__init__.py `Ledger.__init__` adds holds.\nsrc/sofa/recovery.py `Recovery.__init__` creates recovery_ops/recovery_edits/check_attempts.\nsrc/sofa/delivery.py creates deliveries.\nLedger code reads foreign schema anyway.\nsrc/diwan/__init__.py `Ledger.active_event` and `admit`/retry path execute SQL on recovery_ops, gated by `sqlite_master`.\nsrc/diwan/__init__.py `report()` queries deliveries, holds, recovery_ops, check_attempts, plus joins on runs/requests.\nRaw SQL outside diwan is broad, not only the four named modules.\n`src/sofa/decisions.py:adopt_pending` queries runs.\n`src/sofa/delivery.py` queries pool and deliveries.\n`src/sofa/runner.py:_prior_model_session` queries runs directly.\n`src/sofa/report.py:_ledger` re-implements runs/requests column contract.\nAdditional call sites: src/sofa/controller.py, src/sofa/experiment.py, src/sofa/recovery.py, src/sofa/improvements.py, src/sofa/backup.py, src/sofa/project_gc.py, src/sofa/project_planner.py.\nNo `PRIOR_RUNS_QUERY` symbol or tests/diwan/test_ledger_prior_runs.py exists at this revision; tests/diwan has only test_ledger_max_input_units.py.\nThe item's cited prior-runs seam test is stale or absent.\nRelated tests exist: tests/sofa/test_report_ledger_column_contract.py, test_report_ledger_shape.py, test_report_tableless_ledger.py, test_report_foreign_ledger_gate.py, test_report_ledger_shape_surface.py.\nBehavior-preserving structure goal; no behavioral defect claimed.\nNo operator-owned scope question.\nNo measurement check needed: grep evidence already establishes the SQL boundary.\nScope is larger than the listed paths, but still a self-contained refactoring.\nNo standalone new behavior requested.",
+      "step_runs": [
+        "c33f136a57584bd8afc4d026d0ee526b",
+        "c981195e554b46549ae0e8f0a18e31bb"
+      ],
+      "last_step_run": "546070a1520242569ab6360c91334da9",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-etoynknchh6tjkwc same root and component.\nBoth cite src/diwan/__init__.py Ledger.active_event / Ledger.admit / report.\nBoth name recovery_ops, deliveries, check_attempts.\nSource grep: Ledger.create creates pool/runs/requests/corrections/events.\nSource grep: report() probes sqlite_master for 'deliveries' and 'recovery_ops'.\nSource grep: admit and settle run UPDATE recovery_ops SET progress.\nOne fix resolves both: declare ledger interfaces.\nOther candidates rejected.\nsofa-u3ziftrgz7lfqumt: also foreign schema, but scope is mutation guard only.\nsofa-nexezlhdk75wqi7f: closed, runner-only raw SQL.\nsofa-vn254d6dqlqomxbb: test-pinning focus.\nsofa-f3c7koydm3r7bfvm: documentation only.",
+        "compared": [
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-etoynknchh6tjkwc",
+          "sofa-f3c7koydm3r7bfvm",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-om6mouzokbz74par",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-vn254d6dqlqomxbb",
+          "sofa-ynpsxabtg2kjkdj4"
+        ]
+      },
+      "duplicate_of": "sofa-u3ziftrgz7lfqumt"
+    }
+  },
+  "master_sha256": "fe6b176808a1359db3c20212d46eb6f8b22d01d86e1b181c5f992a6b26bbd77f"
+}

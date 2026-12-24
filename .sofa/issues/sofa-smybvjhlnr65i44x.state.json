@@ -1,19 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-smybvjhlnr65i44x",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "f7364434251e334cfada92f7",
-    "expires": 1798087178.2298138
-  },
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:q-internal-defects",
+    "sofa:next-reproduce"
   ],
-  "updated": "2026-12-24T03:39:38Z",
+  "updated": "2026-12-24T04:51:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -33,8 +32,69 @@
         "question": "guard_repair_stalled | protect-tests | the added guard test failed the checks: unit-tests: error: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.workergitguardtests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | attributeerror: 'nonetype' object has no attribute '_forbid_force_push' | error: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.spawnfailurerefusal.test_file_not_found_e",
         "reason": "the added guard test failed the checks: unit-tests: ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | AttributeError: 'NoneType' object has no attribute '_forbid_force_push' | ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_e",
         "resume": "protect-tests"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Process-review item asks to fix a repeated referee loop, not decide task sofa-55680c43020c501544c7089178260c5f. Code inspection at /source HEAD 1decb763f659c4e83b56e3ed24baf72a71f76d9f: src/sofa/implement.py repar_guard (method repair_guard) hashes next, reason[:1500] and state {head, protection_head, guards, guard_proofs}; a repeated hash calls open_guard_gate -> human-gate, while a changed hash logs implement.guard_repair and returns protect-tests. Because impl['head'] is part of state, a protect-tests commit changes the signature even when the same guard failure repeats, so the seen-set does not stop that loop. src/sofa/implement.py advance (check-build branch) routes failures from protection-owned test modules to repair_guard via protection_test_modules/owned checks. Reported error `'NoneType' object has no attribute '_forbid_force_push'` is not reproducible from HEAD: grep finds no `_forbid_force_push` under src/tests, and Worker.git (src/sofa/implement.py class Worker, def git) has no self.* access. tests/sofa/test_worker_git_guard.py calls Worker.git(None, '/repo', ...) and tests/sofa/test_worker_git_spawn_failure.py also call Worker.git(None, ...), so any self.* access in Worker.git fails on None. The item worktree/branch apparently carried different implement.py code; /source history is incomplete (`fatal: unable to read 93a41e9daef5b460487d4185d20767d7b86cf4d8`), and no task branch ref is present, so the exact failing tree cannot be inspected. Existing cover: tests/sofa/test_reliability_redesign.py test_changed_failure_state_continues_guard_repair_without_fixed_budget calls repair_guard directly.",
+      "step_runs": [
+        "1e4169c0d48a4c4180a9b81c9d0f2205",
+        "79043e84401e491c81eadcb595f7c65f"
+      ],
+      "last_step_run": "c74c5254214241468de755641067cdf5",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "reproduce",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same root problem. Item: `guard_repair_stalled` at protect-tests, repair_guard repeated-state detection did not stop loop. Candidates: sofa-l6mrhnkwfhoankcy, sofa-z2yptk6qzfs5q7nx, sofa-drbeltk6zafgkxxv, sofa-ar6wnms5pqeybvmh are Process review items for correction_limit | implement, different component path (dashboard types), different root cause; unrelated to guard repair. sofa-zx72oqbvfux2oeii and sofa-2awi3azbu6icjui4 concern guard-test registration/permitted-file edits, adjacent but not same loop signature bug. sofa-q5eq5yiezxlnvsik is a C2 criterion-string issue discovered from original task, not the repeated referee loop. Repo at HEAD 1decb763f659c4e83b56e3ed24baf72a71f76d9f: src/sofa/implement.py repair_guard builds signature from next, reason, and state {head, protection_head, guards, guard_proofs}; a protect-tests commit changes head, so same guard failure yields new signature. Existing test tests/sofa/test_reliability_redesign.py test_guard_state_progress_with_same_failure_message_continues_until_state_repeats only varies guards, not head. _forbid_force_push absent from src/tests; Worker.git at src/sofa/implement.py def git(self,cwd,*args) has no self.* access; test_worker_git_guard and test_worker_git_spawn_failure call Worker.git(None,...), so failing tree differed from HEAD. No other open item covers guard repair stall on repeated guard failure with changing head.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-2awi3azbu6icjui4",
+          "sofa-2bziu5u3clcajqkx",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3myw6zsxzpgq56zp",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-9dcf500104da06fd47bd7e3b3942d55f",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-ar6wnms5pqeybvmh",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-d7649f3e7c4738e0a2f761e44a133b47",
+          "sofa-drbeltk6zafgkxxv",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-f4ua4pbnn6gcv5a5",
+          "sofa-f966d386ad3c4d17e894dff8f2377e90",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b",
+          "sofa-fe9c663a9aa2c3c63ff05ac24704464a",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-gyozcl3i2ljwehzl",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-iv3hglajp7mxylfj",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-l6mrhnkwfhoankcy",
+          "sofa-onq6um3q7lzyr7zu",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-q5eq5yiezxlnvsik",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-z2yptk6qzfs5q7nx",
+          "sofa-z46om5mufww6tuns",
+          "sofa-zx72oqbvfux2oeii"
+        ]
       }
     }
   },
-  "master_sha256": "91fa5b7cd157210f5385eea18d493752f8dc437e5c4972816aaacbfab0cf0a0b"
+  "master_sha256": "91fa5b7cd157210f5385eea18d493752f8dc437e5c4972816aaacbfab0cf0a0b",
+  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1; no retry charged"
 }
