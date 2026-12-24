@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "sofa-csyy6ncqgnxrc5ry",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:08:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "ac1b4ec51147622b2fd8d2461380b18309ec75514c60e75e803c257c7c1f03a1"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py / test_report_ledger_column_contract.py / test_report_ledger_shape.py / test_report_ledger_shape_surface.py / tests/sofa/test_ledger_wedge_sweep.py",
+        "finding_key": "ledger-test-fixture-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py / test_report_ledger_column_contract.py / test_report_ledger_shape.py / test_report_ledger_shape_surface.py / tests/sofa/test_ledger_wedge_sweep.py",
+        "finding_key": "ledger-test-fixture-duplication",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Each test module restates the ledger's table layout and store stub; violations of the real ledger schema go undetected and a schema change forces edits across many independent test files.",
+        "expected": "A single shared test helper (e.g. tests/ledger_fixtures.py or a diwan test support module) that builds ledger files via the real Ledger.create plus explicit degradation scenarios, and one shared store stub; tests that need to mutate pin JSON go through a public ledger accessor.",
+        "evidence": "Smells recorded: 'test-code duplication' \u2014 runs/requests DDL and create-connect-commit-close dance re-implemented in four modules (inline `CREATE TABLE runs (id TEXT, item TEXT, step TEXT, state TEXT, timestamp TEXT, error TEXT, error_class TEXT)` in test_report_foreign_ledger_gate.py, RUNS_DDL/RUNS_COLUMNS + `_ledger_file` in test_report_ledger_column_contract.py, `_seed(path, statements)` with the same CREATE TABLE pair in test_report_ledger_shape.py, a fourth inline DDL in test_report_ledger_shape_surface.py:setUp); near-identical `_Store` stubs in test_report_foreign_ledger_gate.py and test_report_ledger_shape_surface.py plus three `_FakeStore` copies; 'test-code duplication' \u2014 identical local `class RefusingStore` in two WedgeSweepTests cases; 'mystery guest' \u2014 test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep reaches `with self.ledger.transaction() as db:` and directly updates the `runs.pin` column via SQL.",
+        "sensor": "Grep for duplicate `CREATE TABLE runs`/`CREATE TABLE requests` and `class _Store`/`_FakeStore`/`RefusingStore` definitions under tests/; run the affected report and ledger suites after consolidation.",
+        "suggested_change": "Add a shared fixture module providing `make_ledger(path, runs=..., requests=..., tables=...)`, `runs_only_ledger(path)`, `corrupt_ledger(path)`, a `StubStore`, and a `write_pin(ledger, run, **fields)` helper implemented over the ledger API; replace the duplicated DDL and stub classes with it.",
+        "affected_paths": [
+          "tests/sofa/test_report_foreign_ledger_gate.py",
+          "tests/sofa/test_report_ledger_column_contract.py",
+          "tests/sofa/test_report_ledger_shape.py",
+          "tests/sofa/test_report_ledger_shape_surface.py",
+          "tests/sofa/test_ledger_wedge_sweep.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py / test_report_ledger_column_contract.py / test_report_ledger_shape.py / test_report_ledger_shape_surface.py / tests/sofa/test_ledger_wedge_sweep.py",
+        "expected": "A single shared test helper (e.g. tests/ledger_fixtures.py or a diwan test support module) that builds ledger files via the real Ledger.create plus explicit degradation scenarios, and one shared store stub; tests that need to mutate pin JSON go through a public ledger accessor.",
+        "observed": "Each test module restates the ledger's table layout and store stub; violations of the real ledger schema go undetected and a schema change forces edits across many independent test files.",
+        "command": "Grep for duplicate `CREATE TABLE runs`/`CREATE TABLE requests` and `class _Store`/`_FakeStore`/`RefusingStore` definitions under tests/; run the affected report and ledger suites after consolidation.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Seven ledger test modules hand-roll runs/requests DDL, stub stores and pin JSON instead of using a shared helper, and several tests reach into the ledger's private schema. This duplicates the schema contract in tests, so a ledger column or pin change requires editing many test files and the tests pin wrong schemas (e.g. runs with an `issue` column that the ledger never creates)."
+      }
+    }
+  },
+  "master_sha256": "a16eb9c70625e3dc2334369ed25bf32e86b99f41241475c94de609d573588a5e"
+}

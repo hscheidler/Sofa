@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-utnf2fiymhevoejz",
-  "rev": 1,
+  "rev": 5,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "484f3fd17ecd64de99618d74",
+    "expires": 1798093472.7956252
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:q-internal-defects",
+    "sofa:next-reproduce"
   ],
-  "updated": "2026-12-24T05:18:41Z",
+  "updated": "2026-12-24T05:25:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -29,6 +35,48 @@
         "question": "correction_limit | implement | correction limit 2 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : _raw_oserror (tests.sofa.test_implement_stamp_degrade.refusedcallersstilldegrade.test_no_caller_widens_the_git_refusal_catch_to_raw_oserror) | assertionerror: lists differ: ['except (refused,",
         "reason": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : _raw_oserror (tests.sofa.test_implement_stamp_degrade.RefusedCallersStillDegrade.test_no_caller_widens_the_git_refusal_catch_to_raw_oserror) | AssertionError: Lists differ: ['except (Refused,",
         "resume": "implement"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "The item is a process review for sofa-706c976fc432e6beebdcf47deaf5bfed, not a request to decide the original memory-note task. Reporter metadata records a repeated correction_limit question at cursor implement after two check-build failures: tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green asserted 1 != 0, and tests.sofa.test_implement_stamp_degrade.RefusedCallersStillDegrade.test_no_caller_widens_the_git_refusal_catch_to_raw_oserror failed on a widened except tuple. My inspection at revision b6baff74 confirms the contract and the violation. tests/sofa/test_implement_stamp_degrade.py:42 scans src/sofa/implement.py outside Worker.git and rejects any except line naming OSError or SubprocessError; tests/sofa/test_implement_git_catch_pin.py pins the only allowed caller-catch forms in PINNED and deliberately excludes explicit OSError tuples. src/sofa/implement.py still contains three offending catches in Worker.escalate_process_review: line 2767 'except (Refused, OSError, ValueError, KeyError, TypeError):', line 2785 'except (Refused, OSError, ValueError):', and line 2797 'except (Refused, OSError, ValueError, KeyError, TypeError):'. git blame and git show 24e45c44 ('Integrate main before check-build and harden process review intake') show that commit replaced 'except Exception' with those explicit OSError tuples while also adding integrate_main_before_checks, which check-build now calls before run_checks. That makes the task's check-build run inherit main's red refusal-catch pins. I reproduced the failure directly with 'PYTHONPATH=src python -m unittest tests.sofa.test_implement_git_catch_pin tests.sofa.test_implement_stamp_degrade': 4 tests ran, 2 failed, one failure listing ['(Refused, OSError, ValueError)', '(Refused, OSError, ValueError, KeyError, TypeError)'] from test_implement_git_catch_pin and the other listing the three except lines from test_implement_stamp_degrade. The full-suite sensor failure is consistent with those two red tests because tests/sofa/test_closed_at_full_suite_sensor.py runs the unfiltered discover command and asserts returncode 0; the reported failure text also names _raw_oserror. Remaining uncertainty: I did not run the entire nested full-suite command, and the checkout has no remote task branch ref, so I did not inspect origin/sofa-* history directly. This is a defect in the process artifact and its code, not an enhancement, refactoring, ktlo, or non-actionable other item; assessed is justified because the offending code, introducing commit, pin contract, and test reproduction are all available.",
+      "step_runs": [
+        "586a6bd47ecd4775b6b5aca6b607b375",
+        "76841b8e357f42b880c5d1d27adb108a"
+      ],
+      "last_step_run": "e355039431b54733a21f59938d383dc2",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "reproduce",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates sharing wording are other loop reviews, distinct root problem. sofa-jl45g76wbupnqunp = lost module docstring in src/sofa/dashboard.py; sofa-xjssd6gh3xjlmjks/sofa-rn4boxxosgvdwoxd/kwef3aasvmybxcl4 = sqlite3.connect mode=ro and git catch pins; sofa-4xsxjtudtk3whko2 = KeyError 'executions'; sofa-rtuncgrwpkrjloov/ar6wnms5pqeybvmh = types errors; sofa-smybvjhlnr65i44x = guard test attrerror. None isolates SAME defect. This item: sofa-706c976fc432e6beebdcf47deaf5bfed, implement cursor, widened caller catches in src/sofa/implement.py. Verified in /source: tests/sofa/test_implement_stamp_degrade.py RefusedCallersStillDegrade.test_no_caller_widens_the_git_refusal_catch_to_raw_oserror scans callers outside Worker.git and asserts widened==[] at line 51-56; src/sofa/implement.py:1483 has sole allowed git-body catch; offending explicit catches grep hit lines 2767, 2785, 2797 in Worker.escalate_process_review. test_implement_git_catch_pin pins refusal-only forms (per prior assessment; full test run not repeated). No candidate names sofa-706c976f or same widened-catch defect",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-4wtrq7katbadttn2",
+          "sofa-4xsxjtudtk3whko2",
+          "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-ar6wnms5pqeybvmh",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-gyozcl3i2ljwehzl",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-jl45g76wbupnqunp",
+          "sofa-kwef3aasvmybxcl4",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-rn4boxxosgvdwoxd",
+          "sofa-rtuncgrwpkrjloov",
+          "sofa-smybvjhlnr65i44x",
+          "sofa-tgcuvxf64jryyjr2",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-xjssd6gh3xjlmjks"
+        ]
       }
     }
   },

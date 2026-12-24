@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-5y5iky57ub2oaym3",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:03:40Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b91579adbafd5bfef0ddbc28035cf55170fadf5d9044ff12075e6e0a153101ff"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report",
+        "finding_key": "ledger-period-spend-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report",
+        "finding_key": "ledger-period-spend-duplication",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The spend definition is duplicated three times; admission, reporting and remaining-headroom can diverge if one site is edited.",
+        "expected": "A single spend query helper consumed by admission, remaining and report, so the accounting rule has one definition.",
+        "evidence": "The same aggregate query `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears in admit, remaining and report(); `tests/diwan/test_ledger_set_budget.py` shows spend accounting is exercised through `requests.cost` sums in `set_budget` too.",
+        "sensor": "Add a test that inserts an interrupted request and asserts admit/remaining/report agree on the resulting spend; existing tests/diwan/test_ledger_set_budget.py and test_ledger_reported_cost.py cover the cost column semantics.",
+        "suggested_change": "Add `def _period_spend(db, period): return db.execute(\"SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?\", (period,)).fetchone()[0]` and replace the three inline copies.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_set_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.remaining / report",
+        "expected": "A single spend query helper consumed by admission, remaining and report, so the accounting rule has one definition.",
+        "observed": "The spend definition is duplicated three times; admission, reporting and remaining-headroom can diverge if one site is edited.",
+        "command": "Add a test that inserts an interrupted request and asserts admit/remaining/report agree on the resulting spend; existing tests/diwan/test_ledger_set_budget.py and test_ledger_reported_cost.py cover the cost column semantics.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` is written identically in `Ledger.admit` (hard-limit comparison), `Ledger.remaining` (headroom report) and `report()` (pool[\"spent\"]). All three must agree on what counts as period spend, but nothing enforces that: a change such as excluding interrupted requests has to be repeated at three sites that serve different callers. Extract a `_period_spend(db, period)` helper on the ledger and call it from all three."
+      }
+    }
+  },
+  "master_sha256": "377471ce69ec3de8ed280a04b81bc9046f1e9e5ded12911934e7c1e5a6be0e36"
+}

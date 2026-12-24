@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-5rhl7vy7ca3hapjs",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:08:26Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "119c3217da885ba18c6042108afbecb90a08de1a36301066897a1c29dc97544a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.retire_local_attempt",
+        "finding_key": "ledger-long-functions"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.retire_local_attempt",
+        "finding_key": "ledger-long-functions",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Admission and retirement are monolithic procedures with implicit intermediate state and deeply nested conditionals, so a defect in one rule (e.g. classifier-slot arbitration, pause reconciliation) can only be caught through the full method.",
+        "expected": "Each method is a short orchestration over named private steps (e.g. _validate_candidate, _check_pause_or_recovery, _budget_for, _insert_run; _reconcile_pending, _load_transcript_error, _unpause_if_idle) so rules can be reasoned about and unit-tested individually.",
+        "evidence": "Smells recorded: 'long function' on admit \u2014 'Single method handles hold checks, pause/recovery arbitration, active-run conflict checks, classifier-slot validation, token/iteration validation, hard/soft budget calculation, run insertion, recovery progress update, soft-limit event, and exhaustion pause'; 'excessive nesting' \u2014 'Control flow nests transaction -> hold/pause/recovery checks -> candidate loop -> classifier/active-run/budget conditionals -> insert/update within one method'; 'long function' on retire_local_attempt \u2014 'combines transcript discovery, two separate write transactions, pin/ownership/state validation, pending-request reconciliation, error cleaning/classification, run update, conditional pool unpause, and event emission' (six parameters besides self).",
+        "sensor": "Split admit/retire_local_attempt and re-run tests/diwan/test_ledger_max_input_units.py, tests/diwan/test_ledger_set_budget.py and tests/sofa/test_ledger_wedge_sweep.py; add focused unit tests per extracted step.",
+        "suggested_change": "Extract the validation, budget calculation, run insertion and pause/recovery arbitration out of admit into private helpers with explicit inputs/return values; split retire_local_attempt into transcript-error resolution, pending-request reconciliation and pause clearing helpers.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/sofa/test_ledger_wedge_sweep.py",
+          "tests/diwan/test_ledger_max_input_units.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit / Ledger.retire_local_attempt",
+        "expected": "Each method is a short orchestration over named private steps (e.g. _validate_candidate, _check_pause_or_recovery, _budget_for, _insert_run; _reconcile_pending, _load_transcript_error, _unpause_if_idle) so rules can be reasoned about and unit-tested individually.",
+        "observed": "Admission and retirement are monolithic procedures with implicit intermediate state and deeply nested conditionals, so a defect in one rule (e.g. classifier-slot arbitration, pause reconciliation) can only be caught through the full method.",
+        "command": "Split admit/retire_local_attempt and re-run tests/diwan/test_ledger_max_input_units.py, tests/diwan/test_ledger_set_budget.py and tests/sofa/test_ledger_wedge_sweep.py; add focused unit tests per extracted step.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Two methods carry many sequential policy decisions with deep nesting and local variables, making the admission and retirement contracts hard to follow and test in isolation; their long bodies are also where the scattered schema/state/policy literals pile up."
+      }
+    }
+  },
+  "master_sha256": "758faf6f465e180a3c574a648afa08ca1eb2870d19d7878a13e665d0cc2e1648"
+}

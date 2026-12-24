@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-gvpcezezyqikfpcn",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:04:43Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "76f4fc5cbb103aeb54b568e0bb4199627679fdf6e58797f7b15530903fefa9c6"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py:_Store; tests/sofa/test_report_ledger_shape_surface.py:_Store; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:_seed",
+        "finding_key": "report-test-fixture-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py:_Store; tests/sofa/test_report_ledger_shape_surface.py:_Store; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:_seed",
+        "finding_key": "report-test-fixture-duplication",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The runs-only ledger fixture and the stub store are copied into four test modules with slight variations (e.g. `list() -> []` vs `list(**kwargs) -> []`).",
+        "expected": "One shared test helper module providing the runs-only/well-formed ledger factory and a minimal stub Store, imported by the four report test modules.",
+        "evidence": "Four independent runs-table DDL definitions appear across the four files; `_Store` and `_FakeStore` stubs with `list()`/`ready()`/`health()` are declared in test_report_foreign_ledger_gate.py and test_report_ledger_shape_surface.py, and `_FakeStore` is re-declared verbatim inside two methods of the shape-surface file.",
+        "sensor": "Refactor then run `python -m unittest discover -s tests/sofa -p 'test_report_*.py'`; assert no duplicate CREATE TABLE runs DDL remains across those files.",
+        "suggested_change": "Create a shared tests/sofa/ledger_fixtures.py exposing `runs_only_ledger(tmpdir)`, `well_formed_ledger(tmpdir)` and a `StubStore` class (list/ready/health), then have the four report test modules import and reuse them.",
+        "affected_paths": [
+          "tests/sofa/test_report_foreign_ledger_gate.py",
+          "tests/sofa/test_report_ledger_shape_surface.py",
+          "tests/sofa/test_report_ledger_column_contract.py",
+          "tests/sofa/test_report_ledger_shape.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py:_Store; tests/sofa/test_report_ledger_shape_surface.py:_Store; tests/sofa/test_report_ledger_column_contract.py:_runs_only_ledger; tests/sofa/test_report_ledger_shape.py:_seed",
+        "expected": "One shared test helper module providing the runs-only/well-formed ledger factory and a minimal stub Store, imported by the four report test modules.",
+        "observed": "The runs-only ledger fixture and the stub store are copied into four test modules with slight variations (e.g. `list() -> []` vs `list(**kwargs) -> []`).",
+        "command": "Refactor then run `python -m unittest discover -s tests/sofa -p 'test_report_*.py'`; assert no duplicate CREATE TABLE runs DDL remains across those files.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The runs/requests DDL and the create-connect-commit-close fixture dance are re-implemented in four report test modules: `test_report_foreign_ledger_gate.py` inlines `CREATE TABLE runs (id,item,step,state,timestamp,error,error_class)`, `test_report_ledger_column_contract.py` defines RUNS_DDL/RUNS_COLUMNS plus `_ledger_file`/`_runs_only_ledger`, `test_report_ledger_shape.py` defines `_seed(path, statements)` with the same two CREATE TABLE statements, and `test_report_ledger_shape_surface.py` inlines a fourth runs-table DDL in setUp. Each stub `_Store` class is also near-identical across the modules and duplicated verbatim inside two methods. This quadruples maintenance of the fixture contract that the report reader depends on and lets one module's fixture drift from the others while all still claim to test the same ledger shape."
+      }
+    }
+  },
+  "master_sha256": "c7b45220bfee1d9c3b6942506f7afbcfa1edc64b9ecae4b5cd12a9c3db51845d"
+}

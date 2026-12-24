@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-rcl6jzyy6wylcohz",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:04:01Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "ec95227e01520ae281842ee5e2f362012c3db6dbe7ea1dab8a8742acd438b9f5"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "ledger-foreign-schema-writes"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "finding_key": "ledger-foreign-schema-writes",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The ledger writes/reads tables owned by other components; the write path (`admit`, `settle`) lacks the existence probe the read path uses.",
+        "expected": "Either the ledger owns and creates every table it writes, or cross-component writes go through a declared interface with a consistent existence guard so a ledger-only database never fails in admit/settle.",
+        "evidence": "`Ledger.create` builds only pool/runs/requests/corrections/events (plus CONCURRENCY_INDEXES). `active_event` and `report` gate on `sqlite_master` for `recovery_ops`, but `admit` and `settle` run `UPDATE recovery_ops SET progress=? WHERE id=?` without that gate; `report()` selects from `deliveries`, `holds`, `recovery_ops` and `check_attempts` after only probing for their presence.",
+        "sensor": "Run `Ledger.create(path, ...)` then `admit(...)`/`begin_request`/`settle` with a progress-bearing request (as tests/diwan/test_ledger_max_output_units.py does) on a schema lacking recovery_ops; assert no OperationalError.",
+        "suggested_change": "Centralize optional-table access (exists-probe + conditional UPDATE/SELECT) in one helper used by active_event/admit/settle/report, or inject the recovery_ops writer so the ledger does not hard-code another component's table.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_max_output_units.py",
+          "tests/sofa/test_report_foreign_ledger_gate.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.active_event / Ledger.admit / report",
+        "expected": "Either the ledger owns and creates every table it writes, or cross-component writes go through a declared interface with a consistent existence guard so a ledger-only database never fails in admit/settle.",
+        "observed": "The ledger writes/reads tables owned by other components; the write path (`admit`, `settle`) lacks the existence probe the read path uses.",
+        "command": "Run `Ledger.create(path, ...)` then `admit(...)`/`begin_request`/`settle` with a progress-bearing request (as tests/diwan/test_ledger_max_output_units.py does) on a schema lacking recovery_ops; assert no OperationalError.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`Ledger.active_event`, `Ledger.admit` and `report()` read or write tables that `Ledger.create` never creates: `recovery_ops` is only touched after a conditional `SELECT 1 FROM sqlite_master ... name='recovery_ops'` probe in `active_event` and `report`, yet `admit` and `settle` execute `UPDATE recovery_ops SET progress=? WHERE id=?` unconditionally; `report()` additionally probes for `deliveries`, `holds`, `recovery_ops` and joins `check_attempts` and `json_extract(pin,'$.delivery_key')`. The ledger's correctness therefore depends on another component's schema with no declared interface, so a request admitted on a ledger where recovery_ops is absent (e.g. a freshly `Ledger.create`d file, as in tests/diwan/*) risks an OperationalError from `admit`. Guard the optional-table writes behind the same existence check the reads use, or move those writes behind an explicit injected interface owned by the recovery component."
+      }
+    }
+  },
+  "master_sha256": "e273a4d9b35bc7ec209ae03546877e76d3e33ac97002da01196853067eb3b484"
+}

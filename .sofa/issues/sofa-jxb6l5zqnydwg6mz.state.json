@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-jxb6l5zqnydwg6mz",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:02:57Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "79364330bc7f4a1827602adaa653018ee4877f3f9e0b71e65349420395618181"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report",
+        "finding_key": "ledger-runs-column-contract-split"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report",
+        "finding_key": "ledger-runs-column-contract-split",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Column names, types and migration steps are repeated across create(), __init__() and report(); the report path re-derives the column set from SQLite metadata on every read.",
+        "expected": "One authoritative schema declaration (columns + types + migration additions) that schema creation, online migration and the report projection all consume, so a column change is a single-site edit.",
+        "evidence": "`create()` builds runs/requests DDL; `__init__` loops `for column, kind in ((\"error\",\"TEXT\"),(\"error_class\",\"TEXT\"),(\"progress\",\"INTEGER\"))` issuing ALTERs plus `DROP INDEX IF EXISTS slot`; `report()` computes `columns = {row[\"name\"] for row in db.execute(\"PRAGMA table_info(runs)\")}` and projects `detail += [name if name in columns else \"NULL AS \" + name for name in (\"error\",\"error_class\")]`. No shared constant lists the runs columns.",
+        "sensor": "Add a unit test that mutates the single column-list constant and asserts create()/migration/report projection stay consistent; existing tests/diwan/test_ledger_reported_cost.py::test_open_migrates_an_existing_requests_table and tests/sofa/test_report_ledger_column_contract.py cover the two ends.",
+        "suggested_change": "Introduce module constants (e.g. RUNS_COLUMNS mapping name->type and MIGRATION_COLUMNS) used by `Ledger.create`, the `__init__` ALTER loop and `report()`'s projection; delete the per-call PRAGMA re-derivation in favour of that declaration.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_reported_cost.py",
+          "tests/sofa/test_report_ledger_column_contract.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report",
+        "expected": "One authoritative schema declaration (columns + types + migration additions) that schema creation, online migration and the report projection all consume, so a column change is a single-site edit.",
+        "observed": "Column names, types and migration steps are repeated across create(), __init__() and report(); the report path re-derives the column set from SQLite metadata on every read.",
+        "command": "Add a unit test that mutates the single column-list constant and asserts create()/migration/report projection stay consistent; existing tests/diwan/test_ledger_reported_cost.py::test_open_migrates_an_existing_requests_table and tests/sofa/test_report_ledger_column_contract.py cover the two ends.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The `runs` table layout is encoded in three unrelated places in `src/diwan/__init__.py`: the `CREATE TABLE runs(...)` DDL in `Ledger.create`, the `ALTER TABLE ADD COLUMN` migration loop in `Ledger.__init__`, and the column-projection logic in `report()` that re-reads `PRAGMA table_info(runs)` and substitutes `NULL AS <name>` for missing columns. Adding or renaming a single runs column requires coordinated edits at all three sites, and a missed edit silently degrades report output rather than failing a test. `tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table` already proves the migration path exists, so the column knowledge has two owners by design. Consolidate the column list, its types, and the migration steps into a single module-level declaration that both `create()`/`__init__` and the reporting reader derive from; the report reader can then build its SELECT projection from that declaration instead of probing `PRAGMA table_info` per call."
+      }
+    }
+  },
+  "master_sha256": "3636862862a3f852e258f1e4419d6ba0fc642a2b4f1d03bebbf0e5e8e207b224"
+}

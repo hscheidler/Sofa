@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-vbyuhflcam4mjma5",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-24T06:04:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "bb1830fede10db75e1a2ce2e0d93066a37eaf92b50033de9faf12a3452e723d5"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "ledger-admit-long-function"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "finding_key": "ledger-admit-long-function",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "One method owns all admission policy and persistence, making its branches hard to exercise individually and easy to regress when any one rule changes.",
+        "expected": "Admission is a short orchestrator calling named validation/budget/persistence helpers, each unit-testable, with the transaction scoped to persistence.",
+        "evidence": "A single method handles hold checks, pause/recovery arbitration, active-run conflict checks, classifier-slot validation, token/iteration validation, hard/soft budget calculation, run insertion, recovery progress update, soft-limit event, and exhaustion pause, with control flow nesting transaction -> checks -> candidate loop -> conditionals -> insert/update.",
+        "sensor": "Coverage report over Ledger.admit showing branch coverage of the nested conditionals; add unit tests for the extracted validation/budget helpers directly instead of only through admit.",
+        "suggested_change": "Split admit into private helpers: `_validate_candidate`, `_compute_budget`, `_insert_run`, `_apply_recovery_progress`, `_emit_soft_limit`; have admit thread a single transaction through them.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/test_ledger_max_input_units.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.admit",
+        "expected": "Admission is a short orchestrator calling named validation/budget/persistence helpers, each unit-testable, with the transaction scoped to persistence.",
+        "observed": "One method owns all admission policy and persistence, making its branches hard to exercise individually and easy to regress when any one rule changes.",
+        "command": "Coverage report over Ledger.admit showing branch coverage of the nested conditionals; add unit tests for the extracted validation/budget helpers directly instead of only through admit.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`Ledger.admit` is one long, deeply nested method that performs hold checks, pause/recovery arbitration, active-run conflict checks, classifier-slot validation, token/iteration validation, hard/soft budget calculation, run insertion, recovery-progress update, soft-limit event emission and exhaustion pause, nested inside a single transaction. Because all of it lives in one body, the individual invariants (e.g. reservation bound, budget ceiling, classifier slot uniqueness) cannot be tested or reasoned about in isolation, and tests/diwan/test_ledger_max_input_units.py has to drive the whole path to reach the bound. Extract small helpers (`_validate_candidate`, `_budget_for`, `_insert_run`, `_note_soft_limit`) with the transaction opened only around the persistence step."
+      }
+    }
+  },
+  "master_sha256": "a2ef70916c1daa0b438c0831da73989863c32b5a2dfb45106fa6072c27bf0971"
+}
