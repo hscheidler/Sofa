@@ -156,6 +156,20 @@ class ControlSurface:
         from . import gateway_optimizer
         return gateway_optimizer.set_optimizer(self.repo, optimizer)
 
+    def run_scheduled_task(self, name: Any, actor: str = "operator") -> dict[str, Any]:
+        """Queue one configured scheduled task immediately without touching its schedule state."""
+        import subprocess
+        from .profile import declared_profile_name, load_profile
+        from .project_config import load_workflow
+        from .triggers import run_scheduled_task_now
+        task_name = self._operator_text(name, "scheduled task")
+        _cfg, template, _shared = load_workflow(self.repo)
+        profile, _versions = load_profile(name=declared_profile_name(template))
+        revision = subprocess.check_output(
+            ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
+        with self._store() as store:
+            return run_scheduled_task_now(store, self.repo, profile, revision, task_name)
+
     def create_issue(self, title: Any, description: Any, actor: str = "operator") -> dict[str, Any]:
         """File one trusted internal issue for intake through the CLI's filing entry point."""
         issue_title = self._operator_text(title, "title").strip()

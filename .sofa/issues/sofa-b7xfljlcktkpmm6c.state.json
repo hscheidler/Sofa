@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "id": "sofa-b7xfljlcktkpmm6c",
+  "rev": 13,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T09:15:56Z",
+  "closed": {
+    "at": "2026-12-24T06:52:21Z",
+    "reason": "Duplicate of sofa-mamxbnk5wd3nwpqj: Candidate sofa-mamxbnk5wd3nwpqj same root problem, same files. Both cite tests/sofa/test_report_corrupt_ledger.py:41 and :49 exact SQLite text `assertEqual(str(raised.exception), \"file is not a database\")` plus hand-crafted CORRUPT_BYTES fixture; candidate title names the same refactoring (type-based contract assertions). Item adds shape-surface rendered-string cluster, which is additional scope on the same corrupt/error contract test file. One fix (relax message equality to type + non-empty message, fixture build-independent) resolves both. Greatest overlap: corrupt message pinning is identical; candidate lacks the shape-surface part."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "0989899894d5033440d3a309239b89903675d70a96e6d7e7e2b72a2e3c0b75f9"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests and tests/sofa/test_report_ledger_shape_surface.py",
+        "finding_key": "ledger-corrupt-contract-tests"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests and tests/sofa/test_report_ledger_shape_surface.py",
+        "finding_key": "ledger-corrupt-contract-tests",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Tests pin message text and rendered strings that belong to SQLite and the renderer, not to the ledger reader's contract, and several cases assert the same cluster with no discriminating check.",
+        "expected": "Tests assert exception type/semantics (sqlite3.DatabaseError raised, bytes unchanged, structured fields empty) and the dashboard's structured `ledger_error`, with rendering format covered by at most one case.",
+        "evidence": "Smells recorded: 'sensitive equality' \u2014 `self.assertEqual(str(raised.exception), \"file is not a database\")` asserted in both test_ledger_raises_on_corrupt_bytes and test_recent_runs_raises_on_corrupt_bytes; 'flaky test' \u2014 CORRUPT_BYTES is a hand-crafted header `b\"SQLite format 3\\x00\" + b\"\\xff\" * 84` relying on parser/build behaviour; 'sensitive equality' \u2014 assertions on rendered fragments \"spend: 0.0\" / \"ledger unreadable\" rather than structured ledger fields; 'duplicate assertion' \u2014 the same `spend==0.0, failed==0, retries==0` + marker absence cluster repeated across three cases; 'eager test' in test_c6/test_c7 combining two behaviours.",
+        "sensor": "Replace `assertEqual(str(exc), ...)` with `assertIsInstance(exc, sqlite3.DatabaseError)` plus a non-empty-message check, and re-run tests/sofa/test_report_corrupt_ledger.py and test_report_ledger_shape_surface.py on the target SQLite build.",
+        "suggested_change": "Relax exact-message equality to type + non-empty-message assertions, keep the byte-unchanged check, and collapse the repeated zero-figure cluster into one structured-field assertion with a single render-format case.",
+        "affected_paths": [
+          "tests/sofa/test_report_corrupt_ledger.py",
+          "tests/sofa/test_report_ledger_shape_surface.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests and tests/sofa/test_report_ledger_shape_surface.py",
+        "expected": "Tests assert exception type/semantics (sqlite3.DatabaseError raised, bytes unchanged, structured fields empty) and the dashboard's structured `ledger_error`, with rendering format covered by at most one case.",
+        "observed": "Tests pin message text and rendered strings that belong to SQLite and the renderer, not to the ledger reader's contract, and several cases assert the same cluster with no discriminating check.",
+        "command": "Replace `assertEqual(str(exc), ...)` with `assertIsInstance(exc, sqlite3.DatabaseError)` plus a non-empty-message check, and re-run tests/sofa/test_report_corrupt_ledger.py and test_report_ledger_shape_surface.py on the target SQLite build.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Corrupt-ledger tests assert the exact SQLite message and hand-crafted corrupt bytes, and rendered-output fragments, which couples the ledger's read-only error contract to a specific SQLite build and report format. Refactoring the reader or upgrading SQLite would break tests for reasons unrelated to the contract."
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/test_report_corrupt_ledger.py CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes and test_recent_runs_raises_on_corrupt_bytes assert exact SQLite text: `self.assertEqual(str(raised.exception), \"file is not a database\")`; CORRUPT_BYTES = b\"SQLite format 3\\x00\" + b\"\\xff\" * 84 is hand-crafted. tests/sofa/test_report_ledger_shape_surface.py asserts rendered strings: `self.assertIn(\"spend: 0.0\", rendered)` (test_c7_dashboard_build_runs_only_ledger_renders_zero_figures_no_unreadable_marker, test_c7_error_mapping_missing_table_degrades_not_marks) and `self.assertNotIn(\"ledger unreadable\", ...)` across many cases; zero-figure cluster `spend==0.0, failed==0, retries==0` repeats in test_c7_*, test_c7_error_mapping_missing_table_degrades_not_marks; test_c6 mixes report.build and dashboard.build under mock.patch. Source confirms these are renderer/SQLite details, not reader contract: src/sofa/report.py _ledger/recent_runs go through _read_only (`sqlite3.connect(...?mode=ro, uri=True)`) and raise sqlite3.DatabaseError; src/sofa/dashboard.py _ledger_data converts exceptions to `{\"error\": str(exc) or type(exc).__name__}` (str(exc) verbatim) and render prints `f\"ledger unreadable: {ledger_error}\"` or `f\"spend: {ledger.get('spend', 0.0)}\"` (line ~360). Structured keys `ledger_error`, `ledger[\"spend\"]`, `ledger[\"failed\"]` already exist and are asserted. File docstring says tests were added by protect-tests as protected set, but docs/design/requirements.md line 210 permits updating protected tests with a declared scope_expansion; that is process handling, not a human scope choice. Behavior-preserving test cleanup: refactoring.",
+      "step_runs": [
+        "4209f23b536b48d9829202fb5bc1c245",
+        "fb61b387a05b4d7c8902665f971de383"
+      ],
+      "last_step_run": "c1ef47f5bcfa4560b53d91a44660e179",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-mamxbnk5wd3nwpqj same root problem, same files. Both cite tests/sofa/test_report_corrupt_ledger.py:41 and :49 exact SQLite text `assertEqual(str(raised.exception), \"file is not a database\")` plus hand-crafted CORRUPT_BYTES fixture; candidate title names the same refactoring (type-based contract assertions). Item adds shape-surface rendered-string cluster, which is additional scope on the same corrupt/error contract test file. One fix (relax message equality to type + non-empty message, fixture build-independent) resolves both. Greatest overlap: corrupt message pinning is identical; candidate lacks the shape-surface part.",
+        "compared": [
+          "sofa-2aqdcpq42babpk3s",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-7joybumrrjkvdkor",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-aganeuzzvn2altue",
+          "sofa-csyy6ncqgnxrc5ry",
+          "sofa-d72jcbgfdbwgpjhh",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-jahcrdimdgs4rw5k",
+          "sofa-jktxc5lglfhqiv4g",
+          "sofa-k2kj757xpo76tmme",
+          "sofa-knolgbk4sir6gkew",
+          "sofa-mamxbnk5wd3nwpqj",
+          "sofa-nwbugltlkdqhfcnm",
+          "sofa-om6mouzokbz74par",
+          "sofa-ook3rydx3kxtfjdd",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-pkqbd34nlvqoij2d",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-yjahexhmv5otnzd4",
+          "sofa-ynpsxabtg2kjkdj4",
+          "sofa-yqk67vgpnz34owrc",
+          "sofa-zqjmf4n6bugclg6a"
+        ]
+      },
+      "duplicate_of": "sofa-ook3rydx3kxtfjdd"
+    }
+  },
+  "master_sha256": "92869afba73c1488f5a43ccb16d5b68572e24a608a6a424ef557473378ae1c38"
+}

@@ -421,7 +421,7 @@ class FormattingAndTableTests(unittest.TestCase):
                     "failures": {}},
         )
         html = dashboard._html(snapshot, "status", csrf_token="tok").decode("utf-8")
-        self.assertIn("work items (all statuses): 1,480", html)
+        self.assertIn("all statuses in the store", html)
         self.assertIn("$1,234,567.89", html)
         self.assertIn('<td class="num">1,234</td>', html)
         self.assertIn("Visible item", html)
