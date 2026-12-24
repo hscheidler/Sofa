@@ -655,10 +655,36 @@ class Worker:
             self.ledger.published(run)
 
     # --- git and checks ------------------------------------------------------------------
+    @staticmethod
+    def _forbid_force_push(args):
+        """Refuse every destructive or broad push shape, not only literal force flags."""
+        forbid_destructive_git(args)
+
     def git(self, cwd, *args):
         need(args, "git: no subcommand given")
-        p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
-                            "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+        # The force-push guard is a staticmethod and reads no instance state, so it is reached through the
+        # class: a call that exercises git's argv/refusal logic without a fully built Worker (self None)
+        # then gets the refusal it asked for instead of an AttributeError naming the wrong defect.
+        # Deliberate: the spawn below passes no timeout. A missing git is normalized to Refused by the except
+        # clause, while a hung git blocks here instead of raising TimeoutExpired past the Refused-only callers.
+        Worker._forbid_force_push(args)
+        from contextlib import nullcontext
+        from .git_guard import worktree_admin_lock
+        guard = worktree_admin_lock(self.repo) if str(args[0]) == "worktree" else nullcontext()
+        try:
+            with guard:
+                p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                    "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+        except (OSError, subprocess.SubprocessError) as exc:
+            # A spawn failure (no git binary, exhausted process table) is the same class of environment fault as
+            # a nonzero exit, and every caller catches only Refused; normalize it here so a raw OSError cannot
+            # escape past a handler that expects the refusal.
+            raise Refused("git %s failed: %s: %s" % (args[0], type(exc).__name__, exc)) from exc
+        except ValueError as exc:
+            # A spawn-layer ValueError (subprocess refuses an argv element carrying a NUL byte before git runs)
+            # is the same environment fault as a nonzero exit, and every caller catches only Refused: normalize
+            # it here too, naming args[0] and the ValueError text, so a raw ValueError cannot escape.
+            raise Refused("git %s failed: %s" % (args[0], exc)) from exc
         if p.returncode:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
