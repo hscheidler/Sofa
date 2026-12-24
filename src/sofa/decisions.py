@@ -19,6 +19,25 @@ from .planning import (criteria, cursor_labels, derived, edges, need, persist, p
 FIRST_STEPS = frozenset({"worktree", "separate-defects"})
 
 
+def _deadline(d):
+    """Parse a stored decision deadline, refusing an offset-less or unparseable stamp by name.
+
+    ``datetime.fromisoformat`` accepts a stamp that carries no UTC offset, and comparing that naive value with
+    the aware clock raises a bare TypeError out of the overdue check, so the refusal names the gate and the
+    stored value instead. No naive-to-UTC coercion: a coerced stamp would hide the corrupt record, and a
+    caller cannot act on a bare TypeError.
+    """
+    stamp = d.get("deadline")
+    try:
+        parsed = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        raise Refused("decision gate " + str(d.get("id")) + " deadline is not a timestamp: "
+                      + str(stamp)) from None
+    need(parsed.tzinfo is not None and parsed.utcoffset() is not None,
+         "decision gate " + str(d.get("id")) + " deadline is not a timezone-aware timestamp: " + str(stamp))
+    return parsed
+
+
 class _LockDepth(threading.local):
     """Per-thread count of held decision locks, so a nested take re-enters instead of blocking on its own flock."""
 
@@ -276,7 +295,7 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
              "missing native manual gate")
         if d["state"] == "waiting":
             need(gate["status"] == "open", "native gate closed outside the decision protocol; reconcile")
-            overdue = now >= datetime.fromisoformat(d["deadline"])
+            overdue = now >= _deadline(d)
             if overdue:
                 action, actor, answer = "expired", "sofa-deadline", "Decision deadline elapsed"
             else:
@@ -445,10 +464,10 @@ def _decidable(d):
         return None
     state = d.get("state")
     if state == "waiting":
-        # ``isinstance`` alone accepts a deadline that cannot be parsed or that carries no zone. The sweep's
-        # ``now`` is timezone-aware, so ``now >= datetime.fromisoformat(...)`` would raise out of the whole
-        # tick and abandon every other waiter. An unreadable deadline is damage like any other, so it takes
-        # the same repair path as a missing one.
+        # An unreadable or offset-less deadline is damage like any other, so it takes the same repair path as a
+        # missing one: the sweep returns None for this waiter, repairs it where it can and goes on instead of
+        # aborting every other waiter. ``decide`` still refuses the offset-less stamp by name through
+        # ``_deadline``, so the operator sees the corrupt record when they try to answer it.
         try:
             deadline = datetime.fromisoformat(d["deadline"])
         except (KeyError, TypeError, ValueError):

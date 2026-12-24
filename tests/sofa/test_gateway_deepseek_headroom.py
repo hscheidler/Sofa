@@ -3,7 +3,7 @@
 The original sensor looked the entry up by a name the catalog never carried, so it
 failed on the lookup ("deepseek-v4.1-flash-1017 entry not found") before it reached
 any price. The lookup here uses the catalog's real `model_name` (the historical
-`deepseek/deepseek-v4.1-flash-1017` alias), and the assertion pins the rule the
+`deepseek/deepseek-v4.1-flash-1214` alias), and the assertion pins the rule the
 operator-confirmed change applied:
 
 - the route dispatches to DeepSeek V4.1 Flash 1214 on OpenRouter;
@@ -18,7 +18,7 @@ from decimal import Decimal
 
 from sofa.gateway_admin import installed_catalog
 
-MODEL = "deepseek/deepseek-v4.1-flash-1017"
+MODEL = "deepseek/deepseek-v4.1-flash-1214"
 PER_MILLION = Decimal(1000000)
 
 

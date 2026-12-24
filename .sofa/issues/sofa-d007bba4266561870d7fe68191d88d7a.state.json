@@ -1,24 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d007bba4266561870d7fe68191d88d7a",
-  "rev": 260,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "2591dc1f30758164e696dd87",
-    "expires": 1798028303.8030245
-  },
+  "rev": 262,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-d007bba4266561870d7fe68191d88d7a",
     "sofa:deferred:validate-and-merge.adversarial-review:15",
-    "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-merge",
-    "sofa:q-pull-request"
+    "sofa:deferred:implement.protect-tests:2"
   ],
-  "updated": "2026-12-23T11:18:23Z",
-  "closed": null,
+  "updated": "2026-12-23T11:21:41Z",
+  "closed": {
+    "at": "2026-12-23T11:21:41Z",
+    "reason": "Merged pull request #442: Bound the post-kill drain in checks._subprocess"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -128,14 +125,13 @@
         "config/process/process.sofa.yaml:338-342",
         "tests/sofa/test_mypy_config_guard.py"
       ],
-      "next_step": "merge",
+      "next_step": "closed-successful",
       "released_by": "2cb8282cff7c4c949fa3b325d3a5b1e6",
       "approval_required": false,
       "impl": {
         "base": "114ef3a3928279e38379076bd1cf07f6de273d97",
         "branch": "sofa/task-sofa-d007bba4266561870d7fe68191d88d7a",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a",
-        "head": "265cbd56c985f15d25fa38277d8c6e4852d7c26b",
+        "head": "c651035513cb6e55c20b64dd3febc105f2d18b96",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -2505,46 +2501,6 @@
         },
         "review_pending_key": "64473a3a09d02494b16e1316e217ec64f06c77642b5b8e957aea9591455ebc12",
         "review_posted_key": "64473a3a09d02494b16e1316e217ec64f06c77642b5b8e957aea9591455ebc12",
-        "polish": {
-          "drain-output-and-marker-unpinned": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_check_post_kill_drain.py:PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124 and src/sofa/checks.py:_read_bounded / DRAIN_ABANDONED",
-            "scenario": "A regression in _read_bounded that discards bytes read after the first communicate() timeout, or that omits DRAIN_ABANDONED when the drain hits DRAIN_GRACE, would not fail the supplied tests. The sensor's escapee writes 'escapee-alive' immediately and then only sleeps; that token can be consumed by the first communicate() and returned through _buffered(), so the assertion is satisfied without proving the post-timeout read path. No supplied assertion checks DRAIN_ABANDONED.",
-            "expected": "The test evidence should deterministically prove both that data written after the timeout but within DRAIN_GRACE is read by _read_bounded and that the abandonment marker is reported when the pipe stays open through the grace.",
-            "observed": "The only new real-process test asserts 'escapee-alive' after the timeout, but has no writer emitting after the timeout and no assertion on DRAIN_ABANDONED; the docstring guard only checks the constant and source text.",
-            "evidence": "tests/sofa/test_check_post_kill_drain.py SENSOR writes once before sleeping; its assertion is `self.assertIn(\"escapee-alive\", record[\"output\"], shown)`. src/sofa/checks.py defines `DRAIN_ABANDONED = \"\\ntimed out; the process group did not drain within %ss\" % DRAIN_GRACE` and appends it only when `_read_bounded` does not observe EOF. Supplied guard proofs target timing, exit 124, the execute seam and docstring text, not DRAIN_ABANDONED or a post-timeout chunk read.",
-            "impact": "degraded",
-            "likelihood": "once",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add deterministic assertions in tests/sofa/test_check_post_kill_drain.py: have a surviving writer emit a distinct token after the timeout but within DRAIN_GRACE and assert it appears in record['output']; separately, when a writer keeps the pipe open through the grace, assert DRAIN_ABANDONED (or its message) is present.",
-            "cause": "drain-output-and-marker-unpinned",
-            "signature": "20aeaa5020b65ef4001913a44977f8fee8bf9e27ca6d2ff399e7f7235dd3069d"
-          },
-          "timeout-output-double-counted": {
-            "attribution": "introduced",
-            "location": "src/sofa/checks.py:_buffered and _absorb, called from _subprocess's TimeoutExpired handler",
-            "scenario": "A checked command writes output before reaching the timeout on POSIX. subprocess.Popen.communicate(timeout=timeout) raises TimeoutExpired whose .output already contains the bytes read so far. _subprocess then calls _buffered(p), which reads the same chunks from p._fileobj2output, and _absorb prepends that text to _partial(exc).",
-            "expected": "The timeout record reports each pre-timeout output byte once, followed by any post-kill drained output and the DRAIN_ABANDONED marker when the drain deadline is reached.",
-            "observed": "The pre-timeout output prefix is duplicated in the re-raised TimeoutExpired.output and therefore in the exit-124 record. _buffered also decodes each raw chunk separately, so a multibyte UTF-8 sequence split across chunks can become replacement characters.",
-            "evidence": "Head code in _buffered iterates p._fileobj2output and _absorb executes `exc.output, exc.stderr = _partial(exc) + text, None`. CPython's POSIX Popen._communicate populates TimeoutExpired with the accumulated output; subprocess.run only reattaches output on Windows because POSIX already populated the exception. The new c1 test only asserts `assertIn('escapee-alive', record['output'])`, so duplication is not detected.",
-            "impact": "Timed-out check diagnostics are misleadingly duplicated and can consume the output cap before the post-kill drained tail is shown; the timeout decision, exit 124 and pass/fail state remain correct.",
-            "likelihood": "always",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer (bounded polish pass)",
-            "fix": "Do not prepend _buffered(p) when _partial(exc) already carries the POSIX pre-timeout output; use the buffered copy only as a fallback when exc.output is empty. If _buffered remains, join bytes per stream before decoding. Add an exact-output assertion covering a pre-timeout write plus drained text and the marker, while preserving the protected timing and exit-124 assertions.",
-            "cause": "timeout-output-double-counted",
-            "signature": "924cfb28797edf323814fa870dd6b1c78282b8ef5b8df33cf32a01892eddb222"
-          }
-        },
         "review_findings_to_address": {
           "drain-output-and-marker-unpinned": {
             "attribution": "introduced",
@@ -2592,6 +2548,41 @@
         "review_responses": {
           "20aeaa5020b65ef4001913a44977f8fee8bf9e27ca6d2ff399e7f7235dd3069d": "Head already pins post-timeout drain chunk and marker: LATE_SENSOR plus exact output assertion in tests/sofa/test_check_post_kill_drain.py test_pre_timeout_output_is_reported_once_with_post_timeout_drain_and_marker, and DrainReadBoundTests.test_read_bounded_appends_the_abandonment_marker_when_the_pipe_stays_open; no further edit needed.",
           "924cfb28797edf323814fa870dd6b1c78282b8ef5b8df33cf32a01892eddb222": "Head already uses _partial(exc) or buffered (no doubling), _buffered joins bytes per stream before decode, pinned by tests/sofa/test_check_drain_contract_guard.py test_pre_timeout_output_and_drained_tail_are_reported_once and exact-output test; no further edit needed."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2807,
+                "passed": 2807
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       },
       "remediation": {

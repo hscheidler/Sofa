@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
-  "rev": 6,
+  "rev": 19,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:18Z",
+  "updated": "2026-12-24T00:57:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,26 +22,26 @@
       "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
       "work_class": "operations",
       "assessment": {
-        "basis": ": prove_guard returns dict(criterion, case, path, proof, detail), no head. : carry stores head+digest but the final proof records do not. Item says staleness only discoverable by text-matching after the fact.",
+        "basis": "Confirmed by probe: prove_guard records at src/sofa/implement.py:897-940 carry only criterion/case/path/proof/detail; prove_guards writes impl['guard_proof_carry'] with tree_head() at src/sofa/implement.py:893 but appends proof records without head (probe output: proof keys ['case','detail','proof'], has head False, carry head set). src/sofa/implement.py:1259 stores prove_guards output verbatim in impl['guard_proofs']; src/sofa/promote.py:147 passes impl.get('guard_proofs', []) unchanged into review context. Stale-old rejection path (src/sofa/implement.py:930-936) returns before any worktree and is pinned git-inert by tests/sofa/test_implement.py:226-257; stamping head only where prove_guards appends kept pass/weak/fail records keeps that path git-inert. Exact-equality assertions on guard_proofs at tests/sofa/test_implement.py:325, 347, 423 need head added; new fault-shaped tests required. promote.py needs no code change. Rejected alternative: stamp head inside prove_guard (would add git call to stale-old path and violate all-rejected git-inert requirement). Severity minor: missing diagnostic, no workflow blocked; impact indirect per operations diagnostic rule; likelihood regular because guard record drift is observed (runner evidence: C4 record old-string absent at head). Risk low: one source file, additive internal key, existing tests pin behavior and are extended; rollback is commit revert with readers using .get. Cost m: tests extended (existing equality expectations plus new head/stale tests) though source change is tiny. Priority normal: operations default, clear diagnostic value for review staleness check (sofa-0a0072 consumes proof heads), small effort and low risk, but narrow single-field improvement and no blocked primary workflow.",
         "change_risk": "low",
-        "cost_band": "s",
+        "cost_band": "m",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "regular",
-        "measurement": ": reconcile head carried in impl['guard_proof_carry'] with the final record",
+        "measurement": ": none (operations diagnostic; value is machine-readable provenance of proof records, not speedup)",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": ": revert record-shape addition; readers use .get so absent head is tolerated",
+        "rollback": ": revert the commit; proof records already stored keep the additive 'head' key and current readers use .get so absent head is tolerated; no migration or stored-data restore needed",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "A proof record can state the revision it was proved against, so staleness is machine-judgeable instead of text-matched later."
+        "value": "A guard proof record states the revision it was proved against, so stale proofs are machine-judgeable rather than text-matched later."
       },
       "pool": "chufu",
-      "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_implement.py (ProveGuardsTests)",
@@ -55,6 +56,125 @@
           "expected": "Every pass record names the head it was proved at; carried proofs keep their own head; no record is emitted without a head except the stale-old rejection (which names path and excerpt).",
           "id": "A2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_guard_case_pins_head_content.py section test_permitted_set_case_pins_head_content",
+          "check": "Run tests/sofa/test_guard_case_pins_head_content.py::PermittedSetCasePinsHeadContent::test_permitted_set_case_pins_head_content; file absent at 76444f8 and absent from git history",
+          "expected": "Sensor green when case body contains needles 'declared touchpoints' and 'new-test allowance'; currently absent, so check fails now and is added by this task",
+          "id": "c59e5b30-R1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py apply_model_step protect-tests branch, after impl[\"guards\"] = dedupe_guards(guards)",
+          "check": "Unit test in tests/sofa/test_implement.py: guard without `pins` passed through apply_model_step protect-tests; assert returned step and last_correction",
+          "expected": "Corrected to protect-tests, message names guard case and missing pins",
+          "id": "c59e5b30-C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py apply_model_step protect-tests branch plus tests/sofa/test_implement.py",
+          "check": "Unit test: guard pins full sentence but case source asserts bare word 'permitted' only",
+          "expected": "Refused: case source does not assert pinned content; message names pin and case",
+          "id": "c59e5b30-C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py pin_problems helper / delivery.py protect-tests validation block",
+          "check": "Unit test: guard pin absent from target artifact head text (temp tree file)",
+          "expected": "Refused naming pin and artifact path; pin present passes",
+          "id": "c59e5b30-C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py pin_problems helper",
+          "check": "Unit test: pins=['permitted'] single bare word; pins=[] empty",
+          "expected": "Refused: pin too weak (needs whitespace and length >= 12); empty list refused",
+          "id": "c59e5b30-C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py DELIVERY_CONTRACTS['protect-tests']",
+          "check": "Unit test: DELIVERY_CONTRACTS['protect-tests'] guard field list via unittest key read",
+          "expected": "Field list includes 'pins' and prose states each pin must appear in case source and target head text",
+          "id": "c59e5b30-C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py plus src/sofa/implement.py apply_model_step protect-tests branch",
+          "check": "Unit test: guard pins match case source and target head text; pins deferred when target artifact absent at head; pass through protect-tests",
+          "expected": "Returns 'implement'; no refusal; deferred pin re-checked at prove_guard entry",
+          "id": "c59e5b30-C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py prove_guard and mutation_hint; tests/sofa/test_implement.py",
+          "check": "Unit test tree has head line wrapped across two lines; guard declares same text on one line; call prove_guard",
+          "expected": "Detail reports normalized match and prints actual head span; no silent skip",
+          "id": "c59e5b30-B1-56d8c0",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py prove_guard; tests/sofa/test_implement.py",
+          "check": "Unit test head line and declared old differ in wording",
+          "expected": "Detail names declared old and nearest head line, proof 'fail'",
+          "id": "c59e5b30-B2-56d8c0",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py prove_guards stale branch; tests/sofa/test_implement.py",
+          "check": "Unit test builds guard with case in pending_guard_cases and mutation.old absent from head, calls prove_guards",
+          "expected": "Returned records include one record for that criterion with proof 'stale' and detail naming both declared old and matched head text",
+          "id": "c59e5b30-A1-493d4e",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/promote.py merge gate guard_proofs; tests/sofa/test_promote.py",
+          "check": "Merge-gate unit test supplies guard_proofs with one criterion represented only by a stale record",
+          "expected": "Gate refuses with message naming the criterion lacking an executed proof",
+          "id": "c59e5b30-A2-493d4e",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py prove_guards drop point; tests/sofa/test_implement.py",
+          "check": "Unit test: fake prove_guard returns proof='fail', detail 'the declared mutation did not apply: ...'; case in pending_guard_cases; capture log via worker(log=...); call prove_guards",
+          "expected": "One log event implement.guard_proof_dropped carrying issue id, guard case and proof detail; case absent from returned proofs",
+          "id": "c59e5b30-A1-f083d232",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py prove_guards; tests/sofa/test_implement.py",
+          "check": "Same test asserts metadata after prove_guards; a proof='pass' guard",
+          "expected": "m['impl']['guard_proof_dropped'] holds one entry with case and detail; pass guard adds none",
+          "id": "c59e5b30-A2-f083d232",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py unresolved_pending predicate; tests/sofa/test_implement.py",
+          "check": "Unit test feeds unresolved_pending triple: proofs empty, dropped empty, pending={'test_x'}",
+          "expected": "Predicate returns orphan pending case; empty inputs return empty set",
+          "id": "c59e5b30-B1-cc4f5eff",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py prove_guards end assertion; tests/sofa/test_implement.py",
+          "check": "Unit test drives prove_guards with failing and passing pending guards, then feeds fault triple to assertion wrapper",
+          "expected": "Real path yields empty orphan set with one drop record plus one proof; fault triple raises Refused 'pending guard left prove_guards with neither proof nor drop record: test_x'",
+          "id": "c59e5b30-B2-cc4f5eff",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ full suite; docs/design/project-structure.md done-is-checkable section",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' plus configured check-build (ruff, mypy guards per docs/design/project-structure.md:127) on candidate tree",
+          "expected": "Exit 0, full unfiltered suite, zero failures, no new compiler, analyzer or sanitizer diagnostic; no absolute suite count",
+          "id": "c59e5b30-S1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard_design_needles_guard.py REQUIRED_NEEDLES, tests/sofa/test_dashboard_cli_guard_pins.py NEEDLES",
+          "check": "Review guard pins of existing protected cases tests/sofa/test_dashboard_design_needles_guard.py REQUIRED_NEEDLES and tests/sofa/test_dashboard_cli_guard_pins.py NEEDLES against bare-word rule",
+          "expected": "Grouped needles already multi-word; no bare word remains as sole pin; cite any offender as follow-up item not fixed here",
+          "id": "c59e5b30-S2",
+          "kind": "checklist"
         }
       ],
       "required_links": [
@@ -63,17 +183,387 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "dedupe",
+      "touchpoints": [
+        "src/sofa/delivery.py",
+        "src/sofa/implement.py",
+        "src/sofa/promote.py",
+        "tests/sofa/test_implement.py",
+        "tests/sofa/test_promote.py",
+        "tests/sofa/test_guard_case_pins_head_content.py",
+        "tests/sofa/test_dashboard.py"
+      ],
+      "next_step": "define-done",
       "released_by": "2d1d29cbbfa242d5a88ee1c1945f3733",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "19f8318a72c7c050a07fba2169229ad1efb4577b",
         "entry_sha256": "fa11e2d2fae413a492cc4576f4bbac6d83fb677af0b2ed3093356fff5540d303"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. Closest is sofa-0a007266b295f12fd42dbfce601540d6, but it consumes proof heads in review and adds stale detection at src/sofa/promote.py:137-150; this item instead adds `head` to pass/weak/fail records emitted by `prove_guards` src/sofa/implement.py:897-940 and keeps stale-old rejections git-inert at tests/sofa/test_implement.py:236-256. Other candidates concern skipped-guard records (sofa-493d4e602b5c5c1f7f8ba4c6cba240d8, sofa-1343b18a05285d15229b9c05f083d232, sofa-2f3c0ec08d478874db0d85bbcc4f5eff), preimage validation (sofa-56d8c0f564196991fd6d327232713bd0), or guard pin strength (sofa-0255da12876c80ad05666a3fc59e5b30). sear...",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-1343b18a05285d15229b9c05f083d232",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-56d8c0f564196991fd6d327232713bd0",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2"
+        ]
+      },
+      "step_runs": [
+        "8821841e58b742ea881cc2ecadc5ed6f",
+        "663babb31bc54a888d22087c6bf0cff2",
+        "bec61a54d38143228e16869bb0e04797"
+      ],
+      "last_step_run": "0b2163f0ee984835aed4fb9a73bd1de4",
+      "grouped_tasks": [
+        {
+          "id": "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "title": "Require guard cases to pin head content, reject bare-word needles",
+          "description": "Internal. Gap: guard case passed for any sentence containing 'permitted' (reproduction.observed). No rule checks the needle strength.\nMechanism: API contract assertion at protect-tests. Guard record gains `pins`: substrings of the target artifact the case asserts. Runner refuses when the case source lacks a pin or pin absent from target head text.\nLocation: src/sofa/delivery.py:28-34 protect-tests contract; src/sofa/implement.py:980-996 guard validation.\nCost: one source read per guard; string search only.\nNot verified: bare-word assertIn claim from reporter; not read this session.",
+          "parent": "sofa-rfllymf7vvyjsagt",
+          "touchpoints": [
+            "src/sofa/delivery.py",
+            "src/sofa/implement.py",
+            "src/sofa/promote.py",
+            "tests/sofa/test_implement.py",
+            "tests/sofa/test_promote.py",
+            "tests/sofa/test_guard_case_pins_head_content.py",
+            "tests/sofa/test_dashboard.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_guard_case_pins_head_content.py section test_permitted_set_case_pins_head_content",
+              "check": "Run tests/sofa/test_guard_case_pins_head_content.py::PermittedSetCasePinsHeadContent::test_permitted_set_case_pins_head_content; file absent at 76444f8 and absent from git history",
+              "expected": "Sensor green when case body contains needles 'declared touchpoints' and 'new-test allowance'; currently absent, so check fails now and is added by this task",
+              "id": "R1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py apply_model_step protect-tests branch, after impl[\"guards\"] = dedupe_guards(guards)",
+              "check": "Unit test in tests/sofa/test_implement.py: guard without `pins` passed through apply_model_step protect-tests; assert returned step and last_correction",
+              "expected": "Corrected to protect-tests, message names guard case and missing pins",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py apply_model_step protect-tests branch plus tests/sofa/test_implement.py",
+              "check": "Unit test: guard pins full sentence but case source asserts bare word 'permitted' only",
+              "expected": "Refused: case source does not assert pinned content; message names pin and case",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py pin_problems helper / delivery.py protect-tests validation block",
+              "check": "Unit test: guard pin absent from target artifact head text (temp tree file)",
+              "expected": "Refused naming pin and artifact path; pin present passes",
+              "id": "C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py pin_problems helper",
+              "check": "Unit test: pins=['permitted'] single bare word; pins=[] empty",
+              "expected": "Refused: pin too weak (needs whitespace and length >= 12); empty list refused",
+              "id": "C4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/delivery.py DELIVERY_CONTRACTS['protect-tests']",
+              "check": "Unit test: DELIVERY_CONTRACTS['protect-tests'] guard field list via unittest key read",
+              "expected": "Field list includes 'pins' and prose states each pin must appear in case source and target head text",
+              "id": "C5",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py plus src/sofa/implement.py apply_model_step protect-tests branch",
+              "check": "Unit test: guard pins match case source and target head text; pins deferred when target artifact absent at head; pass through protect-tests",
+              "expected": "Returns 'implement'; no refusal; deferred pin re-checked at prove_guard entry",
+              "id": "C6",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py prove_guard and mutation_hint; tests/sofa/test_implement.py",
+              "check": "Unit test tree has head line wrapped across two lines; guard declares same text on one line; call prove_guard",
+              "expected": "Detail reports normalized match and prints actual head span; no silent skip",
+              "id": "B1-56d8c0",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py prove_guard; tests/sofa/test_implement.py",
+              "check": "Unit test head line and declared old differ in wording",
+              "expected": "Detail names declared old and nearest head line, proof 'fail'",
+              "id": "B2-56d8c0",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py prove_guards stale branch; tests/sofa/test_implement.py",
+              "check": "Unit test builds guard with case in pending_guard_cases and mutation.old absent from head, calls prove_guards",
+              "expected": "Returned records include one record for that criterion with proof 'stale' and detail naming both declared old and matched head text",
+              "id": "A1-493d4e",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/promote.py merge gate guard_proofs; tests/sofa/test_promote.py",
+              "check": "Merge-gate unit test supplies guard_proofs with one criterion represented only by a stale record",
+              "expected": "Gate refuses with message naming the criterion lacking an executed proof",
+              "id": "A2-493d4e",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py prove_guards drop point; tests/sofa/test_implement.py",
+              "check": "Unit test: fake prove_guard returns proof='fail', detail 'the declared mutation did not apply: ...'; case in pending_guard_cases; capture log via worker(log=...); call prove_guards",
+              "expected": "One log event implement.guard_proof_dropped carrying issue id, guard case and proof detail; case absent from returned proofs",
+              "id": "A1-f083d232",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py prove_guards; tests/sofa/test_implement.py",
+              "check": "Same test asserts metadata after prove_guards; a proof='pass' guard",
+              "expected": "m['impl']['guard_proof_dropped'] holds one entry with case and detail; pass guard adds none",
+              "id": "A2-f083d232",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py unresolved_pending predicate; tests/sofa/test_implement.py",
+              "check": "Unit test feeds unresolved_pending triple: proofs empty, dropped empty, pending={'test_x'}",
+              "expected": "Predicate returns orphan pending case; empty inputs return empty set",
+              "id": "B1-cc4f5eff",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py prove_guards end assertion; tests/sofa/test_implement.py",
+              "check": "Unit test drives prove_guards with failing and passing pending guards, then feeds fault triple to assertion wrapper",
+              "expected": "Real path yields empty orphan set with one drop record plus one proof; fault triple raises Refused 'pending guard left prove_guards with neither proof nor drop record: test_x'",
+              "id": "B2-cc4f5eff",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ full suite; docs/design/project-structure.md done-is-checkable section",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' plus configured check-build (ruff, mypy guards per docs/design/project-structure.md:127) on candidate tree",
+              "expected": "Exit 0, full unfiltered suite, zero failures, no new compiler, analyzer or sanitizer diagnostic; no absolute suite count",
+              "id": "S1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_dashboard_design_needles_guard.py REQUIRED_NEEDLES, tests/sofa/test_dashboard_cli_guard_pins.py NEEDLES",
+              "check": "Review guard pins of existing protected cases tests/sofa/test_dashboard_design_needles_guard.py REQUIRED_NEEDLES and tests/sofa/test_dashboard_cli_guard_pins.py NEEDLES against bare-word rule",
+              "expected": "Grouped needles already multi-word; no bare word remains as sole pin; cite any offender as follow-up item not fixed here",
+              "id": "S2",
+              "kind": "checklist"
+            }
+          ],
+          "assessment": {
+            "basis": "delivery.py DELIVERY_CONTRACTS['protect-tests'] (line 29) lists guards fields {criterion,path,case,wrong_change,mutation,evidence}; no pins field. implement.py protect-tests branch (~986-997) checks only inventory registration and pending_guard; never assertion content. Runner reproduction.observed: case passes for any sentence containing 'permitted'; gap diagnostic_gaps[2] asks for pin rule. Confirmed in code: tests/sofa/test_implement.py:377 uses assertIn(\"outside the task's permitted files\", ...) \u2014 substring needle, same weak-needle class. Reporter's named case test_the_protect_tests_contract_states_the_permitted_set absent at /source HEAD (grep tests/sofa: no match), so reproduction sensor tests/sofa/test_guard_case_pins_head_content.py not re-runnable here. Priority: operations default normal; weak-needle escape already observed once in PR #80 review (not frequent), effort small, risk medium \u2192 normal, not high; not low because a shipped guard already escaped this check.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "Should a guard recorded before this change lacking pins be refused at protect or grandfathered? Item states refusal (C1), so no rating withheld.",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert commit: DELIVERY_CONTRACTS['protect-tests'] returns to field set without pins; implement.py guard validation stops refusing missing pin. No stored data, no persistent format, no external consumer. Residual: guards already recorded without pins stay as recorded.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Weak guard needle passes protect as sensor. New check shortens detection of dead sensor at declaration time, not at review.",
+            "measurement": "none"
+          },
+          "base": "76444f87fdbf55201e537cc39255987ac71b9195"
+        },
+        {
+          "id": "sofa-56d8c0f564196991fd6d327232713bd0",
+          "title": "Validate guard mutation preimage against head at proof entry with wording-tolerant match",
+          "description": "Internal. Gap: preimage exact match attempted only inside write; mismatch becomes 'did not apply' (src/sofa/implement.py:649) after pending-skip logic, so freshness is never checked before proof (reproduction.observed: C1 sentence reworded, C2 assignment wrapped).\nMechanism: earliest checkable point. Before scratch worktree, count declared old in head bytes; if 0, try whitespace-normalized (collapse runs of whitespace) comparison and report the matched head span. Detail must show declared old and actual head line, so protect-tests can re-declare.\nLocation: src/sofa/implement.py:632-650, helper near mutation_hint (:731).\nCost: one file read + two substring counts per guard (~4 per task); negligible, no b-tree hot path.\nRelation: sofa-fpmm45ibdfyivf4i asks skip adjudication on the run record; this asks preimage validation. sofa-6soail7ayfjkvuuh asks execute all proofs. Related, not duplicates.",
+          "parent": "sofa-rfllymf7vvyjsagt",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Unit test tree has head line wrapped across two lines; guard declares same text on one line; call prove_guard",
+              "expected": "Detail reports normalized match and prints actual head span; no silent skip",
+              "id": "B1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Unit test head line and declared old differ in wording",
+              "expected": "Detail names declared old and nearest head line, proof 'fail'",
+              "id": "B2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/delivery.py:23,33 contract: old matches exactly once\nsrc/sofa/implement.py:637-650 write then catch Refused; no count on head first\nsrc/sofa/implement.py:731-742 mutation_hint already reads head lines\nreproduction.observed: C1 reworded, C2 wrapped at head",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "['Revert commit: proof entry returns to write-then-catch', 'No persistent state changed']",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Indirect: re-declaration gets head text instead of 'did not apply'."
+          },
+          "base": "76444f87fdbf55201e537cc39255987ac71b9195"
+        },
+        {
+          "id": "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "title": "Record a skipped guard proof as a findable record and fail merge when a criterion has none",
+          "description": "Internal. Gap: skipped pending-guard proof dropped silently (src/sofa/implement.py:621-627 `continue`). No record reaches merge. Merge sees only C4/C5 proofs (reproduction.observed).\nMechanism: error detection + reporting. Record `dict(entry, proof=\"stale\", detail=...)` carrying declared old and head excerpt (reuse mutation_hint, src/sofa/implement.py:731-742). At merge, refuse when any criterion lacks a non-stale proof record.\nLocation: src/sofa/implement.py:621-627, src/sofa/promote.py:118 context, merge gate in src/sofa/promote.py.\nCost: one extra record per skipped guard; one criterion-set comparison at merge. No hot path.\nExisting coverage note: src/sofa/delivery.py:386 already requires one proof per criterion in the Chifu delivery path; the implement/promote path does not. Task scoped to implement/promote only, so this is not a duplicate of that check.\nNot verified: promote.py merge body (unread); merge-gate absence is static reasoning, not a run.",
+          "parent": "sofa-rfllymf7vvyjsagt",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Unit test builds guard with case in pending_guard_cases and mutation.old absent from head, calls prove_guards",
+              "expected": "Returned records include one record for that criterion with proof 'stale' and detail naming both declared old and matched head text",
+              "id": "A1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py",
+              "check": "Merge-gate unit test supplies guard_proofs with one criterion represented only by a stale record",
+              "expected": "Gate refuses with message naming the criterion lacking an executed proof",
+              "id": "A2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/implement.py:622-626 skips stale pending proof with bare continue\nsrc/sofa/implement.py:649 records 'declared mutation did not apply' only inside refused path\nsrc/sofa/promote.py:118 passes guard_proofs to review context\nsrc/sofa/delivery.py:386 requires proof per criterion (newer path only)\nreproduction.observed: guard_proofs holds C4/C5 only",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "['Revert commit: stale proof appended to guard_proofs again becomes omitted', 'No stored data changed; run history keeps records']",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Indirect: next stale guard visible at check-build/merge, not only in verify prose."
+          },
+          "base": "76444f87fdbf55201e537cc39255987ac71b9195"
+        },
+        {
+          "id": "sofa-1343b18a05285d15229b9c05f083d232",
+          "title": "Log every prove_guards residual drop with case and detail",
+          "description": "Emit a record when prove_guards drops a pending guard.\nLocation: src/sofa/implement.py:704-708 (stale predicate, `if stale: continue`); detail built at src/sofa/implement.py:731.\nMechanism: logging at the drop point, plus a metadata list, mirroring existing implement.guard_pending log at src/sofa/implement.py:1065.\nWhat it shows: which case left with no proof and why (apply failure detail).\nRuntime cost: one log call and one list append per dropped guard; self.log default is a no-op (src/sofa/implement.py:328).\nNote: at aecacf4 the drop is already pinned by tests/sofa/test_implement.py:179-206, but that test asserts silence; no product log fires.\nCoordinates with sofa-wplk5wfhevr746dg and sofa-zhhuqxckfvmi7vcd: those change behavior to route drops into a rejected channel; this item only makes the drop observable. Do not duplicate that routing here.",
+          "parent": "sofa-pfsqe7pdfghz6x7o",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Add tests/sofa/test_implement.py case: ProbeGuardsTests, fake prove_guard returns proof='fail', detail 'the declared mutation did not apply: ...', guard case listed in pending_guard_cases; capture log calls via worker(log=...); call prove_guards.",
+              "expected": "One log event named implement.guard_proof_dropped carrying issue id, guard case and the proof detail; case absent from returned proofs.",
+              "id": "A1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Same test asserts metadata record after prove_guards.",
+              "expected": "m['impl']['guard_proof_dropped'] holds one entry with case and detail for the dropped pending guard; a pending guard whose proof='pass' adds no entry.",
+              "id": "A2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Drop path src/sofa/implement.py:704-708; detail string src/sofa/implement.py:731. Existing test pins drop silently: tests/sofa/test_implement.py:179-206. Existing precedent log implement.guard_pending src/sofa/implement.py:1059-1065. Dedupe: sofa-wplk5wfhevr746dg and sofa-zhhuqxckfvmi7vcd ask for rejected-channel routing, different mechanism; no diagnostics task found for the drop. Reproduction record supplied the diff reading; no product output shows the drop.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "none",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the log call and metadata append; revert the added test case. No persistent format, no API change.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next silent guard-proof drop leaves a log line and metadata entry, so recurrence is diagnosable from system output."
+          },
+          "base": "aecacf4eecded404b87c211b834deaee9106a613"
+        },
+        {
+          "id": "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "title": "Assert every pending guard exits prove_guards with a proof or a drop record",
+          "description": "Add a contract assertion in prove_guards after the loop.\nLocation: src/sofa/implement.py:684-709, after the per-guard loop.\nMechanism: pure predicate unresolved_pending(proofs, dropped, pending) plus need(...) raising with the orphan case ids, in the style of need() elsewhere in the worker.\nWhat it shows: a pending case that left with neither a proof nor a recorded drop, naming the case.\nRuntime cost: one set comparison over guards and pending cases per implementation step, after all mutations already ran; deferred to end of prove_guards so it never masks a drop.\nDepends on task A only for the recorded-drop list; land together if cheaper.",
+          "parent": "sofa-pfsqe7pdfghz6x7o",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Unit test feeds unresolved_pending a constructed triple: proofs empty, dropped empty, pending={'test_x'}; assert returned set equals {'test_x'}.",
+              "expected": "Predicate returns the orphan pending case; empty inputs return empty set.",
+              "id": "B1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Drive prove_guards with a pending guard whose fake proof is 'fail'/'did not apply' and with a pending guard whose fake proof is 'pass'; then feed the fault triple to the assertion wrapper.",
+              "expected": "Real path yields empty orphan set with one drop record plus one proof; fault triple raises Refused with message 'pending guard left prove_guards with neither proof nor drop record: test_x'.",
+              "id": "B2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "prove_guards loop src/sofa/implement.py:684-709; pending set built src/sofa/implement.py:697; drop src/sofa/implement.py:704-708. No assertion exists there now (read of function). Reproduction record reports zero code-side output for the branch. Dedupe: sofa-myis5k7mnyjmsu2v, sofa-6soail7ayfjkvuuh, sofa-rfllymf7vvyjsagt cover guard freshness, runner execution, inventory; none asserts this exit invariant.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "none",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Remove predicate, assertion and its two tests; no caller-visible output change except the refusal on a previously silent path.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Makes the pending-guard exit invariant checkable, so a future silent drop fails loudly with the case id."
+          },
+          "base": "aecacf4eecded404b87c211b834deaee9106a613"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: prove_guards/prove_guard guard proof records in src/sofa/implement.py (prove_guard returns entry dict; prove_guards appends and carries via impl['guard_proofs']); both tasks depend on guard proof record shape. sofa-0255da adds a `pins` field to guard records and validates guard cases in implement.py/delivery.py; the current task adds `head` to pass/weak/fail proof records at prove_guards append and passes records unchanged through promote.py context. Both edit the same proof/guard record path and tests/sofa/test_implement.py, so one implementation can carry both fields without unrelated bundling.",
+        "members": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30"
+        ],
+        "run": "357a14e0b7df4c0eb6f165e2ed111cf6"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Fake prove_guard returns a pass proof; call prove_guards on a tree whose HEAD is a known sha; read the returned proof. -> proof[\"head\"] == the tree HEAD sha; a stale-old rejected proof still performs no git call (tests/sofa/test_implement.py:236-256 stays green).\nRun prove_guards twice at the same HEAD, then change the fake HEAD and run again. -> Every pass record names the head it was proved at; carried proofs keep their own head; no record is emitted without a head except the stale-old rejection (which names path and excerpt).",
-  "master_sha256": "66843b826983c2e8b471f878452ce0111e32762d8f2b0ba2293d7ff60e8a8be8"
+  "master_sha256": "7a271795ff5152e8fbc647eba1a5647159e7ae65905da206a4e5aedff68fceef"
 }

@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-d5jhce72uj6mh77t",
-  "rev": 3,
-  "status": "open",
+  "rev": 10,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "5bca996a5014fcff9e9372ad",
-    "expires": 1798024981.0607705
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:internal-intake.dedupe:1"
   ],
-  "updated": "2026-12-23T10:24:28Z",
-  "closed": null,
+  "updated": "2026-12-23T16:54:33Z",
+  "closed": {
+    "at": "2026-12-23T16:54:33Z",
+    "reason": "Other work class: Claimed missing validation is implemented in research helpers, not gateway. src/sofa/research.py INSPECT defines inspect_source args; inspect() checks name == 'inspect_source' (else Refused('unapproved classification tool')), json.loads arguments, exact key set {'command','then_answer'}, bool then_answer, string command 0<len<=8192, no NUL (else Refused('invalid inspect_source arguments')). src/sofa/gateway.py _completion only dispatches name; unknown names fall through to inspect(), which refuses them; Refused is returned as tool error (value={'error': str(exc)}, last=False), so no unvalidated execution. src/sofa/research.py inspect() runs argv from sandbox_command(source, tmp=scratch, python=research_python()) + prlimit under '/bin/sh -c' in bwrap with --unshare-all, --clearenv, --remount-ro /, bind of /source only; sandbox_command() binds /usr and toolchain read-only and refuses if bwrap missing. Tests cover boundaries: tests/sofa/test_research_refusal.py SiblingValidatorBoundaryGuard.test_inspect_source_keeps_its_own_refusal_message asserts extra field refused; tests/sofa/test_research.py covers sandbox_command/tmp/interpreter; tests/sofa/test_gateway_context.py tool_round passes 'echo sofa-guard-probe' and mocks research.inspect, not unsafe arbitrary execution. Remaining suggestion (command allowlist / reject shell metacharacters) contradicts documented contract in research.py INSPECT: 'The command runs as /bin/sh -c, so multiline and heredoc command strings are valid shell input', allowing arbitrary read-only shell commands. No repository change requested beyond security hardening already present; no standalone change or open decision."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -69,12 +67,33 @@
       "disposition": "context-only",
       "evidence": "Claimed missing validation is implemented in research helpers, not gateway. src/sofa/research.py INSPECT defines inspect_source args; inspect() checks name == 'inspect_source' (else Refused('unapproved classification tool')), json.loads arguments, exact key set {'command','then_answer'}, bool then_answer, string command 0<len<=8192, no NUL (else Refused('invalid inspect_source arguments')). src/sofa/gateway.py _completion only dispatches name; unknown names fall through to inspect(), which refuses them; Refused is returned as tool error (value={'error': str(exc)}, last=False), so no unvalidated execution. src/sofa/research.py inspect() runs argv from sandbox_command(source, tmp=scratch, python=research_python()) + prlimit under '/bin/sh -c' in bwrap with --unshare-all, --clearenv, --remount-ro /, bind of /source only; sandbox_command() binds /usr and toolchain read-only and refuses if bwrap missing. Tests cover boundaries: tests/sofa/test_research_refusal.py SiblingValidatorBoundaryGuard.test_inspect_source_keeps_its_own_refusal_message asserts extra field refused; tests/sofa/test_research.py covers sandbox_command/tmp/interpreter; tests/sofa/test_gateway_context.py tool_round passes 'echo sofa-guard-probe' and mocks research.inspect, not unsafe arbitrary execution. Remaining suggestion (command allowlist / reject shell metacharacters) contradicts documented contract in research.py INSPECT: 'The command runs as /bin/sh -c, so multiline and heredoc command strings are valid shell input', allowing arbitrary read-only shell commands. No repository change requested beyond security hardening already present; no standalone change or open decision.",
       "step_runs": [
-        "47a32d934dc54b4bb898ba21918e63c9"
+        "47a32d934dc54b4bb898ba21918e63c9",
+        "d14927e54cd547b6b425ac5436ca9805"
       ],
-      "last_step_run": "850f61843d1440b194523c64c4058718",
+      "last_step_run": "e61c748cb13b4cad9748ff41784c85e1",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "research_carry": "- `sed -n '1,180p' src/sofa/research.py && printf '\\n--- gateway dispatch ---\\n' && grep -n \"inspect\\|Refused\\|tool_calls\\|_completion\" src/sofa/gateway.py | head -80` -> \"\"\"Offline source inspection for project classification. The shell never runs in the operator's checkout.\"\"\" import json import os import re import shutil import subprocess import tempfile import time from contextlib import contextmanager from pathlib import Path from diwan import Refused CLASSIFIERS = {\"separate-defects\", \"classify\", \"classify-indirect\"} # One definition of the search_issues refu\n- `search_issues` -> \n- `search_issues` -> \n- `sed -n '25,140p' src/sofa/research.py; printf '\\n--- inspect fn ---\\n'; grep -n \"^def inspect\\|^def sandbox_command\\|Refused(\" src/sofa/research.py; printf '\\n--- gateway ---\\n'; sed -n '630,675p' src/sofa/gateway.py` -> \"design\", \"bisect-blame\", \"diagnostic-coverage\", \"assess-finding\", \"review-file-memory\", \"review-low-value-candidates\"} CAP = 16384 # A task branch an item names, e.g. \"Orphaned branch `sofa/task-sofa-9321de6d\u2026`\". A reconciliation item must diff # that branch against the revision, so the snapshot carries it when the item names one that still exists. The # branch is `sofa/task-` + the task id (whic\n- `search_issues` -> \n- `search_issues` -> \n- `grep -n \"def inspect\\|def sandbox_command\\|invalid inspect_source\\|unapproved classification\\|exact key\\|INSPECT\\|json.loads\" src/sofa/research.py | head -40; echo ---; sed -n '/^def inspect(/,/^def /p' src/sofa/research.py | head -80` -> 32:INSPECT = {\"type\": \"function\", \"function\": { 87: args = json.loads(function[\"arguments\"]) 180: raise Refused(\"unapproved classification tool\") 181: args = json.loads(function[\"arguments\"]) 234: metadata = json.loads(metadata) 320: raise Refused(\"unapproved classification tool\") 322: args = json.loads(function[\"arguments\"]) 369:def sandbox_command(source=None, *, tmp=None, python=None): 469: eve\n- `grep -n \"_completion\\|tool_calls\\|research.inspect\\|Refused\\|tool_round\" src/sofa/gateway.py tests/sofa/test_gateway_context.py | head -40` -> src/sofa/gateway.py:19:from diwan import Refused, classifier_pin, zero_rate src/sofa/gateway.py:24:# Tool-call markup a model may leak into its final text instead of using the structured tool_calls field: the src/sofa/gateway.py:99: raise Refused(f\"empty response from {url} (HTTP {response.status})\") src/sofa/gateway.py:103: raise Refused(f\"non-JSON response from {url} (HTTP {response.status}): {r\n- `sed -n '673,705p' src/sofa/gateway.py; echo ---; sed -n '/^def sandbox_command/,/^def /p' src/sofa/research.py | head -50` -> msg = choice[\"message\"] calls = msg.get(\"tool_calls\") if (choice.get(\"finish_reason\") != \"tool_calls\" or msg.get(\"role\") != \"assistant\" or not isinstance(calls, list) or not 1 <= len(calls) <= 8): raise Refused(\"classification research requires structured inspect_source tool_calls; \" \"no command from assistant text was executed. Check the model's tool-call template.\") messages = [*messages, _assis\n- `search_issues` -> \n- `grep -rn \"invalid inspect_source\\|extra field\\|SiblingValidatorBoundaryGuard\" tests/sofa/test_research_refusal.py | head; grep -n \"echo sofa-guard-probe\" tests/sofa/test_gateway_context.py` -> 170:class SiblingValidatorBoundaryGuard(unittest.TestCase): 189: self.assertEqual(str(ctx.exception), \"invalid inspect_source arguments\") 82: \"arguments\": \"{\\\"command\\\": \\\"echo sofa-guard-probe\\\"}\"}}]}} 182: body = {\"command\": \"echo sofa-guard-probe\", \"exit_status\": 0, 223: self.assertIn(\"echo sofa-guard-probe\", blurb[0][\"content\"]) 260: body = {\"command\": \"echo sofa-guard-probe\", \"exit_status\": 0",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Claimed gap absent. src/sofa/gateway.py:_completion dispatches by name; other names fall to research.inspect(source,..), Refused caught and returned as tool error {'error': str(exc)}, so no unvalidated execution. src/sofa/research.py:611 inspect raises Refused('unapproved classification tool') for wrong name, Refused('invalid inspect_source arguments') at :618 for bad schema (exact key set, bool then_answer, command string bounds); runs under sandbox_command()+bwrap (--unshare-all, --remount-ro, /source bind). Tests: tests/sofa/test_research_refusal.py:186-190 SiblingValidatorBoundaryGuard pins extra-field refusal 'invalid inspect_source arguments'; tests/sofa/test_gateway_context.py:82 uses benign 'echo sofa-guard-probe' with research.inspect mocked. Allowlist/metacharacter rejection contradicts documented INSPECT contract (sh -c supports heredoc). Candidates checked (search_issues, window 2592000s): sofa-wlqigdohbczpyhdo split _completion readability; sofa-r2te5afinngtobey prompt path map/heredoc; sofa-hvzum2sucbeuitfe, sofa-8df22132f6e9e3da909c0ac5ee565ce2, sofa-c2703080d6fbeb5710f17c6160a9a95f tool registry/read_issue; sofa-e9a2aaec0c90a21562b8ac02f84c22f2, sofa-uzki6545icvlhump json.loads in search_issues; sofa-xcfidnlzjjbhckxy delivery reply shape; others different components. None same boundary work.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-5ja4ozyob2icayvq",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-hvzum2sucbeuitfe",
+          "sofa-lwtm6dwnclv5zfeb",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-r2te5afinngtobey",
+          "sofa-uzki6545icvlhump",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-xcfidnlzjjbhckxy"
+        ]
+      }
     }
   },
-  "master_sha256": "a14e432abd0802942581fffcc7920091cc007b26158bd7309dacf8da94bc9d51"
+  "master_sha256": "a14e432abd0802942581fffcc7920091cc007b26158bd7309dacf8da94bc9d51",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: /bin/sh; deferred 1; no retry charged"
 }

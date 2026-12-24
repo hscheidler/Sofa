@@ -54,18 +54,12 @@ class SettledPerspectiveReuse(unittest.TestCase):
         verdict = {'verdict': 'LGTM', 'change_risk': 'low', 'evidence': 'settled perspective',
                    'findings': []}
         ledger = SettledLedger('settled-run', json.dumps(verdict))
-        worker = Delivery.__new__(Delivery)
         route = {'provider': 'strata', 'model': 'local', 'max_output_tokens': 16}
-        worker.bundles = {'adversarial-review': {'prompt': 'prompt',
-                                                 'perspectives': {'review-behavior': 'brief'},
-                                                 'tokens': 16, 'iterations': 1,
-                                                 'skill_version': 1, 'routes': [route],
-                                                 'timeout': 1}}
-        worker.version = 'fixture-version'
-        worker.ledger = ledger
-        worker.gateway = object()
-        worker.traces = object()
-        worker.output_cap = 4096
+        bundles = {'adversarial-review': {'prompt': 'prompt',
+                                          'perspectives': {'review-behavior': 'brief'},
+                                          'tokens': 16, 'iterations': 1,
+                                          'skill_version': 1, 'routes': [route],
+                                          'timeout': 1}}
 
         def transport(**kw):
             raise AssertionError('transport re-invoked for a settled perspective')
@@ -73,8 +67,11 @@ class SettledPerspectiveReuse(unittest.TestCase):
         def select_route(step, reviewer):
             return route
 
-        worker.transport = transport
-        worker.select_route = select_route
+        worker = Delivery.for_task(Path('.').resolve(), ledger, object(), bundles,
+                                   ports={'gateway': object(), 'traces': object(),
+                                          'transport': transport,
+                                          'select_route': select_route})
+        worker.version = 'fixture-version'
         task = {'id': 'sofa-guard-item',
                 'metadata': {'sofa': {'parent': 'sofa-guard-parent',
                                       'delivery': {'base': 'b' * 40, 'head': 'h' * 40,

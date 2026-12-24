@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-gb35cxznbjgb5evp",
-  "rev": 1,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T10:29:08Z",
-  "closed": null,
+  "updated": "2026-12-23T17:26:09Z",
+  "closed": {
+    "at": "2026-12-23T17:26:09Z",
+    "reason": "Duplicate of sofa-yvqmyl24sovhoeb6: Same function src/sofa/quality.py:_scan_slices, same finding. Candidate sofa-yvqmyl24sovhoeb6 covers exact overlap: spans `add_slices` closure, prompt assembly over FAMILY_ORDER, coverage setup, sequential model calls, observation normalization/truncation, final coverage status; suggests `_normalize_observation` and `_finalize_coverage` (same as suggested `_plan_slices`, `_build_family_prompt`, `_run_slice_model`, `_normalize_observation`, `_CoverageAccumulator`). Only extra in this item: typed coverage cell shared with `_score_snapshot`; that has own candidate sofa-35usaxo75a7h6xtq (coverage contract shared by scan and scoring). One fix (decompose `_scan_slices` into phases) resolves both items; truncation-limit naming is a sub-detail of the same extraction. Other candidates rejected: sofa-35usaxo75a7h6xtq (coverage-state contract across two functions, distinct scope), sofa-odp5ev4ts2v7xaoo (security allowlist/provenance validation, different required fix), sofa-o4mute7ak2s775xy and sofa-cgmoucdkscryvmp2 (_score_snapshot, different function), sofa-t2jtpudwahagd7mg (whole-module split, broader), sofa-4yifwlnieyjpqoj2 (file re-read performance, different root problem)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,8 +61,44 @@
         "command": "python -m unittest tests.sofa.test_quality.QualityScanTests; add focused unit tests for slice planning, observation normalization and coverage accumulation.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_scan_slices is a >150-line orchestrator mixing skill loading/hashing, slice construction and truncation, per-family prompt assembly, sequential model calls, per-slice exception handling, coverage bookkeeping, observation field sanitization/clamping and progress reporting. The observation normalization loop nests 6-7 levels under `for item in raw_observations`, using continue as the only escape. A prompt-shaping, coverage or truncation change all edit this one function, and the in-place coverage cells are then consumed by _score_snapshot, coupling the two."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: src/sofa/quality.py:937 defines `_scan_slices(repo, component_map, owners, files, model_call, *, progress=None)` returning at line ~1129 \u2014 199 lines in one function. It contains: skill loading/hashing (`_read_skill(COORDINATOR_SKILL)`, loop over `FAMILY_ORDER`), nested closure `add_slices(family, paths, component_id)` calling `_chunk_files` and `_smell_prompt`, coverage setup with literal dict keys `\"files_total\"`, `\"files_inspected\"`, `\"lines_total\"`, `\"lines_inspected\"`, `\"status\"`, `\"truncated\"` (lines ~1002-1011), sequential `model_call(spec[\"prompt\"])` loop with per-slice exception handling, `unexamined_files`/`inspected_files` handling, coverage mutation via `coverage[(cid, family)][\"truncated\"] = True`, observation normalization loop (`for item in raw_observations` with sequential isinstance/component_id checks and inline truncations `[:200]`, `[:500]`, `[:2000]`, `[:120]`, `[:300]`), and final coverage status computation (`not_applicable`/`complete`/`partial`/`unscored`, sorting `files_inspected`). src/sofa/quality.py:1134 `_score_snapshot` reads `scan[\"coverage\"]` and duplicates the same literal keys in its fallback default dict (line ~1159-1162), confirming the coupling described. tests/sofa/test_quality.py:116 `QualityScanTests` has only end-to-end tests through `quality.scan_project` (6 tests), no focused unit tests for slice planning, observation normalization, or coverage accumulation. Running `python -m unittest tests.sofa.test_quality.QualityScanTests` failed in this sandbox: `git -C <tmp>/repo init -q` returned exit status 1 for all 6 tests (environment git failure, not a code result), so behavioral equality after refactor remains unverified here. The item is a pure internal-structure change preserving behavior \u2192 refactoring; the code facts establish the scope fully, so assessed rather than clarification-needed.",
+      "step_runs": [
+        "f292d68d04cd481282cb39e1ab31d0df",
+        "1af29fcac958499fa507d579c919e5ef"
+      ],
+      "last_step_run": "97b9da9803874e80a853429191658147",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same function src/sofa/quality.py:_scan_slices, same finding. Candidate sofa-yvqmyl24sovhoeb6 covers exact overlap: spans `add_slices` closure, prompt assembly over FAMILY_ORDER, coverage setup, sequential model calls, observation normalization/truncation, final coverage status; suggests `_normalize_observation` and `_finalize_coverage` (same as suggested `_plan_slices`, `_build_family_prompt`, `_run_slice_model`, `_normalize_observation`, `_CoverageAccumulator`). Only extra in this item: typed coverage cell shared with `_score_snapshot`; that has own candidate sofa-35usaxo75a7h6xtq (coverage contract shared by scan and scoring). One fix (decompose `_scan_slices` into phases) resolves both items; truncation-limit naming is a sub-detail of the same extraction. Other candidates rejected: sofa-35usaxo75a7h6xtq (coverage-state contract across two functions, distinct scope), sofa-odp5ev4ts2v7xaoo (security allowlist/provenance validation, different required fix), sofa-o4mute7ak2s775xy and sofa-cgmoucdkscryvmp2 (_score_snapshot, different function), sofa-t2jtpudwahagd7mg (whole-module split, broader), sofa-4yifwlnieyjpqoj2 (file re-read performance, different root problem).",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-4fu6ih6wg4bghnjv",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-74077b5e1a158143d6e1684fee2aeb04",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-ahfky3lf4jh4j3s7",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-o4mute7ak2s775xy",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-tgjyxmw7lr5im6ui",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-ygfqglkpshd2fla6",
+          "sofa-yvqmyl24sovhoeb6"
+        ]
+      },
+      "duplicate_of": "sofa-yvqmyl24sovhoeb6"
     }
   },
-  "master_sha256": "7f1aabad53dd1305ec01d6b64defc1428c792d92790e774555465f5d38e3feb9"
+  "master_sha256": "d20651b1699b9e498c9dff7a4acad67cf17b23f476af7c62acf1ccf2dc2b22b4"
 }

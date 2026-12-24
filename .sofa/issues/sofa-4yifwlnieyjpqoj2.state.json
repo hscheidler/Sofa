@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-4yifwlnieyjpqoj2",
-  "rev": 1,
-  "status": "open",
+  "rev": 7,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T10:55:03Z",
-  "closed": null,
+  "updated": "2026-12-23T19:59:47Z",
+  "closed": {
+    "at": "2026-12-23T19:59:47Z",
+    "reason": "Duplicate of sofa-v7yj3eddzo6w4ioh: Same root problem: repeated full read/decode of owned files across quality phases (src/sofa/quality.py `_chunk_files` 869/872, `_scan_slices` 1000-1001 and 1057-1058, `_score_snapshot` 1146). Candidate sofa-v7yj3eddzo6w4ioh names the same locations and expected shared per-scan inventory; one fix (single read inventory feeding chunking, coverage, scoring) resolves both. Candidate bundles an extra bounded-read aspect (`_read_text` limit enforcement), but the inventory half is identical and explicitly half of its expected outcome. Rejected: sofa-g5zp56vv3fuvhpni and sofa-vm4ds4rtfnopgnwv (size bounds only, not the repeated reads), sofa-nmix7bzxpkzzfb4y (limit param contract), sofa-35usaxo75a7h6xtq (coverage dict contract)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,8 +61,42 @@
         "command": "Add a scan test that instruments file reads (for example wrap `_read_text`/`Path.open`) and asserts each owned path's content is read at most once during `scan_project`; run `python -m unittest tests.sofa.test_quality.QualityScanTests`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The scan re-reads owned files across three phases: `_chunk_files` loads each file and counts lines, `_scan_slices` re-reads every file for coverage line totals, and `_score_snapshot` re-reads every file again for `size_lines`. On large repositories this multiplies file opens, decoding, and line counting for every scan, and the repeated passes also obscure which phase owns file I/O. Build a single file inventory once per scan and pass it through the chunking, scanning, and scoring phases."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Source verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (git rev-parse HEAD matches item revision). src/sofa/quality.py:301 `_read_text` calls `full.read_bytes()` then decodes; no cache. `_chunk_files` (src/sofa/quality.py:863, `_chunk_files`) calls `text = _read_text(repo, path)` and computes `_line_count(text)` for each entry's `lines`; it is invoked from `_scan_slices.add_slices` (src/sofa/quality.py:956) once per family/component, so architecture reads all scannable files and each component family re-reads its source/test files again. `_scan_slices` (src/sofa/quality.py:937) then re-reads every scannable file in the coverage-total loop (`total_lines += _line_count(text)` around lines 1000-1006) and again in the inspection loop (`cov[\"lines_inspected\"] += _line_count(text)`, around line 1058). `_score_snapshot` (src/sofa/quality.py:1134) re-reads each owned file in `size_lines += _line_count(_read_text(repo, path) or \"\")` (around line 1146). `scan_project` calls `_scan_slices` then `_score_snapshot` with no shared inventory (src/sofa/quality.py:1494, 1499). Existing tests/sofa/test_quality.py `QualityScanTests` (line 116) has no read-count instrumentation; the suggested sensor test is absent. Behavior is internal I/O only: no output/contract change is requested, so this is refactoring. Evidence supports the route; the sensor test was not executed in this step (only source and tests inspected).",
+      "step_runs": [
+        "7097ff63694f4688b58d622ab4ca642c",
+        "eaf56d883ab84bf497f978885caf3029"
+      ],
+      "last_step_run": "21a4fa5b015747b08827709c7a9348ca",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem: repeated full read/decode of owned files across quality phases (src/sofa/quality.py `_chunk_files` 869/872, `_scan_slices` 1000-1001 and 1057-1058, `_score_snapshot` 1146). Candidate sofa-v7yj3eddzo6w4ioh names the same locations and expected shared per-scan inventory; one fix (single read inventory feeding chunking, coverage, scoring) resolves both. Candidate bundles an extra bounded-read aspect (`_read_text` limit enforcement), but the inventory half is identical and explicitly half of its expected outcome. Rejected: sofa-g5zp56vv3fuvhpni and sofa-vm4ds4rtfnopgnwv (size bounds only, not the repeated reads), sofa-nmix7bzxpkzzfb4y (limit param contract), sofa-35usaxo75a7h6xtq (coverage dict contract).",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-iiyy53i5ygksuvuz",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-nmix7bzxpkzzfb4y",
+          "sofa-obyog44ymxppydsg",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-vm4ds4rtfnopgnwv"
+        ]
+      },
+      "duplicate_of": "sofa-v7yj3eddzo6w4ioh"
     }
   },
-  "master_sha256": "d68864b6595d2d2b23549dadda7aecd7e2518abcdd8108e609b804ee7a448d05"
+  "master_sha256": "9125c3c63a00aaaf617f12315c16929f8a25e7a6ef4474a71e69d8f5f4396ad5"
 }

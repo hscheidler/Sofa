@@ -1,22 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-8a403ebaff7674b18a546c689d172cf7",
-  "rev": 9,
+  "rev": 15,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "73492b85addb639e05109c97",
-    "expires": 1798027646.4810126
-  },
-  "priority": 2,
+  "lease": null,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-8a403ebaff7674b18a546c689d172cf7",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T11:09:12Z",
+  "updated": "2026-12-23T20:51:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +22,7 @@
       "base": "3b7a95991745356e5bdd93d46339260f875904cd",
       "work_class": "operations",
       "assessment": {
-        "basis": ".sofa gap text: no registered-to-listed guard, no hook, internal subparser unchecked. src/sofa/project.py:178-227 metavar literal vs registration loop with help=None for _controller/_plan. tests/sofa/test_dashboard.py:822-824 pins metavar shape via needle tests/sofa/test_dashboard_cli_guard_pins.py:21. Checked Python 3.13.5: help-less subparser added to _name_parser_map but not _choices_actions, so listing omits it here.",
+        "basis": "Work class: operations (diagnostic guard/test for CLI help truthful listing); impact indirect per operations rule. Code inspected: src/sofa/project.py main() defines literal metavar '{init,import-chufu-todo,file,report,dashboard,launch,shutdown,status,gateway}' and loops over launch/shutdown/status/_controller/_plan, using add_parser(name, **({'help': summary} if summary else {})); _controller/_plan have summary None and no argparse.SUPPRESS, and no registered-to-listed guard exists in the loop. Existing pins: tests/sofa/test_dashboard.py DashboardCliTests pins the public metavar exactly; tests/sofa/test_dashboard_cli_guard_pins.py NEEDLES pins '{init,import-chufu-todo,file,report,dashboard,'. Runner evidence reports reproduction test tests/sofa/test_project_usage_metavar_internal.py fails on base naming _controller. Supplied Python 3.13.5 check notes help-less subparser enters _name_parser_map but not _choices_actions, so rendered listing omission is version/behavior-dependent; either way explicit suppression and forward guard are missing. Likelihood rare: drift needs a future subparser registration or metavar change; current public metavar stays ten tokens. Severity minor: missing diagnostic/test coverage, localized CLI-help surface, no data loss or runtime failure. Change risk low: two-file, behavior-preserving diagnostic change with two kwargs and test; public metavar must not widen; existing metavar pins remain. Reversibility readily-reversible: code-only help/test change, no persisted data, migration, or consumer format. Cost band s: src/sofa/project.py plus tests/sofa/test_project_usage_metavar_internal.py; no test rewrite and no public API change. Priority low: narrow, rare diagnostic gap with no blocked customer workflow; operations default normal is outweighed by the narrow/rare gap instruction. Rejected priorities: normal (too broad for this narrow guard), backlog (concrete missing guard exists). Value threshold: S-sized guard has concrete maintenance value and is not speculative performance work; assessed.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -35,14 +31,14 @@
         "likelihood": "rare",
         "measurement": ".",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": ".",
+        "rollback": ":",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Help-vs-registry drift caught by test, not by PR review reading."
+        "value": "Catches future sofa --help subparser/metavar drift and pins explicit suppression of _controller/_plan in tests; no runtime benefit."
       },
       "pool": "chufu",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
@@ -75,8 +71,11 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/project.py",
+        "tests/sofa/test_project_usage_metavar_internal.py"
+      ],
+      "next_step": "define-done",
       "released_by": "72d60b6a8f794af99c8f6ff0b4b98b04",
       "approval_required": false,
       "source": {
@@ -114,9 +113,17 @@
         ]
       },
       "step_runs": [
-        "5628c2eb7a6e4bcea6c5fcb8cd6e0c6d"
+        "5628c2eb7a6e4bcea6c5fcb8cd6e0c6d",
+        "ea4ce06a109a409fbd7ba88344a2379d",
+        "af7e37a85592425eb67fb9a8b3bbd7a0"
       ],
-      "last_step_run": "567d302882114bfea273d118518a0378"
+      "last_step_run": "d4db36173ed14cabad1d596a1f977f93",
+      "grouping": {
+        "evidence": "Shared area: parent parser subparser registration in src/sofa/project.py main() (metavar literal plus add_parser loop for launch/shutdown/status/_controller/_plan). Candidate sofa-81cf9100cd55488a00b828226d4f4886 edits same parser but its fix derives metavar from registered names, which would widen public metavar unless SUPPRESS lands; its dedupe decision records one fix does not resolve both, so keep separate. Other candidates (report deferrals, promote anchor, digest audit, durability, guards, checks) merely list src/sofa/project.py as a shared path with unrelated components.",
+        "members": [],
+        "run": "519b5662c0cf4535b14c95a70f144eb6"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Build parser via new project.build_parser(); read subparsers action `_choices_actions` names and metavar tokens; for synthetic parser add subparser `leak` with help= and metavar `{pub}`; call the same guard on it. -> Real parser guard passes; synthetic parser guard fails naming `leak` as listed but not in metavar.\nAssert `_controller` and `_plan` subparser kwargs carry help=argparse.SUPPRESS; render `sofa --help` at COLUMNS=200 and scan listing. -> Internal names absent from rendered listing; public nine tokens and metavar unchanged.\nRegister a help-listed subparser not in a hand-written metavar in a throwaway parser and assert the guard rejects it. -> Guard error message names the offending token and both directions (listed-not-in-metavar, metavar-not-listed).",

@@ -1,6 +1,6 @@
 """Strata rate/cap pin guards for the operator's LiteLLM gateway catalog.
 
-Written from the documented contract (the strata block's comments in
+Written from the documented contract (the subq-savant block's comments in
 config/gateway/strata.yaml), not from current output:
 
 - the declared rates stay 5.0e-8 / 2.5e-7 USD per token, i.e. 0.05 / 0.25
@@ -26,12 +26,12 @@ CITED_COMPLETION = Decimal("0.25")
 
 
 class StrataRatePinGuardTest(unittest.TestCase):
-    """Numeric pins for the strata route's declared rates and routing cap."""
+    """Numeric pins for the subq-savant route's declared rates and routing cap."""
 
     def strata_params(self):
         catalog = installed_catalog()
         rows = {r["model_name"]: r for r in catalog["model_list"]}
-        return rows["strata"]["litellm_params"]
+        return rows["subquadratic/subq-savant-1.5"]["litellm_params"]
 
     def test_strata_input_rate_is_pinned(self):
         self.assertEqual(self.strata_params()["input_cost_per_token"], 5.0e-8,

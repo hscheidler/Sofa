@@ -53,6 +53,128 @@ def repo(root, files=None, allow_empty=False):
     return path, git(path, "rev-parse", "HEAD")
 
 
+class ResearchCarryWriteGuard(unittest.TestCase):
+    """protect-tests guard for the research-carry lost-update sensor (criterion c1).
+
+    Contract under test: persisting the run-scoped research-carry digest must
+    not rewrite unrelated metadata. The fake store appends a concurrent step run
+    after ``issue()`` and before ``update()``; a stale whole-metadata write
+    replaces the array and drops it, while a revision compare-and-swap is
+    refused and retried from a fresh read. Red at base by design: the case
+    states the contract the concurrency fix must implement, never today's output.
+    """
+
+    DIGEST = "sha256:guard-concurrent"
+
+    def test_a_concurrent_metadata_key_survives_the_research_carry_write(self):
+        from sofa.runner import _remember_research
+
+        stored = {"sofa": {"schema_version": 1, "step_runs": ["existing-run"]}}
+
+        class ConcurrentStore:
+            """Store whose record gains a concurrent step run before the write.
+
+            Whole-metadata updates merge nested objects and replace arrays, the
+            real store semantics, so the caller's stale ``sofa.step_runs``
+            snapshot drops what another writer appended. A revision
+            compare-and-swap refuses that write and the fresh read keeps it.
+            """
+
+            def __init__(self):
+                self.reads = []
+                self.updates = []
+                self.concurrent = False
+                self.rev = 1
+
+            def issue(self, iid):
+                self.reads.append(iid)
+                return {"id": iid, "rev": self.rev,
+                        "metadata": json.loads(json.dumps(stored))}
+
+            def update(self, iid, **kwargs):
+                self.updates.append({"item": iid, **kwargs})
+                if not self.concurrent:
+                    # Another writer appends a step run after the caller's snapshot.
+                    stored["sofa"]["step_runs"].append("controller-run-1")
+                    self.concurrent = True
+                    self.rev += 1
+                expected = kwargs.get("expected_revision", kwargs.get("guard"))
+                if expected is not None and expected != self.rev:
+                    raise ValueError("stale write: the record moved since the read")
+                if isinstance(kwargs.get("metadata"), dict):
+                    # Real store semantics: nested objects merge, arrays replace.
+                    self._merge(kwargs["metadata"])
+                else:
+                    self._merge({key: value for key, value in kwargs.items()
+                                 if isinstance(value, dict)})
+                self.rev += 1
+                return {"id": iid, "rev": self.rev,
+                        "metadata": json.loads(json.dumps(stored))}
+
+            def update_sofa_field(self, iid, key, value):
+                self.updates.append({"item": iid, "field": key, "value": value})
+                stored.setdefault("sofa", {})[key] = value
+                self.rev += 1
+                return {"id": iid, "rev": self.rev,
+                        "metadata": json.loads(json.dumps(stored))}
+
+            def merge_metadata(self, iid, patch, expected_revision=None):
+                self.updates.append({"item": iid, "patch": patch})
+                if expected_revision is not None and expected_revision != self.rev:
+                    raise ValueError("stale write: the record moved since the read")
+                self._merge(patch if isinstance(patch, dict) else {})
+                self.rev += 1
+                return {"id": iid, "rev": self.rev,
+                        "metadata": json.loads(json.dumps(stored))}
+
+            def __getattr__(self, name):
+                # Any other store API the fix introduces is modeled as a merge,
+                # so the guard binds the concurrent-key contract, not one API.
+                def merge_call(*args, **kwargs):
+                    self.updates.append({"api": name})
+                    self._merge({key: value for key, value in kwargs.items()
+                                 if isinstance(value, dict)})
+                    self.rev += 1
+                    return {"id": args[0] if args else None, "rev": self.rev,
+                            "metadata": json.loads(json.dumps(stored))}
+                return merge_call
+
+            def _merge(self, patch):
+                # Real store semantics: nested objects merge, arrays replace.
+                for key, value in patch.items():
+                    if isinstance(value, dict) and isinstance(stored.get(key), dict):
+                        self._merge_into(stored[key], value)
+                    else:
+                        stored[key] = json.loads(json.dumps(value))
+
+            def _merge_into(self, target, patch):
+                for key, value in patch.items():
+                    if isinstance(value, dict) and isinstance(target.get(key), dict):
+                        self._merge_into(target[key], value)
+                    else:
+                        target[key] = json.loads(json.dumps(value))
+
+        store = ConcurrentStore()
+        with patch("sofa.research.research_carry", return_value=self.DIGEST):
+            _remember_research(store, "sofa-guard", "attempt-log")
+        self.assertEqual(stored["sofa"].get("step_runs"),
+                         ["existing-run", "controller-run-1"],
+                         "the research-carry write dropped a concurrent step run")
+        self.assertEqual(stored["sofa"].get("research_carry"), self.DIGEST,
+                         "the research-carry digest must still be persisted")
+        # grep half of c1: a whole-metadata store.update(..., metadata=...) write
+        # must carry the revision compare-and-swap, or be a field-scoped update.
+        calls = ast.parse(inspect.getsource(_remember_research))
+        whole = [node for node in ast.walk(calls) if isinstance(node, ast.Call)
+                 and isinstance(node.func, ast.Attribute) and node.func.attr == "update"
+                 and any(keyword.arg == "metadata" for keyword in node.keywords)]
+        guarded = [node for node in whole
+                   if any(keyword.arg in ("expected_revision", "guard")
+                          for keyword in node.keywords)]
+        self.assertTrue(not whole or len(guarded) == len(whole),
+                        "a whole-metadata update must carry a revision compare-and-swap")
+
+
 class OperatorAnswerNoteTests(unittest.TestCase):
     def test_a_classification_with_an_answer_is_told_it_is_settled(self):
         for step in ("separate-defects", "classify", "classify-indirect"):
@@ -132,6 +254,55 @@ class WorktreeTests(unittest.TestCase):
             state.mkdir()
             with self.assertRaisesRegex(Refused, "unsafe or changed category-only worktree"):
                 worktree(state, checkout, revision, "c" * 32, source_file="TODO.md")
+
+    def test_a_poisoned_worktree_heals_instead_of_blocking_every_retry(self):
+        # c1 sensor for the poisoned-worktree finding (runner-worktree-poisoned-tree).
+        # Contract under protection: a worktree that fails verification must not be
+        # left in place -- worktree() either repairs it in place and returns a tree
+        # matching the pin, or removes it so the next attempt recreates it from the
+        # pinned revision. Wrong change guarded (the base behaviour): a failed
+        # verification leaves the tree on disk, so the next call sees tree.exists()
+        # true, skips recreation, re-runs the same verification against the same bad
+        # tree and raises Refused again -- every retry is blocked until manual
+        # cleanup. Red at base; green once a failed verification removes or repairs
+        # the tree.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
+            checkout, revision = repo(root, {"README.md": "fixture\n"})
+            state = root / "state"
+            state.mkdir()
+            name = "1" * 32
+            tree = Path(worktree(state, checkout, revision, name))
+            self.assertEqual(tree, state / name)
+
+            # Poison 1: an extra file makes the status and contents checks fail.
+            (tree / "extra.txt").write_text("poison\n")
+            healed = self._heals_or_cleans(state, checkout, revision, name)
+            self.assertEqual({p.name for p in healed.iterdir()}, {".git"})
+
+            # Poison 2: the pinned revision moves on, so the tree's HEAD is wrong.
+            # The old revision is already an ancestor inside source.git, so healing
+            # needs no new fetch for poison 1 and the recreate path exercises the
+            # fetch of revision2 for poison 2.
+            (checkout / "README.md").write_text("second\n")
+            git(checkout, "commit", "-am", "second")
+            revision2 = git(checkout, "rev-parse", "HEAD")
+            healed = self._heals_or_cleans(state, checkout, revision2, name)
+            self.assertEqual(
+                subprocess.run(["git", "-C", str(healed), "rev-parse", "HEAD"],
+                               capture_output=True, text=True, check=True).stdout.strip(),
+                revision2)
+
+    def _heals_or_cleans(self, state, repo, revision, name):
+        """The documented self-healing contract for a call onto a poisoned tree."""
+        try:
+            return Path(worktree(state, repo, revision, name))
+        except Refused:
+            self.assertFalse(
+                (Path(state) / name).exists(),
+                "a failed verification left the poisoned worktree on disk; the next "
+                "attempt skips creation and raises the same Refused again")
+            return Path(worktree(state, repo, revision, name))
 
 
 class SnapshotBranchTests(unittest.TestCase):
@@ -1682,9 +1853,9 @@ class AccountingTests(unittest.TestCase):
         from sofa.project_config import project_models
         # Extra classifiers must be a zero-price `:free` OpenRouter route, and daily_requests may only name
         # those. The catalog ships no `:free` route now, so classifiers and daily_requests must be empty here.
-        models = dict(planner="local", providers={"openrouter": ["z-ai/glm-5.3-flash"]})
+        models = dict(planner="local", providers={"openrouter": ["subquadratic/subq-savant-1.5"]})
         self.assertEqual(project_models(Path("."), models), models)
-        for bad in ({"z-ai/glm-5.3-flash": 50}, {"other:free": 50}, ["x"]):
+        for bad in ({"subquadratic/subq-savant-1.5": 50}, {"other:free": 50}, ["x"]):
             with self.assertRaisesRegex(ValueError, "daily_requests"):
                 project_models(Path("."), {**models, "daily_requests": bad})
 

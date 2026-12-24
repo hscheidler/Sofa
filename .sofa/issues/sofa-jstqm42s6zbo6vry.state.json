@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-jstqm42s6zbo6vry",
-  "rev": 1,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T10:42:22Z",
+  "updated": "2026-12-23T20:01:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +59,114 @@
         "command": "Update the test fake to dispatch on `request.kind`/`request.family`/`request.scope`; add a test that changes prompt wording and still asserts grouping vs smell routing.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Consumers supplied via model_call receive only a raw prompt string, so they must infer whether the call is component grouping or a smell scan and parse family/scope from English text; the expected response shape also changes by prompt kind. This makes alternate model adapters, caching, logging, and tests brittle."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source: src/sofa/quality.py `_request_model_components` builds a prose prompt and calls `model_call(prompt)`; `_scan_slices` calls `model_call(spec[\"prompt\"])` where prompt is built with `Smell family: {family}\\nSkill: ...\\nScope: {scope}` (around line 906); `scan_project` docstring states ``model_call`` receives a prompt string; `default_model_call(repo)` wraps the raw prompt directly into `{\"messages\": [{\"role\": \"user\", \"content\": prompt}]}`. Also `run_project_review`/`run_daily_review` call `model_call(prompt)` with prose `Perspective: ...\\nScope: whole project`. tests/sofa/test_quality.py `smell_model` dispatches via `if \"grouping the files\" in prompt:` and extracts family/scope with `prompt.split(\"Smell family: \", 1)[1]` and `prompt.split(\"Scope: \", 1)[1]`; `group_reply` returns `{\"components\": ...}` while smell replies return `{\"observations\": ...}`. The item describes an internal API/protocol refactor preserving behavior; naming/shape of the protocol is an internal design choice, not an operator scope decision. No tests were run; source inspection only.",
+      "step_runs": [
+        "da0b4971d5f54b598ed3801942ddd7ef",
+        "61adceaeb41845eeacbcaf94fb47dce4",
+        "1eae629b7b024575bdc268c0538e5df1"
+      ],
+      "last_step_run": "b2f4809fa4f84d3493e3b0d697688809",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Verified in /source: tests/sofa/test_quality.py `smell_model` routes on `if \"grouping the files\" in prompt:` and splits `Smell family: ` / `Scope: `; src/sofa/quality.py `_smell_prompt` writes those prose labels and `scan_project` docstring says model_call receives a prompt string. No candidate describes this callback contract. Closest candidates rejected: sofa-4knxez4jm3a7tcxv encodes epoch in a reason string in gateway.daily_budget_reset (different component, different fix); sofa-omocqzidhhbnm44r makes gateway.json_body distinguish malformed JSON (transport decode, unrelated); sofa-odp5ev4ts2v7xaoo and sofa-w2rahmcjiwvzj3zr touch quality model calls but concern untrusted output and CLI exit codes; sofa-ygfqglkpshd2fla6 and sofa-t2jtpudwahagd7mg split functions/module, not callback protocol.",
+        "compared": [
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-4knxez4jm3a7tcxv",
+          "sofa-4xwfg5nurwsqs43i",
+          "sofa-5eknjlop72ungh2b",
+          "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "sofa-7mtbdda5ofwoqduh",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-ahfky3lf4jh4j3s7",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-c6b4385d706eaf6dbd1aef265d398016",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-fzdmhdxk374vjhmz",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-jdvzbrnvu6lqkqih",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-lnrevn3caygpa3on",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-poiefmsadjqbecbf",
+          "sofa-pshhg6rgcsthiyaw",
+          "sofa-qxczhli3oii6hjzl",
+          "sofa-stgadygcjzuhi7gw",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wf7lw2p2ddzestav",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-ygfqglkpshd2fla6",
+          "sofa-z2srvacy4ffd4lol",
+          "sofa-zdmblnrs4doyhls5"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:scan_project/discover_components/default_model_call; tests/sofa/test_quality.py:smell_model",
+          "sensor": "Update the test fake to dispatch on `request.kind`/`request.family`/`request.scope`; add a test that changes prompt wording and still asserts grouping vs smell routing.",
+          "expected": "Pass a structured request object (kind, family, scope, files/components) or separate grouping/smell callbacks with a documented response schema; keep the prompt as a payload field.",
+          "observed": "The callback contract is prose-only and implicit; any prompt wording change breaks consumer routing and no structured task metadata is available.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Consumers supplied via model_call receive only a raw prompt string, so they must infer whether the call is component grouping or a smell scan and parse family/scope from English text; the expected response shape also changes by prompt kind. This makes alternate model adapters, caching, logging, and tests brittle."
+        }
+      },
+      "assessment": {
+        "basis": ":- Work item sofa-jstqm42s6zbo6vry: daily quality review, perspective review-api-consumer-fit, finding quality-model-call-structured-request, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. - Production call sites confirmed in src/sofa/quality.py: scan_project docstring near line 1453 says `model_call` receives a prompt string; `_request_model_components` calls `model_call(prompt)` near line 637; `_smell_prompt` writes `Smell family: {family}` and `Scope: {scope}` near lines 895-906; `_scan_slices` calls `model_call(spec[\"prompt\"])` near line 1023; `run_project_review` calls `_parse_model_json(model_call(prompt), ...)` near line 2126; `run_daily_review` does the same near line 2197; `default_model_call` wraps the raw prompt near line 819. - Test coupling confirmed in tests/sofa/test_quality.py: `smell_model` routes on `if \"grouping the files\" in prompt:` and extracts family/scope with `prompt.split(\"Smell family: \", 1)` and `prompt.split(\"Scope: \", 1)`; grouping returns `{\"components\": ...}`, smell calls return `{\"observations\": ...}`. Test file is 605 lines. - Severity minor chosen over major: no repeated defects, blocked changes or failing current workflow were evidenced. Evidence matches the minor indirect criterion of recurring extra work confined to one component with a workaround (encode prose and parsing in fakes). Major requires repeated defects or blocked changes on a multi-caller component; that was not measured. - Risk high chosen over medium: the callback is caller-visible through `model_call` parameters on scan_project/discover_components/run_project_review/run_daily_review, several functions must change, and existing tests pin only prose wording, so tests must be rewritten. Medium requires a local internal correction with working tests pinning the behavior; these tests do not pin structured metadata. - Cost band l chosen over m: 7 production functions in src/sofa/quality.py plus the test fake in tests/sofa/test_quality.py must be adapted; test rewrite is likely. No persistent on-disk format or cross-component integration evidence, so xl is not supported. - Priority normal chosen over low: multiple internal model-call consumers and test/adapter brittleness give ongoing maintenance value, but no current broken workflow makes it high or urgent.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": ":null,",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": ":- Action: revert the edits to src/sofa/quality.py and tests/sofa/test_quality.py to revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. - Affected consumers: callers passing `model_call` to scan_project, discover_components, run_project_review or run_daily_review; inspected consumers are in src/sofa/quality.py and tests/sofa/test_quality.py. Other callers were not searched. - Affected data: none identified; no persistent format or migration is involved. - Recovery evidence: source-only change; Git revert restores prior prose protocol. Residual effect is limited to any out-of-tree caller relying on the new request object, which was not checked.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect maintenance value: one-component callback protocol used by all quality model calls; prevents prose-coupled routing and adapter/cache/logging fragility. No current customer-facing defect or broken workflow evidenced."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Pass a structured request object (kind, family, scope, files/components) or separate grouping/smell callbacks with a documented response schema; keep the prompt as a payload field.\",\"location\":\"src/sofa/quality.py:scan_project/discover_components/default_model_call; tests/sofa/test_quality.py:smell_model\",\"observed\":\"The callback contract is prose-only and implicit; any prompt wording change breaks consumer routing and no structured task metadata is available.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Consumers supplied via model_call receive only a raw prompt string, so they must infer whether the call is component grouping or a smell scan and parse family/scope from English text; the expected response shape also changes by prompt kind. This makes alternate model adapters, caching, logging, and tests brittle.\",\"sensor\":\"Update the test fake to dispatch on `request.kind`/`request.family`/`request.scope`; add a test that changes prompt wording and still asserts grouping vs smell routing.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Update the test fake to dispatch on `request.kind`/`request.family`/`request.scope`; add a test that changes prompt wording and still asserts grouping vs smell routing.",
+          "expected": "Pass a structured request object (kind, family, scope, files/components) or separate grouping/smell callbacks with a documented response schema; keep the prompt as a payload field. (observed: The callback contract is prose-only and implicit; any prompt wording change breaks consumer routing and no structured task metadata is available.)",
+          "artifact": "Update"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Provide structured model_call requests instead of parsing prompt prose",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:scan_project/discover_components/default_model_call; tests/sofa/test_quality.py:smell_model\nObserved: The callback contract is prose-only and implicit; any prompt wording change breaks consumer routing and no structured task metadata is available.\nExpected: Pass a structured request object (kind, family, scope, files/components) or separate grouping/smell callbacks with a documented response schema; keep the prompt as a payload field.\nEvidence: `smell_model` in tests routes with `if \"grouping the files\" in prompt:` and extracts `prompt.split(\"Smell family: \", 1)[1]...` and `prompt.split(\"Scope: \", 1)[1]...`; `group_reply` returns `{\"components\": ...}` while smell calls return `{\"observations\": ...}`.\nSuggested change: Introduce a small request/response protocol (e.g., `ModelRequest(kind, family, scope, prompt, files)`), validate/parse responses centrally, and adapt `default_model_call` and test fakes to it.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Update the test fake to dispatch on `request.kind`/`request.family`/`request.scope`; add a test that changes prompt wording and still asserts grouping vs smell routing.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nConsumers supplied via model_call receive only a raw prompt string, so they must infer whether the call is component grouping or a smell scan and parse family/scope from English text; the expected response shape also changes by prompt kind. This makes alternate model adapters, caching, logging, and tests brittle.\nFinding key: quality-model-call-structured-request\n\nPinned intake evidence: {\"expected\":\"Pass a structured request object (kind, family, scope, files/components) or separate grouping/smell callbacks with a documented response schema; keep the prompt as a payload field.\",\"location\":\"src/sofa/quality.py:scan_project/discover_components/default_model_call; tests/sofa/test_quality.py:smell_model\",\"observed\":\"The callback contract is prose-only and implicit; any prompt wording change breaks consumer routing and no structured task metadata is available.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Consumers supplied via model_call receive only a raw prompt string, so they must infer whether the call is component grouping or a smell scan and parse family/scope from English text; the expected response shape also changes by prompt kind. This makes alternate model adapters, caching, logging, and tests brittle.\",\"sensor\":\"Update the test fake to dispatch on `request.kind`/`request.family`/`request.scope`; add a test that changes prompt wording and still asserts grouping vs smell routing.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-02ef278376fec7918d13bd065246095d"
+      ]
     }
   },
   "master_sha256": "d355e847036a0a04ab7d13e53863e1556028b6c30fd9395a7df6a2f59f646fbf"

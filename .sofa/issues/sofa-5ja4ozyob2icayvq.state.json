@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-5ja4ozyob2icayvq",
-  "rev": 2,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T10:53:16Z",
-  "closed": null,
+  "updated": "2026-12-23T17:09:55Z",
+  "closed": {
+    "at": "2026-12-23T17:09:55Z",
+    "reason": "Duplicate of sofa-7mtbdda5ofwoqduh: src/sofa/quality_scan.py:main checks \"--scan\" before \"--review\"; mode from argv[index+1]; no extra-token rejection; usage duplicated. Candidates sofa-7mtbdda5ofwoqduh, sofa-wf7lw2p2ddzestav, sofa-f4gfi6el7zlwhnkv, sofa-zdmblnrs4doyhls5 all describe same main() parsing in same file. Best original: sofa-7mtbdda5ofwoqduh (exact observable + argparse mutually exclusive + one usage). Others add tests/docs, same fix. tests/sofa/test_quality.py has no main() CLI tests."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -19,7 +22,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "52c6f11ef18e69a67802711505a4ea1cae8245c5a23a1a30ad4b4070c96fcd3d"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,9 +62,38 @@
         "command": "Add unit tests calling `quality_scan.main([...])` with conflicting and extra arguments and asserting return code 2 plus no scan/review invocation; the existing CLI tests in tests/sofa/test_quality.py cover only single-mode invocations.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The subprocess entry point is documented as mutually exclusive `--scan | --review project|daily`, but main() uses membership checks and positional scanning instead of validating the whole argv. `--scan` silently wins when `--review` is also present, and unknown or extra tokens are ignored. A malformed scheduled command can therefore run the wrong scan mode instead of failing visibly."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/quality_scan.py:main checks `if \"--scan\" in argv:` before `if \"--review\" in argv:`; `mode = argv[index + 1] if index + 1 < len(argv) else \"\"`; no check rejects extra tokens or both flags. `main(['--review','daily','--scan'])` runs scan_project, `main(['--scan','unexpected'])` runs scan, `main(['--review','project','extra'])` runs project review; exit 2 only with no valid mode (lines 43/48). Docstring lines 3-6 document mutually exclusive modes. tests/sofa/test_quality.py has no direct quality_scan.main CLI tests (only controller status checks at lines 464-514). Observed behavior differs from expected contract, so defect, not pure refactoring.",
+      "step_runs": [
+        "4f387d4df061480e8c44cc4429dd4fed",
+        "eb5108e523c047f6846fc7324389855f"
+      ],
+      "last_step_run": "4eaf5fc67fbe4695ae878fba695e136b",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/sofa/quality_scan.py:main checks \"--scan\" before \"--review\"; mode from argv[index+1]; no extra-token rejection; usage duplicated. Candidates sofa-7mtbdda5ofwoqduh, sofa-wf7lw2p2ddzestav, sofa-f4gfi6el7zlwhnkv, sofa-zdmblnrs4doyhls5 all describe same main() parsing in same file. Best original: sofa-7mtbdda5ofwoqduh (exact observable + argparse mutually exclusive + one usage). Others add tests/docs, same fix. tests/sofa/test_quality.py has no main() CLI tests.",
+        "compared": [
+          "sofa-7mtbdda5ofwoqduh",
+          "sofa-aabwnsxf7hogcq62",
+          "sofa-ctnnudw2ypnccq2t",
+          "sofa-dewsgnmmdwj2hiab",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-f4gfi6el7zlwhnkv",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-n72w3rg2u2etod7s",
+          "sofa-pildrkfnv3llhamx",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wf7lw2p2ddzestav",
+          "sofa-wnvza3pggxfygwyw",
+          "sofa-zdmblnrs4doyhls5"
+        ]
+      },
+      "duplicate_of": "sofa-7mtbdda5ofwoqduh"
     }
   },
-  "master_sha256": "c3edcda33a6dbbdb0a2c7401c34fcb7ca354b3489c7d6e3c712648d4ad85269f",
+  "master_sha256": "679a0e040026328c0dec04edc450f994fced0474224711269b2f0fda09b36ded",
   "notes": "Re-observed by quality daily review (review-error-handling) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component quality \u00b7 function level\nLocation: src/sofa/quality_scan.py:main\nObserved: `quality_scan.main([\"--scan\", \"--review\", \"daily\"])` executes the scan and returns 0 rather than rejecting the conflicting flags; `quality_scan.main([\"--review\", \"project\", \"extra\"])` ignores `extra` and returns 0; `--review --scan` selects the scan branch and returns 0.\nExpected: Exact command validation: accept only one of `--scan` or `--review <project|daily>`; reject conflicting flags, missing/unknown mode and extra tokens with usage on stderr and exit 2, never 0.\nEvidence: `if \"--scan\" in argv:` is checked before `if \"--review\" in argv:`; the review mode is taken as `argv[index + 1] if index + 1 < len(argv) else \"\"`; unknown/extra tokens are never validated; success paths return 0 without reporting skipped operations. Usage string is also duplicated at lines 43 and 48.\nSuggested change: Replace the hand-rolled parsing with argparse (mutually exclusive group, choices=('project','daily')) or an explicit validator that rejects unknown tokens and conflicting flags before dispatch.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a unittest that patches `sofa.quality_scan.scan_project`, `run_project_review` and `run_daily_review`, calls `main([\"--scan\", \"--review\", \"daily\"])` and `main([\"--review\", \"project\", \"extra\"])`, and asserts return code 2 and neither stub was invoked; also cover a valid single action returning 0.\nAffected paths: src/sofa/quality_scan.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nmain() dispatches on raw membership in argv (`--scan` wins over `--review` regardless of order) and never rejects extra or unknown tokens when a known flag is present. A malformed scheduled command such as `--scan --review daily` runs only the scan and returns 0, suppressing the requested review while the controller sees success. This is misleading success for invalid input, not a caught error.\nFinding key: quality-scan-argv-conflict"
 }

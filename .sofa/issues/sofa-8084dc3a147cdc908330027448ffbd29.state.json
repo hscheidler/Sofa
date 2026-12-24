@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-8084dc3a147cdc908330027448ffbd29",
-  "rev": 6,
+  "rev": 15,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-8084dc3a147cdc908330027448ffbd29",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:18Z",
+  "updated": "2026-12-23T21:26:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,26 +22,26 @@
       "base": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8",
       "work_class": "operations",
       "assessment": {
-        "basis": ": Controller health sets `health[\"ottoman\"] = {\"ok\": True}` without calling `reconcile()` (src/sofa/controller.py:467).: No `tracker.reconcile()` call exists anywhere in src/sofa (grep).: Held ids are listed at controller.py:584-593, so only hold listing exists, not drift reporting.: `sofa status` scan cost is documented at controller.py:585-587 (33 scans ~194s), so the new read must reuse the `records` scan or run at launch only.",
-        "change_risk": "low",
-        "cost_band": "s",
+        "basis": "Location confirmed by shell grep/sed in /source at HEAD 19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8. src/sofa/controller.py diagnostics() sets `health[\"ottoman\"] = {\"ok\": True}` at line 467 with no `Tracker.reconcile()` call; grep found no `tracker.reconcile()` in src/sofa. src/ottoman/store.py Tracker.reconcile() at line 433 returns a list of problem strings and only reads `issues/*.md` and `issues/*.state.json`; Store wraps `self.tracker = Tracker(...)` at src/sofa/storage.py:58, so Store can call it directly. Held ids are listed at src/sofa/controller.py:584-593 for `HOLD = \"sofa:needs-inspection\"` with no count. Criteria applied: work_class=operations because the product is the factory's own operator diagnostics (declared work_class operations). impact=indirect because diagnostic-only and does not block a customer workflow; severity=minor because the vocabulary explicitly puts missing diagnostics under minor, and both workarounds exist (inspect files or call Tracker.reconcile directly). likelihood=regular because held-for-inspection records arise on ordinary interrupted/failed steps (tests/sofa/controller_conformance.py asserts `health[\"interrupted_or_failed\"][\"issues\"]`), while the reconcile drift path itself is rarer; unknown frequency for drift is bounded by minor. change_risk=high because the health JSON is a documented operator/CLI surface (tests assert exact `health[...]` dicts; README documents status health), `diagnostics()` also runs at launch (controller.py:1362) and launch rejects any non-ok health except `interrupted_or_failed` and `budget`, so surfacing `health[\"ottoman\"]` problems changes launch/status behavior, and tests/sofa/test_controller_tick.py currently has only tick-latching tests (thin coverage). Reversibility: readily-reversible, reconcile and diagnostics are read-only with no migration or stored data. cost_band=m: one component but tests must be extended beyond local coverage and the health output shape is extended; rejected s because of test extension and output contract change. priority=normal applying the operations default and evidence: diagnostic value is real and cheap-ish, but no blocked primary workflow or frequent severe failure supports high/urgent; rejected low/backlog because drift is currently unreachable from the operator surface and holds are common operator states. Rejected clarification-needed: no product decision remains; rejected not-worth-it: no measured overhead floor evidence. Coverage: read controller diagnostics(), store reconcile()/Store, controller_conformance health assertions, ottoman reconcile tests, controller_tick tests; did NOT execute the test suite or measure reconcile runtime cost in this step, so runtime cost remains an assumption.",
+        "change_risk": "high",
+        "cost_band": "m",
         "disposition": "assessed",
-        "evidence_strength": "confirmed-by-check",
+        "evidence_strength": "static-reasoning",
         "impact": "indirect",
         "likelihood": "regular",
         "measurement": ": null",
         "performance_only": false,
         "priority": "normal",
-        "question": "",
+        "question": "jev",
         "reversibility": "readily-reversible",
-        "rollback": ": Drop the extra reconcile call and count field; status returns to the current shape.",
+        "rollback": ": Remove the added `Tracker.reconcile()` call and new health fields; status and launch return to current shape. No stored data, on-disk format, or migration involved. - src/ottoman/store.py reconcile() is read-only and leaves master/state files untouched, so rollback needs no data repair. - Existing tests are extended only; no consumer migration.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": ": Drift problems the store already computes reach `sofa status`; operators see count of needs-inspection holds per run.`;"
+        "value": "`sofa status` and launch diagnostics expose existing reconcile drift and a numeric needs-inspection hold count, closing a diagnostic gap without adding new store data."
       },
       "pool": "chufu",
-      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_controller_tick.py",
@@ -55,6 +56,41 @@
           "expected": "a numeric held count equals 2 alongside the existing id list",
           "id": "sofa-diag-3-c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "tmpdir store; create a,b; overwrite both state files via _state_path(iid) with b'{'; call reconcile() without try/except",
+          "expected": "no raise; returns list of two strings; each starts 'unreadable state: ' and contains a.state.json / b.state.json name",
+          "id": "158b06c9-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "one corrupt pair plus one clean pair; call reconcile()",
+          "expected": "exactly one problem, naming corrupt id or file; clean id absent; scan reached both masters",
+          "id": "158b06c9-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "create issue, rewrite its .state.json with `rev: null`, call `Tracker.reconcile()`",
+          "expected": "one problem string contains the issue id and `rev`",
+          "id": "158b06c9-6864404b-sofa-diag-1-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "rewrite .state.json with `status: \"banana\"`, call `Tracker.reconcile()`",
+          "expected": "one problem string contains the issue id and `status`",
+          "id": "158b06c9-6864404b-sofa-diag-1-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "untouched state (`rev: 1`, status open) then `Tracker.reconcile()` and `Tracker.get()`",
+          "expected": "empty problem list; rev stays 1; existing test_reconcile_returns_a_list_of_strings still passes",
+          "id": "158b06c9-6864404b-sofa-diag-1-c3",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -63,17 +99,184 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "dedupe",
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "tests/ottoman/test_store.py",
+        "src/sofa/controller.py",
+        "tests/sofa/test_controller_tick.py"
+      ],
+      "next_step": "define-done",
       "released_by": "e7084464963f4384b2dd9e5182d0fba2",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8",
         "entry_sha256": "0d360344a82b819c0084acb9eccb49d3fad13d53cf11d150322c1cf972918804"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates checked are about reconcile internals or other health keys, none surface reconcile drift plus held-record count in controller diagnostics. src/sofa/controller.py:459 diagnostics sets health[\"ottoman\"]={\"ok\": True} with no Tracker.reconcile(); held ids listed at controller.py:592-594 (`held`, HOLD, interrupted_or_failed) with no count. src/ottoman/store.py:433 reconcile() returns problems list; no caller in src/sofa (grep). sofa-4461406c, sofa-a711a17a, sofa-67bcbbcb, sofa-98f74abf, sofa-de2b658a, sofa-3655ea8c, sofa-020dc392, sofa-570e9e47 all change reconcile() behaviour inside store.py, not the operator health surface; sofa-ec08877f proposed exposing problems via Tracker.health() (closed, grouped into sofa-c10c98a2 durability, not done) \u2014 different seam (store.health vs controller diagnostics) and lacks held-count; sofa-c10c98a2 is write-durability only; sofa-70327299 is gateway config drift.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-092d677e0863e4e60e662261e6efcd9f",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b"
+        ]
+      },
+      "step_runs": [
+        "da93adea08be4e09bfb48a20e7cf0e21",
+        "2f0b0d6250734172b24fdd612eba1176",
+        "38ed06b619ba477895214ef7ecafc261"
+      ],
+      "last_step_run": "75343d2c1b0e49c79e17c6623168497c",
+      "grouped_tasks": [
+        {
+          "id": "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "title": "Reconcile: name unreadable canonical state, keep scanning",
+          "description": "Guard canonical-state parse in reconcile's master loop. src/ottoman/store.py:424 bare json.loads aborts whole drift report. Append `unreadable state: {path.name}` and continue, matching problem-string pattern at store.py:420-426. Same bare parse at _records store.py:243 left out of scope; record as context only.",
+          "parent": "sofa-bd2tlm5okf3al2sp",
+          "touchpoints": [
+            "src/ottoman/store.py",
+            "tests/ottoman/test_store.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "tmpdir store; create a,b; overwrite both state files via _state_path(iid) with b'{'; call reconcile() without try/except",
+              "expected": "no raise; returns list of two strings; each starts 'unreadable state: ' and contains a.state.json / b.state.json name",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "one corrupt pair plus one clean pair; call reconcile()",
+              "expected": "exactly one problem, naming corrupt id or file; clean id absent; scan reached both masters",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "create issue, rewrite its .state.json with `rev: null`, call `Tracker.reconcile()`",
+              "expected": "one problem string contains the issue id and `rev`",
+              "id": "6864404b-sofa-diag-1-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "rewrite .state.json with `status: \"banana\"`, call `Tracker.reconcile()`",
+              "expected": "one problem string contains the issue id and `status`",
+              "id": "6864404b-sofa-diag-1-c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "untouched state (`rev: 1`, status open) then `Tracker.reconcile()` and `Tracker.get()`",
+              "expected": "empty problem list; rev stays 1; existing test_reconcile_returns_a_list_of_strings still passes",
+              "id": "6864404b-sofa-diag-1-c3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "- src/ottoman/store.py:413 reconcile() docstring promises drift report.\n- src/ottoman/store.py:424 bare json.loads on canonical state; no guard.\n- Repro run: two issues with state bytes b'{' -> raised JSONDecodeError, no report.\n- tests/ottoman/test_store.py:161-170 covers only missing-state and list-of-strings.\n- Precedent in task: park path names unreadable state and continues; report entry 'unreadable state: {path.name}'.\n- Same bare parse at _records src/ottoman/store.py:243 (_read :137, history :238) left out of scope per description; context only.\n- Grouped item sofa-4461406c3104a9683fa8efb66864404b touches same reconcile else-branch (rev/status validation), fits same function and cost band; scope_changes_cost stays false.\n- Rejected severity major: defect hits rare path (corrupt state bytes) with localized blast radius and operator workaround (inspect/repair state file); criteria list missing-diagnostic defects as minor.\n- Rejected priority low: report loses whole scan when state corrupt; documented benefit to supported reconcile workflow; operations default normal.\n- Rejected priority high: no evidence of frequent occurrence or blocked primary workflow.\n- Rejected cost_band m: change confined to reconcile() plus local test extension; \u22643 touchpoints, no API change.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ": null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ": Revert guarded parse in reconcile() to bare json.loads; reconcile raises JSONDecodeError again. No data, on-disk format, or API change. - Nothing written by reconcile; no migration or consumer cleanup. - Prepared state mutation in tests is tmpdir only.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "corrupt state named in report instead of whole scan lost"
+          },
+          "base": "72493183a237c96c33af9bb8222bd977e60a481f"
+        },
+        {
+          "id": "sofa-4461406c3104a9683fa8efb66864404b",
+          "title": "Reject a no-history state with invalid rev or status in reconcile() and name the field",
+          "description": "Location: src/ottoman/store.py:433 `reconcile()`.\n- Validate each state before it is trusted: rev positive int, status in open/in_progress/closed (constants at store.py:30).\n- On failure append a problem string naming the issue id and the field, e.g. `invalid state rev for sofa-abc: None`.\n- Read-only: leaves master and state files in place; no write, no event.\n- Cost: one int/enum check per record inside the existing per-file loop; no new file read, no hot path.\n- Parking (`sofa:needs-inspection`) is out of scope: `_park_state` does not exist at revision 19d2e8b.\n- Report gap source: adoption path (`Tracker._adopt`) is absent from every reachable revision; this task covers the same invalid state at the seam that exists.",
+          "parent": "sofa-lel7qrnaryeopmuc",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "create issue, rewrite its .state.json with `rev: null`, call `Tracker.reconcile()`",
+              "expected": "one problem string contains the issue id and `rev`",
+              "id": "sofa-diag-1-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "rewrite .state.json with `status: \"banana\"`, call `Tracker.reconcile()`",
+              "expected": "one problem string contains the issue id and `status`",
+              "id": "sofa-diag-1-c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "untouched state (`rev: 1`, status open) then `Tracker.reconcile()` and `Tracker.get()`",
+              "expected": "empty problem list; rev stays 1; existing test_reconcile_returns_a_list_of_strings still passes",
+              "id": "sofa-diag-1-c3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ": `reconcile()` checks only master/state id (src/ottoman/store.py:433-447).: Repro run returned `[]` for rev null + status banana; `get()` returned rev None.: Repair step records the same silent adoption.: `_read` is on every get/list, so the check is placed in `reconcile` to bound cost.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ": null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ": Deleting the added check lines restores the current behaviour; no data, format or API changes.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": ": Next mangled state is named by id and field (rev or status) in `reconcile()` output, instead of a silent pass. Operator sees it without a dump.`;"
+          },
+          "base": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8"
+        }
+      ],
+      "grouping": {
+        "evidence": "Current task calls Tracker.reconcile() from controller diagnostics (src/sofa/controller.py diagnostics, health[\"ottoman\"]). Candidate sofa-a711a17a changes reconcile's master loop in src/ottoman/store.py (bare json.loads aborts whole drift report; append 'unreadable state') \u2014 same reconcile problem list surfaced. Other candidates (sofa-020dc392 memory expires, sofa-de2b658a park paths, reconcile internals) alter reconcile problem strings too but sofa-020dc392 is a separate memory sweep and sofa-de2b658a only adds tests for _park_state absent at this revision; excluded.",
+        "members": [
+          "sofa-a711a17a8b864acef71f13f0158b06c9"
+        ],
+        "run": "f1e9a4eeb5c041fcb9528746f2078fc8"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "health check on a temp repo with one mangled state (rev null) -> health reports an ottoman problem string containing the issue id, and health is not `ok: true`\ntwo records labelled sofa:needs-inspection, run the health check -> a numeric held count equals 2 alongside the existing id list",
-  "master_sha256": "5ccf3503b9666e6d06bc51e7cc478450cb27d1f04c4617aafa1667a1e029f0d9"
+  "master_sha256": "04d0720d15ccb77f9d938e6aade04bc18ca44c7bf009448ffb813d7ae008c938"
 }

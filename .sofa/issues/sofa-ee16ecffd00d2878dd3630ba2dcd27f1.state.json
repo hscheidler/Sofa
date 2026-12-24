@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-ee16ecffd00d2878dd3630ba2dcd27f1",
-  "rev": 6,
+  "rev": 16,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-ee16ecffd00d2878dd3630ba2dcd27f1",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:20Z",
+  "updated": "2026-12-24T00:11:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,26 +22,26 @@
       "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
       "work_class": "operations",
       "assessment": {
-        "basis": ">>> evidence\n- src/sofa/checks.py:88-97 judges only exit, diagnostics, total==passed.\n- No pinned-sensor name asserted anywhere: grep src config docs found none.\n- A dropped module only shrinks counts.\n- Cost: one extra probe process per check run, one import per pinned name; no hot path.\n<<<",
-        "change_risk": "low",
+        "basis": ">>> basis\n- src/sofa/checks.py run: passed judged by exit_code==0, no diagnostics, counts total>0 and total==passed. No pinned-name probe.\n- Grep src config tests docs for pins/pinned: no pins field in checks.py, process.sofa.yaml, tests/sofa/test_checks.py.\n- config/process/process.sofa.yaml unit-tests command (line 341): name, cmd, expect only.\n- Runner reproduction: tests.sofa.test_worker_git_no_args module absent at head. Dotted name unresolved. Unfiltered suite still green because counts only shrink.\n- Ran PYTHONPATH=src python -m unittest tests.sofa.test_checks: 10 tests OK. Existing tests pass without pins.\n- Severity minor: missing diagnostic, real defect covered by manual inspection. Impact indirect (operations diagnostic). Frequency once (observed module absent).\n- Risk medium: 3 touchpoints (checks.py, process.sofa.yaml, test_checks.py), one component, existing run tests pin behavior, profile config new field only.\n- Priority normal: operations default. Diagnostic covers a real silent false-green but narrow path and no blocked workflow. Not high because no frequent or blocking failure.\n<<<",
+        "change_risk": "medium",
         "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "indirect",
-        "likelihood": "regular",
-        "measurement": ">>> none\n<<<",
+        "likelihood": "once",
+        "measurement": "none",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": ">>> evidence - Remove the pins field and probe call. - Suite judgement returns to counts-only rule. - No data written. <<<",
+        "rollback": ">>> evidence - Remove pins field from process_checks unit-tests entry and probe call in src/sofa/checks.py run. - Suite judgement returns to counts-only rule. - No persistent data written. No migration. Existing tests unchanged. <<<",
         "scope_changes_cost": false,
-        "severity": "not-applicable",
+        "severity": "minor",
         "source_trust": "reported-only",
-        "value": ">>> evidenced value\n- A dropped protected sensor fails the suite.\n- Next occurrence names the missing case.\n<<<"
+        "value": "Evidenced value: dropped protected sensor fails suite. Diagnostic names missing dotted id. Prevents silent green suite."
       },
       "pool": "chufu",
-      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": ">>> tests/sofa/test_checks.py\n<<<",
@@ -55,6 +56,41 @@
           "expected": ">>> test passes\n- probe resolves the pinned dotted id\n- no extra diagnostic\n- report passed True\n<<<",
           "id": "c2-sensor-present-clean",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_module_with_zero_cases_is_reported",
+          "expected": "sensor output names the module path and 'zero collected cases' and the check is marked failed",
+          "id": "3aabdb0b-c1-zero-case-module",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_import_error_is_reported_with_traceback_tail",
+          "expected": "sensor output carries the module name and last traceback line, not a bare placeholder id",
+          "id": "3aabdb0b-c2-import-error-facts",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_clean_suite_passes_sensor",
+          "expected": "every tests test_*.py imports and contributes at least one case; sensor exits 0",
+          "id": "3aabdb0b-c3-clean-suite-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py::TestInventoryTests.test_inventory_records_import_exception_per_failed_module",
+          "check": "Build temp tree with src/sofa, tests/sofa/__init__.py and tests/sofa/test_broken.py that raises ImportError('boom-no-dep'); call worker().test_inventory(tree).",
+          "expected": "Inventory entry for tests.sofa.test_broken carries module name and ImportError text; bare 'unittest.loader._FailedTest.<module>' id alone is not the record.",
+          "id": "770042c4-A1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py::CheckTests.test_failed_module_placeholder_fails_the_full_suite_check",
+          "check": "Run checks.run with a full-unfiltered-suite-passed command whose output lists 'ERROR: unittest.loader._FailedTest.tests.sofa.test_x' and Ran N tests, exit 0.",
+          "expected": "Check fails; diagnostics name tests.sofa.test_x; no check reports passed while a loader placeholder is present.",
+          "id": "770042c4-A2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -64,18 +100,155 @@
         ]
       ],
       "touchpoints": [
-        ">>> touchpoints\n- src/sofa/checks.py:88\n- config/process/process.sofa.yaml:341\n- tests/sofa/test_checks.py:21\n<<<"
+        ">>> touchpoints\n- src/sofa/checks.py:88\n- config/process/process.sofa.yaml:341\n- tests/sofa/test_checks.py:21\n<<<",
+        "src/sofa/checks.py",
+        "config/process/process.sofa.yaml",
+        "tests/sofa/test_checks.py"
       ],
-      "next_step": "dedupe",
+      "next_step": "define-done",
       "released_by": "80c167834c534e2185b0de6b5120002d",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "2663395b5317b76a91c3c12429be1312af9d9c62",
         "entry_sha256": "d542fae7dc68c46ccb88bc931c12d7d9924dc6d01a9c17c2d7dad4b5524c2e94"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest sofa-cd8e3feca3b2deb851b595ff3aabdb0b scans all tests/**/test_*.py modules and adds a new named command; item instead pins explicit sensor dotted ids in project_checks unit-tests entry and probes only those in checks.run. sofa-042375b80dea2ad05d77a32c55e87805 resolves reproduction.test_ref in implement.py; different component/point. sofa-2b4f8d78555f148a0e388a5e770042c4 reports import exceptions for broken modules in test_inventory; no pin list. sofa-530c95bfc8db3ca665cc3f279476de68 and sofa-d423b2f8a3f590c7f47ce560f817b69c count skipped modules/legs from loader output; not pinned ids. None names pinned sensor ids nor checks.run probe. Verified in /source: checks.py run judges exit_code, diags, counts only, no pins field; process.sofa.yaml unit-tests at line 341 has name/cmd/expect only; no pins field in tests/sofa/test_checks.py.",
+        "compared": [
+          "sofa-042375b80dea2ad05d77a32c55e87805",
+          "sofa-16d8480ed5d117eb5ebd629d21f4dd6e",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-ae595650ed160ed9b3d7bd576c83684c",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+          "sofa-fe9c663a9aa2c3c63ff05ac24704464a"
+        ]
+      },
+      "step_runs": [
+        "bf98a2e4997c4ea1ada1e4bdf95fd0a7",
+        "9a3188f247e54e51bed48583d26732ae",
+        "9eb72f1bfea24b898b55b1ab517bbee0"
+      ],
+      "last_step_run": "cee8cc44871e4e9bb4d3dc4e52aef488",
+      "grouped_tasks": [
+        {
+          "id": "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "title": "Add suite-integrity sensor for uncollected test modules",
+          "description": "Mechanism: operational sensor. Add a suite-integrity check under src/sofa/checks.py run alongside the configured unit command, importing each tests/**/test_*.py with PYTHONPATH=src and asserting a non-zero collected case count; report module path plus import error tail. Wire it as a named command in config/process/process.sofa.yaml project_checks commands so check-build emits it. Cost: one import pass over ~60 test modules per check run (no test bodies executed); adds runtime to check-build, not to product paths.",
+          "parent": "sofa-ma4ygejib4nl7f2i",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_module_with_zero_cases_is_reported",
+              "expected": "sensor output names the module path and 'zero collected cases' and the check is marked failed",
+              "id": "c1-zero-case-module",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_import_error_is_reported_with_traceback_tail",
+              "expected": "sensor output carries the module name and last traceback line, not a bare placeholder id",
+              "id": "c2-import-error-facts",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_clean_suite_passes_sensor",
+              "expected": "every tests test_*.py imports and contributes at least one case; sensor exits 0",
+              "id": "c3-clean-suite-green",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "config/process/process.sofa.yaml:341 runs the suite with full-unfiltered-suite-passed; src/sofa/checks.py:29-36,84-94 fails only on executed errors. No sensor asserts per-module import and case count; repair needed the reviewer's inventory (reproduction.diagnostic_gaps[3]).",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": "none",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Drop the added check command from the profile; no build artifact or stored data affected.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "A dead test module fails the standard check commands, not only a hand-read inventory."
+          },
+          "base": "5ff6aa40520f88dee25c4557e7b2876d91835838"
+        },
+        {
+          "id": "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "title": "Record per-module import cause when test discovery yields _FailedTest placeholders",
+          "description": "Mechanism: error detection earlier + error reporting with facts.\n- Location src/sofa/implement.py:756-775: test_inventory returns ids only; add per-placeholder import exception capture, keyed by module.\n- Location src/sofa/checks.py:69-92: pass rule reads counts only; treat 'unittest.loader._FailedTest.' rows as failure with module plus exception.\n- Shows: which module failed to import and why, per run, no cache.\n- Cost: one extra import attempt per broken module, inside test_inventory's existing subprocess; no hot-path cost.\n- Folds gaps: suite pass tolerates exclusions (gap 2), excluded guards give no executed evidence (gap 4), inventory-only reproduction (gap 5).\n- Existing cover: tests/sofa/test_implement.py:123 pins real ids in the right-root case only; src/sofa/implement.py:759-763 names wrong root as cause in a comment.\n- Existing cover: tests/sofa/test_implement.py:123 pins real ids in the right-root case only; src/sofa/implement.py:759-763 names wrong root as cause in a comment.\n- Dupes: sofa-5r2ergzivpubhjc6, sofa-cuam2cb7r2zmde42 same symptom, different counts; kept as related, not recursion.\n- Dependent: task B sanctions list consumes this record.",
+          "parent": "sofa-hbtqhnfo2xpbqssz",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py::TestInventoryTests.test_inventory_records_import_exception_per_failed_module",
+              "check": "Build temp tree with src/sofa, tests/sofa/__init__.py and tests/sofa/test_broken.py that raises ImportError('boom-no-dep'); call worker().test_inventory(tree).",
+              "expected": "Inventory entry for tests.sofa.test_broken carries module name and ImportError text; bare 'unittest.loader._FailedTest.<module>' id alone is not the record.",
+              "id": "A1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py::CheckTests.test_failed_module_placeholder_fails_the_full_suite_check",
+              "check": "Run checks.run with a full-unfiltered-suite-passed command whose output lists 'ERROR: unittest.loader._FailedTest.tests.sofa.test_x' and Ran N tests, exit 0.",
+              "expected": "Check fails; diagnostics name tests.sofa.test_x; no check reports passed while a loader placeholder is present.",
+              "id": "A2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Evidence: checks.unit-tests 693/693 exit 0 with _FailedTest rows (reproduction.observed); implement.py:756-775 returns ids only; checks.py:84-88 pass from counts; implementation.py:1194-1205 tolerates placeholder without cause; test_implement.py:123 pins green path only.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "git revert restores prior inventory and check output; no data, no migration.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next runner exclusion reports module and import exception instead of a bare placeholder id."
+          },
+          "base": "3b7a95991745356e5bdd93d46339260f875904cd"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: checks.run suite-pass judgement and configured unit-tests command. Current task adds pinned sensor ids to project_checks unit-tests entry and probes them in checks.run (src/sofa/checks.py:72 run, :87 full-unfiltered-suite-passed; config/process/process.sofa.yaml:341 unit-tests command). Candidate sofa-cd8e3feca3b2deb851b595ff3aabdb0b adds suite-integrity sensor under checks.py run plus named command in project_checks; same files/component and one combined suite-integrity enforcement. Candidate sofa-2b4f8d78555f148a0e388a5e770042c4 captures import exception per failed module in implement.py test_inventory and reads counts/pass rule in checks.py; overlaps checks.py suite-pass path but also touches implement.py, so it is broader than this checks.run probe; kept separate to keep smallest complete group. Other candidates: sofa-5302ce481191346d67609225d34305b5 exclusion list reads checks.py only; different sanction mechanism. sofa-32c830a32c142df95622032cd18e0f28 delivery.py protect-tests; different component. sofa-042375b80dea2ad05d77a32c55e87805 implement.py reproduction test_ref; different component. sofa-c78a65246569b8171eb14348074d3ad4 and sofa-a9f6601bcd2add8b068f8e403e4db410 timeout branches in checks.py _subprocess handler; unrelated timeout behavior. sofa-1a384dd38d4282114ef1fa6405aeccdf parity assertion in implement.py/promote.py payload; different surface. sofa-92670d6383fe0359bdcf6c78bec31aa9 and sofa-c6b4385d706eaf6dbd1aef265d398016 _is_shell_command/run_criteria classifier; unrelated. sofa-ae595650ed160ed9b3d7bd576c83684c installer venv; unrelated. sofa-498c21dbfacf40973ffa1bd83b5f5653 report deferrals; unrelated.",
+        "members": [
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4"
+        ],
+        "run": "ab55f6a55a1a4c7f9c301af95164a730"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.CheckTests.test_missing_pinned_sensor_fails_the_suite -> >>> test passes\n- fake execute: unit-tests OK with Ran 5 tests, probe reports ModuleNotFoundError\n- report passed False\n- diagnostics name the pinned dotted id\n<<<\nPYTHONPATH=src python -m unittest tests.sofa.test_checks.CheckTests.test_present_pinned_sensor_adds_no_diagnostic -> >>> test passes\n- probe resolves the pinned dotted id\n- no extra diagnostic\n- report passed True\n<<<",
-  "master_sha256": "2d6adcab9bf4bd4f566994e84dea05f045dcf9ed986a72670fb82e739573f126"
+  "master_sha256": "b95260a9a26a7d714267b41da23d19cf00711bdd23e2028c94504bdd1d660963"
 }

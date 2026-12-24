@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "id": "sofa-920723001161442af77498baf21057be",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-920723001161442af77498baf21057be",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T15:14:49Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5b0684c71cc94fd3ac8f3a215c7c0f20",
+      "parent": "sofa-655bgcrfbupbshrp",
+      "base": "e7efaa2122bc721f5bf82e3d0d0cda22d33e3afe",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Reporter asks for line-numbered excerpts and an anchor index for review/verify context. Confirmed in code: src/sofa/delivery.py `Delivery._advance` sets `context[\"sources\"]` from `git(tree, \"cat-file\", \"blob\", blobs[p][1])` and `context[\"base_sources\"] = source_bodies(...)`, raw unnumbered text; no anchor_index or source_excerpts key exists. src/sofa/research.py line 33 defines `\"name\": \"inspect_source\"` as the only research tool (dispatch at `if function.get(\"name\") != \"inspect_source\"`), so review/verify has no bounded anchor tool. This is a new capability (not a bug: no expected behavior is violated) and not `ktlo` (not a dependency/CVE/upstream contract). Retrospective memories consistently cite line counting and exact-substring matching as dominant cost; this is a documented benefit to a supported workflow, not a performance-only change. Severity: impact degraded (work is slower but still completable by hand), likelihood always in review/verify turns -> minor-to-major boundary; chose minor because no primary workflow is broken and a manual workaround exists. Risk: additive context keys and a new tool touch delivery, research and possibly implement/prompts plus tests; design itself notes private tests may pin context shape; reversibility readily-reversible (additive fields, no persistent format). Cost l: several components, test extensions/rewrite likely, API-compatible additions. Priority normal: useful workflow improvement with no blocked workflow; not backlog because it is not performance-only and has identified recurring beneficiaries.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "always",
+        "measurement": "ledger-median-completed-item median_cost_usd 0.038614, median_requests 19, sample_items 1113",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Expected benefit clearly exceeds the small median-item overhead floor: ~49 retrospective memories cite this friction; change spans delivery/research/prompts/tests and is classified normal priority.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the additive context keys (`anchor_index`, `source_excerpts`) and the new read-only tool registration; raw `sources` stays unchanged so prior behavior restores by removing the new keys and tool allowlist entry. No data migration or persistent format involved.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Review/verify runs get numbered source excerpts, an anchor index and one bounded anchor request instead of manual line counting and substring hunting. No runtime hot-path cost."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "artifact": "pyproject.toml [tool.ruff.lint] select = [\"E4\", \"E9\", \"F\"]; pyproject.toml [tool.mypy] files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]; tests/sofa/test_delivery_sources.py; tests/sofa/test_research.py",
+          "check": "Run the project build gates: `ruff check .` and `mypy` using the pin in pyproject.toml, then `PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'` (the full unfiltered suite).",
+          "expected": "Every command exits 0; full unfiltered suite has zero failures/errors; no new ruff, mypy or test diagnostic.",
+          "id": "C4",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-655bgcrfbupbshrp",
+          "parent-child"
+        ],
+        [
+          "sofa-9920bacb0482d2f97032e9a60a73fddd",
+          "blocks"
+        ],
+        [
+          "sofa-595c7ad0a987fb5977bce293be01d171",
+          "blocks"
+        ],
+        [
+          "sofa-94a0151d85844f0691de41e36df8176f",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/research.py",
+        "src/sofa/delivery.py",
+        "src/sofa/gateway.py",
+        "pyproject.toml [tool.ruff.lint]",
+        "pyproject.toml [tool.mypy]",
+        "tests/sofa/test_delivery_sources.py",
+        "tests/sofa/test_research.py"
+      ],
+      "next_step": "referee",
+      "released_by": "5b0684c71cc94fd3ac8f3a215c7c0f20",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for run full build gates? rollback: revert the additive context keys (`anchor_index`, `source_excerpts`) and the new read-only tool registration; raw `sources` stays unchanged so prior behavior restores by removing the new keys and tool allowlist entry. no data migration or persistent format involved."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Run full build gates? Rollback: Revert the additive context keys (`anchor_index`, `source_excerpts`) and the new read-only tool registration; raw `sources` stays unchanged so prior behavior restores by removing the new keys and tool allowlist entry. No data migration or persistent format involved.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "Run the project build gates: `ruff check .` and `mypy` using the pin in pyproject.toml, then `PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'` (the full unfiltered suite). -> Every command exits 0; full unfiltered suite has zero failures/errors; no new ruff, mypy or test diagnostic.",
+  "master_sha256": "87adf4ac58a3dec9df9d2dc2d022a325cbf56917a34fee018041e8e92a8adf71"
+}

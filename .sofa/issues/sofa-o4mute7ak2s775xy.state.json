@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-o4mute7ak2s775xy",
-  "rev": 1,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T10:29:31Z",
-  "closed": null,
+  "updated": "2026-12-23T17:27:43Z",
+  "closed": {
+    "at": "2026-12-23T17:27:43Z",
+    "reason": "Duplicate of sofa-cgmoucdkscryvmp2: Item and candidate sofa-cgmoucdkscryvmp2 target same root defect in same component. Item asks: 'Separate scoring/normalization from snapshot assembly in _score_snapshot'; candidate title: 'Split _score_snapshot into density, normalization, ranking and snapshot assembly steps'. Candidate expected: 'Pure, separately testable functions for per-family density, cross-component normalization, ranking/status and snapshot envelope assembly, with no loop-scoped closure.' Source confirms one function at src/sofa/quality.py:_score_snapshot does all phases: weighted observations, inner closure 'def family_score(family)' around line 1158 with fallback literal '\"files_total\": 0, \"files_inspected\": []' around line 1160, log1p normalization, composite/rank, snapshot envelope. Candidate additionally names loop-scoped closure; item names duplicated coverage literal and shared representation; both details merge into same extraction of helpers for density/normalization/ranking/assembly. Neighbors rejected: sofa-35usaxo75a7h6xtq is coverage-cell contract ownership only (shared typed coverage record across scan+scoring), not splitting _score_snapshot phases; sofa-gb35cxznbjgb5evp targets _scan_slices; sofa-4yifwlnieyjpqoj2 targets repeated file reads; sofa-t2jtpudwahagd7mg targets module-wide split; sofa-3v4bvbgqtsgd3cj3 targets snapshot schema/nullability contract. Search ran 3 queries over 8 candidate pool results."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,8 +61,39 @@
         "command": "python -m unittest tests.sofa.test_quality.QualityScanTests; add a scoring-focused test that passes a minimal coverage/observation fixture and asserts ranks/scores without snapshot document fields.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_score_snapshot serves four unrelated abstractions in roughly 150 lines: per-(component,family) density from coverage+observations, cross-component log1p min-max normalization, composite/rank/status decision, and snapshot document assembly (schema, scoring version, component map hash, scan slices/errors/skills). It also re-declares the coverage cell default dict literal consumed from _scan_slices and creates a `family_score` closure inside the per-component loop. A scoring change and a snapshot-schema change are therefore coupled, and callers wanting ranking cannot get it without the envelope."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Source inspected at /source, HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. `src/sofa/quality.py:_score_snapshot` is one function (~lines 1134-1300) doing four things: per-component size/observation weighting and a loop-scoped closure `family_score(family)` with a duplicated default coverage dict literal `{\"files_total\": 0, \"files_inspected\": [], \"lines_total\": 0, \"lines_inspected\": 0, \"status\": \"not_applicable\", \"truncated\": False}`; cross-component log1p min-max normalization setting `relative_score`; composite/status/coverage computation and ranking via `scored_components` sorted by `(-score, id)`; and snapshot envelope assembly with `schema`, `scoring`, `revision`, `generated_at`, `component_map` hash, `components`, `observations`, `scan`. Producer `src/sofa/quality.py:_scan_slices` builds the same coverage cell shape inline (`files_total`, `files_inspected` set, `lines_total`, `lines_inspected`, `status`, `truncated`, lines ~1001-1009) and is the only producer of `scan[\"coverage\"]`. No existing test calls `_score_snapshot` directly: `tests/sofa/test_quality.py:QualityScanTests` has 6 tests, all going through `quality.scan_project`. Test command `python -m unittest tests.sofa.test_quality.QualityScanTests` was run and reported `Ran 6 tests ... FAILED (errors=6)`; the failure details were not captured, so the current suite status is unknown. Work is a behavior-preserving decomposition (no contract change requested), so `refactoring`. Scope is fully determined by source; no human clarification needed.",
+      "step_runs": [
+        "32ccb9fa4e3948cab086de746f3fa540",
+        "dc8c2c765edb41c6bf198e1d2520886d"
+      ],
+      "last_step_run": "7a571b7391b941b18ebc2bd5437d0efd",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Item and candidate sofa-cgmoucdkscryvmp2 target same root defect in same component. Item asks: 'Separate scoring/normalization from snapshot assembly in _score_snapshot'; candidate title: 'Split _score_snapshot into density, normalization, ranking and snapshot assembly steps'. Candidate expected: 'Pure, separately testable functions for per-family density, cross-component normalization, ranking/status and snapshot envelope assembly, with no loop-scoped closure.' Source confirms one function at src/sofa/quality.py:_score_snapshot does all phases: weighted observations, inner closure 'def family_score(family)' around line 1158 with fallback literal '\"files_total\": 0, \"files_inspected\": []' around line 1160, log1p normalization, composite/rank, snapshot envelope. Candidate additionally names loop-scoped closure; item names duplicated coverage literal and shared representation; both details merge into same extraction of helpers for density/normalization/ranking/assembly. Neighbors rejected: sofa-35usaxo75a7h6xtq is coverage-cell contract ownership only (shared typed coverage record across scan+scoring), not splitting _score_snapshot phases; sofa-gb35cxznbjgb5evp targets _scan_slices; sofa-4yifwlnieyjpqoj2 targets repeated file reads; sofa-t2jtpudwahagd7mg targets module-wide split; sofa-3v4bvbgqtsgd3cj3 targets snapshot schema/nullability contract. Search ran 3 queries over 8 candidate pool results.",
+        "compared": [
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-3v4bvbgqtsgd3cj3",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-gb35cxznbjgb5evp",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-opzbazxh3uwrhlks",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-xugtqqxffznnb2ya",
+          "sofa-yvqmyl24sovhoeb6"
+        ]
+      },
+      "duplicate_of": "sofa-cgmoucdkscryvmp2"
     }
   },
-  "master_sha256": "6c806ab67e0a8b6401632309d6f23b3c0072588e29f59bf7f318dc0d58c1799d"
+  "master_sha256": "5c2390296f22a2f0dded1e4594b06bfde3b3f8608bd76cc9516b1aaccba7df2b"
 }

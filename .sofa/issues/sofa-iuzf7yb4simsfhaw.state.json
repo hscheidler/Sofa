@@ -1,21 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-iuzf7yb4simsfhaw",
-  "rev": 3,
+  "rev": 12,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "cfbc517d3153d6f1ae093ebc",
-    "expires": 1798027314.1428363
-  },
-  "priority": 2,
+  "lease": null,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-23T11:03:13Z",
+  "updated": "2026-12-23T18:18:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,12 +63,100 @@
       "disposition": "assessed",
       "evidence": "Classification: defect, not refactoring. The item's expected contract is that gateway config contains only clean base URLs and invalid bases are refused before rendering or persistence; the current code violates that contract by accepting userinfo, query and fragment. The suggested change and its `Refused` assertion are behavior changes, not behavior-preserving internal restructuring.\n\nReporter's observations (from item metadata): `build_config` copies caller-supplied `local_base` into `litellm_params.api_base`; `gateway.local_origin` rejects userinfo/query/fragment while `build_config` uses no equivalent validation; tests use `http://localhost:9090/v1` and `http://host.docker.internal:8080/v1`.\n\nMy own source inspection at the item revision (HEAD checkout, read-only):\n- `src/sofa/gateway_admin.py:build_config` (around line 147): line 150 `local_base = binding.get(\"local_base\") or DEFAULT_LOCAL_BASE`; line 165-166 `if params[\"model\"].startswith(\"openai/\"): params[\"api_base\"] = local_base`. No URL parsing or validation occurs anywhere in `build_config`.\n- `src/sofa/gateway_admin.py` defines `DEFAULT_LOCAL_BASE = \"http://localhost:8080/v1\"` at line 30.\n- `src/sofa/gateway.py:local_origin` (line 77) enforces `u.scheme == \"http\"`, numeric loopback hostname, explicit port, `u.path in (\"\", \"/\")`, and `not (u.username or u.password or u.query or u.fragment)`, raising `ValueError(\"expected a numeric loopback HTTP origin with explicit port\")`. `build_config` applies no equivalent check.\n- `tests/sofa/test_gateway_admin.py`: `ConfigTests.test_config_rebases_only_the_local_routes_onto_local_base` calls `gw.build_config({\"local_base\": \"http://host.docker.internal:8080/v1\"})`; `ConfigTests.test_build_config_rebases_a_local_route_onto_local_base` mocks `installed_catalog` and calls `gw.build_config({\"local_base\": \"http://localhost:9090/v1\"})`, asserting `params[\"api_base\"] == \"http://localhost:9090/v1\"`. No test asserts rejection of invalid local_base values.\n- `src/sofa/project.py` (around lines 350-357) reads `args.local_base` and stores it in the binding under `\"local_base\"`, so the unvalidated value can reach `build_config` and `binding.json`.\n- The proposed loopback-only `local_origin` cannot directly be reused as the validator: existing tests require accepting the non-loopback `http://host.docker.internal:8080/v1`, so the validator must permit http/https with explicit host/port and reject userinfo, query and fragment while allowing that Docker base.\n\nNot verified (no test executed): the reported reproducer `gw.build_config({'local_base': 'http://user:pass@host:8080/v1?x=1'})` was not run; no source check blocks userinfo/query/fragment, so it would be accepted. Whether a local route is present in the shipped catalog is noted in tests as absent, so the reproducer may need a mocked catalog row like the existing rebase test. Source `src/sofa/project.py` was located by grep only, not fully read.",
       "step_runs": [
-        "4f464590ee934306bbaeaaa9eb61e280"
+        "4f464590ee934306bbaeaaa9eb61e280",
+        "27635357900d4de5b74bd5cbfdef8c4a",
+        "b84244a3c87b47dea0e4709852bd3ec8"
       ],
-      "last_step_run": "6add13d7bcf34d83a8dcb0a77abadea0",
+      "last_step_run": "4e3586792c564f9ab610d12692b89d8e",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates checked, none same work. sofa-nocwe7xr65ottj3l: split gateway_admin modules; design refactor, not URL validation. sofa-f64qimu4zxhhsh6m: typed binding object; accessor shape, not local_base rejection. sofa-345a97c42b8311e6c04de4e39deee047: KeyError on model-less row; different root cause. sofa-pzr5u2bnbw7er7nj: probe test port 9; test flake. sofa-3fdsalwgivv7vsel: OpenRouter bearer opener; different component path. sofa-ootxffpj3ymukbzl: CredentialsExpired fallback; gateway.py dispatch. sofa-pshhg6rgcsthiyaw / sofa-tgjyxmw7lr5im6ui: quality.py model binding; different component. sofa-txkiql4ft5ygkfox / sofa-cxfboigl2je6facg: upstream join key / catalog cache; no validation overlap. sofa-uoat5ymsf5tzvqe5: local_json no-redirect contract; different control. sofa-d5jhce72uj6mh77t: inspect_source command sandbox; different boundary. Item: gateway_admin.build_config sets params['api_base'] = local_base with no parse/validation; gateway.local_origin rejects username/password/query/fragment, build_config has no equivalent. Distinct validation gap.",
+        "compared": [
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-3fdsalwgivv7vsel",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-cxfboigl2je6facg",
+          "sofa-d5jhce72uj6mh77t",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-emoucutn4i3cjtfa",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-jahcrdimdgs4rw5k",
+          "sofa-lj6xsxc7pn5qosbz",
+          "sofa-nocwe7xr65ottj3l",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-peainksblysky62d",
+          "sofa-pshhg6rgcsthiyaw",
+          "sofa-pzr5u2bnbw7er7nj",
+          "sofa-taacsu5w444lndkw",
+          "sofa-tgjyxmw7lr5im6ui",
+          "sofa-txkiql4ft5ygkfox",
+          "sofa-uoat5ymsf5tzvqe5",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway_admin.py:build_config",
+          "sensor": "Add a test to tests/sofa/test_gateway_admin.py calling gw.build_config({'local_base': 'http://user:pass@host:8080/v1?x=1'}) and assert Refused; also assert a clean non-loopback Docker base such as http://host.docker.internal:8080/v1 remains accepted if that deployment is supported. Run python -m unittest tests.sofa.test_gateway_admin.",
+          "expected": "Gateway config contains only clean base URLs with no embedded credentials; invalid bases are refused before config rendering or persistence.",
+          "observed": "No validation of local_base before writing api_base; userinfo, query, and fragment are accepted.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "gateway_admin.build_config copies a caller-supplied local_base into local route litellm_params.api_base without applying URL validation such as that in gateway.local_origin, which rejects userinfo, query, and fragment. A URL with embedded credentials or query/fragment can be written into the shared gateway config and sent upstream. Validate the base and reject embedded credentials and query/fragment before rendering."
+        }
+      },
+      "research_carry": "- `cd /source && sed -n '1,60p' src/sofa/gateway_admin.py && echo ---- && sed -n '130,200p' src/sofa/gateway_admin.py && echo ---- && sed -n '60,110p' src/sofa/gateway.py && echo ---- && grep -n \"local_base\\|Refused\\|def test_\" tests/sofa/test_gateway_admin.py | head -80` -> \"\"\"The machine-level LiteLLM gateway: one shared endpoint per machine. The gateway is operator-owned and machine-scoped \u2014 one process, one OpenRouter key, one spend database \u2014 shared by every Sofa instance on the host. `sofa gateway` materializes its config from the installed catalog (idempotent, content-addressed) and starts it; `sofa init` never writes it, so two projects cannot clobber each oth\n- `cd /source && grep -rn \"local_base\" src/sofa/ | head -50 && echo ---- && sed -n '330,370p' src/sofa/project.py && echo ---- && python --version && ls` -> src/sofa/gateway_admin.py:148: \"\"\"The LiteLLM config: the installed catalog with every local route rebased onto `local_base`.\"\"\" src/sofa/gateway_admin.py:150: local_base = binding.get(\"local_base\") or DEFAULT_LOCAL_BASE src/sofa/gateway_admin.py:166: params[\"api_base\"] = local_base src/sofa/project.py:350: if args.endpoint or args.env_file or args.local_base: src/sofa/project.py:357: \"local_base\"\n- `cd /source && sed -n '1,35p' tests/sofa/test_gateway_admin.py && echo ---- && sed -n '95,165p' tests/sofa/test_gateway_admin.py && echo ---- && grep -rn \"local-base\\|local_base\" src/ tests/ docs/ config/ 2>/dev/null | head -40` -> \"\"\"The machine-level LiteLLM gateway: binding, catalog-derived config, and safe (idempotent) writes.\"\"\" import os import tempfile import unittest from pathlib import Path from unittest import mock from diwan import Refused from sofa import gateway_admin as gw class ConfigTests(unittest.TestCase): def test_config_rebases_only_the_local_routes_onto_local_base(self): config = gw.build_config({\"local_\n- `cd /source && PYTHONPATH=/source/src python - <<'EOF'\nfrom unittest import mock\nfrom sofa import gateway_admin as gw\ncatalog = {\"model_list\":[{\"model_name\":\"local\",\"litellm_params\":{\"model\":\"openai/local\",\"api_base\":\"http://127.0.0.1:1/v1\"},\"model_info\":{}}]}\nfor base in [\"http://user:pass@host:8080/v1?x=1\", \"http://host:8080/v1#frag\", \"http://host.docker.internal:8080/v1\"]:\n    try:\n        with mock.patch.object(gw, \"installed_catalog\", return_value=catalog):\n            cfg = gw.build_config({\"local_base\": base})\n        print(\"ACCEPTED\", base, \"->\", cfg[\"model_list\"][0][\"litellm_params\"][\"api_base\"])\n    except Exception as e:\n        print(\"REFUSED\", base, type(e).__name__, e)\nEOF` -> ACCEPTED http://user:pass@host:8080/v1?x=1 -> http://user:pass@host:8080/v1?x=1 ACCEPTED http://host:8080/v1#frag -> http://host:8080/v1#frag ACCEPTED http://host.docker.internal:8080/v1 -> http://host.docker.internal:8080/v1\n- `cd /source && grep -rn \"build_config(\" src/ tests/ | head -30 && echo ---- && grep -rn \"local-base\\|local_base\\|host.docker.internal\" docs/ README.md config/ 2>/dev/null | head -30 && echo ---- && grep -n \"def up\\|def status\\|build_config\" src/sofa/gateway_admin.py | head -30` -> src/sofa/gateway_admin.py:147:def build_config(binding): src/sofa/gateway_admin.py:288: changed = write_config(config_path, build_config(binding), force=force or not running) tests/sofa/test_gateway_admin.py:14: config = gw.build_config({\"local_base\": \"http://host.docker.internal:8080/v1\"}) tests/sofa/test_gateway_admin.py:26: config = gw.build_config({}) tests/sofa/test_gateway_admin.py:40: confi\n- `read_memory` -> \n- `read_memory` -> \n- `cd /source && sed -n '255,320p' src/sofa/gateway_admin.py && echo ---- && sed -n '480,505p' src/sofa/project.py && echo ---- && grep -rn \"Refused\" src/sofa/gateway_admin.py | head` -> key = binding.get(\"master_key\") return {\"Authorization\": \"Bearer \" + key} if key else {} def probe(endpoint, *, headers=None, timeout=5): \"\"\"The served model ids when a gateway answers at `endpoint`, else None.\"\"\" try: data, _ = local_json(endpoint.rstrip(\"/\") + \"/models\", headers or {}, None, timeout) except OSError: return None rows = data.get(\"data\") if isinstance(data, dict) else None return s\n- `cd /source && PYTHONPATH=/source/src python -m unittest tests.sofa.test_gateway_admin 2>&1 | tail -5` -> ............... ---------------------------------------------------------------------- Ran 15 tests in 0.040s OK",
+      "assessment": {
+        "basis": "CONFIRMED BY CHECK at /source (revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933): ran a Python probe against sofa.gateway_admin.build_config with mocked installed_catalog. build_config accepted 'http://user:pass@host:8080/v1?x=1' and 'http://host:8080/v1#frag' and wrote each verbatim to litellm_params.api_base; it also accepted 'http://host.docker.internal:8080/v1'. src/sofa/gateway_admin.py:build_config has no URL validation: local_base = binding.get(\"local_base\") or DEFAULT_LOCAL_BASE; then for openai/ routes params[\"api_base\"] = local_base. src/sofa/gateway_admin.py:endpoint_parts validates endpoint (http, hostname, port, /v1 path, no query/fragment) but does not reject username/password; src/sofa/gateway.py:local_origin rejects username/password/query/fragment but requires numeric loopback, so it cannot be reused because tests/sofa/test_gateway_admin.py:ConfigTests.test_config_rebases_only_the_local_routes_onto_local_base requires accepting http://host.docker.internal:8080/v1. src/sofa/project.py:gateway_command validates only binding[\"endpoint\"] via endpoint_parts before save_binding, so an invalid --local-base reaches binding_path() and later up() -> write_config(config_path, build_config(binding)). gateway_admin.save_binding chmods the binding file 0o600 (comment: carries gateway master key); config file path from gateway_home(). Existing tests pin clean bases (http://localhost:9090/v1, http://host.docker.internal:8080/v1); none pin rejection. Ran PYTHONPATH=/source/src python -m unittest tests.sofa.test_gateway_admin: 15 tests OK. Work class is defect (rejected item's suggested refactoring): expected behavior is refusal, a behavior change, not behavior-preserving restructuring. Severity: impact degraded (malformed base yields dirty config and possible credential exposure in shared gateway config; workaround is passing a clean URL; localized to one config value) and likelihood rare (requires operator to pass malformed --local-base; only caller is gateway_command in src/sofa/project.py; no untrusted input path). Minor boundary 'broken secondary path with rare occurrence -> minor' matched; major rejected because the valid-URL primary path works and frequency is not regular. Change risk medium: one component (gateway), likely two source files (gateway_admin.py validator/build_config plus project.py gateway_command for refusal before save_binding) plus test additions, internal behavior correction with existing working tests; low rejected because invalid inputs become caller-visible refusal; high rejected because no public wire-format/on-disk format change and rollback is a plain revert. Cost s: \u22643 touchpoints (gateway_admin.build_config/validator, optional gateway_command call, tests), no test rewrite, no API change. Priority low: real but localized optional hardening on a secondary input path, small effort, low cost of delay; normal rejected because no current workflow is blocked; backlog rejected because the validation need is concrete and consistent with existing validators. Not checked: whether shipped catalog contains a local route (tests note absent), so a reproducer may need a mocked catalog row as in the existing rebase test.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the validator commit (git revert). No data migration or format change: previously written binding values remain valid JSON and build_config returns to accepting them; gateway config is regenerated by up() on next start. Affected consumer: gateway config rendering only.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Closes a validation gap: caller-supplied local_base with userinfo/query/fragment is copied verbatim into gateway litellm_params.api_base (and persisted by save_binding), contrary to the clean-base-URL contract enforced elsewhere (gateway.local_origin, gateway_admin.endpoint_parts)."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Gateway config contains only clean base URLs with no embedded credentials; invalid bases are refused before config rendering or persistence.\",\"location\":\"src/sofa/gateway_admin.py:build_config\",\"observed\":\"No validation of local_base before writing api_base; userinfo, query, and fragment are accepted.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"gateway_admin.build_config copies a caller-supplied local_base into local route litellm_params.api_base without applying URL validation such as that in gateway.local_origin, which rejects userinfo, query, and fragment. A URL with embedded credentials or query/fragment can be written into the shared gateway config and sent upstream. Validate the base and reject embedded credentials and query/fragment before rendering.\",\"sensor\":\"Add a test to tests/sofa/test_gateway_admin.py calling gw.build_config({'local_base': 'http://user:pass@host:8080/v1?x=1'}) and assert Refused; also assert a clean non-loopback Docker base such as http://host.docker.internal:8080/v1 remains accepted if that deployment is supported. Run python -m unittest tests.sofa.test_gateway_admin.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a test to tests/sofa/test_gateway_admin.py calling gw.build_config({'local_base': 'http://user:pass@host:8080/v1?x=1'}) and assert Refused; also assert a clean non-loopback Docker base such as http://host.docker.internal:8080/v1 remains accepted if that deployment is supported. Run python -m unittest tests.sofa.test_gateway_admin.",
+          "expected": "Gateway config contains only clean base URLs with no embedded credentials; invalid bases are refused before config rendering or persistence. (observed: No validation of local_base before writing api_base; userinfo, query, and fragment are accepted.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Validate local_base before persisting it as a gateway api_base",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway_admin.py:build_config\nObserved: No validation of local_base before writing api_base; userinfo, query, and fragment are accepted.\nExpected: Gateway config contains only clean base URLs with no embedded credentials; invalid bases are refused before config rendering or persistence.\nEvidence: tests/sofa/test_gateway_admin.py:test_build_config_rebases_a_local_route_onto_local_base passes local_base='http://localhost:9090/v1' and asserts params['api_base'] == local_base; another test uses local_base='http://host.docker.internal:8080/v1'. src/sofa/gateway.py:local_origin explicitly rejects u.username or u.password or u.query or u.fragment, but build_config uses no equivalent validation.\nSuggested change: Add a local_base validator that enforces an allowed http/https base with explicit host and port and rejects userinfo, query, and fragment; call it in build_config before rebasing local routes.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a test to tests/sofa/test_gateway_admin.py calling gw.build_config({'local_base': 'http://user:pass@host:8080/v1?x=1'}) and assert Refused; also assert a clean non-loopback Docker base such as http://host.docker.internal:8080/v1 remains accepted if that deployment is supported. Run python -m unittest tests.sofa.test_gateway_admin.\nAffected paths: src/sofa/gateway_admin.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ngateway_admin.build_config copies a caller-supplied local_base into local route litellm_params.api_base without applying URL validation such as that in gateway.local_origin, which rejects userinfo, query, and fragment. A URL with embedded credentials or query/fragment can be written into the shared gateway config and sent upstream. Validate the base and reject embedded credentials and query/fragment before rendering.\nFinding key: gateway-local-base-validation\n\nPinned intake evidence: {\"expected\":\"Gateway config contains only clean base URLs with no embedded credentials; invalid bases are refused before config rendering or persistence.\",\"location\":\"src/sofa/gateway_admin.py:build_config\",\"observed\":\"No validation of local_base before writing api_base; userinfo, query, and fragment are accepted.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"gateway_admin.build_config copies a caller-supplied local_base into local route litellm_params.api_base without applying URL validation such as that in gateway.local_origin, which rejects userinfo, query, and fragment. A URL with embedded credentials or query/fragment can be written into the shared gateway config and sent upstream. Validate the base and reject embedded credentials and query/fragment before rendering.\",\"sensor\":\"Add a test to tests/sofa/test_gateway_admin.py calling gw.build_config({'local_base': 'http://user:pass@host:8080/v1?x=1'}) and assert Refused; also assert a clean non-loopback Docker base such as http://host.docker.internal:8080/v1 remains accepted if that deployment is supported. Run python -m unittest tests.sofa.test_gateway_admin.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/gateway_admin.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-dd6edfcfd02b43298475d73c2d8ae1ea"
+      ]
     }
   },
-  "master_sha256": "55930a76940c2127502320ac7c7db24a1a26057ad010ac4a8ca5836b5bbf5370"
+  "master_sha256": "55930a76940c2127502320ac7c7db24a1a26057ad010ac4a8ca5836b5bbf5370",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: binding.json; deferred 1; no retry charged"
 }

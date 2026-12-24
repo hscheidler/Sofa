@@ -36,6 +36,7 @@ import inspect
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -498,27 +499,53 @@ def worktree(state, checkout, revision, name, source_file=None):
         return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", *args],
                                        text=True, stderr=subprocess.PIPE).strip()
 
+    expected = {".git"} | ({source_file} if source_file else set())
+
+    def verified():
+        """True when the private worktree matches the pin: HEAD, common dir, clean status, contents, no symlink.
+        An unreadable git tree (plain directory, pruned admin dir) answers False, so the loop discards it
+        instead of letting CalledProcessError bypass the removal.
+        """
+        if not tree.is_dir() or tree.is_symlink():
+            return False
+        try:
+            head = git("-C", str(tree), "rev-parse", "HEAD")
+            common = Path(git("-C", str(tree), "rev-parse", "--path-format=absolute",
+                              "--git-common-dir"))
+            if (git("-C", str(tree), "status", "--porcelain")
+                    or {p.name for p in tree.iterdir()} != expected):
+                return False
+        except (OSError, subprocess.CalledProcessError):
+            return False
+        return head == revision and common == repo and not (source_file and (tree / source_file).is_symlink())
+
+    def discard():
+        """Remove a tree that failed verification and prune its bare-repo registration, so the next attempt
+        recreates it from the pinned revision instead of re-checking the same bad tree forever."""
+        if tree.is_symlink() or tree.is_file():
+            tree.unlink()
+        elif tree.exists():
+            shutil.rmtree(tree)
+        git("--git-dir", str(repo), "worktree", "prune")
+
     if not repo.exists():
         git("init", "--bare", "--quiet", str(repo))
-    if not tree.exists():
-        from .git_guard import worktree_admin_lock
-        git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
-        with worktree_admin_lock(repo):
-            git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
-        # Routing needs at most the profile's source document, never executable repo-local OpenCode
-        # configuration. A project with no source document gets an empty worktree; the model reads the
-        # real revision through the read-only /source snapshot, not this directory.
-        git("-C", str(tree), "sparse-checkout", "set", "--no-cone",
-            "/" + source_file if source_file else "/.sofa-no-source-document")
-        git("-C", str(tree), "checkout", "--quiet", "--detach", revision)
-    expected = {".git"} | ({source_file} if source_file else set())
-    if (git("-C", str(tree), "rev-parse", "HEAD") != revision or
-            Path(git("-C", str(tree), "rev-parse", "--path-format=absolute", "--git-common-dir")) != repo
-            or git("-C", str(tree), "status", "--porcelain")
-            or {p.name for p in tree.iterdir()} != expected
-            or (source_file and (tree / source_file).is_symlink())):
-        raise Refused("unsafe or changed category-only worktree")
-    return tree
+    for _ in range(2):
+        if not tree.exists() and not tree.is_symlink():
+            from .git_guard import worktree_admin_lock
+            git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
+            with worktree_admin_lock(repo):
+                git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
+            # Routing needs at most the profile's source document, never executable repo-local OpenCode
+            # configuration. A project with no source document gets an empty worktree; the model reads the
+            # real revision through the read-only /source snapshot, not this directory.
+            git("-C", str(tree), "sparse-checkout", "set", "--no-cone",
+                "/" + source_file if source_file else "/.sofa-no-source-document")
+            git("-C", str(tree), "checkout", "--quiet", "--detach", revision)
+        if verified():
+            return tree
+        discard()
+    raise Refused("unsafe or changed category-only worktree")
 
 
 def answer_schema(bundle):
@@ -914,21 +941,27 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
     Each callable copies plain data out of the store or the ledger. `steps` joins the item's recorded step runs to
     the ledger rows that pin each run's step and state: a run the ledger no longer holds is reported with unknown
     step and state rather than invented, and a run recorded on another item is not served. `step_log` serves this
-    attempt's own log only, because another run's transcript can carry a different work item's text. A fault is
-    not swallowed into a missing answer: the read raises, so research.read_issue answers "read failed" instead of
-    reporting a real issue as absent with empty gates.
+    attempt's own log only, because another run's transcript can carry a different work item's text. One failure
+    convention tells a fault from an answer: a backend fault raises, never an apparent absence; step_log alone
+    answers an explicit {"error": ...} text for a run it will not serve or a log it cannot read. A fault is not
+    swallowed into a missing answer: the read, gates, links and steps reads raise, so research.read_issue
+    answers "read failed" instead of reporting a real issue as absent with empty gates or a ledger fault as an
+    unknown step and state.
     """
     from .research import READ_STEP_LOG_CAP, READ_STEP_LOG_TAIL
     # One read serves the issue and its links, so one tool result never mixes two record versions.
     cache = {}
 
     def read(issue_id):
+        # A store fault raises so research.read_issue answers "read failed" instead of reading as an absent
+        # issue with empty gates.
         if issue_id not in cache:
             cache[issue_id] = store.issue(issue_id)
         return cache[issue_id]
 
     def gates(issue_id):
-        # Store.gates_for owns the gate read; a store without it reads as no gates.
+        # Store.gates_for owns the gate read; a store without it reads as no gates. A store fault raises so
+        # research.read_issue reports a read failure instead of empty gates.
         reader = getattr(store, "gates_for", None)
         return list(reader(issue_id)) if reader is not None else []
 
@@ -949,11 +982,9 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
             run_id = entry.get("run") if isinstance(entry, dict) else entry
             if not isinstance(run_id, str) or not run_id:
                 continue
-            try:
-                row = ledger.get(run_id)
-            except Exception:
-                # A ledger fault degrades this one row to unknown step and state, never out of the supplier.
-                row = None
+            # A ledger fault on a recorded run propagates so research.read_issue reports a read failure, never
+            # serving an unknown step/state that would look like a run the ledger never held.
+            row = ledger.get(run_id)
             pin = {}
             if isinstance(row, dict) and isinstance(row.get("pin"), str):
                 try:
@@ -982,12 +1013,12 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
                 owned.append(value)
         if run_id not in owned:
             return {"error": "run belongs to another item"}
+        # A ledger fault on a run this item owns is unavailability, never absence: it returns an error
+        # envelope instead of telling the model the run has no transcript. A row that is present but
+        # carries no usable pin still reads as unpinned.
         try:
             row = ledger.get(run_id)
         except Exception:
-            # A ledger fault on a run this item owns is unavailability, never absence: a transient store
-            # error must not tell the model the transcript does not exist, the rule the file read below
-            # already keeps. A row that is present but carries no usable pin still reads as unpinned.
             return {"error": "log unavailable"}
         pin, readable = {}, True
         if isinstance(row, dict) and isinstance(row.get("pin"), str):
@@ -1139,22 +1170,54 @@ def referenced_branch_text(title, description, metadata):
 
 
 def _remember_research(store, item_id, step_log):
-    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it."""
+    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it.
+
+    Only metadata.sofa.research_carry is owned here. Each attempt reads the current record, merges that
+    one field into it, and writes it back with the revision from that read so the store's
+    compare-and-swap guard refuses a write that raced another writer (a controller appending step_runs,
+    an operator answer, or task state). A refused stale write is retried from a fresh read; any other
+    fault stays best-effort because this helper runs while another failure is being handled and must
+    not mask it.
+    """
     from .research import research_carry
     digest = research_carry(step_log)
     if not digest:
         return
-    try:
-        item = store.issue(item_id)
-    except Exception:
-        return
-    sofa = item["metadata"].setdefault("sofa", {})
-    if sofa.get("research_carry") == digest:
-        return
-    sofa["research_carry"] = digest
-    try:
-        store.update(item_id, metadata=item["metadata"])
-    except Exception:
+
+    def stale(exc):
+        text = str(exc).lower()
+        return any(word in text for word in ("stale", "revision", "conflict", "changed since"))
+
+    for _ in range(3):
+        try:
+            latest = store.issue(item_id)
+        except Exception:
+            return
+        metadata = latest.get("metadata") if isinstance(latest, dict) else None
+        if not isinstance(metadata, dict):
+            return
+        sofa = metadata.get("sofa")
+        if not isinstance(sofa, dict):
+            sofa = {}
+        if sofa.get("research_carry") == digest:
+            return
+        revision = latest.get("rev")
+        merged = {**metadata, "sofa": {**sofa, "research_carry": digest}}
+        try:
+            parameters = inspect.signature(store.update).parameters
+        except (TypeError, ValueError):
+            parameters = {}
+        try:
+            if "expected_revision" in parameters:
+                store.update(item_id, metadata=merged, expected_revision=revision)
+            elif "guard" in parameters:
+                store.update(item_id, metadata=merged, guard=revision)
+            else:
+                store.update(item_id, metadata=merged, expected_revision=revision)
+        except Exception as exc:
+            if stale(exc):
+                continue
+            return
         return
 
 

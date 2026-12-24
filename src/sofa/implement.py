@@ -101,7 +101,8 @@ ORDER = _IMPLEMENT_STEPS[:-1]
 CURSORS = _IMPLEMENT_STEPS
 MODEL = _model_steps("implement")
 # The referee has no fixed lifetime round budget. A new, distinct question is progress and may be asked;
-# asking an identical (or nearly identical) question again means the loop has not moved and fails to a gate.
+# asking an identical (or nearly identical) question again means the loop has not moved, so the task is
+# parked and a process-review item is escalated instead of asking a human to decide the task again.
 REFEREE_SIMILARITY = 0.9
 REFEREE_HISTORY = 50
 # The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
@@ -2627,12 +2628,67 @@ class Worker:
         self.log("implement.baseline_rebased", issue=task["id"], old_base=base, new_base=latest)
         return True
 
+    def escalate_process_review(self, task, m, *, question, reason, resume):
+        """File a process-review item for a repeated loop and signal the task should park.
+
+        Returning None lets the caller park the task through the normal projection, so no second
+        human-gate decision is asked about the task itself.
+        """
+        task_id = str(task.get("id") or "")
+        detail = {
+            "task": task_id,
+            "title": str(task.get("title") or ""),
+            "question": str(question)[:1500],
+            "reason": str(reason)[:1500],
+            "resume": str(resume or ""),
+        }
+        self.log("implement.process_review", issue=task_id, reason=detail["reason"][:400])
+        created_id = None
+        store = getattr(self, "store", None)
+        if store is not None and hasattr(store, "create"):
+            existing = None
+            if hasattr(store, "list"):
+                try:
+                    for item in store.list(status="open"):
+                        meta = ((item.get("metadata") or {}).get("sofa") or {})
+                        pr = meta.get("process_review") if isinstance(meta, dict) else None
+                        if isinstance(pr, dict) and pr.get("task") == task_id:
+                            existing = item
+                            break
+                except Exception:
+                    existing = None
+            if existing is not None:
+                created_id = existing.get("id")
+            else:
+                title = "Process review: repeated referee loop for " + task_id
+                description = (
+                    "A task returned to the referee with essentially the same question after its "
+                    "previous decision, so the loop did not progress.\n\n"
+                    "Task: %s — %s\nResume cursor: %s\nRepeated question: %s\nLast failure: %s\n\n"
+                    "Review why this loop occurred and fix the process so it cannot repeat. "
+                    "Do not make a decision on the original task."
+                    % (task_id, detail["title"], detail["resume"], detail["question"], detail["reason"])
+                )
+                try:
+                    saved = store.create(
+                        title=title, description=description, issue_type="task",
+                        priority=2, labels=["sofa:q-internal-issues"],
+                        metadata={"sofa": {"origin": {"kind": "process-review", "task": task_id},
+                                           "process_review": detail}})
+                    created_id = saved.get("id") if isinstance(saved, dict) else None
+                except Exception:
+                    created_id = None
+        m.setdefault("impl", {})["process_review"] = {**detail, "issue": created_id}
+        m["park_reason"] = "process review requested: repeated referee question: " + detail["reason"][:700]
+        return None
+
     def request_referee(self, task, m, request):
         """Route one blocked decision to the referee unless it repeats an earlier question without progress.
 
         There is no lifetime round limit: a genuinely new question (different failure state or adjudication
         kind) is progress. Asking the same or a nearly identical question again means the previous answer
-        did not move the loop, so it fails to the operator gate instead of spending another referee turn.
+        did not move the loop, so the task is parked and a process-review item is escalated instead of
+        spending another referee turn or asking the operator to decide the task again.
         """
         impl = m.setdefault("impl", {})
         question = referee_question(request)
@@ -2649,11 +2705,16 @@ class Worker:
         return True
 
     def escalate_to_referee(self, task, m, *, kind, reason, resume, question):
-        """Send an automation escalation to the referee first; only a repeated question or an explicit
-        referee park opens the human gate."""
+        """Send an automation escalation to the referee first.
+
+        A repeated question is a process failure, not a task choice: it files a process-review item
+        and returns None so the task parks instead of opening another task human-gate.
+        """
         if self.request_referee(task, m, {"kind": kind, "reason": str(reason)[:1500], "resume": resume}):
             return "referee"
-        return self.open_operator_gate(task, m, question, resume)
+        return self.escalate_process_review(
+            task, m, question=referee_question({"kind": kind, "reason": reason, "resume": resume}),
+            reason=reason, resume=resume)
 
     def apply_model_step(self, task, m, step, out, tree):
         impl = m.setdefault("impl", {})
@@ -3085,11 +3146,10 @@ class Worker:
             if self.request_referee(task, m, {"kind": "correction_limit", "reason": full[:1500],
                                                "resume": nxt}):
                 return "referee"
-            question = (f"Correction limit {limit} reached and the referee already answered essentially this "
-                        f"same question without progress for {task.get('id')}. Resume cursor: {nxt}. "
-                        f"Last failure: {full[:900]}. Approve with operator direction to resume this step, "
-                        "or deny to park the task.")
-            return self.open_operator_gate(task, m, question, nxt)
+            return self.escalate_process_review(
+                task, m,
+                question=referee_question({"kind": "correction_limit", "reason": full, "resume": nxt}),
+                reason=full, resume=nxt)
         return nxt
 
     def repair_guard(self, task, m, reason, *, nxt="protect-tests"):

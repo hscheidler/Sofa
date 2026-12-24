@@ -30,7 +30,7 @@ PUBLIC_METHODS = (
     "manual_gate", "memory", "memory_keys", "memory_linked", "memory_put", "project_step",
     "ready", "ready_from",
             "ready_ordered", "recall", "records", "release", "remember",
-    "removal_available", "resolve_gate", "step_ready", "unlink", "update",
+    "removal_available", "reopen", "resolve_gate", "step_ready", "unlink", "update",
 )
 
 

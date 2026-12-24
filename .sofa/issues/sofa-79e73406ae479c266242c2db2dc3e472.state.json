@@ -1,16 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-79e73406ae479c266242c2db2dc3e472",
-  "rev": 59,
+  "rev": 63,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d38633840d8380a707a5a1f9",
+    "expires": 1798077858.2293913
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-79e73406ae479c266242c2db2dc3e472",
-    "sofa:deferred:implement.implement:2"
+    "sofa:deferred:implement.implement:2",
+    "sofa:waiting"
   ],
-  "updated": "2026-12-20T03:55:53Z",
+  "updated": "2026-12-24T01:07:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,7 +73,7 @@
         "src/install/install.py",
         "src/sofa/citations.py `__doc__` / `resolve.__doc__`"
       ],
-      "next_step": "referee",
+      "next_step": "human-gate",
       "released_by": "b617c2f3a2fa4da7b079dbc3c2b59312",
       "approval_required": false,
       "impl": {
@@ -2685,18 +2690,23 @@
             "allowed_paths": [],
             "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_tracked_module_starts_with_the_header_after_any_cookie (tests.sofa.test_copyright_header_guard.CopyrightHeaderGuard.test_every_tracked_module_starts_with_the_header_after_any_cookie) | AssertionError: Lists differ: ['src/sofa/__init__.py', 'src/sofa/activit[1412 chars].py'] != [] | FAIL: test_header_removal_reproduces_the_base_module_ast (tests.sofa.test_copyright_head",
             "at": "2026-12-20T00:59:01Z"
+          },
+          {
+            "round": 3,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Two blockers remain. (1) Task incomplete after 3 attempts: diff base 2a2ff53..head a2775fe changes only src/install/install.py (adds 2 comment lines) plus new tests/sofa/test_copyright_header_guard.py; both CopyrightHeaderGuard cases fail listing src/sofa/__init__.py plus ~58 more paths, so 59 of 60 tracked modules still lack the header. (2) Shared repository breakage: tests/sofa/test_worker_git_guard.py::WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format and tests/sofa/test_worker_git_spawn_failure.py::SpawnFailureRefusal.test_file_not_found_error_becomes_refused and test_subprocess_error_becomes_refused all ERROR with `AttributeError: 'NoneType' object has no attribute '_forbid_force_push'`; the diff touches none of those test files nor src/sofa/worker_git_guard.py, and comment-only header edits cannot turn a worker git guard into None, so these fail identically on base 2a2ff53. Criterion C6 requires the full unfiltered unittest run to exit 0, so check-build cannot pass until the shared breakage is fixed.",
+            "instruction": "Operator: fix the shared base breakage behind `AttributeError: 'NoneType' object has no attribute '_forbid_force_push'` in tests/sofa/test_worker_git_guard.py and tests/sofa/test_worker_git_spawn_failure.py on base 2a2ff53, then resume sofa-79e73406ae479c266242c2db2dc3e472 to insert `# Copyright (C) 2026 Hannes Scheidler` and `# SPDX-License-Identifier: Apache-2.0` after any coding cookie and before the module docstring in the remaining 59 tracked modules enumerated by tests/sofa/test_copyright_header_guard.py `tracked_modules()` under src/sofa, src/ottoman and src/diwan.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "check-build failed: unit-tests: ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | AttributeError: 'NoneType' object has no attribute '_forbid_force_push' | ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_e",
+            "at": "2026-12-24T01:04:18Z"
           }
         ],
         "last_correction": "check-build failed: unit-tests: ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | AttributeError: 'NoneType' object has no attribute '_forbid_force_push' | ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_e",
         "referee_questions": [
           "correction_limit | implement | check-build failed: unit-tests: error: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.workergitguardtests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | attributeerror: 'nonetype' object has no attribute '_forbid_force_push' | error: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.spawnfailurerefusal.test_file_not_found_e"
-        ],
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "check-build failed: unit-tests: ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | AttributeError: 'NoneType' object has no attribute '_forbid_force_push' | ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_e",
-          "resume": "implement",
-          "round": 3
-        }
+        ]
       },
       "remediation": {
         "actions": [
@@ -2705,17 +2715,14 @@
         "last": "protect-tests"
       },
       "decision": {
-        "id": "sofa-ms6qvc32a5jahzxp",
+        "id": "sofa-cvapzdnljrk45wmg",
         "run": "sofa-79e73406ae479c266242c2db2dc3e472",
         "owner": "vscode",
-        "question": "Correction limit 2 reached and the referee retry limit is exhausted for sofa-79e73406ae479c266242c2db2dc3e472. Resume cursor: implement. Last failure: Correction limit 2 reached: check-build failed: unit-tests: ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | AttributeError: 'NoneType' object has no attribute '_forbid_force_push' | ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_e. Approve with operator direction to resume this step, or deny to park the task.",
-        "deadline": "2026-12-27T01:14:03+00:00",
-        "state": "superseded",
+        "question": "Referee requests an operator decision for sofa-79e73406ae479c266242c2db2dc3e472. Needed input: Operator: fix the shared base breakage behind `AttributeError: 'NoneType' object has no attribute '_forbid_force_push'` in tests/sofa/test_worker_git_guard.py and tests/sofa/test_worker_git_spawn_failure.py on base 2a2ff53, then resume sofa-79e73406ae479c266242c2db2dc3e472 to insert `# Copyright (C) 2026 Hannes Scheidler` and `# SPDX-License-Identifier: Apache-2.0` after any coding cookie and before the module docstring in the remaining 59 tracked modules enumerated by tests/sofa/test_copyright_header_guard.py `tracked_modules()` under src/sofa, src/ottoman and src/diwan.. Root cause: Two blockers remain. (1) Task incomplete after 3 attempts: diff base 2a2ff53..head a2775fe changes only src/install/install.py (adds 2 comment lines) plus new tests/sofa/test_copyright_header_guard.py; both CopyrightHeaderGuard cases fail listing src/sofa/__init__.py plus ~58 more paths, so 59 of 60 tracked modules still lack the header. (2) Shared repository breakage: tests/sofa/test_worker_git_guard.py::WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format and tests/sofa/test_worker_git_spawn_failure.py::SpawnFailureRefusal.test_file_not_found_error_becomes_refused and test_subprocess_error_becomes_refused all ERROR with `AttributeError: 'NoneType' object has no at. Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+        "deadline": "2026-12-31T01:07:41+00:00",
+        "state": "waiting",
         "queue": "ready-for-implementation",
-        "resume": "implement",
-        "actor": "sofa-close",
-        "at": "2026-12-20T03:55:53.172907+00:00",
-        "answer": "forwarded to referee"
+        "resume": "implement"
       },
       "decisions": [
         {
@@ -2749,6 +2756,6 @@
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards tests.sofa.test_citation_resolution; exit 0. -> exit 0: README visitor topics still lead; module docstring content unchanged\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; exit 0 on all three. -> exit 0: full unfiltered suite passes, zero failures, no new ruff or mypy diagnostic",
-  "master_sha256": "f6d6c563549c0a2e50a0655afd9df06b3a45a910eadabe8836626acadc64bc36",
+  "master_sha256": "d78d5dbd082bfc5588858cfb354b2d405c89bb2b7247f0a8d32465a247728c66",
   "notes": "Planning paused: Refused: Your last reply was rejected: noop names an unknown done criterion: C4b. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: no-op acknowledgement is missing done criteria: C6. Return the whole answer again.; deferred 2; no retry charged"
 }
