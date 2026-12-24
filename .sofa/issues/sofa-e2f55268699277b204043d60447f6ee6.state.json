@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "id": "sofa-e2f55268699277b204043d60447f6ee6",
+  "rev": 20,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-e2f55268699277b204043d60447f6ee6",
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
+  ],
+  "updated": "2026-12-24T00:44:47Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5faaaea7f1074d33b954756b2b8e760d",
+      "parent": "sofa-p23spagvnjomfbqh",
+      "base": "09ac6bd2dfefd977c8deca588cbdd199eac2747a",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Confirmed in source: tests/sofa/test_gateway_price_headroom.py CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned pins only strata model (openrouter/qwen/qwen4-35b-a3b), max_parallel_requests 8 and absence of request_timeout; deepseek rate/cap are pinned, strata rate/cap are not. config/gateway/strata.yaml declares input_cost_per_token 2.4e-8, output_cost_per_token 1.44e-7, max_price {prompt: 0.03, completion: 0.18}; its comment says 'Equal to the routing cap below (0.03 / 0.18 per million tokens)' while the earlier note cites list price ($0.024/$0.144). Prior reproduction ran the suite at head with strata input_cost_per_token mutated to 3.0e-8: CatalogBoundaryGuardTest stayed green; tests/sofa/test_strata_price_pin_guard.py.StrataRatePinGuardTest failed. Inference: the guard currently detects only model/parallel/timeout drift, not rate or cap drift. Class: operations diagnostic gap (regression guard over factory gateway config), not product runtime behavior; project vocabulary work_class operations and step instruction set impact indirect. Severity minor matched the 'missing diagnostic / dead test coverage' criterion (no current wrong result or blocked workflow). Likelihood rare: no present failure; only a future silent edit triggers it. Risk low: test-local change, no public API or production behavior, existing tests pin the surrounding behavior, rollback is a simple revert. Cost s: one test file plus one comment line, no test rewrite, no API change. Priority normal: operations class default normal; the guard covers the production strata classification route whose ledger reserve/settle depends on these numbers, effort is small and risk low, but there is no current blocked workflow justifying high. Rejected readings: defect of production behavior (rejected: no observed runtime deviation; the gap is test coverage only) and not-worth-it (rejected: S-cost test-local guard has clear diagnostic value against silent pricing drift, above the runner's measured median overhead floor).",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert tests/sofa/test_gateway_price_headroom.py to its prior strata assertions and the comment edit in config/gateway/strata.yaml; no data, API, production code or consumer is affected, so recovery is immediate and local.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Pins strata's rates and routing cap so an unpinned pricing edit turns the guard red, and makes the stale equals-cap/headroom comment checkable instead of silent.",
+        "measurement": "null"
+      },
+      "pool": "chufu",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "In CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned, feed a catalog whose strata input_cost_per_token is 3.0e-8 (fresh temp strata.yaml or patched loader) and run the guard.",
+          "expected": "Guard fails; message names strata input_cost_per_token, expected 2.4e-8, got 3.0e-8.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "Feed a catalog whose strata output_cost_per_token is 1.5e-7 and run the guard.",
+          "expected": "Guard fails; message names strata output_cost_per_token, expected 1.44e-7, got 1.5e-7.",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "Feed a catalog whose strata max_price prompt is 0.04 and separately completion 0.2; run the guard.",
+          "expected": "Guard fails each time; message names strata max_price prompt (or completion) with expected 0.03 / 0.18 and the observed value.",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "Feed a catalog whose strata max_price prompt is 0.02, below both rate 0.024/M and cited list price 0.024/M; run the headroom assertion.",
+          "expected": "Guard fails; message states numeric headroom broken: rate 0.024/M (or list 0.024/M) is not below cap 0.02/M.",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "Run the unchanged catalog guard and the wider suite.",
+          "expected": "All pass; strata 2.4e-8 / 1.44e-7, cap 0.03 / 0.18, 0.024/0.144 below cap asserted without weakening deepseek (:89-94) or glm (:54-79) assertions.",
+          "id": "c5",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-p23spagvnjomfbqh",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_gateway_price_headroom.py",
+        "config/gateway/strata.yaml"
+      ],
+      "next_step": "define-done",
+      "released_by": "5faaaea7f1074d33b954756b2b8e760d",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "09ac6bd2dfefd977c8deca588cbdd199eac2747a",
+        "entry_sha256": "bc3bf28907e65b103343771c1b2c8dc1d8a6f57ae225dade6414bc053b57fffb"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-17fdb17bc0b04f167da5d86665de0cdf (closed, grouped-into sofa-70327299c59557a13dfc85911e2e4238) covers gap 1+2: new catalog-validation function in src/sofa/project_config.py walking every openrouter/ block at catalog load, plus list_price_per_million field in strata.yaml. This item is test-local: pin strata numeric values and headroom assertions in existing CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned (tests/sofa/test_gateway_price_headroom.py:95-100). Distinct artifact, distinct fix; one does not resolve the other. sofa-70327299... (gateway_admin status drift) and sofa-19c348... (diwan settle event) touch other components. sofa-f86cd878... guards gateway_rows model_list type. No candidate pins strata rates/cap or stale equals-cap comment.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-403feeab436146e51b7c75c47e0b1919",
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+          "sofa-d7e770d7d843e2bae856c9621c8c01a7",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7"
+        ]
+      },
+      "step_runs": [
+        "ab1c0922d27e40f99b3f36eb932f2bb5",
+        "82db7bb9f06444a4953483d8241e1827",
+        "94c751246aee4a07be807d48577b44a4"
+      ],
+      "last_step_run": "28d9eb0eee6a4abb962a50f6bf9504a6",
+      "grouping": {
+        "evidence": "Shared area: strata block in config/gateway/strata.yaml and CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned in tests/sofa/test_gateway_price_headroom.py:95-100. No candidate edits that test class. sofa-70327299c59557a13dfc85911e2e4238 touches strata.yaml but changes gateway_admin.py status() drift and tests/sofa/test_gateway_admin.py; distinct artifact, one does not satisfy other. Other candidates unrelated (research tool registry, checks, promote, delivery, install probe).",
+        "members": [],
+        "run": "7f3e82c831da46e58375abadd50e9f43"
+      },
+      "research_carry": "- `sed -n '1,130p' tests/sofa/test_gateway_price_headroom.py; echo ---; cat config/gateway/strata.yaml; echo ---; git log --oneline -3` -> \"\"\"Price-headroom regression guards for the operator's LiteLLM gateway catalog. Written from the documented contract, not from current output: - the verifier route (model_name ending in glm-5.3-flash) stays present in the installed catalog, keeps the openrouter z-ai/glm-5.3-flash route and no-fallback routing; - its declared rate stays at or above the documented list price, so a reservation covers\n- `grep -rn \"strata\" tests/sofa/test_gateway_price_headroom.py; echo ---; ls tests/sofa/test_strata_price_pin_guard.py 2>/dev/null && sed -n '1,120p' tests/sofa/test_strata_price_pin_guard.py` -> 13:- the blocks this change must not touch (deepseek, strata, router_settings, 95: strata = rows[\"strata\"][\"litellm_params\"] 96: # `strata` is now a hosted openrouter route (moved off the operator's local qwen host), so the 98: self.assertEqual(strata[\"model\"], \"openrouter/qwen/qwen4-35b-a3b\") 99: self.assertEqual(strata[\"max_parallel_requests\"], 8) 100: self.assertNotIn(\"request_timeout\", strata)",
+      "disposition": "assessed"
+    }
+  },
+  "acceptance_criteria": "In CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned, feed a catalog whose strata input_cost_per_token is 3.0e-8 (fresh temp strata.yaml or patched loader) and run the guard. -> Guard fails; message names strata input_cost_per_token, expected 2.4e-8, got 3.0e-8.\nFeed a catalog whose strata output_cost_per_token is 1.5e-7 and run the guard. -> Guard fails; message names strata output_cost_per_token, expected 1.44e-7, got 1.5e-7.\nFeed a catalog whose strata max_price prompt is 0.04 and separately completion 0.2; run the guard. -> Guard fails each time; message names strata max_price prompt (or completion) with expected 0.03 / 0.18 and the observed value.\nFeed a catalog whose strata max_price prompt is 0.02, below both rate 0.024/M and cited list price 0.024/M; run the headroom assertion. -> Guard fails; message states numeric headroom broken: rate 0.024/M (or list 0.024/M) is not below cap 0.02/M.\nRun the unchanged catalog guard and the wider suite. -> All pass; strata 2.4e-8 / 1.44e-7, cap 0.03 / 0.18, 0.024/0.144 below cap asserted without weakening deepseek (:89-94) or glm (:54-79) assertions.",
+  "master_sha256": "883e86a29b71c1449528e5e2abb6ad1410735a5244d8bdd9832443d3d742d603",
+  "notes": "Sofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
+}

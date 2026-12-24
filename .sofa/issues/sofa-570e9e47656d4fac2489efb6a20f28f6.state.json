@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "id": "sofa-570e9e47656d4fac2489efb6a20f28f6",
+  "rev": 18,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-570e9e47656d4fac2489efb6a20f28f6",
+    "sofa:q-operations",
+    "sofa:deferred:operations-planning.dedupe:1",
+    "sofa:step-pending",
+    "sofa:next-define-done"
+  ],
+  "updated": "2026-12-24T00:38:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5658f80adf754f46ae38854c4eb1ba07",
+      "parent": "sofa-ey6b3b3oqd6i3ywh",
+      "base": "a6bf5a8a8202bc739311c596f32d1040396d9191",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/ottoman/store.py history() at :258-262 returns [json.loads(line) ...] with no try, so a damaged JSONL line raises JSONDecodeError. reconcile() calls self.history(iid) unguarded at three issues-loop sites: :475 `self._state_path(iid).is_file() and not self.history(iid)`, :485 `if self.history(iid): problems.append(f\"missing state for {iid}\")`, and :498 `elif not self.history(iid): self._adopt(iid)`. _drift at :545-546 does `history[-1].get(\"rev\")`, so a parsed non-dict row raises AttributeError. Containment precedent exists in the memory-notes sweep at :512-536 and _park_state returns `unreadable state: {path.name}` at :621-622. Runner reproduction: PYTHONPATH=src python -m unittest tests.ottoman.test_reconcile_corrupt_history_master_present -v failed on unchanged head 114ef3a3; damaged logs escape reconcile() and abort the sweep. Operations class is required for this diagnostic task: impact is indirect and severity is not-applicable, not a customer-workflow severity level. Change risk is medium rather than low because reconcile() changes caller-visible behavior from raising to reporting a problem and new test coverage is required; it is not high because the change is confined to one component, has no format or public contract change, and has readily reversible rollback. Cost is m rather than s because tests must be extended and touchpoints exceed three (three history reads, _drift, and the grouped history() naming change). Priority is low rather than normal because the damaged-file condition is rare and the diagnostic benefit is narrow, while operations default normal is rejected for that rarity.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the try/except around the history(iid) reads in reconcile() and the non-dict guard in _drift(); no history JSONL format, state file, or stored data changes.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "corrupt history log at a master-present id no longer hides later reconcile findings; damaged ids are named and the sweep continues"
+      },
+      "pool": "chufu",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "seed two ids with master and state; overwrite each history .jsonl with a '{not json' line; call reconcile()",
+          "expected": "no exception; returned list holds 'unreadable history for <id>' for the first damaged id",
+          "id": "c1-continue",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "same setup with two damaged ids and one unrelated problem",
+          "expected": "both ids named and the unrelated problem still reported: sweep walks past the first damaged log",
+          "id": "c2-report-all",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "damaged log row parsed as a JSON non-object (e.g. '[1]')",
+          "expected": "reported as unreadable history for that id, not AttributeError from history[-1].get",
+          "id": "c3-non-dict-row",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "write a .jsonl with a damaged second line; call history(iid)",
+          "expected": "raises IssueError whose message contains the iid, '<iid>.jsonl' and 'line 2'",
+          "id": "ea7c568e-c1-named-raise",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "damaged log call through _drift (master+state+history present, reconcile)",
+          "expected": "the same named error surfaces, so the caller can report it as unreadable history for <id>",
+          "id": "ea7c568e-c2-caller-sees-name",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ey6b3b3oqd6i3ywh",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "tests/ottoman/test_store.py"
+      ],
+      "next_step": "define-done",
+      "released_by": "5658f80adf754f46ae38854c4eb1ba07",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "a6bf5a8a8202bc739311c596f32d1040396d9191",
+        "entry_sha256": "edbdb74b4b194dec9d2f4260027c8ba5622c9b9dc4f09a09be7aabf30bdfc3d6"
+      },
+      "research_carry": "- `sed -n '240,280p;460,560p;600,640p' src/ottoman/store.py; grep -n \"history\\|reconcile\\|unreadable\" tests/ottoman/test_store.py | head -60` -> return self._terminal(iid, CLOSED, reason, actor) def reopen(self, iid, actor=None): return self._terminal(iid, OPEN, None, actor) def _terminal(self, iid, status, reason, actor): with self._lock: front, state, body = self._read(iid) state[\"status\"] = status state[\"assignee\"] = None state[\"lease\"] = None state[\"closed\"] = {\"at\": _now(), \"reason\": reason} if status == CLOSED else None state[\"rev\"] \n- `search_issues` -> \n- `search_issues` -> \n- `sed -n '535,565p' src/ottoman/store.py; sed -n '1,30p' src/ottoman/store.py` -> problems.append(f\"memory/{path.name} has non-string links target {target!r}\") elif target not in keys: problems.append(f\"memory/{path.name} links missing target {target}\") return problems def _drift(self, iid, state, master_path): \"\"\"Name a foreign master edit or a state rev with no history line behind it, without repairing either.\"\"\" recorded = state.get(\"master_sha256\") actual = _sha256(master_p",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidate sofa-cabdc0389a62250ea94d1109ea7c568e: wraps history() parse, raises IssueError naming file/line. history() `return [json.loads(line) ...]` remains raise. reconcile callers stay unguarded. Different fix, not duplicate. Candidate sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6: guards `_split_master(path.read_text...)` master read. Not history read. Candidate sofa-a711a17a8b864acef71f13f0158b06c9: guards state JSON `json.loads(self._state_path...)`. Not history. Candidate sofa-85ccc12f829ac5a4798275d02f349c2e: state shape in `_read`. Different. Candidate sofa-4461406c3104a9683fa8efb66864404b: invalid rev/status, closed grouped into sofa-a711a17a8b864acef71f13f0158b06c9. Not corrupt log. Candidate sofa-020dc3923af626672bab9c657355bad2: memory expires check. Different sweep. Candidate sofa-98f74abf87ddc99232214c0a6f9b0305: names absent state. Other branch. Candidate sofa-d3ad2fa3b9b035ed207f7f028689f190: decisions.py tick sweep. Other module. Candidate sofa-b776f84960e8b2810901a8290cfc3e86: `_terminal` event payload. Unrelated. Candidate sofa-a43ad11c5a7fc674758283f11fdaf29a: promote.py find_followup rows. Other module. Candidate sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730: worktree quarantine event. Unrelated. Candidate sofa-ec08877ffc1a3e6a6543287d7d89196b: surface reconcile problems to health. Unrelated. Source confirmed: history() list comprehension no try; reconcile `if self._state_path(iid).is_file() and not self.history(iid)`, `if self.history(iid):`, `elif not self.history(iid): self._adopt(iid)` unguarded; `_drift` does `history[-1].get(\"rev\")` on non-dict row. No candidate targets issues-loop history read.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730"
+        ]
+      },
+      "step_runs": [
+        "927f5fb5f65148b482121e317200d913",
+        "3347d6264c394bcc8d32780fa57b3ef2",
+        "c3d14031c71541ddac1dc5b11bad49a3"
+      ],
+      "last_step_run": "d92f5d1ec11a41739c039d45bd8b4be9",
+      "grouped_tasks": [
+        {
+          "id": "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "title": "Name the damaged history file and line in history() failure",
+          "description": "Gap: history() failure carries no iid or path. src/ottoman/store.py:258-262 returns `[json.loads(line) ...]`; a bad line raises JSONDecodeError with only the parse position. Wrap the parse with the file name and 1-based line number and raise IssueError (src/ottoman/store.py:25) so reconcile() and _drift can name the damaged log. Cost: one try around the comprehension plus enumerate; parse only, no per-line work added on the healthy path.",
+          "parent": "sofa-ey6b3b3oqd6i3ywh",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "write a .jsonl with a damaged second line; call history(iid)",
+              "expected": "raises IssueError whose message contains the iid, '<iid>.jsonl' and 'line 2'",
+              "id": "c1-named-raise",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "damaged log call through _drift (master+state+history present, reconcile)",
+              "expected": "the same named error surfaces, so the caller can report it as unreadable history for <id>",
+              "id": "c2-caller-sees-name",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/ottoman/store.py:258-262: list comprehension over json.loads with no try and no iid/path in any message; callers at :475, :485, :498, :545 receive only JSONDecodeError. Existing precedent: 'unreadable state: <path>' store.py:622.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Restore the old history() body; error type change is message-level, no stored data touched.",
+            "scope_changes_cost": false,
+            "severity": "not-applicable",
+            "source_trust": "confirmed-in-code",
+            "value": "an aborted read names the log file and line without a debugger"
+          },
+          "base": "a6bf5a8a8202bc739311c596f32d1040396d9191"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: history() reads in reconcile() at src/ottoman/store.py:475,485,498 and _drift at :545-546 call history() at :258-262 whose list comprehension `[json.loads(line) ...]` raises. Cascade: sofa-cabdc0389a62250ea94d1109ea7c568e targets same symbol history() and same callers, adds file/line to the raise that the reconcile containment names. One implementation satisfies both: history() names damaged file/line, reconcile() catches that error per read and reports 'unreadable history for <id>'. Same test file tests/ottoman/test_store.py. Sibling task sofa-3655ea8c716a6200e329f3891ea03bd4 targets a different reconcile branch (duplicate park outcome, _park return value), not the history reads; kept separate.",
+        "members": [
+          "sofa-cabdc0389a62250ea94d1109ea7c568e"
+        ],
+        "run": "035d76f154184824b72d99c0bb6780a8"
+      },
+      "disposition": "assessed"
+    }
+  },
+  "acceptance_criteria": "seed two ids with master and state; overwrite each history .jsonl with a '{not json' line; call reconcile() -> no exception; returned list holds 'unreadable history for <id>' for the first damaged id\nsame setup with two damaged ids and one unrelated problem -> both ids named and the unrelated problem still reported: sweep walks past the first damaged log\ndamaged log row parsed as a JSON non-object (e.g. '[1]') -> reported as unreadable history for that id, not AttributeError from history[-1].get",
+  "master_sha256": "0f732ea607c897fcb05a732442edf58905908c8393765a638b3ab8bf193c401b",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: Store.py; deferred 1; no retry charged"
+}

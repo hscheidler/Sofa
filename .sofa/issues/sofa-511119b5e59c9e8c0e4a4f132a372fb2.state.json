@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "sofa-511119b5e59c9e8c0e4a4f132a372fb2",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-511119b5e59c9e8c0e4a4f132a372fb2",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-18T08:33:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "f0bb721c9f7a422b86807c4f8d6cf8a4",
+      "parent": "sofa-345a97c42b8311e6c04de4e39deee047",
+      "base": "7ac6815dbf1e3a68a7c2036e9113d84e80996e19",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Read src/sofa/gateway_admin.py at HEAD (revision item saw: 7ac6815). installed_catalog: `model = params.get(\"model\") if isinstance(params.get(\"model\"), str) else \"\"` \u2014 model read but never written back, confirming the item's claim. build_config subscripts `params[\"model\"]` directly. Refused pattern established in same file (lines with `raise Refused(...)` for env-file and binding failures). tests/sofa/test_gateway_admin.py pins Refused behavior and the C6 KeyError('model') guard via named_routes. Severity: minor per indirect_criteria 'recurring extra work confined to one component with a known workaround' \u2014 debugging misdirection confined to gateway_admin.py, workaround is manual registry inspection; not major because only one observation exists and no multi-caller blocking evidenced. Likelihood: once (single observation, malformed rows not a regular state). Cost band s: one function plus one extended test, no API change. Priority low: observed beneficiary (the filed observation) rules out backlog; no blocked workflow rules out normal+; small delay cost of a diagnostic fix. Boundary note for runner: the change alters the exception type/message on the malformed-row failure path (KeyError -> named Refused). I treat it as a diagnostic-quality change on an already-failing path, but if the runner reads that as caller-visible behavior change, re-route to enhancement path per step 9.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "once",
+        "measurement": "gateway-render-keyerror-on-malformed-registry-row",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Git revert of one hunk in src/sofa/gateway_admin.py build_config; no data, no consumers, no persisted state. Recovery evidence: prior state is the current code; tests/sofa/test_gateway_admin.py reruns green. Residual effects: none \u2014 rendered config output unchanged for valid rows.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: medium. Today a malformed registry row dies at src/sofa/gateway_admin.py build_config `if params[\"model\"].startswith(\"openai/\")` with KeyError('model'); traceback names gateway_admin.py, not the offending row. installed_catalog normalizes missing litellm_params to {} and reads model into a local variable but never inserts `model` back into params, so the key is absent. A guard raising the module's existing Refused (src/diwan/__init__.py class Refused(RuntimeError); gateway_admin.py already uses it with named messages at env-file and binding guards) naming the row would remove that misdirection. Later-cost: low-medium; saves a manual registry inspection per malformed-row incident, nothing else. Component share: low; grep shows build_config referenced only inside src/sofa/gateway_admin.py, no callers hub. Confusion cost: moderate; the anonymous KeyError already misled once (observation gateway-render-keyerror-on-malformed-registry-row). Spread: low; one-off guard, no pattern to copy. Fix risk: low; single-function guard, behavior on valid rows untouched, existing tests in tests/sofa/test_gateway_admin.py (15 tests, Refused assertions and a C6 KeyError('model') regression guard) pin the render shape."
+      },
+      "pool": "chufu",
+      "process_version": "56926d325b8ff37dfacb71aded62faf00b18f55af9d7f3ecc3f554c478fa345b",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_admin.py ConfigTests and BindingTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_admin -v",
+          "expected": "exit 0, all cases pass; green today (15 tests OK, ran)",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_admin.py ConfigTests row-shape assertions",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates",
+          "expected": "exit 0; rendered rows keep exactly model_name/litellm_params/model_info and no upstream; green today",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa commands lint/types/unit-tests",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0 each; full unfiltered suite passed, zero failures; no new compiler, analyzer or sanitizer diagnostic (config/process/process.sofa.yaml project_checks.sofa)",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/gateway_admin.py installed_catalog vs build_config diff",
+          "check": "diff inspection of src/sofa/gateway_admin.py",
+          "expected": "only build_config guard plus the optional _catalog_path helper change; installed_catalog row/params/upstream assignment unchanged; no new `params[\"model\"] =` assignment anywhere",
+          "id": "C7",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "parent-child"
+        ],
+        [
+          "sofa-7efe76cc60b7223e11ab490f99c30e98",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "config/process/process.sofa.yaml project_checks.sofa",
+        "tests/sofa/test_gateway_admin.py",
+        "src/sofa/gateway_admin.py diff"
+      ],
+      "next_step": "worktree",
+      "released_by": "f0bb721c9f7a422b86807c4f8d6cf8a4",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_admin -v -> exit 0, all cases pass; green today (15 tests OK, ran)\nPYTHONPATH=src python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates -> exit 0; rendered rows keep exactly model_name/litellm_params/model_info and no upstream; green today\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0 each; full unfiltered suite passed, zero failures; no new compiler, analyzer or sanitizer diagnostic (config/process/process.sofa.yaml project_checks.sofa)\ndiff inspection of src/sofa/gateway_admin.py -> only build_config guard plus the optional _catalog_path helper change; installed_catalog row/params/upstream assignment unchanged; no new `params[\"model\"] =` assignment anywhere",
+  "master_sha256": "622238befe7b55ec96c052fbc0e44b7560a82354ad46ffdeb4b33a6a4aba3e6d"
+}

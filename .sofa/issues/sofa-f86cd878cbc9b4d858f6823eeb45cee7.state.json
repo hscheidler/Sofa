@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "id": "sofa-f86cd878cbc9b4d858f6823eeb45cee7",
+  "rev": 17,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-f86cd878cbc9b4d858f6823eeb45cee7",
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:deferred:operations-planning.group-operations:1",
+    "sofa:next-define-done"
+  ],
+  "updated": "2026-12-24T00:44:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "d454d69d30a1473f9782b594adfd0d7d",
+      "parent": "sofa-zv5v5jjcaoxzdwhp",
+      "base": "2599ae3fead22b694e1ebf22372c1fe3bec34c37",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "- Work class operations: task is a diagnostics/hardening record per runner instruction; no product behavior change, only clearer failure.\n- src/sofa/project_config.py:66-69 gateway_rows returns load_yaml(...)[\"model_list\"] verbatim, no isinstance guard.\n- src/sofa/profile.py load_yaml is bare yaml.load; earlier evidence ran load_yaml('model_list:') -> None, load_yaml('model_list: 5') -> 5.\n- Five consumer sites confirmed in /source: project_config.py:75, :90, :103, :332, :349, :370. Only test patch tests/sofa/test_gateway_price_headroom.py:120-121 feeds a list.\n- CAVEAT: /source checkout at 2599ae3 has NO route_parallel_caps function and no cap_unavailable reference (grep across src/tests/docs returned nothing). Reproduction scenario/test tests/sofa/test_route_parallel_caps_guard.py and source defect record refer to another revision or branch. Defect still holds for the six confirmed callers. Rejected rating unknown: code confirms unguarded return contract and consumers; only route_parallel_caps degrade detail is unverifiable in this checkout.\n- Impact: no core workflow corrupted; catalog already broken when operator edit is bad; marginal harm is missing degrade record and unclear error. So minor, rare (operator edit).\n- Risk medium: one file (src/sofa/project_config.py) plus new test; existing callers untouched; rollback trivial. Reversibility: revert guard and delete new test, no data/migration.\n- Cost s: one file plus one new test, no API change.\n- Priority normal: documented diagnostic benefit, small localized change, low cost; not blocking any primary workflow.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "/source checkout 2599ae3 has no route_parallel_caps; reproduction test_ref tests/sofa/test_route_parallel_caps_guard.py absent",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert guard in src/sofa/project_config.py gateway_rows and delete new test; TypeError path restored; no stored state or data touched. - No migration, no consumer coordination.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "- Bad catalog edit named at gateway_rows read, not bare TypeError in a caller.\n- 'rows must be a list' contract pinned by test.\n- route_parallel_caps degrade reachable if ValueError sits in its caught tuple."
+      },
+      "pool": "chufu",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_rows_container_guard.py",
+          "check": "patch sofa.profile.load_yaml to return {\"model_list\": None}; call sofa.project_config.gateway_rows()",
+          "expected": "raises ValueError; str(exception) contains \"strata.yaml\" and \"model_list\"",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_rows_container_guard.py",
+          "check": "same patch with {\"model_list\": 5}; call gateway_rows(); then with the same patch call openrouter_rates() and gateway_providers()",
+          "expected": "all three raise ValueError, none raises TypeError",
+          "id": "c2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-zv5v5jjcaoxzdwhp",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/project_config.py",
+        "tests/sofa/test_gateway_rows_container_guard.py"
+      ],
+      "next_step": "define-done",
+      "released_by": "d454d69d30a1473f9782b594adfd0d7d",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "2599ae3fead22b694e1ebf22372c1fe3bec34c37",
+        "entry_sha256": "869719a1c8df06f13bbfb3529a061070d37482bbf605edab5525780537d213e1"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Gateway_rows contract guard absent in src/sofa/project_config.py:66-69. Five callers loop result at :75, :90, :103, :332, :349; classifier_deployments :370. No candidate same work:\n- sofa-17fdb17bc0b04f167da5d86665de0cdf closed: validates openrouter max_price headroom and list_price fields; different invariant/fix, not container type.\n- sofa-e2f55268699277b204043d60447f6ee6: test-only stratum pins; no runtime guard.\n- sofa-70327299c59557a13dfc85911e2e4238: gateway drift/restart status; no catalog row type validation.\n- sofa-722c4e1bae787bbb99160468cbe21b51: finding anchor path check; unrelated.\n- sofa-a43ad11c5a7fc674758283f11fdaf29a: find_followup external_ref non-string rows; different module/problem.\n- sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6: ottoman master read guard; unrelated.\n- sofa-6b1e15a114703c6a7398f91d5a25e6ba: ottoman YAML parse guard; unrelated.\n- sofa-17... same checked via searches for gateway_rows/model_list/non-list/named error.",
+        "compared": [
+          "sofa-092d677e0863e4e60e662261e6efcd9f",
+          "sofa-13d7112a327f919406b70531dba1f935",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3a46e8baff50c0e026e714a0ac35c562",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-403feeab436146e51b7c75c47e0b1919",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-8a403ebaff7674b18a546c689d172cf7",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-c0f147a68b84a3866057aa785870cc85",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-e2f55268699277b204043d60447f6ee6",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b"
+        ]
+      },
+      "step_runs": [
+        "65be3bc09d294d7ab7569153b9f8a6bd",
+        "17181ba7588c40bc862a8ddfa362bc24",
+        "e86a28237d0f4c028aaf03f31861642b"
+      ],
+      "last_step_run": "a846f551fc1c40d692ed548d2f9660d9",
+      "research_carry": "- `cd /source && sed -n '1,220p' src/sofa/project_config.py && echo '---270-400---' && sed -n '270,400p' src/sofa/project_config.py` -> \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\" import getpass import hashlib import json import os import re import shutil import tempfile from http.client import HTTPException from pathlib import Path from urllib.error import HTTPError from urllib.parse import urlsplit from diwan import Refused from .gateway import local_json LIB = Path(__f\n- `cd /source && sed -n '1,220p' src/sofa/gateway_admin.py && echo '---tests---' && ls tests/sofa | grep -E 'gateway|project_config|route_parallel'` -> \"\"\"The machine-level LiteLLM gateway: one shared endpoint per machine. The gateway is operator-owned and machine-scoped \u2014 one process, one OpenRouter key, one spend database \u2014 shared by every Sofa instance on the host. `sofa gateway` materializes its config from the installed catalog (idempotent, content-addressed) and starts it; `sofa init` never writes it, so two projects cannot clobber each oth\n- `cd /source && grep -n \"gateway_rows\\|installed_catalog\\|build_config\\|config_text\" -n src/sofa/gateway_admin.py src/sofa/project_config.py && grep -n \"status\\|write_config\\|litellm.yaml\\|drift\" tests/sofa/test_gateway_admin.py tests/sofa/test_gateway_catalog_invariants.py | head -40` -> src/sofa/gateway_admin.py:40:def installed_catalog(): src/sofa/gateway_admin.py:52:def build_config(binding): src/sofa/gateway_admin.py:54: catalog = installed_catalog() src/sofa/gateway_admin.py:70:def config_text(config): src/sofa/gateway_admin.py:77: data = config_text(config) src/sofa/gateway_admin.py:182: changed = write_config(config_path, build_config(binding), force=force or not running) s",
+      "grouping": {
+        "evidence": "gateway_rows guard stays in src/sofa/project_config.py:66-69 only. gateway_admin.py has its own installed_catalog() load at :40-42, no gateway_rows use, so drift task sofa-70327299c59557a13dfc85911e2e4238 shares no guard path. Other project_config candidates touch write_json at :149, initialize_config, or ledger. No candidate edits gateway_rows.",
+        "members": [],
+        "run": "867ec9c110ff491186c94cc0a6cf245d"
+      },
+      "disposition": "assessed"
+    }
+  },
+  "acceptance_criteria": "patch sofa.profile.load_yaml to return {\"model_list\": None}; call sofa.project_config.gateway_rows() -> raises ValueError; str(exception) contains \"strata.yaml\" and \"model_list\"\nsame patch with {\"model_list\": 5}; call gateway_rows(); then with the same patch call openrouter_rates() and gateway_providers() -> all three raise ValueError, none raises TypeError",
+  "master_sha256": "92674e0d6e9f2d917f897c7f883191a6db171ad691fd668f673446c3b05a87c7",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: litellm.yaml; deferred 1; no retry charged"
+}

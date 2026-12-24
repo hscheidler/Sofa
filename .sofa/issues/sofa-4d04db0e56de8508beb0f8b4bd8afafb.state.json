@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+  "rev": 10,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-4d04db0e56de8508beb0f8b4bd8afafb"
+  ],
+  "updated": "2026-12-23T16:44:19Z",
+  "closed": {
+    "at": "2026-12-23T16:44:19Z",
+    "reason": "Grouped into sofa-d7f291b8e367a1f7dbac9bb18b85673d: Same publish path: promote.py push_branch (bare --force-with-lease, no log) and implement.py push_and_open (same). Shared test surface tests/sofa/test_promote.py. Guard tests against these pushes."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "65f2259ebcb54f5d9f3d0093d4448e43",
+      "parent": "sofa-numu4qby5k3t5yvi",
+      "base": "69981d8b4ea8083f122bbe36d64c78f8567402f4",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Two bare-lease argv constructions: implement.py:1330 and promote.py:702. No Worker.publish_branch or ls-remote in src/ at 69981d8 (grep 0 hits). Existing Worker.git de-duplicates the argv so drift is invisible.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ", ",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert one commit restoring the two inline `git push` calls; no remote ref or stored sha depends on the helper.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "One publication path means one lease rule, so a second bare lease cannot re-drift silently; PR #228's publish_branch contract reaches push_and_open and push_branch."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_promote.py fake-git assertions on recorded argv",
+          "check": "fake git served with `ls-remote origin refs/heads/<branch>` returning sha X; call push_and_open and push_branch",
+          "expected": "both pushes carry --force-with-lease=refs/heads/<branch>:X, one path, no bare lease anywhere",
+          "id": "c1-single-lease-path",
+          "kind": "executable"
+        },
+        {
+          "artifact": "same test, ls-remote returning empty",
+          "check": "fake ls-remote reports the remote branch absent",
+          "expected": "push carries no lease clause and succeeds; no expect sha invented",
+          "id": "c2-absent-remote-no-lease",
+          "kind": "executable"
+        },
+        {
+          "artifact": "same test, fake push failing after remote moved",
+          "check": "expect sha differs from the sha the fake remote now holds",
+          "expected": "Refused raised, local and recorded head unchanged, failure message names the expected sha",
+          "id": "c3-concurrent-move-refused",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-numu4qby5k3t5yvi",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "dedupe",
+      "released_by": "65f2259ebcb54f5d9f3d0093d4448e43",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "69981d8b4ea8083f122bbe36d64c78f8567402f4",
+        "entry_sha256": "7840dbcc4fb56d8b6762a2409768b1d4cc46f041bbfbca88c0c334ba82e215bf"
+      },
+      "grouped_into": "sofa-d7f291b8e367a1f7dbac9bb18b85673d"
+    }
+  },
+  "acceptance_criteria": "fake git served with `ls-remote origin refs/heads/<branch>` returning sha X; call push_and_open and push_branch -> both pushes carry --force-with-lease=refs/heads/<branch>:X, one path, no bare lease anywhere\nfake ls-remote reports the remote branch absent -> push carries no lease clause and succeeds; no expect sha invented\nexpect sha differs from the sha the fake remote now holds -> Refused raised, local and recorded head unchanged, failure message names the expected sha",
+  "master_sha256": "e356e2b0649fb10c4b97b895f619fdf4736280dcf8185c6bfa9485b2cb65db9f"
+}

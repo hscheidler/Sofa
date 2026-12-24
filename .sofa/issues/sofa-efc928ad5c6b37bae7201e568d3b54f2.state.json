@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "id": "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+  "rev": 17,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-efc928ad5c6b37bae7201e568d3b54f2"
+  ],
+  "updated": "2026-12-23T23:28:49Z",
+  "closed": {
+    "at": "2026-12-23T23:28:49Z",
+    "reason": "Grouped into sofa-47cf0b17c9ccf2f451cb41e708e34ee9: Shared area is the Ottoman history event line written by Tracker._write in src/ottoman/store.py and the schema/update surfaces that feed it. Current task changes Tracker.update and _write to record declared field values and soft problems; sofa-efc928ad changes the same _write history event guard (rev positive int), and sofa-b776f849 changes the same history event payload for _terminal (_write output). All three are additive changes to src/ottoman/store.py history emission and share tests/ottoman/test_store.py coverage. Other candidates touch unrelated areas: history() parsing (sofa-cabdc038, sofa-570e9e47), _read/state shape (sofa-85ccc12f), _split_master YAML (sofa-6b1e15a1), reconcile (sofa-3655ea8c, sofa-8084dc3a), storage._shape closed_at (sofa-c6f865f1), dashboard/implement worktree health (sofa-e7908585), promote location (sofa-722c4e1b), project_config durable writes (sofa-ac53dca2). None of these overlap the schema.py timestamp declaration or update history values and should not be bundled."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "e7084464963f4384b2dd9e5182d0fba2",
+      "parent": "sofa-lel7qrnaryeopmuc",
+      "base": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Confirmed in code: src/ottoman/store.py:160 Tracker._write builds line rev from state.get('rev') without validation.\nConfirmed by check: state rev null + _write(event={'event':'probe'}) wrote history line with rev None.\nConfirmed by check: update() with state rev null raised TypeError from int(state.get('rev', 1)) + 1 at src/ottoman/store.py:229.\nReport's `imported` event and `_adopt`/`_park_state` are absent at revision 19d2e8b (grep); _write is the reachable write path.\nGuard is one isinstance/int check on internal _write; tests stay extended, no API change.\nImpact is indirect per operations diagnostic rule. Likelihood is rare: only hand-mangled or foreign state with non-positive-int rev triggers it.\nSeverity matches minor: missing named diagnostic on a rare, localized bad-state path with an existing failure (TypeError) still raised.\nPriority normal: protects append-only history integrity on the central write path, cost S, change risk low; boundary rule prefers higher priority for small low-risk change.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "['Remove the rev guard in src/ottoman/store.py Tracker._write; prior write path is restored.', 'History files already written are append-only and untouched; no migration or data restore needed.']",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "A history line can no longer carry rev None. A bad write raises IssueError naming issue id and rev instead of a bare TypeError deeper in update().",
+        "criteria_applied": {
+          "change_risk": "low: one internal function, existing tests pin create/update history events, no public API change, local rollback.",
+          "cost_band": "s: src/ottoman/store.py _write plus tests/ottoman/test_store.py; no test rewrite, no API change.",
+          "likelihood": "rare: only non-positive-int or None rev in state reaching _write.",
+          "reversibility": "readily-reversible: patch revert restores prior behavior; append-only history unaffected.",
+          "severity": "minor: diagnostics defect (missing named diagnostic), real defect with workaround, rare occurrence, localized blast radius. Not trivial because behavior changes (new IssueError). Not major because no primary workflow is broken with regular occurrence."
+        }
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "set .state.json `rev: null`, call `Tracker.update(iid, set={\"priority\": 1})`",
+          "expected": "raises IssueError whose message contains the issue id and `rev`; history file gains no new line",
+          "id": "sofa-diag-2-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "normal create + update, read `Tracker.history(iid)`",
+          "expected": "every event has a positive int rev; existing test_history_records_events passes",
+          "id": "sofa-diag-2-c2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-lel7qrnaryeopmuc",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "tests/ottoman/test_store.py"
+      ],
+      "next_step": "define-done",
+      "released_by": "e7084464963f4384b2dd9e5182d0fba2",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8",
+        "entry_sha256": "988e88eabcb68e5662a2edecc8a3d78eb587aec910f1d85ee9b6a4bb2df2edbc"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-4461406c3104a9683fa8efb66864404b asks reconcile() to validate rev/status read-only and report problems; it does not validate or guard _write(). Current item requires _write() in src/ottoman/store.py to reject non-positive-int rev before appending history and raise IssueError, a write-path guard with no matching candidate.",
+        "compared": [
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730"
+        ]
+      },
+      "step_runs": [
+        "c9a49db06a894e92bd533f3c30055e62",
+        "39af88d532e44ab4b42f05dd2859fd1e",
+        "128e682f614a4f848d7e3bfdf7154912"
+      ],
+      "last_step_run": "119327b202134d00ada1c65a0b90bb52",
+      "grouping": {
+        "evidence": "Same area: `Tracker._write` in src/ottoman/store.py builds history line rev from `state.get(\"rev\")`; current task needs a rev guard there. Candidate sofa-4461406c is cited in dedupe record as only asking reconcile() read-only validation, not _write. sofa-85ccc12 validates state shape in `_read`, sofa-6b1e15a validates YAML front matter in `_split_master`, sofa-cabdc03 wraps `history()` parse, sofa-b776f84 and sofa-47cf0 add history event fields, sofa-3655ea8 reports `_park` results, sofa-8084dc3 surfaces reconcile in controller. None share the _write history-line path this task requires.",
+        "members": [],
+        "run": "b5656b67beb240fcae127e8c3a6e79b9"
+      },
+      "disposition": "assessed",
+      "grouped_into": "sofa-47cf0b17c9ccf2f451cb41e708e34ee9"
+    }
+  },
+  "acceptance_criteria": "set .state.json `rev: null`, call `Tracker.update(iid, set={\"priority\": 1})` -> raises IssueError whose message contains the issue id and `rev`; history file gains no new line\nnormal create + update, read `Tracker.history(iid)` -> every event has a positive int rev; existing test_history_records_events passes",
+  "master_sha256": "1dfac088c4c776e32179319a1efad71df473047ef6f10872086f5ea51b2b0bc7"
+}

@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
-  "rev": 2,
+  "rev": 20,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-14T23:08:06Z",
+  "updated": "2026-12-23T19:50:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,7 +22,7 @@
       "base": "5ff0ef4a1db33bdf555807dd8b721864e2ae3036",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/research.py:59 parse precedes validation at :61-65. src/sofa/gateway.py:654 catches Refused only. Repro run in item bisect: search with '{not-json' -> JSONDecodeError at rev 5ff0ef4a. Branch test errored (TypeError: missing 'function'), so no coverage today.",
+        "basis": "Runner reproduction observed tests/sofa/test_research_search_bad_json_args.py red: tests/sofa/test_research.py ArgumentGuards lacks non-JSON arguments case. Code: src/sofa/research.py search() line 59 runs args = json.loads(function['arguments']) before validation refusals at :61-73; src/sofa/gateway.py:654-658 except Refused only converts refusal to tool result, so JSONDecodeError escapes as step failure. Same bare json.loads shape at src/sofa/research.py memory_call (~:101) and inspect_source (~:286), out of scope per grouping. Fixture suite has no parsed-args JSON guard today (grep found only tests/sofa/test_runner.py:1401 invalid read_memory arguments). Work class: Sofa research tooling IS factory diagnostics, so operations (vocabulary: product is factory's own diagnostics), not ktlo (no tool-chain/BOM/CVE/API producer label). Severity minor: real diagnostic-contract defect, rare trigger (model emits non-JSON payload), localized blast radius, workaround retry step. Impact indirect assigned per operations rule. Priority low: narrow rare gap, tiny cost (S) and low risk, so less queue urgency than normal workflow blockers; rejected normal because occurrence rare and no blocked primary workflow, rejected backlog because real reproducible contract escape with pinned test gap.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -28,17 +30,18 @@
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "revert the one try/except and the single test case; prior behavior (JSONDecodeError) returns, no data or format impact.",
+        "rollback": "Revert the try/except around json.loads in src/sofa/research.py search() and delete the added non-JSON test case; prior JSONDecodeError behavior returns with no data or format impact.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "malformed tool-call arguments report as a pinned refusal with the tool name, not a bare parse traceback"
+        "value": "Malformed search_issues tool-call arguments raise pinned Refused('invalid search_issues arguments') with tool name, not bare JSONDecodeError step failure.",
+        "measurement": "runner reproduction: tests/sofa/test_research_search_bad_json_args.py search({'name':'search_issues','arguments':'{not-json'}) fails with JSONDecodeError; value_threshold median_cost_usd=0.029981"
       },
       "pool": "chufu",
-      "process_version": "a3eb4d03c32e8e0f417cfff2e521b3265265856be2f1f082f5274929ed0178d0",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_research_search_bad_json_args.py",
@@ -59,25 +62,70 @@
         [
           "sofa-uzki6545icvlhump",
           "discovered-from"
-        ],
-        [
-          "sofa-f7951fc26b9c3783e334bb7bfd1c5fc3",
-          "validates"
-        ],
-        [
-          "sofa-eec79b9415d5194ea2dcdd949abbfa56",
-          "validates"
         ]
       ],
       "touchpoints": [
         "src/sofa/research.py:59",
         "tests/sofa/test_research_search_bad_json_args.py"
       ],
-      "next_step": "worktree",
+      "next_step": "define-done",
       "released_by": "7fe3ae5bb24f455d9db04555150d4597",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "5ff0ef4a1db33bdf555807dd8b721864e2ae3036",
+        "entry_sha256": "936a1188bad5f87ed0bcd52d6746a15c825d712362db74332beb6b8245c00383"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Queries (pool open + closed within 30d window, max 100 rows, ranked top 8): query 'search_issues non-JSON arguments JSONDecodeError Refused' (8/100? total 8), 'search_issues arguments JSONDecodeError ...' (8), 'non-JSON arguments read_memory inspect_source Refused' (8), 'research.py json.loads function arguments malformed tool call' (8), '\"invalid search_issues arguments\"' (8), 'Wrap json.loads try/except json.JSONDecodeError raise Refused' (8); path queries path=src/sofa/research.py -> 0; path=tests/sofa/test_research_search_bad_json_args.py -> 0. Near-exact pool hits rejected: sofa-3248090646a3f75606ab53b071a6534d (SEARCH tool description wording, no parse code); sofa-8df22132f6e9e3da909c0ac5ee565ce2 and sofa-c2703080d6fbeb5710f17c6160a9a95f (tool-list registry, no scanner change); sofa-381c8b415ec2ac55cebf2f1578323d37 and sofa-6fba6bcb0a661e3b3e929fc9855c16bc (check_sandbox probe bwrap/prlimit, subprocess exceptions, not tool argument parsing); sofa-cabdc0389a62250ea94d1109ea7c568e (src/ottoman/store.py history() JSONDecodeError, IssueError); sofa-85ccc12f829ac5a4798275d02f349c2e and sofa-a711a17a8b864acef71f13f0158b06c9 (src/ottoman/store.py _read/reconcile shape and parse guards); sofa-0dd69700537a6f305d415230b6ed44a1 (closed, report.py waiting count). No candidate targets research.py search() JSON args. Verified item by reading /source: src/sofa/research.py search() bare json.loads at :59, validation refusals :65/68/73; memory_call :101 and inspect :286 same shape not covered by any open item; gateway.py:654-658 except Refused only. tests/sofa/ has test_research.py, test_research_sandbox_doc_guard.py, test_research_search_filters.py, no bad-json-args test (branch outside sandbox, as item states). Caveat: pool search is wording-ranked and capped at 8 per query; deeper pool scan commands not available.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-336ee81f1454016ba1357cb50b264e48",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b",
+          "sofa-ff2f2857ac83e105255a42632562d69c"
+        ]
+      },
+      "step_runs": [
+        "a4aa088e5d6048bd8a1d78769a2dcc56",
+        "0ef531b4e9e143b78e942c278b46e2f3",
+        "ebe4c669b0704bd5b6134a53572597fb"
+      ],
+      "last_step_run": "2d8486555c56442dac30d06a4ea08e40",
+      "grouping": {
+        "evidence": "search() json.loads at src/sofa/research.py:59; refusal path / gateway Refused catch. No candidate edits same search() parse-before-validate path. check_sandbox items (:137-142,:211,:217) differ. No same-file-parse overlap.",
+        "members": [],
+        "run": "ed95f6101b254566b4db8777230991c0"
+      },
+      "research_carry": "- `sed -n '45,115p' src/sofa/research.py; echo ===GATEWAY; sed -n '640,675p' src/sofa/gateway.py; echo ===TESTFILES; ls tests/sofa | grep -i research; echo ===BRANCH; git rev-parse --verify --quiet origin/sofa/task-sofa-e9a2aaec0c90a21562b8ac02f84c22f2 || echo NO_REF; echo ===GREP; grep -rn \"bad_json\\|non_json\\|not-json\\|invalid search_issues\" tests/ src/sofa/research.py | head -20` -> \"With path, every issue whose source path equals it is returned; with labels, every issue \" \"holding all of them. A filtered search returns up to 100 matches sorted by id, with \" \"description cut at 800 characters; total is the full filtered count before that cap and \" \"truncated says whether the cap hid rows. Query with distinctive names (file, function, type \" \"or error text), not generic words.\n- `sed -n '1,120p' tests/sofa/test_research.py; echo ===; grep -n \"ArgumentGuards\\|invalid\\|Refused\" tests/sofa/test_research.py | head -40; echo ===GITLOG; git log --oneline -3` -> \"\"\"The cross-attempt research digest: a research step killed at its deadline leaves its inspection evidence for the next attempt of the same step, so the work is not repeated from scratch.\"\"\" import json import os import tempfile import unittest from contextlib import contextmanager from pathlib import Path from unittest import mock from sofa import research from sofa.research import research_carr",
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "call search(tracker, {'name':'search_issues','arguments':'{not-json'}) and catch the exception -> Refused raised, str(exc) == 'invalid search_issues arguments'; no json.JSONDecodeError escapes\npython -m unittest discover -s tests -t . -p 'test_*.py' plus ruff and mypy on src/sofa -> all pass, new case green; the existing suite stays green without the fix removed",
-  "master_sha256": "ea4a877ececa606575fdc7518eeb119e609804bab614a9409b60a95107743364"
+  "master_sha256": "a420cbc8d4ff006753665de859bf4cc333f4f8dfa7e86abe81be575a6b9db305",
+  "notes": "Sofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step operations-planning.classify exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done"
 }

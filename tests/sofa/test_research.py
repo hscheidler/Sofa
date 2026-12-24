@@ -338,5 +338,75 @@ class InspectTmpWiringGuard(unittest.TestCase):
                 self.assertEqual(seen.get("python"), resolved)
 
 
+class InspectResourceLimitGuard(unittest.TestCase):
+    """C1/C2/C3: the prlimit block inspect() wraps around every research command stays
+    complete and in order — the sandbox prefix from sandbox_command(source), then
+    /usr/bin/prlimit --as --cpu --nofile --nproc --fsize=CAP+1, then the command handed
+    to /bin/sh -c as one verbatim element behind a -- separator. Each case fails for the
+    wrong change named in its docstring; the fsize element reads research.CAP so a CAP
+    bump does not false-fail."""
+
+    def _argv(self, command):
+        recorded = {}
+
+        def recorder(argv, **kwargs):
+            recorded["argv"] = argv
+            handle = kwargs.get("stdout")
+            if handle is not None:
+                handle.write(b"ok\n")
+            return mock.Mock(returncode=0)
+
+        call = {"name": "inspect_source",
+                "arguments": json.dumps({"command": command, "then_answer": False})}
+        with mock.patch.object(research, "sandbox_command",
+                               lambda source=None, **kw: ["/sentinel/sandbox"]), \
+                mock.patch.object(research.subprocess, "run", recorder):
+            research.inspect(Path("fixture"), call, time.monotonic() + 10)
+        return recorded["argv"]
+
+    def test_prlimit_block_is_pinned(self):
+        """C1: dropped, weakened, reordered or extra resource limits fail."""
+        argv = self._argv("echo hi")
+        self.assertEqual(argv[:7], ["/sentinel/sandbox", "/usr/bin/prlimit", "--as=536870912",
+                                    "--cpu=5", "--nofile=64", "--nproc=256",
+                                    f"--fsize={research.CAP + 1}"])
+
+    def test_the_command_reaches_sh_c_verbatim_behind_a_separator(self):
+        """C2: the -- separator and /bin/sh -c wrapper hold and the command reaches the
+        shell as one unsplit element."""
+        command = "echo hi; wc -l src/sofa/research.py"
+        argv = self._argv(command)
+        self.assertEqual(argv[-4:], ["--", "/bin/sh", "-c", command])
+        self.assertEqual(argv.count(command), 1)
+
+    def test_the_sandbox_prefix_still_leads_the_prlimit_argv(self):
+        """C3: the prefix still comes from sandbox_command(source); nothing is injected
+        between it and /usr/bin/prlimit."""
+        argv = self._argv("echo hi")
+        self.assertEqual(argv[0], "/sentinel/sandbox")
+        self.assertEqual(argv[1], "/usr/bin/prlimit")
+
+    def test_no_extra_element_sits_between_the_prefix_and_the_shell_tail(self):
+        """C1: the whole argv is exactly prefix + five limits + -- + /bin/sh -c + the command,
+        so an extra or missing limit anywhere fails, not only inside the pinned slices."""
+        argv = self._argv("echo hi")
+        self.assertEqual(argv, ["/sentinel/sandbox", "/usr/bin/prlimit", "--as=536870912",
+                                "--cpu=5", "--nofile=64", "--nproc=256",
+                                f"--fsize={research.CAP + 1}", "--", "/bin/sh", "-c", "echo hi"])
+
+    def test_the_checked_in_source_keeps_every_limit_and_the_shell_tail(self):
+        """C1/C4: read the source from the repository, not only through the imported module, so a
+        mutation that deletes a limit from src/sofa/research.py turns this guard red even when an
+        installed or stale sofa.research would still answer the runtime probes."""
+        candidates = (Path(__file__).resolve().parents[2] / "src/sofa/research.py",
+                      Path(getattr(research, "__file__", "")))
+        source = next((path for path in candidates if path.is_file()), None)
+        self.assertIsNotNone(source, "no src/sofa/research.py to pin the prlimit block")
+        flat = " ".join(source.read_text(encoding="utf-8").split())
+        for token in ('"/usr/bin/prlimit"', '"--as=536870912"', '"--cpu=5"', '"--nofile=64"',
+                      '"--nproc=256"', "--fsize=", '"--", "/bin/sh", "-c"'):
+            self.assertIn(token, flat)
+
+
 if __name__ == "__main__":
     unittest.main()

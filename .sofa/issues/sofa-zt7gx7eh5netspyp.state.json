@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "id": "sofa-zt7gx7eh5netspyp",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T02:21:37Z",
+  "closed": {
+    "at": "2026-12-23T02:21:37Z",
+    "reason": "Duplicate of sofa-sfwjctutw4na4sku: Candidate sofa-sfwjctutw4na4sku is same component (gateway), same location src/sofa/gateway.py:_completion, same two formulas at lines 603 and 613, same expected single _window_size accounting, same check style (threshold tests for source None and set). Item 612's suggested fix (route both checks through _window_size, remove content-only shortcut) resolves both. Other candidates rejected: sofa-fwv7og3fcmuuny77 is performance caching (different fix); sofa-wkliv32a26dkcr2z (closed) is token-vs-bytes contract (different fix); sofa-4fu6ih6wg4bghnjv is protected docstring guard."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a0ba1014b3e612785d3bfee46a2eda1407956c0d3c8866973cd7e1aa6956ef2d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion vs _window_size",
+        "finding_key": "gateway-window-size-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion vs _window_size",
+        "finding_key": "gateway-window-size-duplication",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Two different accounting formulas for one measurement; the first is source-dependent and can differ from the second for the same messages.",
+        "expected": "A single source-independent _window_size used for every admission and compaction check.",
+        "evidence": "_window_size is documented as the request window cost (serialized size in tokens plus reserved output). _completion computes the first check as sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64 and the post-compaction check as sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64.",
+        "sensor": "Unit test _window_size and _completion at the threshold with source None and non-None; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.",
+        "suggested_change": "Route both checks through _window_size(messages, output) or one helper that always serializes json.dumps(message); remove the content-only shortcut.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion vs _window_size",
+        "expected": "A single source-independent _window_size used for every admission and compaction check.",
+        "observed": "Two different accounting formulas for one measurement; the first is source-dependent and can differ from the second for the same messages.",
+        "command": "Unit test _window_size and _completion at the threshold with source None and non-None; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_window_size is documented as the single request-window cost function, but _completion bypasses it with two inline formulas that differ. The first check uses content-only serialization when source is None; the post-compaction check always serializes the full message. Booking and compaction can therefore measure different request sizes."
+      },
+      "duplicate_sources": {
+        "sofa-ifzgd2mpm6hpw6nb": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion\nObserved: With `source is None`, the first formula counts only message content, while the later formula serializes full message dictionaries; role/tool metadata can be omitted from the admission bound but included later.\nExpected: Admission, compaction, and booking use the same `_window_size`/`token_estimate` computation on the same serialized request.\nEvidence: The first admission check uses `sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`; the post-compaction loop uses `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`; `_window_size` is documented as the request window cost but is bypassed.\nSuggested change: Extract one request-measurement helper and call it for both admission checks and booking; delete the inline content-only shortcut.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a context test with `source=None` and a message carrying tool_calls/metadata; assert the first booked bound equals `_window_size(request)` and equals the post-compaction formula.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`_completion` measures request size with two different formulas and bypasses the documented `_window_size` seam, so the ledger can book a bound that does not match the compaction threshold.\nFinding key: gateway-window-accounting-drift"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source/src/sofa/gateway.py: `_window_size(size_bytes, output)` (line 341) returns `token_estimate(size_bytes) + (output or 0)`. `_completion` (line 538) bypasses it for the pre-request bound at line 603: `sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`, and uses a different inline formula after compaction at line 613 (`json.dumps(m)` always). The window check at line 608-609 is guarded by `source is not None`, so the content-only branch only affects non-research steps, whose messages `bridge` builds as plain role/content dicts (gateway.py lines 756-761); for research steps both formulas already agree (json.dumps). The docstring of `_window_size` claims the ledger and window compare use the same token estimate. Existing tests: tests/sofa/test_gateway_context.py:22 imports `_window_size` and `_completion`; `test_begin_request_books_the_token_estimate_not_raw_bytes` (line ~454) recomputes `raw` with `json.dumps(m)` for every message, but `start_step` passes `source=tempfile.mkdtemp()` (non-None), so the `source=None` branch is untested. tests/sofa/test_runner.py has multiple `_completion(..., source=None ...)` callers (e.g. lines 1926, 2108). No test pins the content-only value. The request is a single-measurement refactor: unify the duplicated formula through one helper/`_window_size`, remove the content-only shortcut, and add threshold tests for both `source is None` and non-None. This is internal structure/accounting consistency with no intentional behavior change, matching the item's refactoring class; evidence is concrete and the check is runnable, so no clarification or evidence is needed. Not verified: whether `_window_size` should take messages/output (it currently takes size_bytes/output) is an internal design detail for the implementer.",
+      "step_runs": [
+        "7497a16f216e42e18b1165a786dc5873",
+        "a0ba796f86bd4d8c8ccd2126fbfc6250"
+      ],
+      "last_step_run": "4fdb3a56da4a4dd1b5e0374c366a7216",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-sfwjctutw4na4sku is same component (gateway), same location src/sofa/gateway.py:_completion, same two formulas at lines 603 and 613, same expected single _window_size accounting, same check style (threshold tests for source None and set). Item 612's suggested fix (route both checks through _window_size, remove content-only shortcut) resolves both. Other candidates rejected: sofa-fwv7og3fcmuuny77 is performance caching (different fix); sofa-wkliv32a26dkcr2z (closed) is token-vs-bytes contract (different fix); sofa-4fu6ih6wg4bghnjv is protected docstring guard.",
+        "compared": [
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-4fu6ih6wg4bghnjv",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-7wparv3c72jipg6b",
+          "sofa-7yxswncpy6ufu2ft",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-be2m4wljfxzlndhq",
+          "sofa-bgrfygpl5niikui3",
+          "sofa-bmky7n5zdanf7bzm",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-dwi2yr6u3txttttt",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-fprj3wd5b2grnt4b",
+          "sofa-fwv7og3fcmuuny77",
+          "sofa-gyozcl3i2ljwehzl",
+          "sofa-jic4zlwglirz53im",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-teimlxxqj3wppanf",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-uib7r4mghn2goyix",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-z5gkk7nlcuhfdkmq"
+        ]
+      },
+      "duplicate_of": "sofa-sfwjctutw4na4sku"
+    }
+  },
+  "master_sha256": "46fc1ad795c5ada85092a1759e2ea047dc58b9655dd63bd6634e97d5f03b85c5"
+}

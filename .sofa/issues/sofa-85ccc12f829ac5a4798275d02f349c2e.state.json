@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "id": "sofa-85ccc12f829ac5a4798275d02f349c2e",
+  "rev": 15,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-85ccc12f829ac5a4798275d02f349c2e",
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
+  ],
+  "updated": "2026-12-24T00:53:41Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "d7c736c4932b412e8535b15424a9aa7e",
+      "parent": "sofa-vizn4k7mse2mshug",
+      "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Confirmed by execution at revision fb95d97.\nRunner observation said static-only; I ran the checks.\nsrc/ottoman/store.py `Tracker._read` returns raw `json.loads` with no isinstance check.\nsrc/ottoman/store.py `Tracker._record` spreads `{**front, **state, \"body\": body}`.\n`Tracker.get` on `[]`, `42`, `\"x\"`, `null` raised `TypeError: '...' object is not a mapping`.\n`Tracker.reconcile` on same files raised `AttributeError: '...' object has no attribute 'get'` at `state.get(\"id\")`.\nDuplicate-master reconcile raised `TypeError: 'list' object is not a mapping`.\nDirect `_park(iid, \"dup.md\")` also raised `TypeError: 'list' object is not a mapping`.\n`_park` catches only `IssueError`; it does not absorb TypeError or AttributeError.\nOrphan `[]` state already returns `['state without a master: ...', 'unreadable state: ...']` via `_park_state` isinstance check.\nExisting tests/ottoman/test_store.py covers only unparseable orphan `{not json`; no shape coverage.\nWork class operations: product is reconcile diagnostic quality.\nSeverity minor: diagnostics defect, rare corrupt-file path, workaround manual inspection.\nRisk medium: changes error-path behavior across `_read` and `reconcile`; existing tests do not pin shape path.\nLow rejected: low criteria require existing test pinning changed behavior; shape path untested.\nHigh rejected: no public signature or on-disk format change; one component, readily revertible.\nCost s: `_read`, reconcile parse site, new test file; no test rewrite, no API change.\nPriority normal: supported reconcile health workflow gains clear diagnosis; small cost, rare trigger.\nProposed message names JSON type, but `_park_state` currently returns only `unreadable state: <file>`; done criterion c1 needs shape text in returned problem.\n`_read` guard alone does not cover reconcile's direct `json.loads`/`state.get(\"id\")`; reconcile site needs its own check.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ".sofa//: no measurement; executed check performed locally at revision fb95d97",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Git revert restores prior behavior; no on-disk format or state-file writes change on read/reconcile paths; existing malformed files remain untouched.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Malformed non-object state document ends reconcile as named problem row instead of aborting with bare AttributeError/TypeError."
+      },
+      "pool": "chufu",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_reconcile_state_shape.py",
+          "check": "Create issue, overwrite its state file with `[]`, reconcile",
+          "expected": "reconcile returns list containing problem naming `<id>.state.json` and observed shape, raises nothing",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_reconcile_state_shape.py",
+          "check": "Repeat with `42`, `\"x\"`, `null`",
+          "expected": "same problem row per document, no TypeError/AttributeError escapes",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_reconcile_state_shape.py",
+          "check": "Duplicate master path so `_park` runs on non-object state",
+          "expected": "park fallback labels surviving state or reports problem; reconcile returns, no raise",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_reconcile_state_shape.py",
+          "check": "Non-object state document reaches `_park` via duplicate-master and id-mismatch paths",
+          "expected": "Service returns problem list, no exception, for `[]`, `42`, `null`; red on unpatched tree",
+          "id": "76d6e1f5-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_reconcile_state_shape.py",
+          "check": "Orphan state with non-object document",
+          "expected": "\"unreadable state\" problem row naming file; file bytes unchanged",
+          "id": "76d6e1f5-c2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-vizn4k7mse2mshug",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "tests/ottoman/test_reconcile_state_shape.py"
+      ],
+      "next_step": "define-done",
+      "released_by": "d7c736c4932b412e8535b15424a9aa7e",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "fb95d9734113de18f9a939ca46592d602d1b3986",
+        "entry_sha256": "0a7dfb6260fa77572f98e4f011277ed0eea2ee77ba15887ed0170bc0cec2640f"
+      },
+      "duplicate_sources": {
+        "sofa-4daffbba708dfd7ead7735ed4e385999": "Parent item could not be reproduced. Close the diagnostic gap so the next occurrence is reproducible: Escaping TypeError aborts reconcile with no store-path, half label, or state-document shape in the diagnostic; bare exception gives nothing diagnosable."
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Work item: add isinstance(state, dict) guard in store.py _read and before reconcile's state.get(\"id\"), so non-object state ends as a reconcile problem row for c1/c2/c3. Closest candidate sofa-de2b658afcca029a05a5a83c76d6e1f5 is a sibling test-only task: its text says guard tests \"red before the `_read` fix from the sibling task\", so it explicitly relies on this fix and adds only tests, not the production change; different root work (test coverage), so not a duplicate. Rejected sofa-4daffbba708dfd7ead7735ed4e385999: says parent defect unreproducible and asks to make escaping TypeError observable/diagnosable; does not prescribe the isinstance check in _read/reconcile; linked to this item as duplicates already (one-directional link from the closed item), but its text does not confirm it is the same fix, and it is closed/in-progress \u2014 left out as original by evidence, not by link. Rejected sofa-a711a17a8b864acef71f13f0158b06c9: guards JSON parse errors (unreadable state, keep scanning) at store.py:520, a different failure mode (decode error vs parseable non-object), already closed/grouped-into sofa-8084dc3a147cdc908330027448ffbd29; not duplicate. Rejected sofa-4461406c3104a9683fa8efb66864404b: validates rev/status fields inside dict state, not object shape; closed/grouped. Rejected sofa-6b1e15a114703c6a7398f91d5a25e6ba: YAML front matter IssueError; different file parse, not duplicate. Rejected sofa-98f74abf87ddc99232214c0a6f9b0305: absent state file naming, not non-object state; closed/grouped. Rejected sofa-570e9e47656d4fac2489efb6a20f28f6, sofa-cabdc0389a62250ea94d1109ea7c568e: history log damage; different component/failure, not duplicate. Rejected sofa-020dc3923af626672bab9c657355bad2: memory expires string check, unrelated component; unique. Search coverage: search_issues queries: 'state shape _read non-object reconcile' (8 hits), 'Validate state shape _read reconcile non-object state' (8), 'state for is not an object IssueError _read _park' (8), 'TypeError state.get reconcile non-object state json.loads' (8), total pool 8 candidate matches across 2592000s window (includes closed); read_issue for sofa-de2b658afcca029a05a5a83c76d6e1f5 and sofa-4daffbba708dfd7ead7735ed4e385999. Unknowns: candidate search_issues text match only, not full tracker retrieval of all links on sofa-de2b658afcca029a05a5a83c76d6e1f5 beyond the returned discovered-from; no check of git branches or recent-commit origin for these candidates. Source verified at revision fb95d973: src/ottoman/store.py:172 _read does json.loads without dict check; :520-521 reconcile state.get(\"id\") on unvalidated parse; :670-681 _park catches IssueError only; :690+ _park_state reports unreadable state for non-dict. No code changes made; decision only.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2"
+        ]
+      },
+      "step_runs": [
+        "319ecc71027442158d62ed774f7ed415",
+        "dc32109853754a4bb859baa065695e2b",
+        "87efedf1cd814fb18afeefcb68787813"
+      ],
+      "last_step_run": "427f8445179344149a8716d07204435f",
+      "grouped_tasks": [
+        {
+          "id": "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "title": "Guard parseable non-object state through reconcile park paths",
+          "description": "Add guard tests for the shape dimension, red before the `_read` fix from the sibling task. Cover non-object state document (`[]`, `42`, `null`) on duplicate-master and state-id-mismatch park paths, and on orphan-state path where `_park_state`'s isinstance check already reports \"unreadable state\" (src/ottoman/store.py:696-699). Extend existing tests/ottoman/test_store.py reconcile block or new file; keep each case in throwaway tracker root.",
+          "parent": "sofa-vizn4k7mse2mshug",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_reconcile_state_shape.py",
+              "check": "Non-object state document reaches `_park` via duplicate-master and id-mismatch paths",
+              "expected": "Service returns problem list, no exception, for `[]`, `42`, `null`; red on unpatched tree",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_reconcile_state_shape.py",
+              "check": "Orphan state with non-object document",
+              "expected": "\"unreadable state\" problem row naming file; file bytes unchanged",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ":690-699 orphan-state path catches TypeError and asserts \"unreadable state\"; test_store.py:294 covers unparseable orphan only; no test covers arra/scalar shape on duplicate-id or id-mismatch path via `_park`.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ".sofa//: no measurement; executed check recorded in item metadata only",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Delete test file; production code untouched.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Pins shape dimension beside corrupt/unparseable cases; red before shape guard lands."
+          },
+          "base": "fb95d9734113de18f9a939ca46592d602d1b3986"
+        }
+      ],
+      "grouping": {
+        "evidence": "Both edit same shape path. Current: _read json.loads unvalidated; reconcile state.get(\"id\") on unvalidated parse; _park_state rejects non-dict. Sibling explicitly red-before `_read` fix; tests non-object state across park paths. One implementation covers both.",
+        "members": [
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5"
+        ],
+        "run": "9595584fbcfc4efeb5585965d971aa6a"
+      },
+      "disposition": "assessed"
+    }
+  },
+  "acceptance_criteria": "Create issue, overwrite its state file with `[]`, reconcile -> reconcile returns list containing problem naming `<id>.state.json` and observed shape, raises nothing\nRepeat with `42`, `\"x\"`, `null` -> same problem row per document, no TypeError/AttributeError escapes\nDuplicate master path so `_park` runs on non-object state -> park fallback labels surviving state or reports problem; reconcile returns, no raise",
+  "master_sha256": "c7f8494484cf4e7c48b699fcf7a713f27875e4a1788f3d3a5a477d21c61522e4"
+}

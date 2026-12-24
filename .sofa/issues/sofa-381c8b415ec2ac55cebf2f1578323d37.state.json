@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "id": "sofa-381c8b415ec2ac55cebf2f1578323d37",
+  "rev": 15,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-381c8b415ec2ac55cebf2f1578323d37",
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
+  ],
+  "updated": "2026-12-23T20:39:15Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "badd39813b584a79831240d268c2080f",
+      "parent": "sofa-hvok4yaplgap6dqy",
+      "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Confirmed in code: src/sofa/research.py check_sandbox (around :210-219) calls subprocess.run(..., timeout=5) with no try/except; only p.returncode is converted to Refused (:216-218). subprocess.TimeoutExpired and OSError/FileNotFoundError escape raw. Callers src/sofa/project_planner.py health() :161 -> check_research() :440 -> check_sandbox(), and StaticModel.health() :230; src/sofa/controller.py ERRORS :43 includes OSError and subprocess.SubprocessError so health paths catch and surface raw str. Existing pattern for converting timeout to a status dict is in src/sofa/research.py inspect() :348-353. Runner reproduction status reproduced: sensor tests test_timeout_surfaces_as_refused and test_spawn_failure_surfaces_as_refused (tests/sofa/test_research_sandbox_failure_contract.py, file absent at base) fail because raw exceptions escape; no pre-existing check_sandbox tests exist in tests/sofa/test_research.py (confirmed by grep). This is an operations diagnostics task: failure is loud, only diagnostics (probe name, tool, elapsed seconds, exception type) degrade. Severity minor (correct diagnostic gap, rare occurrence, localized to launch/health path). Rejected higher priority: normal as operations default, but the defect only affects a rare sandbox hang/missing binary, has a workaround (raw exception is visible), and adds a small single-function conversion; per instructions narrow rare diagnostic gaps get low. Rejected work_class defect: class is operations per item metadata and diagnostic nature, though the behavior is a real defect; impact recorded indirect. Not performance_only: no performance claim. measurement null. scope_changes_cost false.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the try/except around subprocess.run in check_sandbox; the pre-existing returncode Refused at src/sofa/research.py:216-218 remains; no persisted state or external consumers affected.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Operator sees one Refused naming hung probe instead of raw TimeoutExpired."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_research_sandbox_failure_contract.py::CheckSandboxFailureContract::test_timeout_surfaces_as_refused",
+          "check": "Patch sofa.research.subprocess.run to raise subprocess.TimeoutExpired('bwrap', 5); call research.check_sandbox(); catch diwan.Refused.",
+          "expected": "Refused raised; str names bwrap, timeout, 5 seconds; no TimeoutExpired escapes.",
+          "id": "c1-timeout-names-probe",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_sandbox_failure_contract.py::CheckSandboxFailureContract::test_spawn_failure_surfaces_as_refused",
+          "check": "Patch sofa.research.subprocess.run to raise FileNotFoundError(2, 'No such file or directory', 'unshare'); call research.check_sandbox().",
+          "expected": "Refused raised; str names unshare and spawn failure; no FileNotFoundError escapes.",
+          "id": "c2-spawn-names-tool",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planner.py",
+          "check": "Patch sofa.research.subprocess.run to raise TimeoutExpired; call project_planner.health(repo, research=True).",
+          "expected": "health surfaces Refused whose message names the probe, not raw exception text.",
+          "id": "c3-caller-reports-refused",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research.py",
+          "check": "Patch shutil.which so bwrap resolves and unshare does not; patch subprocess.run to AssertionError('must not spawn'); call research.check_sandbox().",
+          "expected": "Refused raised naming unshare; subprocess.run never called.",
+          "id": "855c16bc-c1-missing-unshare-refused-early",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research.py",
+          "check": "Patch shutil.which so prlimit does not resolve; call research.check_sandbox().",
+          "expected": "Refused names prlimit before spawn.",
+          "id": "855c16bc-c2-missing-prlimit-refused-early",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research.py",
+          "check": "Patch shutil.which to return tmpdir paths for bwrap, unshare and prlimit; call the preflight helper.",
+          "expected": "Returned inventory carries the resolved path of each tool.",
+          "id": "855c16bc-c3-resolved-tool-inventory",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-hvok4yaplgap6dqy",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/research.py",
+        "tests/sofa/test_research_sandbox_failure_contract.py",
+        "tests/sofa/test_research.py"
+      ],
+      "next_step": "define-done",
+      "released_by": "badd39813b584a79831240d268c2080f",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
+        "entry_sha256": "13ed5c586ef8d110ba0482361af84f2abf1f2c608dd5f9e0c5bafc07639e5eee"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool via search_issues (8 matches). Inspected src/sofa/research.py:210-219, :348-353; src/sofa/project_planner.py:440; src/sofa/controller.py:43. Closest candidate sofa-6fba6bcb0a661e3b3e929fc9855c16bc also targets check_sandbox spawn failure, shares parent sofa-hvok4yaplgap6dqy, but fix is static shutil.which preflight reporting resolved paths for bwrap/unshare/prlimit; no timeout handling and no exception conversion around probe. Different required fix. Rejected sofa-aef01ca09f79768c78096fe5810c5966 and sofa-fc582b0f166cd24a869f927c0b3b486b (Worker.git, different component). Rejected install_gateway probe items sofa-3ff7d70a898451192cf8f256f1a3c55e, sofa-65ef4d535d819fa0605b9cc463a40409, sofa-208320e968f1e8ac100043be7f70b276 (src/install/install.py). Rejected checks.py timeout items sofa-c78a65246569b8171eb14348074d3ad4 and sofa-a40b5b19fffb2714cb8874825792ac9c (different component). Rejected sofa-6754512798b4f1764a2e5087dd3b4edb (model request timeout).",
+        "compared": [
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+          "sofa-4873ce25c0308bb7d3b09e946218e029",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-c78a65246569b8171eb14348074d3ad4",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b"
+        ]
+      },
+      "step_runs": [
+        "e07da5e1ecb14f10acb5ee73d5e49278",
+        "a081b2adc7df4d4ea76930685598a29e",
+        "4948c93c667141bba4ee4ab9446ffe0d"
+      ],
+      "last_step_run": "b83256e3a348424da5416dec817d95b4",
+      "grouped_tasks": [
+        {
+          "id": "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "title": "check_sandbox: preflight bwrap, unshare and prlimit and report resolved tool paths",
+          "description": "- sandbox_command checks bwrap only src/sofa/research.py:137-140.\n- unshare src/sofa/research.py:142 and prlimit :211 never checked.\n- Missing binary reaches subprocess.run as FileNotFoundError.\n- Add static preflight: which bwrap, unshare, prlimit; Refused names missing tool.\n- Report resolved paths; no probe execution needed for path answer.\n- Cost: three shutil.which per check_sandbox; health/launch path only.",
+          "parent": "sofa-hvok4yaplgap6dqy",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_research.py",
+              "check": "Patch shutil.which so bwrap resolves and unshare does not; patch subprocess.run to AssertionError('must not spawn'); call research.check_sandbox().",
+              "expected": "Refused raised naming unshare; subprocess.run never called.",
+              "id": "c1-missing-unshare-refused-early",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research.py",
+              "check": "Patch shutil.which so prlimit does not resolve; call research.check_sandbox().",
+              "expected": "Refused names prlimit before spawn.",
+              "id": "c2-missing-prlimit-refused-early",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research.py",
+              "check": "Patch shutil.which to return tmpdir paths for bwrap, unshare and prlimit; call the preflight helper.",
+              "expected": "Returned inventory carries the resolved path of each tool.",
+              "id": "c3-resolved-tool-inventory",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/research.py:137-140 os.access bwrap only; :142 bare unshare; :211 /usr/bin/prlimit; reproduction.diagnostic_gaps[3] env fact not recorded; src/sofa/controller.py:43 catches OSError so failure stays loud but unnamed.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert preflight helper; spawn argv and bwrap check unchanged.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Operator learns which sandbox binary is missing before spawn; env facts recorded in message."
+          },
+          "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared sandbox probe path check_sandbox/sandbox_command in src/sofa/research.py. Both tasks are children of sofa-hvok4yaplgap6dqy and concern sandbox tooling failures surfacing at check_sandbox. This task converts subprocess.TimeoutExpired/OSError around subprocess.run in check_sandbox into Refused naming the probe. Candidate sofa-6fba6bcb0a661e3b3e929fc9855c16bc adds shutil.which preflight for bwrap, unshare, and prlimit in sandbox_command/check_sandbox so missing binaries are refused before execution. One implementation in the same sandbox_command/check_sandbox path can satisfy both: preflight resolves tool paths and raises Refused, while check_sandbox wraps the actual subprocess.run to convert timeout/spawn failures to Refused. Same component and same failure surface; no unrelated areas. Dedupe note says candidate shares parent sofa-hvok4yaplgap6dqy and overlaps check_sandbox spawn failure. Other research.py candidates are unrelated: tool registry, SEARCH wording, JSON argument parsing, ref logging, ref-existence gate.",
+        "members": [
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc"
+        ],
+        "run": "ab1f2306edd8401fa032c6ffcf5ce0eb"
+      },
+      "disposition": "assessed"
+    }
+  },
+  "acceptance_criteria": "Patch sofa.research.subprocess.run to raise subprocess.TimeoutExpired('bwrap', 5); call research.check_sandbox(); catch diwan.Refused. -> Refused raised; str names bwrap, timeout, 5 seconds; no TimeoutExpired escapes.\nPatch sofa.research.subprocess.run to raise FileNotFoundError(2, 'No such file or directory', 'unshare'); call research.check_sandbox(). -> Refused raised; str names unshare and spawn failure; no FileNotFoundError escapes.\nPatch sofa.research.subprocess.run to raise TimeoutExpired; call project_planner.health(repo, research=True). -> health surfaces Refused whose message names the probe, not raw exception text.",
+  "master_sha256": "225063836ca9131a7bfee3679536369e5f372289ed80a6bbc68fd84b1e428b15"
+}

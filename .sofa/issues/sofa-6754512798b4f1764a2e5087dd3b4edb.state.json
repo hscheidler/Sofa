@@ -1,0 +1,216 @@
+{
+  "schema": 1,
+  "id": "sofa-6754512798b4f1764a2e5087dd3b4edb",
+  "rev": 18,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:task-sofa-6754512798b4f1764a2e5087dd3b4edb",
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:deferred:operations-planning.classify:1",
+    "sofa:next-define-done"
+  ],
+  "updated": "2026-12-24T01:54:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "a6c865fbf1da4b53b825d5284aa679bb",
+      "parent": "sofa-nhnzsa3tucem5fgt",
+      "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "In src/sofa/implement.py Worker.model_turn, after `self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound)` only `gateway.infer(request, route, messages, cap)` and `ledger.settle(...)` run inside `try`; any exception is handled by `except Exception as exc: self._cancel(run, f\"{type(exc).__name__}: {exc}\")` and re-raised. `_cancel` logs `implement.cancel_unreconciled` only when `ledger.cancel` raises Refused. src/sofa/failure.py TRANSIENT_SIGNALS contains \"timeout\" and \"timed out\"; src/sofa/report.py TRANSIENT and failure_class() match \"timed out\"/\"timeout\" as transient, so re-raising the original TimeoutError preserves classification. Reporter observation: ~20 review timeouts (step-wluaoyhm, step-mmlvx-I), held for inspection twice. Work class=operations (product is factory's own diagnostics), so impact=indirect. Severity=minor matches the diagnostics criterion \"missing diagnostic\"; boundary \"wrong results is never minor\" does not apply. Likelihood=regular: timeouts recur per supplied reproduction observations. Cost=s: two touchpoints (src/sofa/implement.py Worker.model_turn one log call; tests/sofa/test_implement.py ModelTurnTests), no test rewrite, no API or schema change. Risk=low: one function, additive failure-path log, no caller-visible behavior change, rollback is deleting the log call. Priority=high: underlying failure is frequent and blocked the review step ~20 times with two inspection holds; diagnostic is cheap and low risk, and would distinguish oversized context from slow model. Rejected normal: normal fits a non-blocking improvement, but the review timeout recurrence and holds make the diagnostic directly useful; rejected low/backlog because the gap recurs and blocks a supported workflow. Test note: done criterion names tests/sofa/test_gateway_context.py, but that file exercises sofa.gateway._completion, not Worker.model_turn; model_turn harness is tests/sofa/test_implement.py class ModelTurnTests. Grep of src and tests found no existing test or parser referencing implement.request or input_bound.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "high",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Remove the implement.request_timeout log call in src/sofa/implement.py Worker.model_turn and its test; timeout re-raise and transient classification remain unchanged; revert only implement.py and the test file, no data or migration to restore.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Next timeout logs request size, perspective, route bounds and findings carried; distinguishes request-too-large from model-slow without reporter inspection.",
+        "work_class": "operations"
+      },
+      "pool": "chufu",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Worker.model_turn with gateway.infer raising TimeoutError; capture self.log.",
+          "expected": "implement.request_timeout event present with run, step, perspective, input_bound, max_output_tokens and findings_carried; original TimeoutError re-raised.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_context.py",
+          "check": "drive implement step with stub gateway returning tin far above the booked bound, capture self.log records",
+          "expected": "one implement.request record pairs booked=bound with input_tokens=tin",
+          "id": "e853d29f-d1-log-paired-tokens",
+          "kind": "executable"
+        },
+        {
+          "id": "e853d29f-c766278d-c1-observable",
+          "kind": "executable",
+          "check": "the system's own output (a log field, metric, error message or configured check) reports: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+          "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+          "artifact": "sofa output (log line, metric or check)"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-nhnzsa3tucem5fgt",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/implement.py",
+        "tests/sofa/test_gateway_context.py",
+        "tests/sofa/test_implement.py"
+      ],
+      "next_step": "define-done",
+      "released_by": "a6c865fbf1da4b53b825d5284aa679bb",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "2663395b5317b76a91c3c12429be1312af9d9c62",
+        "entry_sha256": "127c882ef4b5beea3333d5539451061412a5ae3c810c7a84aa57419019e08426"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item asks timeout-path log in Worker.model_turn after gateway.infer TimeoutError: implement.request_timeout with run, step, perspective, input_bound, max_output_tokens, ledger max_input, prior findings count. Candidates: 5ebc7 is review-round finding/context counts in Promoter.review (different site; no timeout path), ddb73 is pre-loop bound refusal in promote.py (opposite placement, different behavior), 38e0b is success-path implement.request input_tokens field (adds token count, not timeout logging), c31090 is ledger begin_request refusal messages/unit. None logs on the gateway.infer timeout path or carries the enumerated fields. Root problem per candidate differs; one fix does not resolve both.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-b42b16f45c1957394ee2558f80f6b284",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-c78a65246569b8171eb14348074d3ad4",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-d7e770d7d843e2bae856c9621c8c01a7",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "sofa-fe9c663a9aa2c3c63ff05ac24704464a"
+        ]
+      },
+      "step_runs": [
+        "2f2cfca399f24126baa4f7ceec189f0a",
+        "75bfcc91528442c1b2a75991af8ea09a",
+        "62f7a0293eb240b8b97f25b4b98b821a"
+      ],
+      "last_step_run": "c37b7c58310d469c8dd1f5d0368711ee",
+      "grouped_tasks": [
+        {
+          "id": "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "title": "Log booked bound and provider input tokens on implement turns",
+          "description": "implement.py:770 logs input_bound=bound (raw bytes) and never the provider-reported input tokens. Add input_tokens=tin to the implement.request log at implement.py:772 area so booked bound and settled tokens sit in one record. Cost: one dict field per request, no extra tokenizer, no extra inference. Unblocks the live ratio measurement the item asks for. Also read gap 2 as covered: requests.max_input and requests.input already store the pair, note only, no task.",
+          "parent": "sofa-zt3wz7z5aidgsumc",
+          "touchpoints": [
+            "src/sofa/implement.py",
+            "tests/sofa/test_gateway_context.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_gateway_context.py",
+              "check": "drive implement step with stub gateway returning tin far above the booked bound, capture self.log records",
+              "expected": "one implement.request record pairs booked=bound with input_tokens=tin",
+              "id": "d1-log-paired-tokens",
+              "kind": "executable"
+            },
+            {
+              "id": "c766278d-c1-observable",
+              "kind": "executable",
+              "check": "the system's own output (a log field, metric, error message or configured check) reports: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+              "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+              "artifact": "sofa output (log line, metric or check)"
+            }
+          ],
+          "assessment": {
+            "basis": "work_class=operations: product is the factory's own diagnostics. src/sofa/implement.py Worker.model_turn: `bound = sum(len(m[\"content\"].encode()) + 64 for m in messages) + 64`; `request = self.ledger.begin_request(run, route, bound, cap)`; `self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound)`; then `receipt, actual, tin, tout, choices = gateway.infer(...)` and `self.ledger.settle(request, receipt, actual, tin, tout)`. tin is already returned by src/sofa/gateway.py StaticModel.infer (`return receipt, actual, *tokens, data.get(\"choices\")`), so the fix is to emit the same record after infer (before settle, so a refused settle is still logged) with `input_tokens=tin`. impact=indirect per operations rule. severity=minor: matches 'missing diagnostic' criterion (diagnostics defects). The measurement itself is still obtainable from the ledger DB: src/diwan/__init__.py Ledger.create defines `requests(... max_input INTEGER,max_output INTEGER,... input INTEGER,output INTEGER,cost INTEGER)`, so the log field is a convenience/single-record diagnostic, not the only source. likelihood=always for the gap (every implement.request record lacks input_tokens); occurrence of the underlying over-booking condition is unmeasured (no measured case in evidence), which is exactly why the diagnostic is wanted. Work-class check: request is one dict field in a log call plus a test; no tokenizer, no extra inference, no schema/wire change. Rejected alternative: adding a new log event after settle instead of extending implement.request \u2014 rejected because the item explicitly wants booked and settled tokens in one record, and logging after infer but before settle preserves the record on settle refusal. Test location caveat: the done criterion names tests/sofa/test_gateway_context.py, but that file exercises sofa.gateway._completion only (GatewayContextContractTests.start_step calls _completion); the implement.request log is emitted by Worker.model_turn, whose harness is tests/sofa/test_implement.py (line 1266 calls w.model_turn). Grep shows no existing test or parser references implement.request or input_bound, so coverage is missing around the changed behavior. Gap 2 reading confirmed: Ledger requests table already stores max_input and input (src/diwan/__init__.py), so no task is needed for that half. cost_band=s: two touchpoints (src/sofa/implement.py one log call, one test file), no test rewrite, no API change. change_risk=low: one log call, additive field, no public API. reversibility=readily-reversible: delete the field/log. priority=normal: customer/maintenance impact is indirect but the unmet need is concrete (manual DB query needed for ratio measurement on every implement turn); effort is minimal and risk low; not high because no workflow is blocked and the underlying over-booking is rare and fail-closed contained.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "always",
+            "measurement": "settle-time log field pairs booked bound and provider input tokens per implement turn",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Remove `input_tokens=tin` (and restore log placement) in src/sofa/implement.py Worker.model_turn's `self.log(\"implement.request\", ...)` call; no schema, stored data, migration or external consumer to restore \u2014 grep finds no parser of implement.request in src or tests.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Every implement turn emits one `implement.request` log record carrying both booked `input_bound` (token estimate) and provider-reported `input_tokens=tin`, so bytes-per-token is computable from system output without the ledger DB or extra inference."
+          },
+          "base": "6369ae209759ada1d1ff9e4644def8609c113617"
+        },
+        {
+          "id": "sofa-136c044651e362d6ea2623dcc766278d",
+          "title": "Make the unreproducible defect observable: No ledger column or metric recording settled input tokens against token_estimate",
+          "description": "Parent item could not be reproduced. Close the diagnostic gap so the next occurrence is reproducible: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+          "parent": "sofa-zt3wz7z5aidgsumc",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "id": "c1-observable",
+              "kind": "executable",
+              "check": "the system's own output (a log field, metric, error message or configured check) reports: No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+              "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+              "artifact": "sofa output (log line, metric or check)"
+            }
+          ],
+          "assessment": {
+            "impact": "indirect",
+            "likelihood": "regular",
+            "severity": "not-applicable",
+            "change_risk": "low",
+            "reversibility": "readily-reversible",
+            "cost_band": "s",
+            "priority": "normal",
+            "source_trust": "reported-only",
+            "evidence_strength": "static-reasoning",
+            "disposition": "assessed",
+            "value": "the next occurrence of this defect is diagnosable from the system's own output",
+            "basis": "the reproduce step could not settle this defect and named the missing evidence",
+            "rollback": "none",
+            "performance_only": false,
+            "scope_changes_cost": false,
+            "question": ""
+          },
+          "base": "6369ae209759ada1d1ff9e4644def8609c113617"
+        }
+      ],
+      "grouping": {
+        "evidence": "Same symbol Worker.model_turn request accounting. Current task adds implement.request_timeout around gateway.infer; candidate 38e0b adds input_tokens to implement.request at the adjacent log call (implement.py:527) in the same try/begin_request block. One edit covers both request-fact logs; tests extend existing model_turn fixtures.",
+        "members": [
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f"
+        ],
+        "run": "c5351082a2e442acbc5053db7a9a58ab"
+      },
+      "research_carry": "oject_planner.py; echo ---; sed -n '100,145p' src/sofa/project_planner.py` -> ./tests/sofa/test_gateway_price_headroom.py:97: # single-slot cap and the upstream request_timeout no longer apply. ./tests/sofa/test_gateway_price_headroom.py:100: self.assertNotIn(\"request_timeout\", strata) ./src/sofa/controller.py:37:# lingering request (bounded by the route's request_timeout) clears well inside it. --- self.log(\"provider.request\", request=request, url=url, body=body) self.prev\n- `grep -rn \"def log\\b\\|def _log\\|self.log(\" src/sofa/implement.py | head -20; echo ---; sed -n '300,345p' src/sofa/implement.py; echo ---; grep -rn \"def log\" src/sofa/*.py src/diwan/__init__.py | head` -> 527: self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound) 590: self.log(\"implement.cancel_unreconciled\", run=run, error=str(exc)) 601: self.log(\"implement.trace_failed\", run=run, error=str(exc)) 1022: self.log(\"implement.protect_baseline_red\", issue=task[\"id\"], 1106: self.log(\"implement.guard_pending\", issue=task[\"id\"], reason=impl[\"guard_pending\"]) 1112: self\n- `sed -n '80,115p' src/sofa/gateway.py; echo ---; grep -rn \"URLError\\|TimeoutError\" src/sofa/gateway.py src/sofa/project_planner.py src/sofa/implement.py | head -30` -> and u.path in (\"\", \"/\") and not (u.username or u.password or u.query or u.fragment)): raise ValueError(\"expected a numeric loopback HTTP origin with explicit port\") return url.rstrip(\"/\") def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False): request = Request(url, headers={\"Content-Type\": \"application/json\", **headers}, data=json.dumps(data).encode() if data is not N\n- `grep -rn \"step_log\\|activity\\|def log\" src/sofa/controller.py src/sofa/activity.py | head -40; echo ---; sed -n '1,80p' src/sofa/activity.py` -> src/sofa/controller.py:24:from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner src/sofa/controller.py:242: activity(\"retry.label.malformed\", issue=issue, step=step, label=label) src/sofa/controller.py:274: activity(\"issue.disposition\", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason) src/sofa/controller.py:304: activi\n- `grep -n \"def \" src/diwan/__init__.py | sed -n '1,80p'; echo ---; grep -n \"requests\" src/diwan/__init__.py | head -40` -> 26:def encode(value): 30:def units(usd): 38:def identity(route): 47:def zero_rate(route): 51:def classifier_pin(pin): 62:def project_flat_rate_pin(pin): 84: def create(cls, path, soft, hard): 108: def __init__(self, path): 140: def hold(self, key, detail): 148: def unhold(self, key, actor): 156: def holds(self): 161: def check_holds(db): 166: def active_event(db): 171: def connection(self): 187: d\n- `sed -n '1,130p' tests/sofa/test_service_health_timeout.py; echo ---; grep -rn \"class ModelTurnTests\" -A200 tests/sofa/test_implement.py | grep -n \"def test\" | head -40` -> \"\"\"Guard: service_health reports timeout faults instead of raising. The acceptance set in tests/sofa/test_service_health.py (C1-C6, C9) and the HTTPException sibling cover refused, HTTP-error, connection and http.client faults, but no timeout: a gateway that accepts the connection and stalls, or a URLError wrapping a TimeoutError, is reported only because TimeoutError is an OSError subclass named \n- `grep -rn \"self.log\\|log=\" tests/sofa/test_implement.py | head -30; echo ---; grep -rn \"def worker\\|class FakeStore\\|class OP\" -A25 tests/sofa/test_implement.py | head -80` -> --- 19:class FakeStore: 20- def __init__(self): 21- self.calls = [] 22- 23- def update(self, item, *, add=(), remove=(), guard=None, set=None, metadata=None, priority=None): 24- self.calls.append({\"item\": item, \"add\": sorted(add), \"remove\": sorted(remove), \"set\": set or {}}) 25- return {\"id\": item} 26- 27- def close(self, item, reason=None): 28- self.calls.append({\"op\": \"close\", \"item\": item, \"rea\n- `grep -rn \"model_turn\\|implement.request\\|input_bound\" tests/sofa/test_gateway_context.py | head -20; echo ---; head -40 tests/sofa/test_gateway_context.py; echo ---; git log --oneline -5` -> --- \"\"\"Regression guards for the request contract of gateway._completion. Pinned before research-context compaction is added before ledger.begin_request: the caller's messages \u2014 including the work item \u2014 stay byte-identical in every request, requests that fit the route context are sent verbatim with exactly the documented per-round additions, request-admission refusals open no request and run no i\n- `sed -n '330,362p' src/diwan/__init__.py; echo ---; sed -n '170,200p' src/sofa/gateway.py; echo ---; grep -rn \"perspective\" src/sofa/promote.py | head -20` -> def cancel(self, run, reason, *, error=None, error_class=None): with self.transaction() as db: uncertain = db.execute(\"SELECT 1 FROM requests WHERE run=? AND state='pending'\", (run,)).fetchone() if uncertain: self._pause(db, \"unreconciled provider request\", None) db.execute(\"UPDATE runs SET report=?, error=COALESCE(?,error), \" \"error_class=COALESCE(?,error_class) WHERE id=?\", (reason, error, error\n- `grep -rn \"implement.request\\|implement.cancel\\|provider.request\" docs/ \"Project Configuration\"/ 2>/dev/null | head -20; echo ---; grep -rn \"def log\\b\\|log(\" src/sofa/controller.py | grep -i \"worker\\|log=\" | head -20` -> ---\n- `search_issues` -> \n- `grep -rn \"Human gate\\|human_gate\\|operations\" \"Project Configuration\"/*.yaml 2>/dev/null | head -20; ls \"Project Configuration\" 2>/dev/null | head -40` -> \n- `sed -n '399,415p;500,600p' src/sofa/implement.py; echo ---; sed -n '25,60p' src/sofa/failure.py; echo ---; sed -n '36,52p' src/sofa/report.py` -> def model_turn(self, task, step, context, *, process=\"implement\", perspective=None): \"\"\"One metered model turn for `step`; returns (object, run) with the run still settling-finalizable. The turn goes straight to the operator-owned gateway (StaticModel), not through the OpenCode agent wrapper: a delivery step reads the files it needs from the revision-bound inputs and returns one JSON object, so it",
+      "disposition": "assessed"
+    }
+  },
+  "acceptance_criteria": "Worker.model_turn with gateway.infer raising TimeoutError; capture self.log. -> implement.request_timeout event present with run, step, perspective, input_bound, max_output_tokens and findings_carried; original TimeoutError re-raised.",
+  "master_sha256": "a2e6531930e41472fbfb07c4018784cd1c4ac17f9191ef4fa2738a3fc95c3acb",
+  "notes": "Planning paused: ValueError: cited symbol not defined: src/sofa/implement.py:_cancel; deferred 1; no retry charged"
+}

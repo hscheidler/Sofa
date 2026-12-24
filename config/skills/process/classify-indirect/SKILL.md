@@ -100,11 +100,16 @@ configuration error: classify only by matching evidence to the block's criteria.
    this work came from or would resolve, and which items it blocks because it
    would move the code they touch. Unconfirmed relationships stay candidates.
 
-Report the separate project classification disposition. If two plausible scopes
-would change a rating, use `clarification-needed`, state the deciding question,
-retain independent ratings and withhold the dependent ones as `unknown`. If the
-scope is clear but a check is missing, use `evidence-needed` instead. Return
-stable keys, not localized report strings.
+Report the separate project classification disposition. Resolve factual, code,
+test-coverage, measurement, cost-band and implementation-design questions
+yourself from the work item, repository, tests, history, project memory and
+project rules. Choose the best-supported scope and ratings, record the
+alternative you rejected and why in `basis` or `evidence`, and return `assessed`
+(or `not-worth-it` when the measured-value rule applies) with complete ratings.
+Reserve `clarification-needed` for an operator-owned product intent or external
+scope that no repository evidence or project rule can settle; never defer a
+tradeoff you can reason through. Run a missing check with your tools rather
+than leaving `evidence-needed`. Return stable keys, not localized report strings.
 
 Return a structured result: the value judgement with its numbers or unknowns
 per factor, severity with the impact and likelihood that matched it indirectly,

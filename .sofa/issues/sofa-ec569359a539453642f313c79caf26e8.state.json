@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "id": "sofa-ec569359a539453642f313c79caf26e8",
+  "rev": 15,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-ec569359a539453642f313c79caf26e8",
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
+  ],
+  "updated": "2026-12-24T00:52:12Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "42ba230f57c945769cadd417f993aa0a",
+      "parent": "sofa-eelkdloqtiwj2ygp",
+      "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Confirmed in code: src/sofa/citations.py resolve() docstring says '' only when every citation resolves; _check returns '' when _read_text returns None (read failure), _check_range returns '' on MemoryError splitlines, _check_symbol returns '' when _parse returns None (SyntaxError/ValueError/RecursionError/MemoryError). Binary return cannot express skipped. Ran probe on temp tree: resolve(t,'f.py:1-3') -> '' normally and '' with _read_text mocked None; resolve(t,'deep.py:TABLE') -> ''. Ran PYTHONPATH=src python -m unittest tests.sofa.test_citation_resolution: 14 tests OK, pinning existing skip behavior (ReadFailureCase.test_read_failure_degrades_to_skip, UnparseableSourceCase.test_pathological_source_is_a_skip_not_a_raise, LazyReadCase). Runner reproduction status 'reproduced' with test_missing_cited_path_refuses failing. Severity minor: missing diagnostic/'skip' signal, rare trigger (unreadable snapshot file or pathological source), localized blast radius, extractable workaround (existing gate checks). Extent of damage is indirect (operations class per project instructions). Likelihood rare: read failures or pathological AST only on abnormal snapshot content. Risk medium: one component (src/sofa/citations.py) with internal behavior change to resolve() plus tests/sofa/test_citation_resolution.py extended not rewritten; compatible keyword-only strict flag, no persisted data; existing tests pin current default. High rejected: no wire format or on-disk change, no coordinated rollback. Cost m: change spans resolve, _check, _check_range, _check_symbol, _parse and test file; >3 touchpoints but one component, tests extended not rewritten. Priority normal: operations class default normal; small effort and real diagnostic value in fail-closed gate despite rare trigger; low rejected because gap leaves gate accepting unverified claims with no caller workaround.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ":null,",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Could the contract instead be a sentinel return rather than strict flag? Both accepted by item; strict keyword-only flag chosen in done criteria c1-c3. Not operator-owned.",
+        "reversibility": "readily-reversible",
+        "rollback": ":\"Revert src/sofa/citations.py patch and test additions; no data written, no migration, existing callers keep old resolve signature; gate keeps prior behavior.\"],",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "citation_gate can refuse an unreadable or unparseable citation instead of accepting it as checked; closes a silent skip in the fail-closed gate contract."
+      },
+      "pool": "chufu",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_citation_resolution.py",
+          "check": "Build tree with f.py; mock sofa.citations._read_text to return None; call resolve(tree,'f.py:1-3', strict=True)",
+          "expected": "Non-empty refusal whose text contains 'f.py' and a 'not checked'/'unreadable' reason; assertNotEqual(result,'')",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_citation_resolution.py",
+          "check": "Tree with deep.py = '('*5000+'1'+')'*5000; call resolve(tree,'deep.py:TABLE', strict=True)",
+          "expected": "Non-empty refusal naming deep.py and TABLE, not ''",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_citation_resolution.py",
+          "check": "Run ReadFailureCase and UnparseableSourceCase and LazyReadCase without strict kwarg",
+          "expected": "All three still pass, default resolve unchanged",
+          "id": "c3",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-eelkdloqtiwj2ygp",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/citations.py",
+        "tests/sofa/test_citation_resolution.py"
+      ],
+      "next_step": "define-done",
+      "released_by": "42ba230f57c945769cadd417f993aa0a",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+        "entry_sha256": "6e7c843a06bc509c612f8691f4ceb13cf880d704597de3f7c9a9f5a251250dca"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "src/sofa/citations.py resolve() returns ''; forbidden skips are at :116-118 read fail, :136-141 MemoryError, :150-152 parse fail. Closest candidate sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6 is separate: it only emits WARNING and returns as today, no strict kwarg; not same required fix. Other candidates target different functions.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-042375b80dea2ad05d77a32c55e87805",
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-1343b18a05285d15229b9c05f083d232",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-426564732db1cf22deb8b86ebfd98109",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-56d8c0f564196991fd6d327232713bd0",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-7a9bd398d15b8b2358edd7e1b1bea7ed",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-c6b4385d706eaf6dbd1aef265d398016",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-e5bbed172728136af27c3d7e7e00b26c",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-ec9818824346d4ea82d7ccd915669a78",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-f966d386ad3c4d17e894dff8f2377e90",
+          "sofa-ff2f2857ac83e105255a42632562d69c"
+        ]
+      },
+      "step_runs": [
+        "ea4b23b13dd74ca1b24e5ee4234740f7",
+        "fb6712b611ac4abeace0cc911c59678e",
+        "737fe57ecb9248f18c0581881a5a332a"
+      ],
+      "last_step_run": "c3c2f4cdd6f94909ba86886d32d0691a",
+      "grouping": {
+        "evidence": "No candidate overlaps. All supplied candidates touch unrelated components: README sensor tests/sofa/test_readme_root_content_guard.py, installer src/install/install.py, promote/finding locations src/sofa/promote.py, guard pins delivery/implement, planning tree keys, checks exclusions, review convergence, dashboard worktrees, runner stall_seconds, implement reproduction resolution. Current task changes only citations resolve in src/sofa/citations.py plus tests/sofa/test_citation_resolution.py; candidate sofa-0ab... absent from supplied ids and no citation-gate candidate present.",
+        "members": [],
+        "run": "327eb0579dfc40ecac37c7fc3d235b3b"
+      },
+      "disposition": "assessed"
+    }
+  },
+  "acceptance_criteria": "Build tree with f.py; mock sofa.citations._read_text to return None; call resolve(tree,'f.py:1-3', strict=True) -> Non-empty refusal whose text contains 'f.py' and a 'not checked'/'unreadable' reason; assertNotEqual(result,'')\nTree with deep.py = '('*5000+'1'+')'*5000; call resolve(tree,'deep.py:TABLE', strict=True) -> Non-empty refusal naming deep.py and TABLE, not ''\nRun ReadFailureCase and UnparseableSourceCase and LazyReadCase without strict kwarg -> All three still pass, default resolve unchanged",
+  "master_sha256": "2f5ef65152b978a4b43e2b5c173ae6275e9e2c7939ab0cd792b62b81098528e3"
+}

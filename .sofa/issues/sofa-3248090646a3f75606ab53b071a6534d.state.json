@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-3248090646a3f75606ab53b071a6534d",
-  "rev": 2,
+  "rev": 16,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-3248090646a3f75606ab53b071a6534d",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-14T15:03:31Z",
+  "updated": "2026-12-23T17:10:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,7 +22,7 @@
       "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/research.py:43 says 'other open issues'. src/sofa/planning.py:226-227 keeps rows with closed_at >= since. src/sofa/planning.py:198 projects {id,title,description}. src/sofa/gateway.py:538 repeats open-only hint. Item reproduction guard failed with 'SEARCH dict carries no description string' \u2014 wrong index, symptom never tested.",
+        "basis": "Treated as operations per runner directive (work_class operations, impact indirect). Confirmed in source: src/sofa/research.py:43 SEARCH['function']['description'] says 'Search the other open issues in this tracker'; src/sofa/gateway.py:538 tracker hint says 'other open issues'; src/sofa/planning.py:221-227 keeps rows with closed_at >= since; src/sofa/planning.py:198 projects only {id,title,description}. Reproduction evidence supplied by runner: two guard tests (test_description_does_not_claim_open_only_tracker, test_description_names_recently_closed_part_of_pool) are red on unchanged tree. Rejected role 'defect' because the runner fixes work_class to operations; the underlying problem is a wrong instruction in a model-facing tool description, which the skill would otherwise also treat as a behavior defect. Priority normal follows the operations default and the diagnostic benefit; low rejected because the description is shown on every search request and no guard exists today. Cost s justified by three touchpoints (research.py description, gateway.py hint, new/extended test), no API change. Low risk: prompt-text change only, revert restores prior state.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -31,14 +33,15 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the wording and delete the new test; prompt text only, no data or format effect",
+        "rollback": "Revert the wording in src/sofa/research.py SEARCH description and src/sofa/gateway.py tracker hint and remove the new guard test; prompt text only, no data, format or schema effect.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Model reads a returned closed original correctly; next description drift fails a guard"
+        "value": "The dedupe model reads a returned closed original correctly instead of assuming matches are open-only; a guard test makes future drift in the description fail loudly.",
+        "measurement": "null"
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_research.py",
@@ -73,34 +76,67 @@
         [
           "sofa-zzwrup3sazkfkpm3",
           "discovered-from"
-        ],
-        [
-          "sofa-729011e8fc3c41312f4c80bbd8fc3f39",
-          "validates"
-        ],
-        [
-          "sofa-7038569ce7e7ab9d44253c117df4f5e8",
-          "validates"
-        ],
-        [
-          "sofa-6f14e7aa6791379ab50b678a4f9dc478",
-          "validates"
-        ],
-        [
-          "sofa-726c08f15a4eda7567e00ec878073871",
-          "validates"
         ]
       ],
       "touchpoints": [
         "src/sofa/research.py:41-52",
         "src/sofa/gateway.py:538",
-        "tests/sofa/test_research.py"
+        "tests/sofa/test_research.py",
+        "src/sofa/research.py",
+        "src/sofa/gateway.py"
       ],
-      "next_step": "worktree",
+      "next_step": "define-done",
       "released_by": "ceed40ca374c4ae9998bc205057de418",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+        "entry_sha256": "ec5d94c57a2d5d2e222a54d0e76ba4f6accffdc4976aac9d3b77205e3997b57b"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Three searches over 24 pool records (8 returned each) found no same-work item.\nClosest candidates rejected:\n- sofa-8df22132f6e9e3da909c0ac5ee565ce2: single-source offered tool list; fixes gateway.py:513; does not reword descriptions.\n- sofa-e9a2aaec0c90a21562b8ac02f84c22f2: search_issues JSON args refusal; different root problem.\n- sofa-9268032e4421731049dedee89f5e71a1: malformed closed_at in pool predicate; no wording or test guard.\nOthers (report, reconcile, contract guards) different components.\nSource confirms premise:\n- src/sofa/research.py:43 says 'Search the other open issues'.\n- src/sofa/gateway.py:538 prompt also says 'other open issues'.\n- src/sofa/planning.py:226-227 keeps rows closed at or after since.\n- tests/sofa/test_research.py has no closed/window guard today.\nSearch method: keyword queries on distinctive identifiers and quoted phrase.\nUnknowns: searched set fixed at 8 per query, not full pool.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-145358fcffe99b8717327000df037784",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-de057d82c7bb64d8bc7a4e4935411fcd",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-ee16ecffd00d2878dd3630ba2dcd27f1"
+        ]
+      },
+      "step_runs": [
+        "566da282bfb9482ab6fd68272f5c96a2",
+        "2367e3c44e954667a838392821dea358",
+        "26cdf20d38f14c108318a73d63a9e05c"
+      ],
+      "last_step_run": "7af02cf218d5428d929d90d31bd290e8",
+      "grouping": {
+        "evidence": "Only current task rewords SEARCH description and gateway tracker hint. Candidate sofa-8df22132f6e9e3da909c0ac5ee565ce2 touches research.py SEARCH and gateway.py tool list but changes offered-tool registry, not wording; candidate sofa-e9a2aaec0c90a21562b8ac02f84c22f2 touches search() JSON validation, not description text; sofa-6fba6bcb0a661e3b3e929fc9855c16bc touches sandbox_command. No candidate shares the description-reword diagnostic path.",
+        "members": [],
+        "run": "8134213f62b24b28af315a4752ae4c78"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_research -k description: run new guard on unchanged tree, then after reword -> Guard fails before edit: description contains open-only phrasing and lacks closed/window_seconds. Guard passes after reword. It reads SEARCH['function']['description'], not SEARCH['description'].\nSame test asserts research.SEARCH['function']['description'] mentions window_seconds and closed/recently closed -> Description names open issues plus issues closed within window_seconds\nSame test asserts tracker hint built by gateway._completion carries no open-only claim -> Hint says issues from the recent pool, not 'other open issues'\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Full suite green; search_issues result keys remain id,title,description",
-  "master_sha256": "b6ce3d53ce3bb525ecbc69fc54589dec5b191a7c9dfd9bebed9fb08d7b8a0bb8"
+  "master_sha256": "6eaf8adbb8dbd4504880b9be1aa86f4f6037fb6e86f381c4805605be9cba874d"
 }

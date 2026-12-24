@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "id": "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+  "rev": 22,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+    "sofa:deferred:operations-planning.dedupe:5"
+  ],
+  "updated": "2026-12-23T23:09:06Z",
+  "closed": {
+    "at": "2026-12-23T23:09:06Z",
+    "reason": "Grouped into sofa-ee16ecffd00d2878dd3630ba2dcd27f1: Shared area: checks.run suite-pass judgement and configured unit-tests command. Current task adds pinned sensor ids to project_checks unit-tests entry and probes them in checks.run (src/sofa/checks.py:72 run, :87 full-unfiltered-suite-passed; config/process/process.sofa.yaml:341 unit-tests command). Candidate sofa-cd8e3feca3b2deb851b595ff3aabdb0b adds suite-integrity sensor under checks.py run plus named command in project_checks; same files/component and one combined suite-integrity enforcement. Candidate sofa-2b4f8d78555f148a0e388a5e770042c4 captures import exception per failed module in implement.py test_inventory and reads counts/pass rule in checks.py; overlaps checks.py suite-pass path but also touches implement.py, so it is broader than this checks.run probe; kept separate to keep smallest complete group. Other candidates: sofa-5302ce481191346d67609225d34305b5 exclusion list reads checks.py only; different sanction mechanism. sofa-32c830a32c142df95622032cd18e0f28 delivery.py protect-tests; different component. sofa-042375b80dea2ad05d77a32c55e87805 implement.py reproduction test_ref; different component. sofa-c78a65246569b8171eb14348074d3ad4 and sofa-a9f6601bcd2add8b068f8e403e4db410 timeout branches in checks.py _subprocess handler; unrelated timeout behavior. sofa-1a384dd38d4282114ef1fa6405aeccdf parity assertion in implement.py/promote.py payload; different surface. sofa-92670d6383fe0359bdcf6c78bec31aa9 and sofa-c6b4385d706eaf6dbd1aef265d398016 _is_shell_command/run_criteria classifier; unrelated. sofa-ae595650ed160ed9b3d7bd576c83684c installer venv; unrelated. sofa-498c21dbfacf40973ffa1bd83b5f5653 report deferrals; unrelated."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "1c18f489fd1c449bbf78bf8ce18d32e4",
+      "parent": "sofa-ma4ygejib4nl7f2i",
+      "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "config/process/process.sofa.yaml:341 runs the suite with full-unfiltered-suite-passed; src/sofa/checks.py:29-36,84-94 fails only on executed errors. No sensor asserts per-module import and case count; repair needed the reviewer's inventory (reproduction.diagnostic_gaps[3]).",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "once",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Drop the added check command from the profile; no build artifact or stored data affected.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "A dead test module fails the standard check commands, not only a hand-read inventory."
+      },
+      "pool": "chufu",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_module_with_zero_cases_is_reported",
+          "expected": "sensor output names the module path and 'zero collected cases' and the check is marked failed",
+          "id": "c1-zero-case-module",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_import_error_is_reported_with_traceback_tail",
+          "expected": "sensor output carries the module name and last traceback line, not a bare placeholder id",
+          "id": "c2-import-error-facts",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_clean_suite_passes_sensor",
+          "expected": "every tests test_*.py imports and contributes at least one case; sensor exits 0",
+          "id": "c3-clean-suite-green",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ma4ygejib4nl7f2i",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "group-operations",
+      "released_by": "1c18f489fd1c449bbf78bf8ce18d32e4",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "5ff6aa40520f88dee25c4557e7b2876d91835838",
+        "entry_sha256": "3b8d061cd6085d19ad957d2f8779655eff190d991618bc150034ca0cd041b902"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-ee16ecffd00d2878dd3630ba2dcd27f1: pins explicit dotted sensor ids and probes those names after unit-tests via checks.run; not a per-module scan. This item: iterate every tests/**/test_*.py, import via PYTHONPATH=src, assert non-zero collected case count, report module path plus import error tail, as new named command in project_checks (config/process/process.sofa.yaml:335 commands block; unit-tests at :341). Different mechanism, different failure coverage (unpinned module vs pinned ids). Other candidates rejected: sofa-530c95bfc8db3ca665cc3f279476de68 only says Runner output cannot distinguish skipped modules (no concrete per-module import sensor named, but its scope is Runner output observability, not a new import check). sofa-2b4f8d78555f148a0e388a5e770042c4 and sofa-16d8480ed5d117eb5ebd629d21f4dd6e inspect _FailedTest placeholders in test_inventory, not run an import pass over all test modules. sofa-5302ce481191346d67609225d34305b5 is exclusion list, not collection assertion. sofa-32c830a32c142df95622032cd18e0f28 flags criterion artifacts missing from inventory, a different check. sofa-1a384dd38d4282114ef1fa6405aeccdf is payload parity for placeholders. sofa-530c95bfc8db3ca665cc3f279476de68 and sofa-ee16ecffd00d2878dd3630ba2dcd27f1 both in pool; searched 8 open matches for two queries (pool window 2592000s). No issue describes per-test-module import pass asserting non-zero collected case count.",
+        "compared": [
+          "sofa-042375b80dea2ad05d77a32c55e87805",
+          "sofa-16d8480ed5d117eb5ebd629d21f4dd6e",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-ee16ecffd00d2878dd3630ba2dcd27f1",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-fe9c663a9aa2c3c63ff05ac24704464a"
+        ]
+      },
+      "step_runs": [
+        "ea50b342d33045988a4a5c88abdbdd9c"
+      ],
+      "last_step_run": "134341559220437d8b6edfa5b51b8d0a",
+      "grouped_into": "sofa-ee16ecffd00d2878dd3630ba2dcd27f1"
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_module_with_zero_cases_is_reported -> sensor output names the module path and 'zero collected cases' and the check is marked failed\nPYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_import_error_is_reported_with_traceback_tail -> sensor output carries the module name and last traceback line, not a bare placeholder id\nPYTHONPATH=src python -m unittest tests.sofa.test_checks.TestSuiteIntegrity.test_clean_suite_passes_sensor -> every tests test_*.py imports and contributes at least one case; sensor exits 0",
+  "master_sha256": "6bd5a5551354d0ab9d1563311ec1551388b604f5c37f1373cf9a8b11dc9b8bcc",
+  "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged"
+}

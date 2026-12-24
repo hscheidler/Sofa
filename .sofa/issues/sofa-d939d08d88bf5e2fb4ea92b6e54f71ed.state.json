@@ -1,19 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d939d08d88bf5e2fb4ea92b6e54f71ed",
-  "rev": 23,
-  "status": "open",
+  "rev": 37,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-d939d08d88bf5e2fb4ea92b6e54f71ed",
     "sofa:deferred:implement.related-tasks:1",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request"
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-15T02:41:12Z",
-  "closed": null,
+  "updated": "2026-12-17T02:21:36Z",
+  "closed": {
+    "at": "2026-12-15T08:11:43Z",
+    "reason": "Merged pull request #172: Guard empty argv in Worker.git so misuse raises Refused"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -90,30 +92,6 @@
         [
           "sofa-i6ntdkxz6ixbzd2h",
           "parent-child"
-        ],
-        [
-          "sofa-b3944b7e107bfa9375b5279006b97045",
-          "validates"
-        ],
-        [
-          "sofa-d1ee9d2fd967c3710c536a02f63eb105",
-          "validates"
-        ],
-        [
-          "sofa-0bef8965e170fd6fe43820c855734458",
-          "validates"
-        ],
-        [
-          "sofa-c04024c0feb83800ad84286f437b2062",
-          "validates"
-        ],
-        [
-          "sofa-db2998e4b04e5c137b824e15b240b67c",
-          "validates"
-        ],
-        [
-          "sofa-c995fdafa95cd5e8185e2ec69bde28e3",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -123,13 +101,12 @@
         "src/sofa/promote.py:557-559 (self.git(self.repo, *args), unchanged)",
         "tests/sofa/test_implement.py:31 (Worker fixture, unchanged)"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "fae65b54fd8246c79aa9c90c415e6f76",
       "approval_required": false,
       "impl": {
         "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
         "branch": "sofa/task-sofa-d939d08d88bf5e2fb4ea92b6e54f71ed",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d939d08d88bf5e2fb4ea92b6e54f71ed",
         "head": "6bff4a1254360afc506801d3ccdd6b4672a5058c",
         "candidate_ids": [
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -810,11 +787,105 @@
           "opened": true,
           "number": 172,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/172"
+        },
+        "adversarial_review": {
+          "head": "6bff4a1254360afc506801d3ccdd6b4672a5058c",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "fc29b23e3f436548233c2205b324a29fc6b38bdac5e16f37d83cfd4122df467b": {
+              "attribution": "introduced",
+              "location": "src/sofa/implement.py:600-601; tests/sofa/test_worker_git_guard.py:24-48",
+              "scenario": "Zero-arg Worker.git (no command given) and existing non-empty call sites under the pinned git argv and rc!=0 refusal format",
+              "expected": "Zero-arg Worker.git raises Refused with no subprocess spawned; every existing call keeps the documented argv (-c core.hooksPath=/dev/null, -c commit.gpgSign=false, -C cwd) and the rc!=0 Refused message naming args[0] and the exit code",
+              "observed": "Guard `if not args: raise Refused(\"git: no command given\")` is the first statement of Worker.git, preceding subprocess.run; both promises are executed green at head inside the unfiltered suite (792/792, exit 0) and each guarded promise killed its targeted mutation (defanged `if args is None:` guard; altered core.hooksPath argv token)",
+              "evidence": "Runner-executed unit-tests 792/792 at head 6bff4a1; guard_proofs entries for both cases with proof=pass; diff hunk touches only implement.py:600-604 plus the new test file; protected tests/sofa/test_worker_git_no_args.py untouched per C6",
+              "impact": "None \u2014 this is the change's own protective evidence, recorded to document what was verified",
+              "likelihood": "not-applicable",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "None needed; the guard and its mutation-proven sensor cases are the delivered fix and remain in head as the permanent evidence",
+              "signature": "fc29b23e3f436548233c2205b324a29fc6b38bdac5e16f37d83cfd4122df467b"
+            }
+          },
+          "open": {},
+          "out_of_scope": {
+            "5f6f8a0137b799d112fc15bf331fdfc1b9b879e03ce9301ea0acdd5152c198a8": {
+              "attribution": "pre-existing-unrelated",
+              "location": "tests/sofa/test_worker_git_no_args.py (protected sensor); suite accounting at head 6bff4a1",
+              "scenario": "The standard unfiltered suite run is relied on to execute the protected reproduction sensor pinned by criterion C1",
+              "expected": "tests.sofa.test_worker_git_no_args.WorkerGitNoArgsTest.test_zero_arg_git_raises_refused is collected and executes in every unfiltered suite run on the branch",
+              "observed": "Not confirmed at head: the named single-case result is not recorded in the inputs, and the case-count arithmetic is ambiguous (base recorded 790 passed / 1 error, head recorded 792/792 with delta +2 new guard cases, leaving one case unaccounted if the repro module were collected); the verify step records the same gap as an assumption. The C1 promise itself is unaffected \u2014 the guard case executes it at head with a strictly stronger no-spawn assertion and a passing mutation proof",
+              "evidence": "Count fields in the runner check records; verify handover 'reproduction module not collected in this lineage'; guard case tests/sofa/test_worker_git_guard.py:24-30 green with mutation proof pass",
+              "impact": "Indirect \u2014 if the repro sensor is silently uncollected, a redundant regression pin never runs in the suite; the primary pin (the guard case) does run and is mutation-proven, so no regression window opens",
+              "likelihood": "regular",
+              "evidence-strength": "hypothesis",
+              "source-trust": "reported-only",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "runner",
+              "fix": "File a separate work item: at head run `PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_no_args.WorkerGitNoArgsTest.test_zero_arg_git_raises_refused` and inspect discovery collection for tests/sofa/test_worker_git_no_args.py; if it is uncollected, repair collection or record the exclusion so the protected sensor executes in the standard suite",
+              "signature": "5f6f8a0137b799d112fc15bf331fdfc1b9b879e03ce9301ea0acdd5152c198a8"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-nqnxb2doox5y5uwq",
+              "title": "File a separate work item: at head run `PYTHONPATH=src python -m unittest\u2026"
+            }
+          ]
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 922,
+                "passed": 922
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_no_args.WorkerGitNoArgsTest.test_zero_arg_git_raises_refused -> pass; zero-arg Worker.git raises Refused (type only, message wording not asserted); before change: ERROR IndexError: tuple index out of range\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full suite passes; no failure in tests/sofa/test_implement.py, tests/sofa/test_controller_*.py, worktree/promote paths that call Worker.git with args; baseline 790 passed / 1 error at last_check\npython -m ruff check . -> exit 0, no new diagnostic\npython -m mypy src/sofa src/ottoman src/diwan -> exit 0, no new diagnostic\ndiff review of src/sofa/implement.py: guard precedes subprocess.run; no caller edited; git argv and rc!=0 Refused format unchanged; Refused still src/diwan/__init__.py:14 -> guard at :600-601; no other hunk; no change to 46 `.git(` call sites\nprotected set: reproduction test file not edited or deleted by the fix task -> tests/sofa/test_worker_git_no_args.py content identical before/after fix",
-  "master_sha256": "0f4d8f0a794fa96e0bf45f37b06a191492b85f0caabc32b1fd4252e0a9b508c0",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged"
+  "master_sha256": "58dd1136e74860bb56507b062091084ba4b3bc451d2d8238c49822a30b0c1386",
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }

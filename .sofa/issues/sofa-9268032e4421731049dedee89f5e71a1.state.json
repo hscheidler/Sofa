@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-9268032e4421731049dedee89f5e71a1",
-  "rev": 2,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-9268032e4421731049dedee89f5e71a1",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-14T15:17:07Z",
+  "updated": "2026-12-23T17:19:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,7 +22,7 @@
       "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/planning.py:226-227 parses with no try/except (read). src/ottoman/store.py:186-199 writes unknown keys verbatim. src/sofa/storage.py:35-38 honors a pre-existing flat closed_at. Reproduction ran fromisoformat('garbage') -> ValueError.",
+        "basis": "Confirmed: src/sofa/planning.py step_context dedupe branch (around lines 219-232) has no try/except around datetime.fromisoformat(r[\"closed_at\"].replace(\"Z\", \"+00:00\")) and no activity import. Ran python: datetime.fromisoformat('not-a-timestamp') -> ValueError: Invalid isoformat string: 'not-a-timestamp'. src/sofa/activity.py:23 defines activity(event, **fields) printing JSON to stderr via line(); signature matches required call. src/sofa/storage.py _shape maps closed_at from shaped.get('closed_at', closed.get('at') if isinstance(closed, dict) else None) with no format validation; tests/sofa/test_storage.py:36-48 only checks flat closed_at exposure. Recommend: default normal per project priority override `class: operations -> default: normal`; diagnostic value high for a blocking failure mode but rarity and small blast radius argue against high. Rejected reading: backlog/low because occurrence requires a malformed stored timestamp; rejected because the fix is tiny (cost s), local, and removes a total dedupe-step failure for every item on the path.",
         "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
@@ -31,14 +33,15 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the try/except and activity import in src/sofa/planning.py; no stored data or contract changes.",
+        "rollback": "Revert the try/except and the sofa.activity import/call in src/sofa/planning.py; delete tests/sofa/test_planning_malformed_closed_at.py. No stored data, schema or public contract changes; activity line is additive stderr output.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Turns a per-path dedupe stall into one named diagnostic line."
+        "value": "Turns a per-path dedupe stall into one named diagnostic line and closes the recorded test-coverage gap.",
+        "measurement": "runner value_threshold: ledger-median-completed-item median_cost_usd 0.034147, median_requests 19.0, median_runs 9.0, sample_items 1174; expected benefit is a diagnostic/robustness fix, not a speedup, and cost band s is well within the median."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
@@ -59,22 +62,65 @@
         [
           "sofa-i2vdj32sxgmb2fos",
           "discovered-from"
-        ],
-        [
-          "sofa-1a6519a66cfd97e20e767878e7713c76",
-          "validates"
-        ],
-        [
-          "sofa-3034985e4b47ba3fe2750ab3022c9564",
-          "validates"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/planning.py",
+        "tests/sofa/test_planning_malformed_closed_at.py"
+      ],
+      "next_step": "define-done",
       "released_by": "a824675ff6ce46e99e363d1b185d2375",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+        "entry_sha256": "8d59d9e785c96501f1536767c2e2c362cb6ee06af61497183289f2ecfe3759fb"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched 4 search_issues queries (closed_at invalid planning dedupe pool; issue.closed_at_invalid; malformed closed_at; Guard malformed closed_at dedupe pool predicate), 8 candidates. Closest candidates reject as duplicates: sofa-c6f865f138ac87811289fc13db3a9052 targets src/sofa/storage.py `_shape`, emits path 'storage._shape', guards every consumer, and explicitly distinguishes planning reader scope; sofa-403b0b6499618bc2847cbfa6cfe4de79 pins storage seam contract and explicitly excludes planning reader guard; sofa-e791b55df08f8c1e3f02b20ad4feb525 adds write-boundary refusal in Store.update, different fix and behavior; sofa-3248090646a3f75606ab53b071a6534d changes search description text; remaining candidates touch unrelated subsystems. Current item guards unguarded parse in src/sofa/planning.py `step_context` dedupe pool predicate and emits source-path diagnostic, which no candidate owns. grep found no existing closed_at_invalid or test file at HEAD.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-046be80a15a655c0f199e1cf2b883f9b",
+          "sofa-145358fcffe99b8717327000df037784",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-de057d82c7bb64d8bc7a4e4935411fcd",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525"
+        ]
+      },
+      "step_runs": [
+        "f32bf35b6f954e189dae8fbaad816698",
+        "389baa141365406dbb7305401b7385ec",
+        "31039ecc2e6045c4b98bc741e08c33db"
+      ],
+      "last_step_run": "abeceee121c54840914ab13d93587337",
+      "grouping": {
+        "evidence": "Shared area: closed_at parse guard. Candidates touching planning.py differ in symbol: checked_output (sofa-2875d4f5...), criteria artifact (sofa-ba78087b...), gate refs (sofa-e5bbed17...), gate step count (sofa-08c4b0ef...), routing enum (sofa-614a94f2...), README sensor (sofa-b518843c...); none touch step_context dedupe pool predicate src/sofa/planning.py:226-231. closed_at-named tasks target other seams: _shape seam sofa-c6f865f1... emits path 'storage._shape' and flags every consumer; write boundary Store.update sofa-e791b55d...; seam contract test sofa-403b0b64...; explicitly exclude planning reader guard. Remaining tasks touch ottoman, install, unrelated files. No shared file/symbol with this item.",
+        "members": [],
+        "run": "b748712552704056a638019c8b1cbf9d"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_planning_malformed_closed_at -v -> Pool build completes with no exception; malformed row excluded from ctx['_pool']; fresh closed row '2099-01-01T00:00:00Z' still present.\nSame module, capture stderr: one closed row with closed_at 'not-a-timestamp' at path 'src/notes.md', call planning.step_context(..., pin step=dedupe) -> One JSON activity line event=issue.closed_at_invalid carrying issue=<row id>, closed_at='not-a-timestamp', path='src/notes.md'; no traceback.",
-  "master_sha256": "50ea6f1ce6066cd9fb4743e840500b48d0aaba8fe3299a34333fd269f30968b0"
+  "master_sha256": "afa4c49f6481f896e575f80974fda8e4a3ddd07ae7dbb45b07343cc4f513dec2"
 }

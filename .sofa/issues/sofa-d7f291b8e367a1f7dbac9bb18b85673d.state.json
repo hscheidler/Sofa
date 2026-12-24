@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-d7f291b8e367a1f7dbac9bb18b85673d",
-  "rev": 2,
+  "rev": 24,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-d7f291b8e367a1f7dbac9bb18b85673d",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:deferred:operations-planning.classify:1",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-14T20:37:23Z",
+  "updated": "2026-12-23T19:32:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,25 +23,26 @@
       "base": "4e750c016b3bbd632e9b2c6ccd6878fd7cd0dbf7",
       "work_class": "operations",
       "assessment": {
-        "basis": "push_branch stubbed at tests/sofa/test_promote.py:438,469,523,548,572; only assertion is pushed list at tests/sofa/test_promote.py:446.",
+        "basis": ", , . Item asks for one local bare-repo guard test, no production change. Note runner observation 'push_branch shows no --force-with-lease' is stale: src/sofa/promote.py:648 and src/sofa/implement.py:1266 both issue bare `--force-with-lease` with no log. Tests stub push_branch at tests/sofa/test_promote.py:438,469,523,548,572; no bare-repo fixture exists (grep '--bare' in test_promote.py: only prose at lines 238,555).'",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "once",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Delete the guard test file change; no production behaviour changes.",
+        "rollback": "Delete the new guard test; production code unchanged.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Publication tolerance stops being an untested stub; a future edit that drops the lease is caught."
+        "value": "Publication tolerance stops being an untested stub; a future edit that drops the lease or logging is caught by a guard test.",
+        "measurement": ", "
       },
       "pool": "chufu",
-      "process_version": "5f95be48e4b3fd4503c08f9650bd77d875c9209ea7eb5ec72874e78e49ab812a",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_promote.py",
@@ -60,32 +64,396 @@
           "expected": "Guard goes red again, proving it binds the behaviour rather than the stub.",
           "id": "c3",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py fake-git assertions on recorded argv",
+          "check": "fake git served with `ls-remote origin refs/heads/<branch>` returning sha X; call push_and_open and push_branch",
+          "expected": "both pushes carry --force-with-lease=refs/heads/<branch>:X, one path, no bare lease anywhere",
+          "id": "bd8afafb-c1-single-lease-path",
+          "kind": "executable"
+        },
+        {
+          "artifact": "same test, ls-remote returning empty",
+          "check": "fake ls-remote reports the remote branch absent",
+          "expected": "push carries no lease clause and succeeds; no expect sha invented",
+          "id": "bd8afafb-c2-absent-remote-no-lease",
+          "kind": "executable"
+        },
+        {
+          "artifact": "same test, fake push failing after remote moved",
+          "check": "expect sha differs from the sha the fake remote now holds",
+          "expected": "Refused raised, local and recorded head unchanged, failure message names the expected sha",
+          "id": "bd8afafb-c3-concurrent-move-refused",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py",
+          "check": "Test construct remote branch at sha OLD, local branch at sha NEW that does not contain OLD; call push_branch.",
+          "expected": "Log records ahead/behind counts and both shas; push either uses the confirmed lease base OLD or raises Refused naming NEW, OLD and the counts, and nothing is lost.",
+          "id": "bfd98109-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py",
+          "check": "Test with an unreachable remote (ls-remote fails).",
+          "expected": "Refused names the network failure and does not fall back to a blind push.",
+          "id": "bfd98109-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py",
+          "check": "Test fast-forward case (remote ancestor of local).",
+          "expected": "Positive ahead count logged, push proceeds with the existing force-with-lease parameters.",
+          "id": "bfd98109-c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py",
+          "check": "Test with a fake git that returns a recorded remote tip for `rev-parse origin/sofa/task-1` and a successful push; call promote.push_branch(tree, m).",
+          "expected": "Step log contains one event naming branch sofa/task-1, refspec HEAD:refs/heads/sofa/task-1, the expected lease sha and the local head; impl.publish holds the same fields.",
+          "id": "b5e543d6-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py",
+          "check": "Test where the fake git makes the push raise Refused (stale lease); call push_branch.",
+          "expected": "Refused propagates and the log event records the failure reason and the expected lease sha, so the record shows why the publish failed.",
+          "id": "b5e543d6-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Test implement.push_and_open with a fake git that records the push command.",
+          "expected": "Log event carries refspec, `-u` flag, lease base and local head, matching the command actually issued; no secret or token appears in the log.",
+          "id": "b5e543d6-c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py fake-git test plus emitted log event",
+          "check": "fake Worker.git raises Refused for a push whose stderr carries git's stale-info lease text; call push_and_open (implement.py:1324) and the new push wrapper",
+          "expected": "error names the lease form used (bare or explicit expect sha) and classifies it as a lease refusal, not a generic push exit; a log event records branch, lease form and expect sha",
+          "id": "a0ef9223-c1-lease-refusal-classified",
+          "kind": "executable"
+        },
+        {
+          "artifact": "test capturing self.log event dict",
+          "check": "fake git records argv for the push issued by push_and_open",
+          "expected": "log event carries the exact push argv (or lease form plus base sha) so a refused publish names which lease rule applied",
+          "id": "a0ef9223-c2-push-argv-logged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "new tests/sofa module, unittest discover",
+          "check": "scan every `git push` construction in src/sofa for `--force-with-lease` occurrences lacking `=`",
+          "expected": "test fails when a bare lease is inserted into a fixture string and passes on the current tree",
+          "id": "f2377e90-c1-all-push-sites-scanned",
+          "kind": "executable"
+        },
+        {
+          "artifact": "same module",
+          "check": "run the scan against the current src/sofa",
+          "expected": "every push site either carries an explicit expect sha or no lease clause; failure names file:line",
+          "id": "f2377e90-c2-current-tree-clean",
+          "kind": "executable"
         }
       ],
       "required_links": [
         [
           "sofa-zbnzckz7lkqg6d4r",
           "discovered-from"
-        ],
-        [
-          "sofa-e1d45198059738a3c47436847b318ede",
-          "validates"
-        ],
-        [
-          "sofa-d70ed5ebbb47a2c735f7faf96109fd5c",
-          "validates"
-        ],
-        [
-          "sofa-c054aeab1c500136706f50df493ed0bd",
-          "validates"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/promote.py",
+        "src/sofa/implement.py",
+        "tests/sofa/test_promote.py"
+      ],
+      "next_step": "define-done",
       "released_by": "621f44ef84ef44398c0d194d0696b738",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "4e750c016b3bbd632e9b2c6ccd6878fd7cd0dbf7",
+        "entry_sha256": "d322b209c8ad4969bc510efdaf74951071d059aa76f4f43213a9a5d014c059e5"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item = one behavioural guard test: real push against diverged bare/local remote, assert lease/outcome/log. Closest test candidate sofa-f966d386ad3c4d17e894dff8f2377e90 is static argv grep rejecting bare --force-with-lease; no remote fixture, no behaviour binding. Production candidates e8e9e2dbdfb18cebadd2237bb5e543d6, 426564732db1cf22deb8b86ebfd98109, 4d04db0e56de8508beb0f8b4bd8afafb, 44058ccc22b640c0f9e726bca0ef9223 change push_branch/push_and_open; this item adds tests only. Current code: promote.py push_branch and implement.py push_and_open both emit bare `--force-with-lease`, no logging. No candidate asks for this guard fixture.",
+        "compared": [
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-426564732db1cf22deb8b86ebfd98109",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-4873ce25c0308bb7d3b09e946218e029",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-9dcf500104da06fd47bd7e3b3942d55f",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-f966d386ad3c4d17e894dff8f2377e90"
+        ]
+      },
+      "step_runs": [
+        "d2ea280bd9024c61a2f7a985710f7779",
+        "84dcc77603a1476db196134cf998bdc9",
+        "e853694034824970902c85a9418541ea"
+      ],
+      "last_step_run": "51639a788e5d4b5c89abf281b8c5160a",
+      "grouped_tasks": [
+        {
+          "id": "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "title": "Route both publication pushes through one explicit-lease Worker helper",
+          "description": "Location: src/sofa/implement.py:1324-1334 and src/sofa/promote.py:698-703. Introduce one Worker push helper (publish_branch style): query `git ls-remote origin refs/heads/<branch>`, push `--force-with-lease=refs/heads/<branch>:<sha>` when present, no lease when absent, and refuse loudly on mismatch. Route push_and_open (keep the -u on first publication) and push_branch through it. Confirm push_and_open's worktree tracking-ref state first \u2014 the work tree under work/ was not readable here. Cost: one extra ls-remote round trip per publish; publication is off the hot path.",
+          "parent": "sofa-numu4qby5k3t5yvi",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_promote.py fake-git assertions on recorded argv",
+              "check": "fake git served with `ls-remote origin refs/heads/<branch>` returning sha X; call push_and_open and push_branch",
+              "expected": "both pushes carry --force-with-lease=refs/heads/<branch>:X, one path, no bare lease anywhere",
+              "id": "c1-single-lease-path",
+              "kind": "executable"
+            },
+            {
+              "artifact": "same test, ls-remote returning empty",
+              "check": "fake ls-remote reports the remote branch absent",
+              "expected": "push carries no lease clause and succeeds; no expect sha invented",
+              "id": "c2-absent-remote-no-lease",
+              "kind": "executable"
+            },
+            {
+              "artifact": "same test, fake push failing after remote moved",
+              "check": "expect sha differs from the sha the fake remote now holds",
+              "expected": "Refused raised, local and recorded head unchanged, failure message names the expected sha",
+              "id": "c3-concurrent-move-refused",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Two bare-lease argv constructions: implement.py:1330 and promote.py:702. No Worker.publish_branch or ls-remote in src/ at 69981d8 (grep 0 hits). Existing Worker.git de-duplicates the argv so drift is invisible.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ", ",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert one commit restoring the two inline `git push` calls; no remote ref or stored sha depends on the helper.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "One publication path means one lease rule, so a second bare lease cannot re-drift silently; PR #228's publish_branch contract reaches push_and_open and push_branch."
+          },
+          "base": "69981d8b4ea8083f122bbe36d64c78f8567402f4"
+        },
+        {
+          "id": "sofa-426564732db1cf22deb8b86ebfd98109",
+          "title": "Record ahead/behind against the remote task branch before publishing",
+          "description": "Publishing never compares the local task branch with the remote branch the PR points at. After a reject path resets the local branch behind a published head, the next implement round pushes a branch the remote has moved past. Add an earliest-checkable divergence probe before the push in push_branch (and push_and_open's rework push): read the remote tip, compute ahead/behind, log both counts, and on a non-fast-forward divergence either publish with a confirmed lease base (not a blind force) or raise Refused naming local head, remote head and counts so publication fails closed with the facts a reporter needs. Keep rejected_head (or its equivalent) as the recovery pointer and name it in the refusal message.\n\nCost: one `git ls-remote origin refs/heads/<branch>` per publish (network round trip, once per publish, not per file). Accept a pre-push fetch only if it also refreshes the lease ref; state whichever is chosen.",
+          "parent": "sofa-zbnzckz7lkqg6d4r",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_promote.py",
+              "check": "Test construct remote branch at sha OLD, local branch at sha NEW that does not contain OLD; call push_branch.",
+              "expected": "Log records ahead/behind counts and both shas; push either uses the confirmed lease base OLD or raises Refused naming NEW, OLD and the counts, and nothing is lost.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py",
+              "check": "Test with an unreachable remote (ls-remote fails).",
+              "expected": "Refused names the network failure and does not fall back to a blind push.",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py",
+              "check": "Test fast-forward case (remote ancestor of local).",
+              "expected": "Positive ahead count logged, push proceeds with the existing force-with-lease parameters.",
+              "id": "c3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "push_branch issues force-with-lease with no prior comparison at src/sofa/promote.py:644-649; integrate_main only fetches main at src/sofa/promote.py:628; ensure_worktree never fetches the task branch at src/sofa/implement.py:608-621.",
+            "change_risk": "medium",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "once",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the commit; a false refusal only blocks publication and the old pre-push path returns.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "A diverged publish fails with names and counts instead of a lease error or silent overwrite."
+          },
+          "base": "4e750c016b3bbd632e9b2c6ccd6878fd7cd0dbf7"
+        },
+        {
+          "id": "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "title": "Log each publish push: refspec, lease base and outcome, and keep it on the item",
+          "description": "push_branch and push_and_open run a silent force-with-lease push; neither records the refspec, the lease's expected remote tip, or the result. A reviewer holding only the item record therefore cannot tell whether a diverged task branch was published under a lease, deleted and recreated, or refused. Emit one step-log line per push with branch, refspec, expected remote sha (lease base), local head and exit/refused reason, and store the same small record at impl.publish so later review and rework rounds read it without the source bundle.\n\nShared cost: one log line per publish (two sites), no extra git call if the lease base is read from `git rev-parse origin/<branch>` already needed by the divergence item; otherwise one cheap local rev-parse. Not in a hot path.",
+          "parent": "sofa-zbnzckz7lkqg6d4r",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_promote.py",
+              "check": "Test with a fake git that returns a recorded remote tip for `rev-parse origin/sofa/task-1` and a successful push; call promote.push_branch(tree, m).",
+              "expected": "Step log contains one event naming branch sofa/task-1, refspec HEAD:refs/heads/sofa/task-1, the expected lease sha and the local head; impl.publish holds the same fields.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py",
+              "check": "Test where the fake git makes the push raise Refused (stale lease); call push_branch.",
+              "expected": "Refused propagates and the log event records the failure reason and the expected lease sha, so the record shows why the publish failed.",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Test implement.push_and_open with a fake git that records the push command.",
+              "expected": "Log event carries refspec, `-u` flag, lease base and local head, matching the command actually issued; no secret or token appears in the log.",
+              "id": "c3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "push_branch pushes with no log at src/sofa/promote.py:644-649; push_and_open silent at src/sofa/implement.py:1260-1267; peer steps log (src/sofa/promote.py:411,421,475,544).",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the commit; log lines and impl.publish are additive state, older items lack the key and code reads it with .get().",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Publish attempts become auditable from the item record; reviewer can confirm tolerance without the omitted source."
+          },
+          "base": "4e750c016b3bbd632e9b2c6ccd6878fd7cd0dbf7"
+        },
+        {
+          "id": "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "title": "Classify force-with-lease refusal and log push lease form at both publication sites",
+          "description": "Location: src/sofa/implement.py:1330 (push_and_open) and src/sofa/promote.py:702 (push_branch); Worker.git at src/sofa/implement.py:605. Catch a push failure around these two sites, classify git's stale-info / lease refusal separately, and raise Refused naming the lease form and the expect sha, plus emit a log event (see existing self.log use, e.g. promote.py:589) with branch, lease form, expect sha and exit code. Truncated stderr alone (Worker.git limit 200 chars) is what hides the cause today. Cost: one wrapper plus two call-site catches, no extra git call per push.",
+          "parent": "sofa-numu4qby5k3t5yvi",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_promote.py fake-git test plus emitted log event",
+              "check": "fake Worker.git raises Refused for a push whose stderr carries git's stale-info lease text; call push_and_open (implement.py:1324) and the new push wrapper",
+              "expected": "error names the lease form used (bare or explicit expect sha) and classifies it as a lease refusal, not a generic push exit; a log event records branch, lease form and expect sha",
+              "id": "c1-lease-refusal-classified",
+              "kind": "executable"
+            },
+            {
+              "artifact": "test capturing self.log event dict",
+              "check": "fake git records argv for the push issued by push_and_open",
+              "expected": "log event carries the exact push argv (or lease form plus base sha) so a refused publish names which lease rule applied",
+              "id": "c2-push-argv-logged",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/implement.py:1330 and src/sofa/promote.py:702 push bare --force-with-lease; Worker.git implement.py:605-611 raises one generic Refused 'git push exited N: stderr[:200]' for every push failure. Gap copied from reproduction.diagnostic_gaps[0].",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ", ",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert one commit; push argv unchanged, only error text and log event added. Restores prior generic Refused message; no data or remote state affected.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "A lease refusal becomes distinguishable from other push failures and records the lease form, so the next occurrence is diagnosable from system output."
+          },
+          "base": "69981d8b4ea8083f122bbe36d64c78f8567402f4"
+        },
+        {
+          "id": "sofa-f966d386ad3c4d17e894dff8f2377e90",
+          "title": "Add a repo-wide guard test rejecting any bare force-with-lease in src/sofa",
+          "description": "Location: new tests/sofa module (name it before another run takes test_push_and_open_lease.py). Scan every `git push` argv construction in src/sofa for --force-with-lease without an `=` expect clause, and report each offending file:line. The existing test_promote.py fake-git tests pin behaviour of one path only (test_promote.py:557,625 assert no push happens); nothing scans other call sites. Cost: one source grep over src/sofa at test time, no runtime cost.",
+          "parent": "sofa-numu4qby5k3t5yvi",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "new tests/sofa module, unittest discover",
+              "check": "scan every `git push` construction in src/sofa for `--force-with-lease` occurrences lacking `=`",
+              "expected": "test fails when a bare lease is inserted into a fixture string and passes on the current tree",
+              "id": "c1-all-push-sites-scanned",
+              "kind": "executable"
+            },
+            {
+              "artifact": "same module",
+              "check": "run the scan against the current src/sofa",
+              "expected": "every push site either carries an explicit expect sha or no lease clause; failure names file:line",
+              "id": "c2-current-tree-clean",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "grep --force-with-lease: only implement.py:1330 and promote.py:702; tests/ have no force-with-lease assertions (test_promote.py:557,625 only assert 'no push' in rework paths). Gap copied from reproduction.diagnostic_gaps[2].",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": ", ",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Delete the new test module; it asserts on source text and changes no product code.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "A bare lease added at any future push site turns the suite red, so the drift is caught at build time instead of in review."
+          },
+          "base": "69981d8b4ea8083f122bbe36d64c78f8567402f4"
+        }
+      ],
+      "grouping": {
+        "evidence": "Same publish path: promote.py push_branch (bare --force-with-lease, no log) and implement.py push_and_open (same). Shared test surface tests/sofa/test_promote.py. Guard tests against these pushes.",
+        "members": [
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-426564732db1cf22deb8b86ebfd98109",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-f966d386ad3c4d17e894dff8f2377e90"
+        ],
+        "run": "34b1532b085b4e49b3c257be8f800b99"
+      },
+      "research_carry": " + 1) return self.project_validate(task, m, CONFLICT) report = self.run_checks(tree) impl[\"merge_check\"] = report if not report[\"passed\"]: self.comment(number, \"Sofa did not merge this pull request: the candidate checks fa\n- `cd /source && sed -n '640,665p' src/sofa/promote.py && echo ---- && sed -n '1258,1275p' src/sofa/implement.py && echo ---- && ls tests/sofa/ && echo ---- && grep -rn \"force-with-lease\\|bare remote\\|init --bare\\|ls-remote\" tests/ | head -30` -> raise return False, conflicts return self.git(tree, \"rev-parse\", \"HEAD\") != before, [] def push_branch(self, tree, m): \"\"\"Update the pull request's branch after integrating main; the forge merges that head.\"\"\" branch = (m.get(\"impl\") or {}).get(\"branch\") need(branch, \"no branch to push\") self.git(tree, \"-c\", \"core.sshCommand=ssh -F /dev/null\", \"push\", \"--quiet\", \"--force-with-lease\", \"origin\", \"HE\n- `cd /source && sed -n '425,455p' tests/sofa/test_promote.py && echo ---- && grep -rn \"class FakeStore\\|def promoter\\|FakeStore\" tests/sofa/test_promote.py | head -10 && echo ---- && git log --oneline -10` -> self.assertEqual((mc[\"base\"], mc[\"ours\"], mc[\"theirs\"]), (\"BASE0\", \"OURS0\", \"THEIRS0\")) self.assertEqual(mc[\"round\"], 1) turns, writes, checks, pushed, closed, forged = [], [], [], [], [], [] def model_turn(task, step, context, **kw): turns.append((step, context)) return {\"outcome\": \"resolved\", \"edits\": [{\"path\": \"src/sofa/x.py\", \"old\": \"ours\", \"new\": \"theirs\"}], \"note\": \"took theirs\"}, \"run-1\" p.\n- `cd /source && grep -rn \"git.*init\\|subprocess\\|\\\"git\\\"\\|'git'\" tests/sofa/test_promote.py tests/sofa/test_implement.py | head -20; echo ----; grep -rn \"push_branch\\|push_and_open\" tests/ | head -30; echo ----; grep -rn \"init.*bare\\|init\\\", \\\"--bare\" tests/ | head` -> tests/sofa/test_promote.py:4:import subprocess tests/sofa/test_promote.py:372: log.setdefault(\"git\", []).append(a) tests/sofa/test_promote.py:444: self.assertTrue(any(\"commit\" in a for a in log[\"git\"])) # ...and committed tests/sofa/test_promote.py:527: self.assertTrue(any(a[:2] == [\"add\", \"--\"] for a in log[\"git\"])) # staged explicitly tests/sofa/test_promote.py:528: self.assertFalse(any(\"-am\" in\n- `cd /source && sed -n '1,60p' tests/sofa/test_promote.py; echo ----; grep -n \"def git\" -A 25 src/sofa/promote.py src/sofa/implement.py | head -70` -> \"\"\"The validate-and-merge worker: perspective selection and the rework/merge/gate projection.\"\"\" import io import json import subprocess import tempfile import unittest from pathlib import Path from unittest.mock import patch from urllib.error import HTTPError from diwan import Refused from sofa.promote import FINDING_KEYS, Promoter, finding_status, merge_refusal_transient, refusal_body OP = dict(\n- `cd /source && grep -n \"class Promoter\" -A 40 src/sofa/promote.py | head -80; echo ----; grep -n \"def git\" -A 12 src/sofa/promote.py` -> 97:class Promoter(Worker): 98- def perspectives(self, m): 99- \"\"\"The review perspectives the task's risk and severity select, and the reviewer cap.\"\"\" 100- assessment = m.get(\"assessment\") or {} 101- risk = self.risk.get(assessment.get(\"change_risk\"), {}) 102- severity = self.severity.get(assessment.get(\"severity\"), {}) 103- names = list(dict.fromkeys([*risk.get(\"review_perspectives\", []), 104- *s\n- `cd /source && grep -n \"push_branch\\|def log\\|self.log\" src/sofa/promote.py | head -20; echo ----; sed -n '580,600p' tests/sofa/test_promote.py` -> 151: self.log(\"implement.review\", issue=task[\"id\"], decision=decision, perspectives=names, 165: self.log(\"implement.review_escalated\", issue=task[\"id\"], reason=reason, now=len(open_findings)) 247: self.log(\"review.comment_failed\", number=number, error=str(exc)) 314: self.log(\"review.followup_link_failed\", item=saved[\"id\"], error=str(exc)) 315: self.log(\"review.followup_filed\", issue=task[\"id\"], fo\n- `cd /source && PYTHONPATH=src python3 - <<'EOF'\nfrom sofa.promote import Promoter\np = Promoter.__new__(Promoter)\ncalls=[]\np.git = lambda tree,*a: calls.append(a) or \"\"\nlogs=[]\np.log = lambda *a,**k: logs.append((a,k))\np.push_branch(\".\", {\"impl\":{\"branch\":\"sofa/task-1\"}})\nprint(\"git calls:\", calls)\nprint(\"logs:\", logs)\nEOF` -> git calls: [('-c', 'core.sshCommand=ssh -F /dev/null', 'push', '--quiet', '--force-with-lease', 'origin', 'HEAD:refs/heads/sofa/task-1')] logs: []\n- `cd /source && grep -rn \"test_promote_publish_divergence_guard\\|publish_divergence\" . --include=*.py | head; echo ----; grep -c \"\" tests/sofa/test_promote.py && grep -n \"class .*Tests\" tests/sofa/test_promote.py | head -40` -> ---- 788 56:class RefusalBodyTests(unittest.TestCase): 80:class PerspectiveTests(unittest.TestCase): 98:class ProjectionTests(unittest.TestCase): 156:class DecisionTests(unittest.TestCase): 271:class WorkItemTests(unittest.TestCase): 294:class MergeRefusalTests(unittest.TestCase): 311:class FindingStatusTests(unittest.TestCase): 326:class AddressedFindingTests(unittest.TestCase): 348:class MergeCo\n- `read_memory` -> \n- `read_memory` -> \n- `cd /source && grep -rn \"class Worker\" src/sofa/ | head; grep -n \"class Worker\" -A 30 src/sofa/implement.py | head -50` -> src/sofa/implement.py:322:class Worker: src/sofa/controller.py:594:class Worker: 322:class Worker: 323- \"\"\"One task's implementation: a worktree, the model turns, the checks and the pull request.\"\"\" 324- 325- def __init__(self, repo, state, store, ledger, op, profile, files, versions, stamp, path, log): 326- self.repo, self.state, self.store, self.ledger = Path(repo), Path(state), store, ledger 32\n- `cd /source && grep -rn \"operations\" docs/design/process-definition.md | head -20; grep -rn \"def log\" src/sofa/*.py | head` -> 30:| `operations` | 1c diagnostic coverage, 1d | 1f | empty | 39:selected, never filtered on. Other labels per item: `sofa:work-class-<defect|enhancement|refactoring|ktlo|operations>`, 85:| `diagnostic-coverage` | File Operations tasks for diagnostic gaps | model \u00b7 work | `diagnostic-improvements` | `s` | `operations` tasks | 267:Input queues: `ready-for-implementation`, `rework` (Urgent), `operat",
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Run the new guard against HEAD before the logging/divergence change. -> Test fails, showing the publish path tolerates divergence nowhere and logs no refspec.\nRun the same guard after the change with a bare remote whose branch is behind the local head. -> Test passes: push succeeds over the diverged remote, log carries branch, refspec, lease base and outcome.\nRun suite filter for the protect-tests guard: revert the publish change only. -> Guard goes red again, proving it binds the behaviour rather than the stub.",
-  "master_sha256": "65dbf75faec1981d825d4b93d9b8ad27ecaa706cac8337c6d47e6c7b062115e2"
+  "master_sha256": "141bd964e5ab0f45c8d7b42d5690894aab67e42fa1307706b05d34f331d61def",
+  "notes": "Sofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

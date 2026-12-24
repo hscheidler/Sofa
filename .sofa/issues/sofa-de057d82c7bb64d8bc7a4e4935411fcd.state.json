@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-de057d82c7bb64d8bc7a4e4935411fcd",
-  "rev": 2,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-de057d82c7bb64d8bc7a4e4935411fcd",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-13T09:40:03Z",
+  "updated": "2026-12-21T09:12:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,25 +22,26 @@
       "base": "4a05826f0ef8bee8a2cc983f1d901fddfbca6106",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/controller.py:712-734 reports provider vs sofa only\nsrc/sofa/operator.py:117-122 checks soft<=hard, never pool equality\nsrc/diwan/__init__.py:598-604 pool held in sqlite, no binding column\ndedupe lists sofa-dh4ktp5errzwjqdy (fresh-init sizing) and sofa-co5m7v7pdqeqwmwv (rerun-no-resize test) as different scope",
+        "basis": "src/sofa/controller.py `reconcile_budget` already emits activity(\"budget.diverged\", ...) beside `sofa_remaining` (Ledger(...).remaining()[1]) called from the tick path; same shape fits one launch comparison. src/diwan/__init__.py `Ledger.remaining` reads SELECT soft,hard,period FROM pool; src/sofa/operator.py validates soft_limit_usd/hard_limit_usd with check(soft <= hard) only, never pool equality. Runner reproduction reports diagnostic gap 'No runtime signal: interrupted-init rerun exits 0' and sensor tests/sofa/test_project_config_pair_guard.py failing at head; divergence state exists, no signal names it. Reporter's cited controller lines confirmed in code.",
         "change_risk": "low",
-        "cost_band": "s",
+        "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "indirect",
         "likelihood": "once",
         "performance_only": false,
-        "priority": "normal",
-        "question": "",
+        "priority": "low",
+        "question": "Should the launch line also fire when the pool is absent (unreadable ledger), or stay silent as `sofa_remaining` does today?",
         "reversibility": "readily-reversible",
-        "rollback": "remove the launch comparison; one extra read disappears; no stored data touched",
+        "rollback": "Remove the launch comparison and activity emit; one extra pool read disappears; no stored data touched.",
         "scope_changes_cost": false,
         "severity": "minor",
-        "source_trust": "reported-only",
-        "value": "divergent spending authority becomes visible at the customer without a rerun"
+        "source_trust": "confirmed-in-code",
+        "value": "Launch-time line makes silent spending-authority divergence visible: enforced pool differs from approved binding pair. No rerun, no source read needed.",
+        "measurement": "none supplied in runner evidence"
       },
       "pool": "chufu",
-      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_ledger_binding_report.py",
@@ -46,23 +49,162 @@
           "expected": "one activity event `ledger.binding.mismatch` with pool_soft=1, pool_hard=1, binding_soft=20, binding_hard=25",
           "id": "c1",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py",
+          "check": "Test creates ledger with pool 1/1, writes operator.json soft=20 hard=25, runs initialize_config on same repo, captures stdout.",
+          "expected": "Output names both pairs (pool 1/1, approved 20/25) and identifes the disagreement; pool row stays 1/1.",
+          "id": "5ac30246-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py",
+          "check": "Test initializes fresh temp repo answering soft=20 hard=25, captures init stdout and reads ledger events table.",
+          "expected": "Output or event names pool soft=20000000000000 hard=25000000000000, matching operator.json soft_limit_usd=20 hard_limit_usd=25.",
+          "id": "83204d14-c1",
+          "kind": "executable"
         }
       ],
       "required_links": [
         [
           "sofa-qlepp77dop25ytjw",
           "discovered-from"
-        ],
-        [
-          "sofa-7f5b57db7ca1c623b0f8f704abff8c15",
-          "validates"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/controller.py",
+        "src/sofa/project_config.py",
+        "src/sofa/operator.py",
+        "src/diwan/__init__.py",
+        "tests/sofa/test_profile.py"
+      ],
+      "next_step": "define-done",
       "released_by": "810852d82cd24e64b4c3a49bbd772b9c",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "4a05826f0ef8bee8a2cc983f1d901fddfbca6106",
+        "entry_sha256": "bedab77c166113934c9132c48ccf2d1748e69392d53b7356570b1bae651c07f9"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates checked by search_issues (pool open + closed 30d, 3 queries, 8+8+3+3+7+3 hits read): sofa-bf901c0c nearest wording, same fact (pool vs operator limits), different component and trigger \u2014 fix at src/sofa/project_config.py initialize_config reuse path. Item fixes src/sofa/controller.py reconcile_budget/reconcile area (:700-734, activity call precedent at controller.py:726 `budget.diverged`), launch-time every-run report, needs Ledger.remaining() read plus operator settings; one fix does not resolve both. sofa-7c9fe09b covers first-init seed in src/sofa/project_config.py initialize_config Ledger.create site; different lifecycle stage, no launch report. sofa-e524306954749 is init refusal for missing binding (sqlite pool present, no state/operator file) \u2014 refusal, not report; item covers states that refusal cannot reach. sofa-092d677e is refused-init error facts; different path. sofa-5dea24fa is non-file binding refusal; different. No candidate names launch comparison or `ledger.binding.mismatch`.",
+        "compared": [
+          "sofa-092d677e0863e4e60e662261e6efcd9f",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-7a9bd398d15b8b2358edd7e1b1bea7ed",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65"
+        ]
+      },
+      "step_runs": [
+        "b6c56714e4ae4950a43880e8023d57e3",
+        "0ccb1c7de4714f58ab9e1a7072803b61",
+        "e20290b0e93344808c02315283c85ea3"
+      ],
+      "last_step_run": "706ea06bc0d14b318b9f5d96d6b6fcfc",
+      "grouped_tasks": [
+        {
+          "id": "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "title": "Warn when existing ledger pool disagrees with operator.json",
+          "description": "Rerun early-returns when operator.json exists.\nLocation src/sofa/project_config.py:388-389.\nExisting pool never compared to stored limits.\nLegacy ledgers keep old seed unseen.\nMechanism: earliest checkable point, init rerun, print both pairs.\nDo not resize existing pool; rerun-no-resize contract stays.\noperator.check validates operator.json only (src/sofa/operator.py:117-122).\nCost: one sqlite read plus compare, one test. No hot path.",
+          "parent": "sofa-crjjy37g6fwqztmp",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_profile.py",
+              "check": "Test creates ledger with pool 1/1, writes operator.json soft=20 hard=25, runs initialize_config on same repo, captures stdout.",
+              "expected": "Output names both pairs (pool 1/1, approved 20/25) and identifes the disagreement; pool row stays 1/1.",
+              "id": "c1",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/project_config.py:388-389 early return skips ledger read; :505-510 only sizes fresh ledger; src/diwan/__init__.py:92,105 pool schema and seed; src/sofa/operator.py:117-122 checks operator.json values only; src/diwan/__init__.py:616-620 report exposes pool without provenance.",
+            "change_risk": "low",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "once",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "['Remove comparison and warning print; silent early return restored.', 'No pool writes, so no restore needed.']",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Repos carrying a stale pool from the b450841..47a07b2 window get an actionable warning at init."
+          },
+          "base": "0223d84c863ca49dc7a33fc75e35dd60c7a89d31"
+        },
+        {
+          "id": "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "title": "Record first-init pool seed beside approved limits",
+          "description": "First init seeds ledger pool silently.\nLocation src/sofa/project_config.py:497-513.\nSame answered pair feeds Ledger.create and operator.json.\nNo output names seed values.\n`sofa init` prints config path only (src/sofa/project.py:284-285).\nMechanism: diagnostic line at init plus ledger event at creation.\nLedger already has events table (src/diwan/__init__.py:210).\nCost: one emit site, one test. No hot path.\nDo not change pool sizing.",
+          "parent": "sofa-crjjy37g6fwqztmp",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_profile.py",
+              "check": "Test initializes fresh temp repo answering soft=20 hard=25, captures init stdout and reads ledger events table.",
+              "expected": "Output or event names pool soft=20000000000000 hard=25000000000000, matching operator.json soft_limit_usd=20 hard_limit_usd=25.",
+              "id": "c1",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/project_config.py:502-509 one pair to both targets; src/diwan/__init__.py:105 pool INSERT; src/diwan/__init__.py:616-620 report reads pool only; src/sofa/project.py:284-285 init prints config path only; historical mismatch window b450841..47a07b2 per item metadata.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "once",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "['Remove new init print and ledger event emit.', 'No schema or data migration to undo.']",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next first-init divergence is visible in init output and sofa status instead of needing source read."
+          },
+          "base": "0223d84c863ca49dc7a33fc75e35dd60c7a89d31"
+        }
+      ],
+      "grouping": {
+        "evidence": "One shared area: Ledger pool (soft,hard) versus operator binding limits, reported not resized. Current item: launch report in controller.py Controller.reconcile_budget / sofa_remaining, precedent activity `budget.diverged` (controller.py:726). sofa-bf901c0c1629d1a78e33ad3a5ac30246: same pool-vs-binding comparison at the init rerun early-return in project_config.py initialize_config (:368-370), tests/sofa/test_profile.py. sofa-7c9fe09bcd372e56bfda086183204d14: same initialize_config sizing block (:478-486) seeding pool plus binding from one answered pair, same test file. One helper `pool versus binding limits` read of Ledger.remaining (src/diwan/__init__.py:598) plus binding keys (src/sofa/operator.py:117-122) satisfies all three: launch line, rerun line, init seed event. Excluded: sofa-a59178204be1330f1f5491ba02ef54cf pins the exists predicate (test surface, no pool comparison); sofa-e524306954749bea791d98c02b34497e is a refusal path, not a report.",
+        "members": [
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-7c9fe09bcd372e56bfda086183204d14"
+        ],
+        "run": "345d257e15ac4177977fcafaec3c4c4e"
+      },
+      "disposition": "assessed"
     }
   },
-  "acceptance_criteria": "repo with .sofa/ledger.db pool (1,1) and state operator.json soft_limit_usd=20, hard_limit_usd=25; run the launch budget check -> one activity event `ledger.binding.mismatch` with pool_soft=1, pool_hard=1, binding_soft=20, binding_hard=25"
+  "acceptance_criteria": "repo with .sofa/ledger.db pool (1,1) and state operator.json soft_limit_usd=20, hard_limit_usd=25; run the launch budget check -> one activity event `ledger.binding.mismatch` with pool_soft=1, pool_hard=1, binding_soft=20, binding_hard=25",
+  "master_sha256": "43f21b4eabed9b6b2e5649f91bef8b2c7d432ddbe261751af95659dfe1f7069b"
 }

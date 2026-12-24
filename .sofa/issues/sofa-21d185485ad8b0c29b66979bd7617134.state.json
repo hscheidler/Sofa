@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "id": "sofa-21d185485ad8b0c29b66979bd7617134",
+  "rev": 13,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-21d185485ad8b0c29b66979bd7617134",
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T18:37:23Z",
+  "closed": {
+    "at": "2026-12-23T18:32:39Z",
+    "reason": "Duplicate of sofa-d3ad2fa3b9b035ed207f7f028689f190: src/sofa/decisions.py tick at :225-235 has no per-record try/except around the d[\"deadline\"] read (:232) or the d[\"id\"], d[\"state\"], d[\"actor\"], d[\"answer\"] replay reads (:230); only the isinstance(d, dict) guard at :190 in supersede_decision. Candidate sofa-d3ad2fa3b9b035ed207f7f028689f190 names the same function and same missing per-record containment for missing/unparseable deadline and missing id/state, plus the same two-waiter store-level test (one damaged, one healthy, healthy still repaired in the same tick). One fix in tick resolves both. Other candidates rejected: sofa-d92b029ecba6b173baa3f76ed9482c53 targets an older tick location (:120) and reports via entries rather than Refused, and is also a different error contract; sofa-7cbd91b7acedb1b70e228d970b1884f4 is decide() path, not tick."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "01ae111924514482b05e6745ab4b0613",
+      "parent": "sofa-n2n7pcohz24dxenf",
+      "base": "eeb6eee6332c0cd75dbc92d6787dee06108ee572",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "./my check: src/sofa/decisions.py:225-235 tick has no try/except; only isinstance(d, dict) guard sits at :190 in the unwind path, not tick. controller.py:904-906 logs only on success. No damaged-deadline test in tests/sofa. Cost from one function plus one test.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "./my check: reproduction.diagnostic_gaps[0] and [3] name the bare KeyError/ValueError and the missing record id; no benchmark, not a performance claim.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "./my check: git revert of src/sofa/decisions.py tick hunk restores bare read; no persisted schema or label change; no migration.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "one damaged waiter no longer aborts the sweep and the failure names the record and field a reporter must send"
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+          "check": "build a store with two sofa:waiting records: A has metadata.sofa.decision with state waiting and no deadline; B has state waiting and an overdue valid deadline. Call tick(store, now).",
+          "expected": "tick raises an error whose message contains A's issue id, the string 'deadline', the decision state 'waiting' and the raw value None; B is left repaired (label cleared, gate closed) or reported in the result; the exception text is not the bare \"'deadline'\" KeyError",
+          "id": "c1-named-failure",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+          "check": "same fixture, but A's deadline is the string 'nope'. Call tick(store, now).",
+          "expected": "error message contains A's issue id and the repr of the value 'nope', distinguishing ValueError from missing-key; B still repaired",
+          "id": "c2-unparseable-named",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-n2n7pcohz24dxenf",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "closed",
+      "released_by": "01ae111924514482b05e6745ab4b0613",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "eeb6eee6332c0cd75dbc92d6787dee06108ee572",
+        "entry_sha256": "ae4e5b5f8539c2da93f1aa066672e95f825fd7fe6f4300452404dfd8041c9ab9"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/sofa/decisions.py tick at :225-235 has no per-record try/except around the d[\"deadline\"] read (:232) or the d[\"id\"], d[\"state\"], d[\"actor\"], d[\"answer\"] replay reads (:230); only the isinstance(d, dict) guard at :190 in supersede_decision. Candidate sofa-d3ad2fa3b9b035ed207f7f028689f190 names the same function and same missing per-record containment for missing/unparseable deadline and missing id/state, plus the same two-waiter store-level test (one damaged, one healthy, healthy still repaired in the same tick). One fix in tick resolves both. Other candidates rejected: sofa-d92b029ecba6b173baa3f76ed9482c53 targets an older tick location (:120) and reports via entries rather than Refused, and is also a different error contract; sofa-7cbd91b7acedb1b70e228d970b1884f4 is decide() path, not tick.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-d7649f3e7c4738e0a2f761e44a133b47",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-e5bbed172728136af27c3d7e7e00b26c",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2"
+        ]
+      },
+      "duplicate_of": "sofa-d92b029ecba6b173baa3f76ed9482c53",
+      "step_runs": [
+        "346d824caae647dcb4481009ffab2643"
+      ],
+      "last_step_run": "1855d3b17c1043f4bf2b05bc70235cb8"
+    }
+  },
+  "acceptance_criteria": "build a store with two sofa:waiting records: A has metadata.sofa.decision with state waiting and no deadline; B has state waiting and an overdue valid deadline. Call tick(store, now). -> tick raises an error whose message contains A's issue id, the string 'deadline', the decision state 'waiting' and the raw value None; B is left repaired (label cleared, gate closed) or reported in the result; the exception text is not the bare \"'deadline'\" KeyError\nsame fixture, but A's deadline is the string 'nope'. Call tick(store, now). -> error message contains A's issue id and the repr of the value 'nope', distinguishing ValueError from missing-key; B still repaired",
+  "master_sha256": "fca3b3ff8717623ed1fac7f9195198a64db32ba743328c01fc94747349fdd213"
+}

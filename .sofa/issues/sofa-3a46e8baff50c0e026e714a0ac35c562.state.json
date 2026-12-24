@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "id": "sofa-3a46e8baff50c0e026e714a0ac35c562",
+  "rev": 14,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-3a46e8baff50c0e026e714a0ac35c562",
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
+  ],
+  "updated": "2026-12-24T00:40:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "ab7b919105a64bb09750f9a6b9190c1c",
+      "parent": "sofa-aft2cdwigt4c7xgr",
+      "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/install/install.py install_gateway: `if not python.is_file():` then `venv.EnvBuilder(with_pip=True).create(target)` inside `except OSError as exc:` logs `gateway venv could not be created ({exc})` and returns None without removing target. Later run sees target/bin/python and skips create, so recovery depends on the pip-repair path. Runner reproduction says before-fix test fails because target exists with bin/python; after adding rmtree in the catch target is removed and test passes (tests/install/test_install_partial_venv.py::PartialVenvCleanup::test_failed_venv_create_removes_partial_target). Diagnostic gaps supplied: no log field distinguishes create failure leaving partial venv, no health/completeness marker after creation, no metric/log when pip-repair takes over incomplete venv. Severity minor: diagnostics defect plus real defect covered by workaround, rare occurrence, localized blast radius. Risk low: two files, one component, tests extended, no public API change, simple revert. Cost s: two touchpoints, no API change or test rewrite. Priority normal: operations diagnostic task with documented benefit; rare failure and normal effort/risk do not justify high; not low because the log and cleanup directly improve recovery of a broken gateway install.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the added log/cleanup in the except OSError block of src/install/install.py install_gateway; no persisted state is changed, and the next install recreates the gateway venv as today. New tests in tests/install/test_install.py can be reverted with it.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Adds a diagnostic log naming the gateway venv target, the create exception and the cleanup decision, and best-effort removes the partial venv so the next run recreates it instead of trusting a half-built target."
+      },
+      "pool": "chufu",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "done_criteria": [
+        {
+          "artifact": "tests/install/test_install.py",
+          "check": "Mock install.venv.EnvBuilder.create to make target/bin/python then raise OSError(ENOSPC); call install.install_gateway(prefix) with captured stderr; assert return is None.",
+          "expected": "stderr line names target path and states cleanup (removed / not fully removed); target directory absent after call.",
+          "id": "C1-partial-target-removed",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install.py",
+          "check": "Same mock, force cleanup itself to fail (rmtree raises OSError); assert stderr.",
+          "expected": "stderr names target and says cleanup failed; no exception escapes install_gateway.",
+          "id": "C2-cleanup-failure-logged",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-aft2cdwigt4c7xgr",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "src/install/install.py",
+        "tests/install/test_install.py"
+      ],
+      "next_step": "define-done",
+      "released_by": "ab7b919105a64bb09750f9a6b9190c1c",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
+        "entry_sha256": "62ad572973a011081d2c7ef3c7e63426023c30ae4d8b0368cfee87bc9eddb885"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate matches. src/install/install.py install_gateway: catch OSError logs and returns None, no rmtree; grep rmtree src/install tests/install empty. sofa-e25327ee only adds stage/exception tags, no removal. sofa-ae595650 only probes completeness after create. sofa-208320e only wraps probe. Searches: search_issues 3 queries, 8 hits total.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-13d7112a327f919406b70531dba1f935",
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-4873ce25c0308bb7d3b09e946218e029",
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "sofa-ae595650ed160ed9b3d7bd576c83684c",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-d7649f3e7c4738e0a2f761e44a133b47",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f"
+        ]
+      },
+      "step_runs": [
+        "bbb6cbe9a0404251acf17b65764ef8c9",
+        "40d8c4bcde804fc382f1516dbacce37a",
+        "260435ae804d4013b0c23edae06f39e6"
+      ],
+      "last_step_run": "345e3f8acbae4e8eaf58327e19edc0c4",
+      "grouping": {
+        "evidence": "Both tasks edit install_gateway in src/install/install.py around the create branch and python.is_file() guard; both target tests/install/test_install.py. sofa-ae595650 replaces the is_file trust with a completeness probe and logs the failing marker; this task logs target plus cleanup and rmtrees partial venv. One implementation over the same ensure/create/diagnose path can cover both. sofa-65ef4d535d819fa0605b9cc463a40409 edits the probe phase diagnostics in the same function but has different test surface (three probe-diagnostic tests) and separate batching note; keep separate.",
+        "members": [],
+        "run": "9a0e1f8d1f014265b5ad77a6f120a9a0"
+      },
+      "disposition": "assessed"
+    }
+  },
+  "acceptance_criteria": "Mock install.venv.EnvBuilder.create to make target/bin/python then raise OSError(ENOSPC); call install.install_gateway(prefix) with captured stderr; assert return is None. -> stderr line names target path and states cleanup (removed / not fully removed); target directory absent after call.\nSame mock, force cleanup itself to fail (rmtree raises OSError); assert stderr. -> stderr names target and says cleanup failed; no exception escapes install_gateway.",
+  "master_sha256": "16d32b47137f47ce98dcfd8e6d916fee02070d9f374cfe1ff432aea919cfc3be"
+}

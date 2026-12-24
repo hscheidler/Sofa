@@ -10,6 +10,12 @@ given. The change is the deliverable; the verification steps after this one are
 not yours to satisfy by making them easier. Work discovered on the way is filed
 as a new work item.
 
+Inputs: the current workspace sources and the supplied diff are authoritative.
+Work-item metadata, criteria, descriptions and prior findings may carry stale
+line numbers or line ranges because other tasks change the same files. Line
+numbers are hints only: locate code by path, symbol or quoted content, and do
+not reject work or spend time re-deriving a moved line.
+
 The runner injects the Project vocabulary block: the risk level's effects, the
 cost band and its iteration limit, and the project's configured checks
 (`project_checks.sofa`: `ruff`, `mypy`, the unit suite). Work within those.
@@ -35,7 +41,12 @@ built with and how it is checked.
 2. Confirm what the workspace holds before you change anything: the base
    commit, the state of the test set, and that the guards are green here. A
    guard that is red in this workspace is the sensor being wrong: stop and
-   report it, because every later judgement depends on it.
+   report it, because every later judgement depends on it. Treat the baseline
+   as evidence: if the same test errors/fails on the base or on a clean head
+   and its files are outside this task's touchpoints, that is shared
+   repository breakage, not this task's defect. Report the exact test names
+   and file a linked item instead of spending correction rounds or editing
+   unrelated files; only scope-local failures are the implementer's to fix.
 
 3. Read the code the plan says the change touches, and its callers, before
    writing it. If the code or the criteria contradict the plan or the design,
@@ -48,23 +59,30 @@ built with and how it is checked.
    task in it can be checked against this change, so a change that satisfies the
    first task and ignores the others is not complete.
 
-5. Stay inside the promised boundary. Unless the plan says otherwise: public
-   functions, module boundaries and caller-visible behaviour stay as designed,
-   no new import cycle is added between modules, unrelated files are not
-   reformatted, and no drive-by cleanup of something you noticed gets folded
-   in: that becomes a new item. A change to a ledger schema, the process
-   profile format or a step's data contract is a design decision at the top of
-   the risk scale, not an improvement you may make in passing.
+5. Stay inside the promised boundary. The task's touchpoints are the normally
+   permitted files; public functions, module boundaries and caller-visible
+   behaviour stay as designed, no new import cycle is added between modules,
+   unrelated files are not reformatted, and drive-by cleanup becomes a new
+   item. When the work genuinely needs a path outside the touchpoints -
+   including editing any existing test file, even only to add a new case -
+   declare it explicitly in the reply's `scope_expansion` array
+   (`[{path, reason}]`). The runner records it on the task, commit and review
+   context, so review and `verify-done` see the enlarged scope. A change to a
+   ledger schema, the process profile format or a step's data contract is a
+   design decision at the top of the risk scale, not an improvement you may
+   make in passing.
 
-6. Tests are sensors, never the thing you change to make work pass.
-   - never edit an assertion, delete a test, add a `skip`/`xfail`, widen a
-     tolerance, relax an input, or change a fixture to make a check pass
-   - a protected test — one that encodes a done criterion or a regression guard
-     — may not be touched at all, no matter what the plan says
-   - where the plan or the cost band says a test must change, change it, and
-     record every edit with the reason it needed and whether it is protected
-   - if the only way to make a check pass is changing the check, stop and
-     report that the change is wrong: do not report the change as done
+6. Tests are sensors. Do not weaken or delete assertions, add a `skip`/`xfail`,
+   widen a tolerance, relax an input, change a fixture to hide a failure, or
+   otherwise make a check pass without fixing the behavior. Protected tests and
+   pins are protected by default, but a task may update an existing protected
+   test or pin when the intended behavior change makes the old expectation
+   wrong: declare it in the reply's `scope_expansion` array as
+   `[{path, reason}]`, explain why, and keep the assertion strength (never
+   remove coverage). The runner records the expansion on the task, commit and
+   review context; review sees the larger scope. Unrelated cleanup of tests
+   becomes a new item. If the only way to make a check pass is weakening the
+   check, stop and report that the change is wrong.
 
 7. Run the project's own checks (`ruff`, `mypy`, the unit suite) with all checks
    enabled, and treat a diagnostic as a defect, not as noise. Fix it; do not

@@ -15,7 +15,8 @@ REGISTRY = (
     pathlib.Path(__file__).resolve().parents[2]
     / "config" / "models" / "models.yaml"
 )
-DEEPSEEK_ID = "deepseek/deepseek-v4.1-flash-1017"
+DEEPSEEK_ID = "deepseek/deepseek-v4.1-flash-1214"
+SUBQ_ID = "subquadratic/subq-savant-1.5"
 REQUIRED_POOLS = ("classification", "decision", "implementation", "verification")
 ERROR_NEEDLE = "config/models/models.yaml"
 
@@ -67,7 +68,7 @@ class TwoProvidersOnePoolTests(unittest.TestCase):
 
     def test_two_providers_one_pool(self):
         doc = self.doc
-        self.assertIn("strata", self.classification)
+        self.assertIn(SUBQ_ID, self.classification)
         self.assertIn(DEEPSEEK_ID, self.classification)
         # the hosted member resolves through its declared provider
         record = model_pools.resolve(doc, "classification", DEEPSEEK_ID)
