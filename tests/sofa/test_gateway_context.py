@@ -578,8 +578,6 @@ class GatewayClientInterfaceGuardTests(unittest.TestCase):
                  "input_usd_per_token": 1.0, "output_usd_per_token": 1.0,
                  "options": options}
         source = {"options": options}
-        # A permissive double returns normally and fails this case. The strict
-        # collaborator must expose the unsupported timeout kwarg instead.
         with self.assertRaisesRegex(TypeError, "unexpected keyword argument 'timeout'"):
             _completion(ledger, "run-1", route, gateway,
                         [{"role": "user", "content": "grade this work item"}], 256,
