@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-3eba9514107a469c7a367435bcaf6714",
-  "rev": 86,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 87,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "2f8b9b304c0411a17a47b33f",
@@ -17,9 +17,9 @@
     "sofa:deferred:implement.implement:2",
     "sofa:retry:implement.protect-tests:1",
     "sofa:deferred:implement.protect-tests:14",
-    "sofa:next-check-build"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T23:45:36Z",
+  "updated": "2026-12-24T00:07:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -110,7 +110,7 @@
         "tests/sofa/test_report.py",
         "tests/sofa/test_decision_pair_reconcile.py"
       ],
-      "next_step": "check-build",
+      "next_step": "protect-tests",
       "released_by": "67a53537767e470aabd1fb34451d4f9c",
       "approval_required": false,
       "source": {
@@ -558,7 +558,8 @@
         "guard_failure": "unit-tests: ERROR: test_closed_waiter_with_waiting_decision_is_repaired_at_boot (tests.sofa.test_decision_pair_reconcile.StaleDecisionPairBootTest.test_closed_waiter_with_waiting_decision_is_repaired_at_boot) | AttributeError: module 'sofa.controller' has no attribute 'reconcile_decisions'. Did you mean: 'reconcile_cursors'? | ERROR: test_conforming_human_gate_pair_reports_no_issue_and_stays_untou",
         "guard_repair_seen": [
           "6f23be43e1490bd4cf4ba8f46695dee7e1c591df75954912ad6c31b20b5cb718",
-          "73b919cbd7cfd01f24737720ba9ec85b549360db18ae8adbe289c16a03aa250f"
+          "73b919cbd7cfd01f24737720ba9ec85b549360db18ae8adbe289c16a03aa250f",
+          "efb6af875c9b41ab66dcd2cd2e6e6d26dc3cb9ef377bd0125f6bc67c09035c1b"
         ],
         "referee_rounds": 2,
         "referee_questions": [
@@ -3507,7 +3508,53 @@
           }
         ],
         "implement_head": "f183d627eab371dd36d1e1488551944cc92b5773",
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_disagreeing_decision_pair_is_reported_with_existing_message",
+            "path": null,
+            "head": "eec50aa86d81d9384203efe4c60c11698b9db75c",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 2543ba53ae81"
+          },
+          {
+            "criterion": "c2",
+            "case": "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_conforming_human_gate_pair_reports_no_issue",
+            "path": null,
+            "head": "eec50aa86d81d9384203efe4c60c11698b9db75c",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "f3543e18-c1",
+            "case": "tests.sofa.test_decision_unwind.DecisionUnwindOnCloseTest.test_closing_gated_waiter_supersedes_pair",
+            "path": null,
+            "head": "eec50aa86d81d9384203efe4c60c11698b9db75c",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "f3543e18-c2",
+            "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_waiter_that_left_human_gate",
+            "path": null,
+            "head": "eec50aa86d81d9384203efe4c60c11698b9db75c",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "build-suite",
+            "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
+            "path": null,
+            "head": "eec50aa86d81d9384203efe4c60c11698b9db75c",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 2543ba53ae81"
+          }
+        ],
         "guard_rejections": [],
         "criteria_amendments": [
           {
@@ -3540,7 +3587,81 @@
               "evidence": "config/process/process.sofa.yaml project_checks.sofa \u2014 lint, types, full unfiltered unit suite."
             }
           ]
-        }
+        },
+        "criterion_records": {
+          "head": "eec50aa86d81d9384203efe4c60c11698b9db75c",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_recovery",
+              "exit": 0,
+              "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.025s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c2": {
+              "id": "c2",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_recovery tests.sofa.test_controller",
+              "exit": 1,
+              "output": ".....E\n======================================================================\nERROR: test_controller (unittest.loader._FailedTest.test_controller)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_controller\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\nModuleNotFoundError: No module named 'tests.sofa.test_controller'\n\n\n----------------------------------------------------------------------\nRan 6 tests in 0.030s\n\nFAILED (errors=1)\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "f3543e18-c1": {
+              "id": "f3543e18-c1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_recovery",
+              "exit": 0,
+              "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.533s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "f3543e18-c2": {
+              "id": "f3543e18-c2",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions",
+              "exit": 0,
+              "output": ".....................................................\n----------------------------------------------------------------------\nRan 53 tests in 0.926s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "build-suite": {
+              "id": "build-suite",
+              "command": "Project checks from config/process/process.sofa.yaml project_checks.sofa (configured build + full unfiltered unit test suite; exact command strings were not fully captured in this session's output and must be read from that file)",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_proof_carry": {
+          "head": "eec50aa86d81d9384203efe4c60c11698b9db75c",
+          "digest": "a8baac60d59ba3d50ec64182016d2c9054523064561332f70299af6b0cf4d179",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_disagreeing_decision_pair_is_reported_with_existing_message",
+              "path": null,
+              "head": "eec50aa86d81d9384203efe4c60c11698b9db75c",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 2543ba53ae81"
+            },
+            {
+              "criterion": "build-suite",
+              "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
+              "path": null,
+              "head": "eec50aa86d81d9384203efe4c60c11698b9db75c",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 2543ba53ae81"
+            }
+          ]
+        },
+        "last_correction": "guard proof failed: c2 (tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_conforming_human_gate_pair_reports_no_issue, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 2 more line(s)"
       }
     }
   },

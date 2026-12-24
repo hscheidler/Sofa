@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-87904860afb6bf66a94492d7dcb27283",
-  "rev": 10,
+  "rev": 12,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f2785ede6ec26c04c781d863",
-    "expires": 1798073841.8963091
+    "token": "5071a08584cbac2a9e32d6c5",
+    "expires": 1798074276.4058745
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-87904860afb6bf66a94492d7dcb27283",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T23:58:30Z",
+  "updated": "2026-12-24T00:06:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +26,7 @@
       "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
       "work_class": "operations",
       "assessment": {
-        "basis": ":454 ValueError 'invalid request token bounds' names no unit; sed :601 shows `bound` raw; grep src,tests shows no max_input unit constant or documentation (docs/design has no max_input mention). Cost basis: src/sofa/gateway.py window_size, src/diwan/__init__.py:453 begin_request, design doc, 3 tests. Uncertain: units(route[...]) call at :487 \u2014 upstream (a08396e sofa/ledger.py:198) same call, so price math is out of this scope.",
+        "basis": "Source confirms gap. src/diwan/__init__.py:456 raises ValueError('invalid request token bounds') with no unit or values. src/diwan/__init__.py:486 raises Refused('request exceeds step reservation') and :491 'request exceeds step reservation or model cap' with no unit or numbers. src/sofa/gateway.py:601 calls ledger.begin_request(run, route, bound, output) with raw byte `bound`. src/sofa/gateway.py:290 comment says ledger books max_input as tokens; :322 same file says max_input is in bytes. Contradiction confirmed. tests/diwan holds only __init__.py; existing coverage sits in tests/sofa/test_runner.py (test_priced_planner_route_reserves_and_settles_actuals references 'request exceeds step reservation' at :1635). Operation-default normal lowered to low: one refusal path, rare trigger (once), small benefit. Grouped sibling sofa-b7c2dbea645cf22a14badfdcb83d7792 is a larger schema/migration task, not required for this message fix. Measurement: no runtime check needed; all claims are static reads of the cited lines.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -35,14 +35,14 @@
         "likelihood": "once",
         "measurement": ":none",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": ":remove unit assertion and doc paragraph; no data or schema touched.",
+        "rollback": "Remove unit text and value pair from the refusal strings in src/diwan/__init__.py begin_request and remove the doc paragraph; no schema, data or consumer change.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "misunit refusals name the unit and expected range, so reporter can diagnose without a ledger dump."
+        "value": "Misunit refusals name max_input unit and both compared values; operator diagnoses without dumping ledger state."
       },
       "pool": "chufu",
       "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
@@ -81,7 +81,7 @@
         "tests/diwan/test_max_input_unit_error.py",
         "tests/diwan/test_requests_unit_marker.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "d658b9373f2845ae80c4f714b3bb9808",
       "approval_required": false,
       "source": {
@@ -203,9 +203,10 @@
       },
       "step_runs": [
         "db1dbe1601a2473eb46027df237d0a69",
-        "5afdb2255f814e18825325e3dd89712f"
+        "5afdb2255f814e18825325e3dd89712f",
+        "7f59eb4c7b6345b2a08626139e73456e"
       ],
-      "last_step_run": "abca206923384abea158f812bbb77f47",
+      "last_step_run": "db8d2149c1164f558f2190fc89d09afa",
       "grouped_tasks": [
         {
           "id": "sofa-b7c2dbea645cf22a14badfdcb83d7792",
@@ -257,7 +258,8 @@
           "sofa-b7c2dbea645cf22a14badfdcb83d7792"
         ],
         "run": "abca206923384abea158f812bbb77f47"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "call begin_request with max_input set to a huge byte-sized int relative to a small run token reservation -> Refused/ValueError message names max_input unit and the two values (given, reservation), not generic text",

@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-ff2f2857ac83e105255a42632562d69c",
-  "rev": 11,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 15,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1aa0e135016d3d19fc0cfab5",
-    "expires": 1798074144.5269685
+    "token": "e42a0df16e13a85d7d4e5b1f",
+    "expires": 1798074983.0579696
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-ff2f2857ac83e105255a42632562d69c",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-24T00:02:24Z",
+  "updated": "2026-12-24T00:17:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -37,8 +37,8 @@
         "evidence_strength": "static-reasoning",
         "disposition": "assessed",
         "value": "the next occurrence of this defect is diagnosable from the system's own output",
-        "basis": "the reproduce step could not settle this defect and named the missing evidence",
-        "rollback": "none",
+        "basis": "Operations diagnostic task. src/sofa/gateway.py:289-293 documents BYTES_PER_TOKEN = 4 only as 'a conservative bytes-per-token for the ASCII/JSON these prompts carry', with no measurement citation. src/sofa/gateway.py:323 _window_size divides size_bytes by BYTES_PER_TOKEN. git grep finds no token_estimate or BYTES_PER_TOKEN_FLOOR at HEAD 0777bf7, so the item's literal docstring text is stale; the underlying gap (unmeasured bytes-per-token claim trusted by readers) is confirmed in code. tests/sofa/test_gateway_context.py:22,181,188,218,225,247,358 pin behavior against BYTES_PER_TOKEN. Prior evidence run: 14 tests in tests/sofa/test_gateway_context.py pass; _window_size(400,10)=110, _window_size(403,10)=110 with constant 4. Diagnostic value: rare failure (no observed breach; reproduction not-reproduced) but costly when it occurs (completed paid call refused at settlement), so normal. Cost s: one constant/comment plus test pin in one file; implementation cost low. Change risk low: local constant/comment, no public API change, revert restores prior state. Rejected: not-worth-it \u2014 diagnostic value is direct and cost minimal, though no live breach observed.",
+        "rollback": "Revert patch; BYTES_PER_TOKEN and _window_size return to constant 4. No stored data change, no migration.",
         "performance_only": false,
         "scope_changes_cost": false,
         "question": ""
@@ -79,7 +79,7 @@
         "tests/sofa/test_gateway_context.py",
         "tests/sofa/test_runner.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "5556c724b5fd4c3ea205f303075a1377",
       "approval_required": false,
       "source": {
@@ -201,9 +201,10 @@
       },
       "step_runs": [
         "bdef9e7675dd4402ad289a75eb039105",
-        "1adfe592fb894dcd9d0c482888a44b62"
+        "1adfe592fb894dcd9d0c482888a44b62",
+        "fee8f77fe22b4c7e90d10a1185a3c411"
       ],
-      "last_step_run": "a91d4e6a7cac4adbac6ef93eefcbb334",
+      "last_step_run": "21d126a0e1a846eb8d6e93e93c435fb5",
       "grouped_tasks": [
         {
           "id": "sofa-3eb3973008806181f678d903fecd6437",
@@ -259,9 +260,12 @@
           "sofa-3eb3973008806181f678d903fecd6437"
         ],
         "run": "a91d4e6a7cac4adbac6ef93eefcbb334"
-      }
+      },
+      "research_carry": "nts.txt src tests 3rd-party design reference ./docs/design/work-item-schema.md:49: \"likelihood\": \"always | regular | rare | once | unknown | not-applicable\", ./docs/design/work-item-schema.md:54: \"reversibility\": \"readily-reversible | coordinated | one-way | unknown | not-applicable\", ./config/process/priority.yaml:57: Priority is never not-applicable:\n- `read_memory` -> \n- `cd /source && sed -n '1,60p' tests/sofa/test_planning.py && echo \"=== schema\" && sed -n '25,110p' docs/design/work-item-schema.md` -> import sys import tempfile import unittest from pathlib import Path from unittest.mock import Mock, patch from sofa.decisions import classification_report, validate_task from diwan import Refused from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan, plannable from sofa.profile import load_profile class PlanningRules(unittest.TestCase): @classmethod def setUpCla\n- `cd /source && grep -n \"operations\\|not-worth-it\\|value_threshold\\|measured\" config/process/process.sofa.yaml | head -50` -> 58: work_class: {defect: 0, enhancement: 1, refactoring: 2, ktlo: 3, operations: 4, other: 5, unknown: 8} 100: - name: operations 103: goal: work-done # empty is fine; check upstream, rework, operations and gates first 145: emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s } 253: # Intake never routes to `operations`: that queue is produced by diagnostic-cover\n- `cd /source && git log --oneline -S \"BYTES_PER_TOKEN_FLOOR\" -- src/sofa/gateway.py | head -5; git log --oneline -5 -- src/sofa/gateway.py; echo \"=== diff check\"; git log -p -1 -S \"token_estimate\" -- src/sofa/gateway.py | head -80` -> 631b8ae chore: Reword research prompt branch hint; pin 'rev-parse --verify' fbbe79a Defer a step that a paused pool refused instead of holding it 8d9e5ad Accept an empty 200 from the forge merge API 26eb5c7 Compare a request window in tokens, not bytes 6aff862 Do not carry provider reasoning into the next research request === diff check\n- `cd /source && timeout 90 python -m pytest tests/sofa/test_gateway_context.py -q 2>&1 | tail -5; python -c \"\nimport sys; sys.path.insert(0,'src')\nfrom sofa.gateway import _window_size, BYTES_PER_TOKEN\nprint(BYTES_PER_TOKEN, _window_size(400, 10), _window_size(403,10))\"` -> /home/vscode/devtools/lib/sofa/venvs/runtime/bin/python: No module named pytest 4 110 110\n- `cd /source && timeout 120 python -m unittest tests.sofa.test_gateway_context -q 2>&1 | tail -5; echo \"=== 26eb5c7\"; git show 26eb5c7 --stat; git show 26eb5c7 -- src/sofa/gateway.py | head -100` -> ---------------------------------------------------------------------- Ran 14 tests in 0.024s OK === 26eb5c7 commit 26eb5c769c4e9d88868481855e8586a8f160fb95 Author: hscheidler <hscheidler@gmail.com> Date: Sun Dec 13 00:52:52 2026 -0800 Compare a request window in tokens, not bytes context_tokens (planner-timing.json) is the model window in tokens, but _completion compared it to the request byte si\n- `cd /source && sed -n '585,605p' src/sofa/gateway.py && echo \"=== settle/log refs\" && grep -rn \"unexpected identity or usage\\|request exceeds step reservation\\|bytes_per_token\\|input_bound\" src/ | head -20 && echo \"=== 740-770\" && sed -n '740,770p' src/sofa/gateway.py` -> bound += len(json.dumps(tools).encode()) + 64 if _window_size(bound, output) <= threshold: break trimmed = _drop_oldest_blurb_line(messages) if trimmed is not None: messages = trimmed continue shrunk = _shrink_latest_round(messages) if shrunk is None: raise Refused(\"context threshold reached\") messages = shrunk if record: # Compaction stays inside the run it serves: the step settles the same ledge\n- `cd /source && grep -rn \"delta.refusal\\|def refusal\\|contract_declaration\\|train_ratio\\|diagnostic\" src/sofa/gateway.py | head -20; echo \"=== profile diagnostic\"; grep -n \"value_threshold\\|diagnostic\\|operations\" config/process/process.sofa.yaml | head -40` -> === profile diagnostic 58: work_class: {defect: 0, enhancement: 1, refactoring: 2, ktlo: 3, operations: 4, other: 5, unknown: 8} 100: - name: operations 103: goal: work-done # empty is fine; check upstream, rework, operations and gates first 143: diagnostic-coverage: { mechanism: model, role: work, skill: diagnostic-improvements, 144: requires: [reproduction, reproduction.diagnostic_gaps], 145: em\n- `cd /source && grep -n \"likelihood\\|not-applicable\\|operations\\|impact\" src/sofa/planning.py | head -60` -> 21:CLASSIFY = (\"Return assessment with keys impact, likelihood, severity, change_risk, reversibility, \" 38: \"assess-finding\": \"Return the finding-record fields (impact, likelihood, evidence-strength, source-trust and \" 40: \"affected and where it runs, and the impact x likelihood risk read against the criteria.\", 49: \"or quoted from reproduction.diagnostic_gaps). Every diagnostic task is operations\n- `cd /source && grep -n \"likelihood\\|not-applicable\\|indirect\\|operations\" config/process/process.sofa.yaml | head -40 && sed -n '50,130p' config/process/process.sofa.yaml` -> 58: work_class: {defect: 0, enhancement: 1, refactoring: 2, ktlo: 3, operations: 4, other: 5, unknown: 8} 60: impact: {blocked: 0, wrong-result: 1, degraded: 2, indirect: 3, prospective-benefit: 4, unknown: 8, not-applicable: 9} 61: likelihood: {always: 0, regular: 1, rare: 2, once: 3, unknown: 8, not-applicable: 9} 62: severity: {critical: 0, major: 1, minor: 2, trivial: 3, unknown: 8, not-applic\n- `cd /source && sed -n '270,340p' src/sofa/planning.py && echo \"=== 465-495\" && sed -n '465,495p' src/sofa/planning.py && echo \"=== 605-640\" && sed -n '605,645p' src/sofa/planning.py` -> # ones it may name as an original. ctx[\"_pool\"] = pool ctx[\"_shown\"] = {c[\"id\"] for c in ctx[\"candidates\"]} return ctx def enum_key(value, allowed): \"\"\"A classification asks for a keyword, but a local model often appends its rationale inside the field (``\"low - one file\"``, ``\"not-applicable: no deviation to rate\"``). Take the leading token when it names an allowed value, so the answer plus detail",
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "the system's own output (a log field, metric, error message or configured check) reports: token_estimate docstring states '3 is the floor for code/JSON' as fact without measurement citation; unverified constant trusted by readers (src/sofa/gateway.py:294-306). -> the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
-  "master_sha256": "815b82476f55494a4da23dd35d95fe599eb146d2975fef8eb7b92edc866db7c9"
+  "master_sha256": "815b82476f55494a4da23dd35d95fe599eb146d2975fef8eb7b92edc866db7c9",
+  "notes": "Sofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

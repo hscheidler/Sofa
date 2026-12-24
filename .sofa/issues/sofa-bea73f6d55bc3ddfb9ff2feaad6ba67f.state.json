@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
-  "rev": 27,
+  "rev": 35,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e9610c028e9b2f93f3665acd",
+    "expires": 1798075672.5871499
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
     "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.verify-done:1",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-24T00:01:20Z",
+  "updated": "2026-12-24T00:28:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1876,24 +1881,110 @@
           }
         ],
         "implement_head": "cfd5195e2c65907fc95a61a08a009ec6708315fb",
-        "guard_proofs": [],
-        "guard_rejections": [
+        "guard_proofs": [
           {
             "criterion": "C4",
             "case": "tests.sofa.test_stalled_dependents.StalledDependentsTests.test_offers_reason_names_parked_prerequisite",
             "path": "src/sofa/decisions.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Native manual gates, planner-validated task offers and the operator control surface.\"\"\"\n2: \n3: import argparse\n4: import fcntl\n5: import json\n6: import threading\n7: from contextlib import contextmanager\n8: from datetime import datetime, timedelta\n9: from pathlib import Path\n10: \n11: from .storage import Store, StoreError\n12: from diwan import Refused, encode\n13: from .planning import criteria, derived, edges, need, persist, plannable, rows, text, utcnow, writer\n14: \n15: # The entry step of each scheduled process: claimed by its queue label alone, never by a cursor, so an approved\n16: # re-entry must not add `sofa:next-<step>` or the item becomes unclaimable (`ready` excludes cursors for a first\n17: # step). Keep in step with the profiles' `first` flags (implement.worktree, internal-intake.separate-defects).\n18: FIRST_STEPS = frozenset({\"worktree\", \"separate-defects\"})\n19: \n20: "
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "cfd5195e2c65907fc95a61a08a009ec6708315fb"
           }
         ],
-        "corrections": 0,
-        "last_correction": "criterion C4 has no executed guard proof | stale guard proof: C4 (tests.sofa.test_stalled_dependents.StalledDependentsTests.test_offers_reason_names_parked_prerequisite, src/sofa/decisions.py) at head cfd5195e2c65907fc95a61a08a009ec6708315fb: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Native manual gates, planner-validated task offers and the operator control surface.\"\"\"\n2: \n3: import argparse\n4: import fcntl\n5: import json\n6: import threading\n7: from contextlib import contextmanager\n8: from datetime import datetime, timedelta\n9: from pathlib import Path\n10: \n11: from .stor",
-        "referee_rounds": 0
+        "guard_rejections": [],
+        "corrections": 1,
+        "referee_rounds": 0,
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "C4",
+              "path": "src/sofa/decisions.py",
+              "excerpt": "_prerequisite_reason"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "C4",
+            "path": "src/sofa/decisions.py",
+            "excerpt": "_prerequisite_reason"
+          }
+        ],
+        "criterion_records": {
+          "head": "cfd5195e2c65907fc95a61a08a009ec6708315fb",
+          "records": {
+            "C4": {
+              "id": "C4",
+              "command": "unittest: decisions.offers(store) blockers entry for dependent",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_proof_carry": {
+          "head": "cfd5195e2c65907fc95a61a08a009ec6708315fb",
+          "digest": "c3181828b0186c942702c27248c906f683b0f0cfcead3c66e41d5b1dd4cdf2af",
+          "proofs": [
+            {
+              "criterion": "C4",
+              "case": "tests.sofa.test_stalled_dependents.StalledDependentsTests.test_offers_reason_names_parked_prerequisite",
+              "path": "src/sofa/decisions.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "cfd5195e2c65907fc95a61a08a009ec6708315fb"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C4",
+              "verdict": "pass",
+              "evidence": "Criterion artifact tests/sofa/test_stalled_dependents.py::test_offers_reason_names_parked_prerequisite is present in test_inventory at revision cfd5195e2c65907fc95a61a08a009ec6708315fb and passes in the runner-executed full suite: `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 1560/1560 passed. The guard mutation proof is pass: restoring the pre-change bare sorted id list in src/sofa/decisions.py offers() fails this case, and the current diff's `_blocking_reasons`/`_prerequisite_reason` supplies the prerequisite id plus park_reason or 'held'. The diff adds a new test and changes only the test import; no existing acceptance test was edited or deleted. Note: criterion_records C4 is `not-run` because its supplied check text is prose, but the named test and mutation proof were executed by the runner."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized: one production helper change plus one appended acceptance test.",
+            "missing": "Structured executable command for C4; the supplied check is prose, so criterion_records marks it not-run.",
+            "wanted": "Bind C4 to the concrete unittest command so the runner records it directly instead of relying on full-suite inventory and guard proof.",
+            "cost": "Effort went into confirming the not-run criterion against the full-suite inventory and mutation proof.",
+            "friction": "Prose criterion check prevented a direct per-criterion executed record.",
+            "cheaper": "yes",
+            "notes": "All required evidence was present; no files needed to be read twice."
+          },
+          "handover": {
+            "done": "Verified C4 for task sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f: tests/sofa/test_stalled_dependents.py::test_offers_reason_names_parked_prerequisite is in the runner inventory and passes; guard mutation proof for src/sofa/decisions.py offers() is pass; lint, types and full unit suite are clean.",
+            "remains": "none",
+            "next": "Proceed with review/acceptance; no further verification action is required for C4.",
+            "decided": "Scored C4 pass from executed full-suite inventory plus guard mutation proof, despite criterion_records being not-run because its check text is prose; the test named by the criterion was executed and its mutation proof failed the guard under the old implementation.",
+            "invariants": "tests/sofa/test_stalled_dependents.py existing acceptance cases remain unmodified; only the new C4 case and the sofa.decisions import were added. src/sofa/decisions.py offers() blocker entry shape remains {item, reason}.",
+            "verified": "Runner executed `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 1560/1560 passed; `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; guard mutation proof for C4 is pass.",
+            "assumed": "No unlisted checks beyond the runner's lint, types, full suite and guard mutation proof are needed for C4."
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
+            "notes": [],
+            "checked": 1,
+            "skipped": []
+          },
+          "executions": {
+            "C4": {
+              "id": "C4",
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "last_correction": "criterion passed without an executed check: C4 | C4 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
       }
     }
   },
   "acceptance_criteria": "unittest: decisions.offers(store) blockers entry for dependent -> reason cites the prerequisite id and its park_reason (or 'held'), not a bare id list",
   "master_sha256": "116379bf4f38405b1359cd272f774f55b99b2c46fed8251f1b831dadba58820c",
-  "notes": "Sofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step implement.implement exited 1; attempt 2/3, queued for retry\nSofa step implement.implement exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared old needs-inspection hold and stale retry/deferral labels; retry under 75cc5d2e reliability handling with worktree/branch preserved."
+  "notes": "Sofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step implement.implement exited 1; attempt 2/3, queued for retry\nSofa step implement.implement exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared old needs-inspection hold and stale retry/deferral labels; retry under 75cc5d2e reliability handling with worktree/branch preserved.\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
 }
