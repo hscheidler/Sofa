@@ -286,8 +286,10 @@ class Recovery:
             if decision:
                 gate = lookup(decision["id"])
                 next_step = m.get("next_step")
+                stale_wait = (decision.get("state") == "waiting"
+                              and (next_step not in (None, "human-gate") or item.get("status") == "closed"))
                 if gate.get("type") != "gate" or gate["status"] != ("open" if decision["state"] == "waiting" else "closed") or (
-                        decision["id"], "blocks") not in edges(store, iid):
+                        decision["id"], "blocks") not in edges(store, iid) or stale_wait:
                     issues.append([iid, "decision and native gate disagree: waiter=" + iid
                                    + " decision=" + str(decision.get("id"))
                                    + " gate=" + str(gate.get("id"))
