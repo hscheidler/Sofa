@@ -260,7 +260,7 @@ class SettingsTests(unittest.TestCase):
         # exists; the deployed caller is filed as its own work item.
         if deploy is None:
             return
-        reader = getattr(deploy, "settings", None) or profile.settings
+        reader = profile.settings
         self.assertEqual(reader(absent), 1,
                          "an absent self_deploy block must default to 1")
         self.assertEqual(reader(_with_self_deploy(base, 0)), 0,
@@ -1790,6 +1790,8 @@ class RecoveryTests(unittest.TestCase):
                              "a faulted recovery must leave the record for the retry")
             self.assertEqual(final.get("target"), "t" * 40,
                              "the retry record must keep the intent target")
+            self.assertTrue([event for event in events if event[0] == "reinstall"],
+                            "the recovery must attempt the reinstall before start")
             self.assertEqual([event for event in events if event[0] == "write"], [],
                              "a faulted recovery must not confirm the deploy")
             self.assertTrue([event for event in events if event[0] == "start"],
@@ -1815,6 +1817,38 @@ class RecoveryTests(unittest.TestCase):
                             "the confirm leg must have faulted")
             self.assertTrue([event for event in events if event[0] == "start"],
                             "a faulted confirm write must not abort the launch")
+
+    def test_an_activity_fault_during_recovery_still_starts_the_controller(self):
+        """Finding c02fcfa6: a faulting activity record must not become a second fault."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            events = []
+
+            def faulting_install(*args, **kwargs):
+                events.append(("reinstall", "install"))
+                raise OSError("install failed")
+
+            def faulting_activity(*args, **kwargs):
+                events.append(("activity_fault",))
+                raise OSError("log directory gone")
+
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events,
+                                   legs={"install": faulting_install,
+                                         "activity": faulting_activity})
+            final = deploy.read_state(str(repo))
+            self.assertTrue([event for event in events if event[0] == "reinstall"],
+                            "the recovery must attempt the reinstall before start")
+            self.assertEqual(final.get("state"), "deploying",
+                             "a faulted recovery must leave the record for the retry")
+            self.assertEqual(final.get("target"), "t" * 40)
+            self.assertTrue([event for event in events if event[0] == "activity_fault"],
+                            "the recovery fault must attempt to record its reason")
+            self.assertEqual([event for event in events if event[0] == "write"], [],
+                             "a faulted recovery must not confirm the deploy")
+            self.assertTrue([event for event in events if event[0] == "start"],
+                            "an activity fault must not abort the launch")
 
     def test_a_disabled_threshold_reinstalls_nothing_and_keeps_the_record(self):
         """Finding 72b7698d: after_merges=0 disables the recovery entirely."""
