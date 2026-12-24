@@ -2655,7 +2655,7 @@ class Worker:
                         if isinstance(pr, dict) and pr.get("task") == task_id:
                             existing = item
                             break
-                except (StoreError, OSError):
+                except (StoreError, Refused, OSError, ValueError, KeyError, TypeError):
                     existing = None
             if existing is not None:
                 created_id = existing.get("id")
@@ -2670,13 +2670,22 @@ class Worker:
                     % (task_id, detail["title"], detail["resume"], detail["question"], detail["reason"])
                 )
                 try:
+                    revision = str(m.get("impl", {}).get("head") or "")
+                    if not revision:
+                        revision = self.git(self.repo, "rev-parse", "HEAD")
+                except (Refused, OSError, ValueError):
+                    revision = ""
+                source = {"path": "internal", "revision": revision,
+                          "entry_sha256": hashlib.sha256(description.encode("utf-8")).hexdigest()}
+                try:
                     saved = store.create(
                         title=title, description=description, issue_type="task",
                         priority=2, labels=["sofa:q-internal-issues"],
-                        metadata={"sofa": {"origin": {"kind": "process-review", "task": task_id},
+                        metadata={"sofa": {"schema_version": 1, "source": source,
+                                           "origin": {"kind": "process-review", "task": task_id},
                                            "process_review": detail}})
                     created_id = saved.get("id") if isinstance(saved, dict) else None
-                except (StoreError, OSError):
+                except (StoreError, Refused, OSError, ValueError, KeyError, TypeError):
                     created_id = None
         m.setdefault("impl", {})["process_review"] = {**detail, "issue": created_id}
         m["park_reason"] = "process review requested: repeated referee question: " + detail["reason"][:700]
