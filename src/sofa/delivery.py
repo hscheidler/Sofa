@@ -59,9 +59,11 @@ DELIVERY_CONTRACTS = {
                  "objects. Line numbers in inputs are hints only; locate code by path, symbol or content. "
                  + EDIT,
     "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
-               "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
-               "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
-               "grant paths unrelated to the criteria and never weaken a regression guard.",
+               "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative files, "
+               "directories or globs needed for a visible, justified exception, empty otherwise); instruction "
+               "(one actionable sentence); optional criteria (a replacement array preserving intent and assertion "
+               "strength when a criterion binding is malformed). Never grant unrelated paths and never weaken a "
+               "regression guard merely to make verification pass.",
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. You receive the three-way "
                       "diffs, exact line-numbered source windows from both ours and theirs around each hunk, and "
                       "previous attempts. Return outcome resolved, rework or unresolvable, edits, and reason. "
@@ -280,15 +282,17 @@ def commit_edits(tree, head, edits, scope, *, guards=False, guard_paths=(), expa
         path = checked_path(e["path"])
         old, new = e["old"], e["new"]
         need(path not in updates and isinstance(old, str) and isinstance(new, str) and old != new
-             and (path in scope or path.startswith("test/") or (guards and path.startswith("tests/"))),
+             and (path_in_scope(path, scope) or path.startswith("test/")
+                  or (guards and path.startswith("tests/"))),
              "edit outside scope or duplicate: " + path)
         need(not guards or (path.startswith(("test/", "tests/"))
-                            and (path not in current or path in guard_paths or path in expanded)),
+                            and (path not in current or path in guard_paths
+                                 or path_in_scope(path, expanded))),
              "protection may only add new tests or repair a declared guard path")
         if path in current:
             mode, blob = current[path]
             need(mode in ("100644", "100755") and old, "not an editable text blob: " + path)
-            data = subprocess.check_output(["git", "-C", tree, "cat-file", "blob", blob]).decode()
+            data = blob_text(tree, blob)
             need(data.count(old) == 1, "edit preimage is missing or ambiguous: " + path)
             content = data.replace(old, new, 1)
         else:
@@ -337,31 +341,177 @@ def guard_repair_paths(guards):
     return paths
 
 
-def check_verification(output, defined, records=None):
-    """Gate the verify-done reply, optionally cross-checked against executed criterion records.
+def parse_verification(output, records=None):
+    """One reading of a verify-done reply: its integrity label and normalized criterion rows.
 
-    ``records`` maps a criterion id to ``{id, status, exit}``; ``None`` means the caller holds no
-    run records, so only the reply's own shape decides.
+    The gate, the failure lister and the unverifiable check consume this function, so how a criterion row
+    is understood — its id, verdict, whitespace-collapsed evidence and whether an executed record with a
+    nonzero exit contradicts it — is decided in one place instead of three traversals.
+    """
+    integrity = output.get("integrity")
+    record_map = records if isinstance(records, dict) else {}
+    raw_criteria = output.get("criteria")
+    listed = [] if raw_criteria is None else seq(raw_criteria, "criterion verdicts", empty=True)
+    rows = []
+    for row in listed:
+        if not isinstance(row, dict):
+            continue
+        cid = row.get("id")
+        rec = record_map.get(cid) if isinstance(cid, str) else {}
+        if not isinstance(rec, Mapping):
+            rec = {}
+        raw_evidence = row.get("evidence")
+        evidence = " ".join(raw_evidence.split()) if isinstance(raw_evidence, str) else raw_evidence
+        rows.append({
+            "id": cid,
+            "verdict": row.get("verdict"),
+            "evidence": evidence,
+            "contradicted": rec.get("status") == "executed" and rec.get("exit") not in (0, None),
+            "record": rec,
+        })
+    return integrity, rows
+
+
+def check_verification(output, defined, records=None, *, executions=None):
+    """Gate the verify-done reply, cross-checked against the criterion records the runner executed.
+
+    ``executions`` (keyword-only) maps a criterion id to ``{id, status, exit}`` for what the runner executed;
+    ``records`` is the same map at the third positional slot the stored check-build callers already use, so an
+    existing three-argument call keeps working and either caller can pass the run behind the verdict.
+    ``None`` means the caller holds no run records at all. A ``pass`` on an ``executable`` criterion then needs a
+    record with ``status == "executed"`` and ``exit == 0``: a missing mapping, a missing record and a ``not-run``
+    record are all refused, so a folded verdict cannot stand in for a run nobody made. The positional ``records``
+    slot keeps its contradiction check; only a definition that is a bare id set cannot express a kind, so that
+    shape keeps the shape-only check. The strict execution requirement is carried by the keyword ``executions``
+    (or by a call that supplied no record at all), so an older positional caller still sees a contradiction as
+    ``False`` instead of a raised refusal.
     """
     # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
     # KeyError, if it ever reaches this projection without being re-asked first.
     need(output.get("integrity") in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
-    rows = seq(output.get("criteria"), "criterion verdicts")
-    need(len(rows) == len(defined) and {r["id"] for r in rows} == set(defined), "missing or duplicated criterion")
+    legacy = not isinstance(defined, dict)
+    supplied = executions if isinstance(executions, dict) else (records if isinstance(records, dict) else {})
+    # The keyword ``executions`` map is the runner's own run: a pass needs an executed zero exit, so a missing,
+    # not-run or nonzero record is refused by name. The positional ``records`` slot keeps its contradiction check
+    # and returns False instead of raising, which is what its stored callers and pins expect.
+    required = executions if isinstance(executions, dict) else ({} if records is None else None)
+    strict = not legacy and required is not None
+    integrity, rows = parse_verification(output, supplied)
+    listed = seq(output.get("criteria"), "criterion verdicts")
+    ids = [r["id"] for r in rows]
+    need(len(rows) == len(listed) == len(defined) and all(isinstance(i, str) for i in ids)
+         and set(ids) == set(defined), "missing or duplicated criterion")
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),
              "invalid criterion verdict")
-    # A verdict is only as good as the run behind it: an executed record with a nonzero exit contradicts a
-    # ``pass`` or ``unverifiable`` verdict. A ``not-run`` record contradicts nothing, so it adds no rule, and the
-    # two-argument call keeps today's shape check for a caller that has no records to compare against.
-    contradicted = set()
-    if records is not None:
-        for r in rows:
-            rec = records.get(r["id"]) or {}
-            if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
-                contradicted.add(r["id"])
-    return (output["integrity"] == "sensors-intact"
-            and all(r["verdict"] == "pass" and r["id"] not in contradicted for r in rows))
+        # A verdict row citing an id the done criteria do not carry is a corrupted reply or record. Name it as a
+        # refusal instead of raising a bare KeyError out of the projection, which aborts a merge with no reason.
+        need(not isinstance(defined, dict) or r["id"] in defined, "criterion verdict outside the done criteria")
+        criterion = defined[r["id"]] if isinstance(defined, dict) else None
+        rec = r["record"]
+        if (strict and isinstance(criterion, dict) and criterion.get("kind") == "executable"
+                and r["verdict"] == "pass"):
+            need(rec.get("status") == "executed" and rec.get("exit") == 0,
+                 "criterion passed without an executed check: " + str(r["id"]))
+    return (integrity == "sensors-intact"
+            and all(r["verdict"] == "pass" and not r["contradicted"] for r in rows))
+
+
+def _criteria_executor():
+    """The runner-side criterion executor and why it is missing (``""`` when it is present).
+
+    Imported inside the call rather than at module scope so a check module that itself imports this one still
+    loads. A module that cannot be imported, or a helper that was renamed, is reported as a cause: the ``not-run``
+    records then say why no run happened instead of degrading silently to "nothing was executed".
+    """
+    try:
+        from . import checks as _checks
+    except ImportError as exc:
+        return None, "checks module unavailable: " + type(exc).__name__
+    executor = getattr(_checks, "run_criteria", None)
+    return executor, "" if executor is not None else "checks.run_criteria is missing or renamed"
+
+
+CRITERION_TIMEOUT = 1800
+
+
+def run_criteria(tree, defined, *, executor=None, timeout=None):
+    """Execute each executable criterion in ``tree`` and return ``{id: {id, status, exit, reason?}}``.
+
+    A criterion's ``check`` is prose, never a command, so nothing here feeds it to a shell: the run goes through
+    the runner's own executor (``checks.run_criteria``) when one exists. Anything else - a non-``executable``
+    kind, no executor, or an executor that raises - is recorded ``not-run`` rather than left out, because an
+    absent record would be indistinguishable from a criterion that never needed a run, and the gate refuses a
+    ``pass`` on both. Records are keyed per criterion id, so a refusal can name the criterion it refused, and a
+    ``not-run`` record carries a ``reason`` (the executor's own, or the failure this adapter caught) so an operator
+    can tell an executor fault from a criterion nobody ran: the gate reads only ``status`` and ``exit``.
+    """
+    if executor is not None:
+        run, failure = executor, ""
+    else:
+        run, failure = _criteria_executor()
+    produced = None
+    if run is not None:
+        # The run goes through the runner's own executor, never a shell: a criterion's ``check`` is prose. An
+        # injected executor is this adapter's test seam and keeps the local ``(tree, defined)`` shape, while the
+        # real ``checks.run_criteria`` is called exactly as the check-build branch calls it - the criterion-dict
+        # list plus a bounded timeout - because that is the shape it indexes. Handing it the id->criterion mapping
+        # recorded every executable criterion not-run, and the strict gate then refused every genuine pass.
+        listed = list(defined.values()) if isinstance(defined, dict) else defined
+        bound = timeout if isinstance(timeout, int) and timeout > 0 else CRITERION_TIMEOUT
+        try:
+            if executor is not None:
+                produced = executor(tree, defined)
+            else:
+                produced = run(tree, listed, timeout=bound)
+        except Exception as exc:
+            # Fail closed, but name the cause: a deterministic executor fault must not read like a criterion that
+            # simply was not executed, or the correction round carries nothing an implementer can act on.
+            failure = "executor raised %s: %s" % (type(exc).__name__, str(exc)[:200])
+            produced = None
+    mapping = produced if isinstance(produced, dict) else {}
+    if isinstance(produced, list):
+        # The real executor answers with one row per criterion; key them by id so a refusal can address a row,
+        # which is the conversion the check-build branch performs on its own run.
+        mapping = {str(r["id"]): r for r in produced if isinstance(r, dict) and r.get("id") is not None}
+    produced = mapping
+    records = {}
+    # Only a mapping keyed by criterion id can say which criteria are executable; a set-shaped argument names
+    # the criteria but not their kind, so it yields no record instead of a TypeError on a set lookup.
+    if not isinstance(defined, dict):
+        return records
+    for cid in sorted(defined, key=str):
+        criterion = defined[cid]
+        if not isinstance(criterion, dict) or criterion.get("kind") != "executable":
+            continue
+        rec = produced.get(cid)
+        rec = rec if isinstance(rec, dict) else {}
+        status = rec.get("status") if rec.get("status") in ("executed", "not-run") else "not-run"
+        record = {"id": cid, "status": status, "exit": rec.get("exit") if status == "executed" else None}
+        if status != "executed":
+            # A not-run record names its cause: the executor's own reason when it gave one, else the failure this
+            # adapter caught. check_verification reads only status and exit, so the gate contract is unchanged.
+            record["reason"] = str(rec.get("reason") or failure or "the executor recorded no cause")[:300]
+        records[cid] = record
+    return records
+
+
+def execution_gaps(executions):
+    """The criteria the runner could not execute, each with its recorded cause, for a correction message.
+
+    A ``not-run`` record keeps the reason ``run_criteria`` caught (the executor's own, or the failure the adapter
+    saw), so the correction the implementer or operator reads names why no run happened instead of repeating the
+    gate's generic refusal with no underlying cause anywhere in the durable state.
+    """
+    if not isinstance(executions, dict):
+        return ""
+    parts = []
+    for cid in sorted(executions, key=str):
+        rec = executions[cid]
+        rec = rec if isinstance(rec, dict) else {}
+        if rec.get("status") != "executed":
+            parts.append("%s not-run: %s" % (cid, str(rec.get("reason") or "no cause recorded")[:200]))
+    return "; ".join(parts)[:600]
 
 
 def criterion_failures(output, records=None):
@@ -896,21 +1046,20 @@ class Delivery:
                 m.update(next_step="parked", park_reason="Pre-implementation base checks failed: " + baseline["directory"])
                 persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=["sofa:q-failed-work"])
                 return "parked"
-            cases = ET.parse(Path(baseline["directory"]) / "unit-inventory.xml").getroot().findall("TestCase")
-            context["unit_cases"] = [(c.findtext("Name"), (c.findtext("SourceInfo/File") or "").removeprefix(str(tree) + "/"))
-                                     for c in cases]
+            context["unit_cases"] = [(name, source.removeprefix(str(tree) + "/"))
+                                     for name, source in inventory_evidence(baseline).cases]
             for c in defined.values():
                 path = c["artifact"]
                 if path in blobs and builtin_sensor(path):
-                    context["sources"][path] = git(tree, "cat-file", "blob", blobs[path][1])
+                    context["sources"][path] = blob_text(tree, blobs[path][1])
             out = invoke(step)
             expansions = parse_scope_expansion(out)
             expanded_paths = {entry["path"] for entry in expansions}
             repairable = guard_repair_paths([g for g in (out.get("guards") or []) if isinstance(g, dict)])
             for entry in optional_edits(out) or []:
                 path = checked_path(entry["path"])
-                if (path in blobs and path not in scope and path not in expanded_paths
-                        and path not in repairable):
+                if (path in blobs and not path_in_scope(path, scope)
+                        and not path_in_scope(path, expanded_paths) and path not in repairable):
                     need(False, "editing existing test %s requires a scope_expansion entry naming the path "
                                 "and reason, or a guard declaration naming it" % path)
             if expansions:
