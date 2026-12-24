@@ -1,21 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-3ghszalzl6jifaxs",
-  "rev": 8,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "9a70bc6dd70dc252711f1b6c",
     "expires": 1798153369.809723
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-24T22:02:49Z",
+  "updated": "2026-12-24T22:04:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +67,12 @@
       "evidence": "Reporter finding is real but partially stale. In src/diwan/__init__.py at f80fa52, Ledger has no set_budget method, and tests/diwan/ contains only tests/diwan/test_ledger_max_input_units.py; cited tests/diwan/test_ledger_reported_cost.py and test_ledger_set_budget.py do not exist in the checkout. Validation is indeed scattered: units() at src/diwan/__init__.py:30 converts with Decimal(str(usd)) and checks finiteness/integrality/range but lets decimal.InvalidOperation escape for bool/None/'abc' (verified by running units(True), units('abc'), units(None) -> InvalidOperation, while nan/inf raise ValueError); Ledger.create, admit, begin_request, settle, pause, correction, retire_local_attempt each repeat type/range checks with differing error messages (ValueError) and settlement compares token maxima inline. No user-visible wrong behavior is pinned: intended contract is one validated numeric boundary with consistent errors and tests for malformed/oversized values, which preserves behavior for valid inputs. Missing checks: existing suites not run; no tests cover units() malformed inputs or settle/set_budget boundaries beyond test_ledger_max_input_units.py.",
       "step_runs": [
         "00bd898f8f634da69438ec119743992a",
-        "34ba85a7e82b489c89bd1d3ca4ba0fe5"
+        "34ba85a7e82b489c89bd1d3ca4ba0fe5",
+        "595b9fa690e54e2780cdda82a6ed5103"
       ],
-      "last_step_run": "321e932c368f409d917f39233eac1fb9",
+      "last_step_run": "54aaa5dc57274eeda4ea21d8d1abc380",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate duplicates finding. Candidate sofa-tzgqqcwpr3lpzvik asks keyword-only typed settle counts plus entry validation and shared normalized limits; partially overlaps but broader API-shape change (m: keyword-only/typed usage record), while this item targets ad hoc validation duplication across entry points. Candidate sofa-xryzhxfw4mtkmjmc targets error contract for settle reported_cost and pending-state preservation; different root problem (error type and state rollback) not duplicate. Candidate sofa-2zaumhj7hcahfd5v targets settle caller ownership and reported_cost ceiling checks; different security problem. Source at src/diwan/__init__.py: units() parses via Decimal(str()) and raises ValueError; settle checks receipt and int token types without shared helper; begin_request and correction validate inline; admit validates tokens/iterations inline. No set_budget in checkout; tests/diwan/ does not contain test_ledger_reported_cost.py or test_ledger_set_budget.py at base. None of closest candidates is same work.",
@@ -203,7 +202,52 @@
       },
       "duplicate_sources": {
         "sofa-tzgqqcwpr3lpzvik": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component ledger \u00b7 function level\nLocation: src/diwan/__init__.py:Ledger.admit / Ledger.begin_request / Ledger.settle\nObserved: External numeric inputs are not normalized at a single boundary, and same-typed positional token parameters are easy to transpose.\nExpected: Explicit validated input object or keyword-only named token counts and normalized positive finite limits before any transaction.\nEvidence: Long method evidence and misuse-prone API note: `settle(request, receipt, actual_route, input_tokens, output_tokens)` accepts adjacent same-typed counts; admit handles token/iteration validation in a long nested flow.\nSuggested change: Validate token/iteration arguments at method entry and make settle token counts keyword-only or typed.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add tests calling begin_request/settle with negative, bool, non-int, and oversized token values and asserting consistent Refused/ValueError behavior.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nToken and iteration arguments are accepted positionally and validated inside long methods with ad hoc comparisons; malformed, negative, or oversized values may cause unexpected exceptions or inconsistent reservations.\nFinding key: ledger-numeric-input-boundary"
-      }
+      },
+      "assessment": {
+        "basis": "Checked base f80fa52 src/diwan/__init__.py. Finding partly stale: Ledger has no set_budget (dir(Ledger) list); tests/diwan contains only __init__.py and test_ledger_max_input_units.py. Duplication real: units() at src/diwan/__init__.py:30 wraps Decimal(str(usd)); ran units(True), units('abc'), units(None) -> decimal.InvalidOperation; units(nan/inf/-1) -> ValueError. Inline checks repeated at lines 85, 234, 309, 386, 447, 460-461, 493-494, 511-516. Valid inputs behave identically, so no customer-facing change; refactoring path. Rejected alternative: severity major because ledger is central, but only malformed numeric inputs hit the inconsistency and no observed blocked change, so minor fits indirect_criteria 'recurring extra work confined to one component'. Rejected high risk: several methods in one file, one component, and existing tests cover admit/settle happy paths, so medium. No statistic threshold named item; quality-review finding, measurements recorded above.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit in src/diwan/__init__.py only; no schema or persisted data change, in-process callers only; existing ledger DB rows unaffected.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: validation split across seven Ledger methods and units(); a reader must read each entry point to know accepted inputs. How much change makes later work cheaper: One helper per numeric kind (USD, tokens, iterations) replaces repeated checks; saves small edits per later change. How much project development the component carries: 92 test files import diwan/Ledger and 15 src call sites use Ledger methods, so the ledger is a central component. Confusion cost: low but real; units(True) and units('abc') raise decimal.InvalidOperation (checked at base) while other methods raise ValueError, so callers must guess error class. Spread: moderate; the ad hoc type check pattern appears in admit, pause, retire_local_attempt, correction, begin_request, settle. Fix risk: moderate; 694-line module with only one diwan test file; no tests pin units() malformed inputs."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One validated numeric boundary for all public ledger inputs with tests for malformed/oversized values.\",\"location\":\"src/diwan/__init__.py:Ledger.settle / Ledger.set_budget / units\",\"observed\":\"Each entry point re-implements validation and error type choices.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"settle validates reported_cost and compares token maxima, set_budget rejects bad amounts, but validation logic is duplicated and relies on exceptions from decimal/units. Ensure every external numeric input is validated consistently and bounded.\",\"sensor\":\"tests/diwan/test_ledger_reported_cost.py; tests/diwan/test_ledger_set_budget.py; extend with exhausting boundary values.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "tests/diwan/test_ledger_reported_cost.py; tests/diwan/test_ledger_set_budget.py; extend with exhausting boundary values.",
+          "expected": "One validated numeric boundary for all public ledger inputs with tests for malformed/oversized values. (observed: Each entry point re-implements validation and error type choices.)",
+          "artifact": "tests/diwan/test_ledger_reported_cost.py;"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Untrusted USD/token inputs validated ad hoc in settle and budget methods",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component ledger \u00b7 function level\nLocation: src/diwan/__init__.py:Ledger.settle / Ledger.set_budget / units\nObserved: Each entry point re-implements validation and error type choices.\nExpected: One validated numeric boundary for all public ledger inputs with tests for malformed/oversized values.\nEvidence: tests show settle rejects negative/nan/bool reported_cost and set_budget rejects nonnumeric values, while `units` rejects non-finite/out-of-range decimals; validation is spread across methods.\nSuggested change: Extract validated normalization helpers for USD, tokens, and iteration counts and call them before any state change.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: tests/diwan/test_ledger_reported_cost.py; tests/diwan/test_ledger_set_budget.py; extend with exhausting boundary values.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nsettle validates reported_cost and compares token maxima, set_budget rejects bad amounts, but validation logic is duplicated and relies on exceptions from decimal/units. Ensure every external numeric input is validated consistently and bounded.\nFinding key: ledger-input-validation-duplication\n\nPinned intake evidence: {\"expected\":\"One validated numeric boundary for all public ledger inputs with tests for malformed/oversized values.\",\"location\":\"src/diwan/__init__.py:Ledger.settle / Ledger.set_budget / units\",\"observed\":\"Each entry point re-implements validation and error type choices.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"settle validates reported_cost and compares token maxima, set_budget rejects bad amounts, but validation logic is duplicated and relies on exceptions from decimal/units. Ensure every external numeric input is validated consistently and bounded.\",\"sensor\":\"tests/diwan/test_ledger_reported_cost.py; tests/diwan/test_ledger_set_budget.py; extend with exhausting boundary values.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-b1735ae961ae73709b76a3efb0199bcf"
+      ]
     }
   },
   "master_sha256": "e39cbc07515aa7fd9965e9e51a18c59ef96cbcbb7d7fa993180c2c0469b22070"

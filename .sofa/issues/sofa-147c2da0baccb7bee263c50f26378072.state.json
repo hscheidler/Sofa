@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-147c2da0baccb7bee263c50f26378072",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-147c2da0baccb7bee263c50f26378072",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-24T22:21:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "2fcafc3b288047f69afa42bb31503839",
+      "parent": "sofa-2zaumhj7hcahfd5v",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Class defect. Security gap in Ledger.settle. No enforcement that caller owns request. No reported_cost param at f80fa52 (src/diwan/__init__.py:510). Requests table receipt TEXT UNIQUE globally (src/diwan/__init__.py:99). Order placed on request id only; settle query `SELECT * FROM requests WHERE id=?` (L517). Single trusted local worker process per ledger; caller is gateway.py:648 and implement.py:1269. No untrusted cross-actor caller in normal use. Impact: wrong settlement alters pool spent/remaining (L529). Likelihood rare: requires a caller holding request id that is not the booker; only one internal settler path. Rejected major: no evidenced frequent pattern or cross-caller site. Rejected critical: no corruption/data loss; replay resolved by unique receipt. Suggested validation of reported_cost above reserve applies to later state not present at this revision; tracked as enhancement path only.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "once",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert settle/begin_request change. No on-disk migration if receipt UNIQUE stays. Restore prior code via git revert.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Local hardening of settlement; no observed customer workflow damaged."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add unit tests: settle a request owned by actor A from actor B and assert `Refused`; settle with `reported_cost` above `pin['reserve_usd']` and assert `Refused`/`ValueError`; `python -m unittest tests.diwan.test_ledger_reported_cost tests.diwan.test_ledger_max_output_units`.",
+          "expected": "Settlement should be restricted to the actor/connection that booked the request (carried on the request row), `reported_cost` should be range-checked against the route/period and the booked ceiling, and receipt conflicts should be reported without writing any partial state. (observed: Any caller that knows a pending request id can settle it with arbitrary token counts within the booked maxima and arbitrary non-negative `reported_cost`; receipt uniqueness is the only cross-run guard and it collides across runs instead of rejecting by owner.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-2zaumhj7hcahfd5v",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/diwan/__init__.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "2fcafc3b288047f69afa42bb31503839",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Add unit tests: settle a request owned by actor A from actor B and assert `Refused`; settle with `reported_cost` above `pin['reserve_usd']` and assert `Refused`/`ValueError`; `python -m unittest tests.diwan.test_ledger_reported_cost tests.diwan.test_ledger_max_output_units`. -> Settlement should be restricted to the actor/connection that booked the request (carried on the request row), `reported_cost` should be range-checked against the route/period and the booked ceiling, and receipt conflicts should be reported without writing any partial state. (observed: Any caller that knows a pending request id can settle it with arbitrary token counts within the booked maxima and arbitrary non-negative `reported_cost`; receipt uniqueness is the only cross-run guard and it collides across runs instead of rejecting by owner.)",
+  "master_sha256": "4b53319986ad3b3be9485f08ef3d066af1751b63bf1bbb3bebcfdb4f2400bdf4"
+}

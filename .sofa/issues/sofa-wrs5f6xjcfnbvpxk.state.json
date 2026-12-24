@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-wrs5f6xjcfnbvpxk",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-24T21:13:57Z",
+  "updated": "2026-12-24T22:18:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,7 +68,10 @@
       ],
       "last_step_run": "1fd03b95b6c943c79e5fe174fc409e36",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-vmr4usizv3skugzn": "Work class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.connection / Ledger.__del__\nObserved: Connection ownership is implicit and per-thread; dropping a Ledger does not deterministically release the SQLite handle, and read-then-admit sequences run without holding a transaction, so two processes or threads can pass the budget check on the same spent total.\nExpected: Connection lifetime should be explicit (context manager on Ledger or one-shot helper), with a single writer serialized via `BEGIN IMMEDIATE` around the read-check-write of `admit`/`settle`, and `close()` should release every thread's handle or be unnecessary.\nEvidence: `Ledger.local = threading.local()`; `close()` / `__del__` clear `self.local.db` only for the calling thread. Smell observation: 'the attribute is meaningful only between first connection and close on a given thread'. Tests explicitly `addCleanup(self.ledger.close)` with the comment 'the reused connection holds the file until it is closed'. `tests/diwan/test_ledger_max_output_units.py:setUp` and others create a Ledger per test and rely on cleanup.\nSuggested change: Make `Ledger` a context manager with explicit `close()` closing the connection for all threads or owning one connection per Ledger; wrap `admit` and `settle` in `BEGIN IMMEDIATE` so the budget read and the insert/update are atomic across processes.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a test that opens a Ledger, runs an `admit` while another `Ledger` on the same file has a pending read, and asserts exactly one succeeds at the hard cap; run `python -m unittest tests.diwan` under `sqlite3` WAL and check no leftover `-wal`/`-shm` after cleanup.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`Ledger.local = threading.local()` holds a per-thread SQLite connection that is only opened in `connection()` and cleared by `close()`/`__del__`. Every `Ledger` opened for one operation (as the tests and controller create and drop them) closes only the current thread's handle; a connection opened in another thread, or a `Ledger` whose `__del__` runs after a fork/thread exit, may keep the file open and the WAL lock held. Because the ledger is the authority on spend and admissions, a stale writer connection means a second process can still write while the first believes it owns the database, so the budget/admission checks are not serialized across processes. The classes' methods are also used without a transaction for reads, so a caller can read pool state, then admit, based on stale values; the uniqueness indexes mitigate concurrent runs but not concurrent spend checks.\nFinding key: ledger-threadlocal-connection-leak"
+      }
     }
   },
   "master_sha256": "30eeb06a85de5014b04271111f69ad3c63c735fc42f0795233c507dc80eff851"
