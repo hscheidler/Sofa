@@ -2517,6 +2517,10 @@ class Worker:
         elif step == "check-build":
             tree = self.tree_of(m)
             impl = m.setdefault("impl", {})
+            conflicts = self.integrate_main_before_checks(task, m, tree)
+            if conflicts:
+                if not self.resolve_check_build_conflict(task, m, tree, conflicts):
+                    return self.project(task, m, None, parked=True)
             report = self.run_checks(tree)
             impl["last_check"] = report
             if not report["passed"]:
@@ -2606,6 +2610,111 @@ class Worker:
             self.finalize(run, output)
         return projected
 
+    def integrate_main_before_checks(self, task, m, tree):
+        """Merge current origin/main into the task branch before model checks run.
+
+        Returns the list of code-conflict paths when the merge cannot complete cleanly, otherwise [].
+        A task branch cut before an unrelated shared fix must see that fix before check-build; the
+        implement model returns edits only and cannot run git, so the operator instruction to merge main
+        is carried out here. On conflict the merge is recorded and aborted for the merge-conflict resolver.
+        """
+        impl = m.setdefault("impl", {})
+        try:
+            self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+            latest = self.git(tree, "rev-parse", "origin/main")
+            before = self.git(tree, "rev-parse", "HEAD")
+            if latest == before:
+                return []
+            try:
+                self.git(tree, "merge-base", "--is-ancestor", latest, before)
+                return []
+            except Refused:
+                pass
+            try:
+                self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                         "merge", "--no-edit", "origin/main")
+            except Refused:
+                conflicts = [line.strip() for line in self.git(
+                    tree, "diff", "--name-only", "--diff-filter=U").splitlines() if line.strip()]
+                code_conflicts = [path for path in conflicts
+                                  if path != ".sofa" and not path.startswith(".sofa/")]
+                if not conflicts or code_conflicts:
+                    try:
+                        self.git(tree, "merge", "--abort")
+                    except Refused:
+                        pass
+                    base = self.git(tree, "merge-base", before, latest)
+                    prior = impl.get("merge_conflict") or {}
+                    round_number = int(prior.get("round") or 0) + 1
+                    impl["merge_conflict"] = {
+                        "base": base, "ours": before, "theirs": latest,
+                        "paths": code_conflicts, "round": round_number}
+                    self.log("implement.main_integrate_conflict", issue=task.get("id"),
+                             paths=code_conflicts)
+                    return code_conflicts
+                try:
+                    self.git(tree, "checkout", "--theirs", "--", *conflicts)
+                    self.git(tree, "add", "--", *conflicts)
+                    self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                             "commit", "--no-edit")
+                except Refused:
+                    try:
+                        self.git(tree, "merge", "--abort")
+                    except Refused:
+                        pass
+                    return []
+            merged = self.git(tree, "rev-parse", "HEAD")
+            if merged == before:
+                return []
+            self.git(tree, "merge-base", "--is-ancestor", latest, merged)
+            impl["head"] = merged
+            self.log("implement.main_integrated", issue=task.get("id"), base=latest, head=merged)
+            return []
+        except Refused:
+            return []
+
+    def resolve_check_build_conflict(self, task, m, tree, paths):
+        """Run the existing merge-conflict resolver turn for a check-build integration conflict."""
+        from .promote import CONFLICT_CONTRACT, Promoter
+        helper = Promoter(self.repo, self.state, self.store, self.ledger, self.op, self.p,
+                          self.files, self.versions, self.stamp, self.path, self.log)
+        impl = m.setdefault("impl", {})
+        conflict = impl.get("merge_conflict") or {}
+        base, ours, theirs = conflict.get("base"), conflict.get("ours"), conflict.get("theirs")
+        diffs = {p: {"base_ours": self.git(tree, "diff", base, ours, "--", p),
+                     "base_theirs": self.git(tree, "diff", base, theirs, "--", p),
+                     "ours_theirs": self.git(tree, "diff", ours, theirs, "--", p)} for p in paths}
+        history = [entry for entry in (impl.get("merge_conflict_history") or [])
+                   if isinstance(entry, dict)]
+        context = dict(task=task["id"], title=task.get("title") or "",
+                       description=task.get("description") or "",
+                       round=conflict.get("round"), base=base, ours=ours, theirs=theirs,
+                       conflicts=list(paths), diffs=diffs,
+                       contents=helper._conflict_contents(tree, ours, theirs, paths, diffs),
+                       previous_attempts=history, outcomes=["resolved", "rework", "unresolvable"],
+                       contract=CONFLICT_CONTRACT)
+        out, run = helper.model_turn(task, "merge-conflict", context, process="validate-and-merge")
+        helper.finalize(run, out)
+        attempt = helper._conflict_attempt(out, conflict, paths, ours, theirs)
+        impl["merge_conflict_history"] = [*history, attempt][-50:]
+        self.log("implement.merge_conflict_turn", issue=task.get("id"),
+                 outcome=out.get("outcome"), paths=list(paths))
+        if out.get("outcome") != "resolved":
+            reason = str(out.get("reason") or out.get("note") or "resolver did not resolve the conflict")
+            impl["last_correction"] = "merge conflict not resolved: " + reason[:900]
+            m["park_reason"] = "merge conflict needs resolution: " + reason[:700]
+            return False
+        edited = helper.apply_resolution(tree, paths, out.get("edits") or [])
+        if edited:
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "commit", "-m", "Resolve the conflict with main in " + ", ".join(edited))
+        helper.merge_main_after_resolution(tree, paths)
+        merged = self.git(tree, "rev-parse", "HEAD")
+        impl["head"] = merged
+        impl.pop("merge_conflict", None)
+        self.log("implement.merge_conflict_resolved", issue=task.get("id"), head=merged)
+        return True
+
     def rebase_baseline(self, task, tree, m):
         """Fast-forward a stale base to origin/main before calling a red baseline fatal."""
         impl = m.setdefault("impl", {})
@@ -2673,7 +2782,7 @@ class Worker:
                         if isinstance(pr, dict) and pr.get("task") == task_id:
                             existing = item
                             break
-                except Exception:
+                except (Refused, OSError, ValueError, KeyError, TypeError):
                     existing = None
             if existing is not None:
                 created_id = existing.get("id")
@@ -2688,13 +2797,22 @@ class Worker:
                     % (task_id, detail["title"], detail["resume"], detail["question"], detail["reason"])
                 )
                 try:
+                    revision = str(m.get("impl", {}).get("head") or "")
+                    if not revision:
+                        revision = self.git(self.repo, "rev-parse", "HEAD")
+                except (Refused, OSError, ValueError):
+                    revision = ""
+                source = {"path": "internal", "revision": revision,
+                          "entry_sha256": hashlib.sha256(description.encode("utf-8")).hexdigest()}
+                try:
                     saved = store.create(
                         title=title, description=description, issue_type="task",
                         priority=2, labels=["sofa:q-internal-issues"],
-                        metadata={"sofa": {"origin": {"kind": "process-review", "task": task_id},
+                        metadata={"sofa": {"schema_version": 1, "source": source,
+                                           "origin": {"kind": "process-review", "task": task_id},
                                            "process_review": detail}})
                     created_id = saved.get("id") if isinstance(saved, dict) else None
-                except Exception:
+                except (Refused, OSError, ValueError, KeyError, TypeError):
                     created_id = None
         m.setdefault("impl", {})["process_review"] = {**detail, "issue": created_id}
         m["park_reason"] = "process review requested: repeated referee question: " + detail["reason"][:700]

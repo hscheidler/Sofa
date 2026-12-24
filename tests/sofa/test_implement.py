@@ -1131,11 +1131,10 @@ class StepTests(unittest.TestCase):
         w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
         self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "referee")
         self.assertEqual(m["impl"]["referee_request"]["kind"], "unverifiable_criteria")
-        self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "human-gate")
-        self.assertNotIn("park_reason", m)
-        self.assertEqual(m["decision"]["state"], "waiting")
-        self.assertEqual(m["decision"]["resume"], "verify-done")
-        self.assertIn("unverifiable", m["decision"]["question"])
+        self.assertIsNone(w.apply_model_step(t, m, "verify-done", only_unverifiable, None))
+        self.assertIn("process_review", m["impl"])
+        self.assertNotIn("decision", m)
+        self.assertIn("process review requested", m["park_reason"])
 
     def test_correction_limit_comes_from_the_risk_vocabulary(self):
         w = worker()
@@ -1629,9 +1628,10 @@ class VerifyDoneGuardGateTests(unittest.TestCase):
         self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "referee")
         self.assertNotIn("park_reason", m)
         self.assertEqual(m["impl"]["corrections"], w.correction_limit(m))
-        # Repeating the same referee question opens the human gate.
-        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
-        self.assertEqual(m["decision"]["state"], "waiting")
+        # Repeating the same referee question escalates process review instead of a task gate.
+        self.assertIsNone(w.apply_model_step(t, m, "verify-done", out, None))
+        self.assertIn("process_review", m["impl"])
+        self.assertNotIn("decision", m)
 
 
 class BookTokensTests(unittest.TestCase):
