@@ -444,9 +444,11 @@ def check_sandbox():
 
     Failure contract: every way the probe can fail surfaces as a diwan Refused
     naming the failed step, so the controller defers and retires the attempt
-    instead of crashing. A spawn OSError (missing bwrap, prlimit or unshare), a
-    subprocess.TimeoutExpired when the probe exceeds its 5 s wall clock, and a
-    nonzero returncode from the probe command each raise Refused here.
+    instead of crashing. A spawn OSError from the leading sandbox binary (for
+    example a missing bwrap), a subprocess.TimeoutExpired when the probe exceeds
+    its 5 s wall clock, and a nonzero returncode from the probe command (missing
+    prlimit, sed/awk/git, /dev/null or unprivileged namespaces) each raise
+    Refused here.
     """
     probe = [*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
              "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
