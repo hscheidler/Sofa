@@ -1,4 +1,6 @@
+import ast
 import concurrent.futures
+import inspect
 import json
 import sqlite3
 import subprocess
@@ -9,7 +11,168 @@ from pathlib import Path
 from unittest.mock import patch
 
 from diwan import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import (FIELDS, internal_style, operator_answer_note, result, validate_step, worktree)
+from sofa.runner import (FIELDS, classification_referee_note, internal_style, operator_answer_note, result,
+                         validate_step, worktree)
+
+
+def git(repo, *args):
+    """Run one git command in ``repo`` and return its stripped stdout.
+
+    ``check=True`` is deliberate: a failing bootstrap step raises CalledProcessError
+    instead of returning empty text, so a half-built fixture cannot look committed.
+    """
+    return subprocess.run(["git", *args], cwd=repo, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def repo(root, files=None, allow_empty=False):
+    """Bootstrap a committed ``root/repo`` fixture and return it with its HEAD revision.
+
+    A dict value that is a ``Path`` is written as a symlink to that target, because the
+    worktree guard refuses a checked-out symlink and the fixture must be able to commit
+    one; any other string value is written as a regular file.
+    """
+    path = Path(root) / "repo"
+    path.mkdir()
+    git(path, "init")
+    git(path, "config", "user.email", "fixture@example.invalid")
+    git(path, "config", "user.name", "Fixture")
+    git(path, "config", "commit.gpgsign", "false")
+    for name, body in (files or {}).items():
+        target = path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(body, Path):
+            target.symlink_to(body)
+        else:
+            target.write_text(body)
+    if allow_empty:
+        git(path, "commit", "--allow-empty", "-m", "fixture")
+    else:
+        git(path, "add", "-A")
+        git(path, "commit", "-m", "fixture")
+    return path, git(path, "rev-parse", "HEAD")
+
+
+class ResearchCarryWriteGuard(unittest.TestCase):
+    """protect-tests guard for the research-carry lost-update sensor (criterion c1).
+
+    Contract under test: persisting the run-scoped research-carry digest must
+    not rewrite unrelated metadata. The fake store appends a concurrent step run
+    after ``issue()`` and before ``update()``; a stale whole-metadata write
+    replaces the array and drops it, while a revision compare-and-swap is
+    refused and retried from a fresh read. Red at base by design: the case
+    states the contract the concurrency fix must implement, never today's output.
+    """
+
+    DIGEST = "sha256:guard-concurrent"
+
+    def test_a_concurrent_metadata_key_survives_the_research_carry_write(self):
+        from sofa.runner import _remember_research
+
+        stored = {"sofa": {"schema_version": 1, "step_runs": ["existing-run"]}}
+
+        class ConcurrentStore:
+            """Store whose record gains a concurrent step run before the write.
+
+            Whole-metadata updates merge nested objects and replace arrays, the
+            real store semantics, so the caller's stale ``sofa.step_runs``
+            snapshot drops what another writer appended. A revision
+            compare-and-swap refuses that write and the fresh read keeps it.
+            """
+
+            def __init__(self):
+                self.reads = []
+                self.updates = []
+                self.concurrent = False
+                self.rev = 1
+
+            def issue(self, iid):
+                self.reads.append(iid)
+                return {"id": iid, "rev": self.rev,
+                        "metadata": json.loads(json.dumps(stored))}
+
+            def update(self, iid, **kwargs):
+                self.updates.append({"item": iid, **kwargs})
+                if not self.concurrent:
+                    # Another writer appends a step run after the caller's snapshot.
+                    stored["sofa"]["step_runs"].append("controller-run-1")
+                    self.concurrent = True
+                    self.rev += 1
+                expected = kwargs.get("expected_revision", kwargs.get("guard"))
+                if expected is not None and expected != self.rev:
+                    raise ValueError("stale write: the record moved since the read")
+                if isinstance(kwargs.get("metadata"), dict):
+                    # Real store semantics: nested objects merge, arrays replace.
+                    self._merge(kwargs["metadata"])
+                else:
+                    self._merge({key: value for key, value in kwargs.items()
+                                 if isinstance(value, dict)})
+                self.rev += 1
+                return {"id": iid, "rev": self.rev,
+                        "metadata": json.loads(json.dumps(stored))}
+
+            def update_sofa_field(self, iid, key, value):
+                self.updates.append({"item": iid, "field": key, "value": value})
+                stored.setdefault("sofa", {})[key] = value
+                self.rev += 1
+                return {"id": iid, "rev": self.rev,
+                        "metadata": json.loads(json.dumps(stored))}
+
+            def merge_metadata(self, iid, patch, expected_revision=None):
+                self.updates.append({"item": iid, "patch": patch})
+                if expected_revision is not None and expected_revision != self.rev:
+                    raise ValueError("stale write: the record moved since the read")
+                self._merge(patch if isinstance(patch, dict) else {})
+                self.rev += 1
+                return {"id": iid, "rev": self.rev,
+                        "metadata": json.loads(json.dumps(stored))}
+
+            def __getattr__(self, name):
+                # Any other store API the fix introduces is modeled as a merge,
+                # so the guard binds the concurrent-key contract, not one API.
+                def merge_call(*args, **kwargs):
+                    self.updates.append({"api": name})
+                    self._merge({key: value for key, value in kwargs.items()
+                                 if isinstance(value, dict)})
+                    self.rev += 1
+                    return {"id": args[0] if args else None, "rev": self.rev,
+                            "metadata": json.loads(json.dumps(stored))}
+                return merge_call
+
+            def _merge(self, patch):
+                # Real store semantics: nested objects merge, arrays replace.
+                for key, value in patch.items():
+                    if isinstance(value, dict) and isinstance(stored.get(key), dict):
+                        self._merge_into(stored[key], value)
+                    else:
+                        stored[key] = json.loads(json.dumps(value))
+
+            def _merge_into(self, target, patch):
+                for key, value in patch.items():
+                    if isinstance(value, dict) and isinstance(target.get(key), dict):
+                        self._merge_into(target[key], value)
+                    else:
+                        target[key] = json.loads(json.dumps(value))
+
+        store = ConcurrentStore()
+        with patch("sofa.research.research_carry", return_value=self.DIGEST):
+            _remember_research(store, "sofa-guard", "attempt-log")
+        self.assertEqual(stored["sofa"].get("step_runs"),
+                         ["existing-run", "controller-run-1"],
+                         "the research-carry write dropped a concurrent step run")
+        self.assertEqual(stored["sofa"].get("research_carry"), self.DIGEST,
+                         "the research-carry digest must still be persisted")
+        # grep half of c1: a whole-metadata store.update(..., metadata=...) write
+        # must carry the revision compare-and-swap, or be a field-scoped update.
+        calls = ast.parse(inspect.getsource(_remember_research))
+        whole = [node for node in ast.walk(calls) if isinstance(node, ast.Call)
+                 and isinstance(node.func, ast.Attribute) and node.func.attr == "update"
+                 and any(keyword.arg == "metadata" for keyword in node.keywords)]
+        guarded = [node for node in whole
+                   if any(keyword.arg in ("expected_revision", "guard")
+                          for keyword in node.keywords)]
+        self.assertTrue(not whole or len(guarded) == len(whole),
+                        "a whole-metadata update must carry a revision compare-and-swap")
 
 
 class OperatorAnswerNoteTests(unittest.TestCase):
@@ -25,6 +188,19 @@ class OperatorAnswerNoteTests(unittest.TestCase):
         self.assertEqual(operator_answer_note("classify", None), "")
         self.assertEqual(operator_answer_note("classify", ""), "")
         self.assertEqual(operator_answer_note("implement", "some answer"), "")
+
+    def test_a_deferred_classification_question_gets_a_referee_brief(self):
+        note = classification_referee_note(
+            {"classification_referee_question": "TypedDict or dataclasses?"})
+        self.assertIn("TypedDict or dataclasses?", note)
+        self.assertIn("independent referee", note)
+        self.assertIn("No operator answer exists", note)
+        dedupe = classification_referee_note(
+            {"classification_referee_question": "Same work or not?", "classification_referee_resume": "dedupe"})
+        self.assertIn("dedupe pass deferred", dedupe)
+        self.assertIn("unique or duplicates", dedupe)
+        self.assertEqual(classification_referee_note({}), "")
+        self.assertEqual(classification_referee_note({"classification_referee_question": None}), "")
 
 
 class InternalStyleTests(unittest.TestCase):
@@ -42,39 +218,24 @@ class WorktreeTests(unittest.TestCase):
     def test_empty_source_and_profile_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("fixture\n")
-            (repo / "TODO.md").write_text("- fixture\n")
-            git("add", "README.md", "TODO.md")
-            git("commit", "-m", "fixture")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {"README.md": "fixture\n", "TODO.md": "- fixture\n"})
             self.assertRegex(revision, r"^[0-9a-f]{40}$")
             name = "a" * 32
 
             # C2: source_file is None here, so the empty category worktree holds no source file.
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, name))
+            tree = Path(worktree(state, checkout, revision, name))
             self.assertEqual(tree, state / name)
             self.assertEqual({p.name for p in tree.iterdir()}, {".git"})
 
-            again = Path(worktree(state, repo, revision, name))
+            again = Path(worktree(state, checkout, revision, name))
             self.assertEqual(again, tree)
             self.assertEqual({p.name for p in again.iterdir()}, {".git"})
 
             other = root / "other-state"
             other.mkdir()
-            sparse = Path(worktree(other, repo, revision, "b" * 32, source_file="TODO.md"))
+            sparse = Path(worktree(other, checkout, revision, "b" * 32, source_file="TODO.md"))
             self.assertEqual(sparse, other / ("b" * 32))
             self.assertEqual({p.name for p in sparse.iterdir()}, {".git", "TODO.md"})
 
@@ -88,26 +249,60 @@ class WorktreeTests(unittest.TestCase):
         # test errors loudly instead of passing silently.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("fixture\n")
-            (repo / "TODO.md").symlink_to("README.md")
-            git("add", "README.md", "TODO.md")
-            git("commit", "-m", "fixture")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {"README.md": "fixture\n", "TODO.md": Path("README.md")})
             state = root / "state"
             state.mkdir()
             with self.assertRaisesRegex(Refused, "unsafe or changed category-only worktree"):
-                worktree(state, repo, revision, "c" * 32, source_file="TODO.md")
+                worktree(state, checkout, revision, "c" * 32, source_file="TODO.md")
+
+    def test_a_poisoned_worktree_heals_instead_of_blocking_every_retry(self):
+        # c1 sensor for the poisoned-worktree finding (runner-worktree-poisoned-tree).
+        # Contract under protection: a worktree that fails verification must not be
+        # left in place -- worktree() either repairs it in place and returns a tree
+        # matching the pin, or removes it so the next attempt recreates it from the
+        # pinned revision. Wrong change guarded (the base behaviour): a failed
+        # verification leaves the tree on disk, so the next call sees tree.exists()
+        # true, skips recreation, re-runs the same verification against the same bad
+        # tree and raises Refused again -- every retry is blocked until manual
+        # cleanup. Red at base; green once a failed verification removes or repairs
+        # the tree.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
+            checkout, revision = repo(root, {"README.md": "fixture\n"})
+            state = root / "state"
+            state.mkdir()
+            name = "1" * 32
+            tree = Path(worktree(state, checkout, revision, name))
+            self.assertEqual(tree, state / name)
+
+            # Poison 1: an extra file makes the status and contents checks fail.
+            (tree / "extra.txt").write_text("poison\n")
+            healed = self._heals_or_cleans(state, checkout, revision, name)
+            self.assertEqual({p.name for p in healed.iterdir()}, {".git"})
+
+            # Poison 2: the pinned revision moves on, so the tree's HEAD is wrong.
+            # The old revision is already an ancestor inside source.git, so healing
+            # needs no new fetch for poison 1 and the recreate path exercises the
+            # fetch of revision2 for poison 2.
+            (checkout / "README.md").write_text("second\n")
+            git(checkout, "commit", "-am", "second")
+            revision2 = git(checkout, "rev-parse", "HEAD")
+            healed = self._heals_or_cleans(state, checkout, revision2, name)
+            self.assertEqual(
+                subprocess.run(["git", "-C", str(healed), "rev-parse", "HEAD"],
+                               capture_output=True, text=True, check=True).stdout.strip(),
+                revision2)
+
+    def _heals_or_cleans(self, state, repo, revision, name):
+        """The documented self-healing contract for a call onto a poisoned tree."""
+        try:
+            return Path(worktree(state, repo, revision, name))
+        except Refused:
+            self.assertFalse(
+                (Path(state) / name).exists(),
+                "a failed verification left the poisoned worktree on disk; the next "
+                "attempt skips creation and raises the same Refused again")
+            return Path(worktree(state, repo, revision, name))
 
 
 class SnapshotBranchTests(unittest.TestCase):
@@ -115,37 +310,23 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.research import referenced_branches, snapshot
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
-            git("add", "README.md")
-            git("commit", "-m", "main")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {"README.md": "main\n"})
             branch = "sofa/task-sofa-" + "a" * 32
-            git("checkout", "-q", "-b", branch)
-            (repo / "README.md").write_text("branch change\n")
-            git("commit", "-am", "branch change")
-            branch_sha = git("rev-parse", "HEAD")
-            git("update-ref", "refs/remotes/origin/" + branch, branch_sha)
-            git("checkout", "-q", revision)
+            git(checkout, "checkout", "-q", "-b", branch)
+            (checkout / "README.md").write_text("branch change\n")
+            git(checkout, "commit", "-am", "branch change")
+            branch_sha = git(checkout, "rev-parse", "HEAD")
+            git(checkout, "update-ref", "refs/remotes/origin/" + branch, branch_sha)
+            git(checkout, "checkout", "-q", revision)
 
             text = f"Orphaned branch `{branch}` (commits ahead of main, no tracker record)."
-            self.assertEqual(referenced_branches(repo, text), [branch])
-            self.assertEqual(referenced_branches(repo, "sofa/task-sofa-" + "b" * 32), [])  # no such ref
+            self.assertEqual(referenced_branches(checkout, text), [branch])
+            self.assertEqual(referenced_branches(checkout, "sofa/task-sofa-" + "b" * 32), [])  # no such ref
 
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, "d" * 32))
-            with snapshot(tree, revision, [branch], repo) as source:
+            tree = Path(worktree(state, checkout, revision, "d" * 32))
+            with snapshot(tree, revision, [branch], checkout) as source:
                 history = Path(source).parent / "git"
                 head = subprocess.run(["git", "--git-dir", str(history), "rev-parse",
                                        "refs/remotes/origin/" + branch],
@@ -166,37 +347,23 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.runner import referenced_branch_text
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
-            git("add", "README.md")
-            git("commit", "-m", "main")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {"README.md": "main\n"})
             branch = "sofa/task-sofa-" + "c" * 32
-            git("checkout", "-q", "-b", branch)
-            (repo / "README.md").write_text("impl change\n")
-            git("commit", "-am", "impl change")
-            git("update-ref", "refs/remotes/origin/" + branch, git("rev-parse", "HEAD"))
-            git("checkout", "-q", revision)
+            git(checkout, "checkout", "-q", "-b", branch)
+            (checkout / "README.md").write_text("impl change\n")
+            git(checkout, "commit", "-am", "impl change")
+            git(checkout, "update-ref", "refs/remotes/origin/" + branch, git(checkout, "rev-parse", "HEAD"))
+            git(checkout, "checkout", "-q", revision)
 
             item = {"title": "Reconcile the carried task branch",
                     "description": "Diff the branch against the revision.",
                     "metadata": {"impl": {"branch": branch}}}
             text = referenced_branch_text(item["title"], item["description"], item["metadata"])
-            self.assertEqual(referenced_branches(repo, text), [branch])
+            self.assertEqual(referenced_branches(checkout, text), [branch])
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, "f" * 32))
-            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+            tree = Path(worktree(state, checkout, revision, "f" * 32))
+            with snapshot(tree, revision, referenced_branches(checkout, text), checkout) as source:
                 history = Path(source).parent / "git"
                 diff = subprocess.run(["git", "--git-dir", str(history), "--work-tree", str(source),
                                        "diff", "refs/remotes/origin/" + branch],
@@ -212,32 +379,18 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.runner import referenced_branch_text
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
-            git("add", "README.md")
-            git("commit", "-m", "main")
-            revision = git("rev-parse", "HEAD")
-            git("update-ref", "refs/remotes/origin/sofa/task-sofa-" + "e" * 32, revision)
+            checkout, revision = repo(root, {"README.md": "main\n"})
+            git(checkout, "update-ref", "refs/remotes/origin/sofa/task-sofa-" + "e" * 32, revision)
             carried = "sofa/task-sofa-" + "d" * 32   # no origin ref for this one
             item = {"title": "Reconcile a branch outside this sandbox",
                     "description": "The ref is absent in this checkout.",
                     "metadata": {"impl": {"branch": carried}, "related": "sofa/task-sofa-" + "e" * 32}}
             text = referenced_branch_text(item["title"], item["description"], item["metadata"])
-            self.assertEqual(referenced_branches(repo, text), [])
+            self.assertEqual(referenced_branches(checkout, text), [])
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, "0" * 32))
-            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+            tree = Path(worktree(state, checkout, revision, "0" * 32))
+            with snapshot(tree, revision, referenced_branches(checkout, text), checkout) as source:
                 history = Path(source).parent / "git"
                 head = subprocess.run(["git", "--git-dir", str(history), "rev-parse", "--verify", "--quiet",
                                        "refs/remotes/origin/" + carried], capture_output=True, text=True)
@@ -250,24 +403,11 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.research import referenced_branches
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
-            git("add", "README.md")
-            git("commit", "-m", "main")
+            checkout, _revision = repo(root, {"README.md": "main\n"})
             branch = "sofa/task-sofa-" + "9" * 32
-            git("branch", branch)   # local ref only; no refs/remotes/origin ref
+            git(checkout, "branch", branch)   # local ref only; no refs/remotes/origin ref
             text = f"Orphaned branch `{branch}` recorded with a local ref only."
-            self.assertEqual(referenced_branches(repo, text), [])
+            self.assertEqual(referenced_branches(checkout, text), [])
 
     def test_the_work_item_tracker_is_not_exposed_in_the_snapshot(self):
         # The tracker lives in the repository, so a whole-revision checkout would expose every other work item
@@ -276,29 +416,15 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.research import snapshot
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / ".sofa" / "issues").mkdir(parents=True)
-            (repo / ".sofa" / "history").mkdir()
-            (repo / ".sofa" / "issues" / "sofa-other.md").write_text("another work item\n")
-            (repo / ".sofa" / "history" / "sofa-other.jsonl").write_text("{}\n")
-            (repo / ".sofa" / "sofa-native.json").write_text('{"profile": "sofa"}\n')
-            (repo / "README.md").write_text("main\n")
-            git("add", ".")
-            git("commit", "-m", "base")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {
+                ".sofa/issues/sofa-other.md": "another work item\n",
+                ".sofa/history/sofa-other.jsonl": "{}\n",
+                ".sofa/sofa-native.json": '{"profile": "sofa"}\n',
+                "README.md": "main\n",
+            })
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, "e" * 32))
+            tree = Path(worktree(state, checkout, revision, "e" * 32))
             with snapshot(tree, revision) as source:
                 exposed = Path(source)
                 self.assertFalse((exposed / ".sofa" / "issues").exists())
@@ -343,6 +469,78 @@ class DispatchCarriedRefGuard(unittest.TestCase):
         self.assertEqual(
             referenced_branch_text("Title", "Body.", {"impl": {"branch": "sofa/task-sofa-" + "a" * 32}}),
             "Title\nBody.\nsofa/task-sofa-" + "a" * 32)
+
+
+class DispatchRefWiringTests(unittest.TestCase):
+    """Call-site sensor for the carried impl.branch (c1-c3 of the carried-ref task).
+
+    test_dispatch_passes_metadata_branch parses runner.dispatch rather than only the helper:
+    the second argument of its referenced_branches call must be a Call to a runner
+    module-level function, and that function, fed the item shape dispatch hands it, must
+    return text holding the branch beside the title and description. An inline
+    ``data["title"] + "\n" + data["description"]`` at the call site is not a Call, so the
+    case fails naming the dispatch line and no carried branch reaches the snapshot.
+    test_the_carrier_keeps_the_impl_branch pins the carrier body itself: the metadata
+    branch survives into the appended text while title and description stay there.
+    """
+
+    BRANCH = "sofa/task-sofa-" + "a" * 32
+
+    def _item(self):
+        # Item shape dispatch receives: title, description and the tracker metadata. The branch
+        # is carried under metadata.sofa.impl.branch; the flat impl map stays too so a helper
+        # reading either documented location finds the same branch, never whole metadata.
+        return {"id": "sofa-refwiring", "title": "Reconcile the carried task branch",
+                "description": "Diff the branch against the base revision.",
+                "metadata": {"sofa": {"schema_version": 1, "impl": {"branch": self.BRANCH}},
+                             "impl": {"branch": self.BRANCH}}}
+
+    def _carrier(self):
+        from sofa import runner
+
+        source = inspect.getsource(runner.dispatch)
+        lines = source.splitlines()
+        call = second = None
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Call):
+                func = node.func
+                name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+                if name == "referenced_branches" and len(node.args) >= 2:
+                    call, second = node, node.args[1]
+                    break
+        self.assertIsNotNone(call, "runner.dispatch no longer calls referenced_branches with two "
+                                   "arguments: the snapshot fetches no carried branch")
+        index = call.lineno - 1
+        excerpt = lines[index].strip() if 0 <= index < len(lines) else ""
+        where = f"runner.py dispatch line {call.lineno}: {excerpt}"
+        self.assertIsInstance(second, ast.Call,
+                              f"{where} passes {ast.dump(second)} as the ref text: an inline "
+                              "title+description concat drops metadata.sofa.impl.branch")
+        self.assertIsInstance(second.func, ast.Name,
+                              f"{where} passes {ast.dump(second)}: the ref text must come from "
+                              "a named runner helper, not an attribute or a lambda")
+        helper = getattr(runner, second.func.id, None)
+        self.assertTrue(inspect.isfunction(helper) and helper.__module__ == runner.__name__,
+                        f"{where} names sofa.runner.{second.func.id}, which is not a module-level "
+                        "function of sofa.runner")
+        return helper
+
+    def test_dispatch_passes_metadata_branch(self):
+        carrier = self._carrier()
+        item = self._item()
+        text = carrier(item["title"], item["description"], item["metadata"])
+        self.assertIn(self.BRANCH, text)
+        self.assertIn(item["title"], text)
+        self.assertIn(item["description"], text)
+
+    def test_the_carrier_keeps_the_impl_branch(self):
+        carrier = self._carrier()
+        item = self._item()
+        text = carrier(item["title"], item["description"], item["metadata"])
+        self.assertIn(self.BRANCH, text)
+        self.assertGreater(text.index(self.BRANCH), text.index(item["description"]))
+        self.assertIn(item["title"], text)
+        self.assertIn(item["description"], text)
 
 
 class ReadMemoryTests(unittest.TestCase):
@@ -415,6 +613,15 @@ PRIMARY, OTHER, FREE = model("sample"), model("other"), model("local", True)
 def pin(step="implement", *, ceiling=.2, item="task", routes=None, iterations=3):
     return {"item": item, "family": "parent", "step": step, "routes": routes or [PRIMARY, OTHER],
             "reserve_usd": ceiling, "tokens": 1000, "iterations": iterations}
+
+
+# The shared-pool ceilings the accounting cases reserve against, named once so a fixture cannot
+# drift from the pool Ledger.create(.11, .22) opens in setUp.
+CEILING_11 = .11
+CEILING_101 = .101
+CEILING_01 = .01
+CEILING_22 = .22
+CEILING_10 = .10
 
 
 def answer():
@@ -578,30 +785,78 @@ class AccountingTests(unittest.TestCase):
         self.assertTrue(any("was rejected" in text and "retrospective.cheaper" in text for text in calls[1]))
         self.ledger.cancel(run, "end fixture")
 
-    def test_shared_pool_selection_warning_pause_and_reset(self):
-        self.spend("diagnostic-coverage", 60, 30)  # .12, leaves .10
-        self.assertEqual(self.ledger.get(self.ledger.admit([
-            pin(ceiling=.11), pin("implement", ceiling=.10, item="fits")]))["item"], "fits")
+    def test_soft_limit_admit_sets_the_soft_limit_event(self):
+        # Both reserves are offered together: the .11 one is refused, the .10 one fits under the hard
+        # ceiling and, because the pool is already past its soft ceiling, records a soft-limit event.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled, leaves .10 of the hard ceiling
+        run = self.ledger.admit([pin(ceiling=CEILING_11),
+                                 pin("implement", ceiling=CEILING_10, item="fits")])
+        self.assertEqual(self.ledger.get(run)["item"], "fits",
+                         msg="the .10 reserve must be the one admitted beside the refused .11 reserve")
         with self.ledger.transaction() as db:
-            run = db.execute("SELECT id FROM runs WHERE item='fits'").fetchone()[0]
-            self.assertTrue(db.execute("SELECT 1 FROM events WHERE kind='soft-limit'").fetchone())
-        self.ledger.cancel(run, "fixture stops before claim")
-        with self.assertRaisesRegex(Refused, "budget-exhausted"):
-            self.ledger.admit([pin("implement", ceiling=.101)])
-        restarted = Ledger(self.path)
-        with self.assertRaisesRegex(Refused, "budget-exhausted"):
-            restarted.admit([pin(ceiling=.01)])
-        restarted.pause("budget-exhausted", int(time.time()) + 3600)
-        with self.assertRaisesRegex(Refused, "waiting"):
-            restarted.resume()
-        restarted.resume(operator="test operator")
-        with self.assertRaisesRegex(Refused, "budget-exhausted"):
-            restarted.admit([pin(ceiling=.11)])  # manual resume did not wipe spend.
+            fit = db.execute("SELECT id FROM runs WHERE item='fits'").fetchone()[0]
+            self.assertTrue(db.execute("SELECT 1 FROM events WHERE kind='soft-limit'").fetchone(),
+                            msg="an admit past the soft ceiling must record a soft-limit event")
+        self.ledger.cancel(fit, "fixture stops before claim")
+
+    def test_cancel_then_a_larger_reserve_refuses_budget_exhausted(self):
+        # A cancelled claim does not free the spend it already settled: the next reserve over the hard
+        # ceiling is refused, not admitted against a released reservation.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled
+        self.ledger.admit([pin(ceiling=CEILING_11), pin("implement", ceiling=CEILING_10, item="fits")])
+        with self.ledger.transaction() as db:
+            fit = db.execute("SELECT id FROM runs WHERE item='fits'").fetchone()[0]
+        self.ledger.cancel(fit, "fixture stops before claim")
+        with self.assertRaises(Refused, msg="a reserve over the hard ceiling must be refused") as refused:
+            self.ledger.admit([pin("implement", ceiling=CEILING_101)])
+        self.assertIn("budget-exhausted", str(refused.exception),
+                      msg="the refusal must name budget-exhausted")
+
+    def test_a_reopened_ledger_keeps_the_refusal(self):
+        # The spend and the soft-limit crossing survive a fresh Ledger over the same file, so the
+        # reopened pool still refuses the next reserve.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled
+        self.ledger.admit([pin(ceiling=CEILING_11), pin("implement", ceiling=CEILING_10, item="fits")])
+        with self.ledger.transaction() as db:
+            fit = db.execute("SELECT id FROM runs WHERE item='fits'").fetchone()[0]
+        self.ledger.cancel(fit, "fixture stops before claim")
+        with self.assertRaises(Refused, msg="the exhausted pool must refuse the next reserve"):
+            self.ledger.admit([pin("implement", ceiling=CEILING_101)])
+        reopened = Ledger(self.path)
+        self.addCleanup(reopened.close)
+        with self.assertRaises(Refused, msg="a reopened ledger must keep the refusal") as refused:
+            reopened.admit([pin(ceiling=CEILING_01)])
+        self.assertIn("budget-exhausted", str(refused.exception),
+                      msg="the reopened refusal must name budget-exhausted")
+
+    def test_a_paused_pool_refuses_resume_with_waiting(self):
+        # A pause with a reset still ahead holds: a bare resume cannot lift it.
+        self.ledger.pause("budget-exhausted", int(time.time()) + 3600)
+        with self.assertRaises(Refused, msg="a bare resume must not lift a live pause") as refused:
+            self.ledger.resume()
+        self.assertIn("waiting", str(refused.exception), msg="the refusal must name the waiting pause")
+
+    def test_manual_resume_keeps_the_settled_spend(self):
+        # An operator resume lifts the pause without crediting the spend back: the same reserve is
+        # still refused.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled
+        self.ledger.pause("budget-exhausted", int(time.time()) + 3600)
+        self.ledger.resume(operator="test operator")
+        with self.assertRaises(Refused, msg="a manual resume must not wipe the settled spend") as refused:
+            self.ledger.admit([pin(ceiling=CEILING_11)])
+        self.assertIn("budget-exhausted", str(refused.exception),
+                      msg="the refusal after a manual resume must name budget-exhausted")
+
+    def test_an_expired_pause_resumes_and_admits_again(self):
+        # The pool carries .12 counted spend; only an expired pause whose resume credits that spend
+        # can admit the full CEILING_22 reserve afterward.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled
         when = int(time.time()) + 1
-        restarted.pause("budget-exhausted", when)
+        self.ledger.pause("budget-exhausted", when)
         with patch("diwan.time.time", return_value=when):
-            restarted.resume()
-        self.assertTrue(restarted.admit([pin(ceiling=.22)]))
+            self.ledger.resume()
+        self.assertTrue(self.ledger.admit([pin(ceiling=CEILING_22)]),
+                        msg="an expired pause resume must clear counted spend and admit the full ceiling")
 
     def test_strata_contention_and_independent_counters(self):
         row = pin("implement", ceiling=0, routes=[FREE], iterations=1)
@@ -669,6 +924,23 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual((json.loads(q["actual"]), q["cost"]), (identity(PRIMARY), units(.020)))
         with self.assertRaisesRegex(Refused, "conflicting completion"):
             self.ledger.complete(run, answer())
+
+    def test_latest_define_done_supersedes_the_old_independence_reference(self):
+        # Recovering a task onto the verifier route reruns define-done with a different model; the older
+        # implementer-model define-done must not block the later independent implement attempt.
+        for route in (PRIMARY, OTHER):
+            run = self.ledger.admit([pin("define-done", routes=[route], ceiling=.1)])
+            request = self.ledger.begin_request(run, route, 10, 10)
+            self.ledger.settle(request, request, route, 10, 10)
+            self.ledger.complete(run, answer())
+            self.ledger.published(run)
+        run = self.ledger.admit([pin("implement", routes=[PRIMARY], ceiling=.1)])
+        self.ledger.not_sent(self.ledger.begin_request(run, PRIMARY, 10, 10))
+        self.ledger.cancel(run, "end fixture")
+        run = self.ledger.admit([pin("implement", routes=[OTHER], ceiling=.1)])
+        with self.assertRaisesRegex(Refused, "independence"):
+            self.ledger.begin_request(run, OTHER, 10, 10)
+        self.ledger.cancel(run, "end fixture")
 
     def test_replay_and_uncertain_or_missing_meter(self):
         run, req = self.spend("rework", 10, 5, ceiling=.1)
@@ -1581,9 +1853,9 @@ class AccountingTests(unittest.TestCase):
         from sofa.project_config import project_models
         # Extra classifiers must be a zero-price `:free` OpenRouter route, and daily_requests may only name
         # those. The catalog ships no `:free` route now, so classifiers and daily_requests must be empty here.
-        models = dict(planner="local", providers={"openrouter": ["z-ai/glm-5.3-flash"]})
+        models = dict(planner="local", providers={"openrouter": ["subquadratic/subq-savant-1.5"]})
         self.assertEqual(project_models(Path("."), models), models)
-        for bad in ({"z-ai/glm-5.3-flash": 50}, {"other:free": 50}, ["x"]):
+        for bad in ({"subquadratic/subq-savant-1.5": 50}, {"other:free": 50}, ["x"]):
             with self.assertRaisesRegex(ValueError, "daily_requests"):
                 project_models(Path("."), {**models, "daily_requests": bad})
 
@@ -2123,6 +2395,32 @@ class AccountingTests(unittest.TestCase):
                     shell.assert_not_called()
                     self.assertEqual([r["state"] for r in self.ledger.usage(run)], ["settled"])
             self.ledger.cancel(run, "end fixture")
+
+    def test_research_accepts_a_valid_final_answer_while_tools_are_still_offered(self):
+        from unittest.mock import Mock
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        calls = [{"id": "call-1", "type": "function", "function": {"name": "inspect_source",
+                  "arguments": json.dumps(dict(command="ls", then_answer=False))}}]
+        replies = [("tool_calls", {"tool_calls": calls}), ("stop", {"content": json.dumps(answer())})]
+        sent = []
+        def infer(request, route, messages, cap, **kwargs):
+            sent.append(kwargs)
+            reason, msg = replies.pop(0)
+            return request, route, 50, 40, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+        gateway = Mock()
+        gateway.infer.side_effect = infer
+        run = self.ledger.admit([{**pin("separate-defects", routes=[route], iterations=4), "tokens": 24000}])
+        with patch("sofa.research.inspect", return_value=({"exit_code": 0, "output": "evidence"}, False)) as shell:
+            _, _, _, reply = _completion(self.ledger, run, route, gateway,
+                                         [{"role": "user", "content": "Classify."}], None, Path("fixture"),
+                                         None, {}, time.monotonic() + 30)
+            self.assertEqual(json.loads(reply["content"]), answer())
+            self.assertIn("tools", sent[0])
+            self.assertIn("tools", sent[1])
+            shell.assert_called_once()
+            self.assertEqual([r["state"] for r in self.ledger.usage(run)], ["settled", "settled"])
+        self.ledger.cancel(run, "end fixture")
 
     def test_a_refused_tool_call_is_handed_back_instead_of_failing_the_step(self):
         # A malformed read_memory call (here: neither key nor link) is a correctable turn, not a reason to abort
@@ -2993,27 +3291,7 @@ class ProjectBriefTests(unittest.TestCase):
     keeping lines within cap bytes with the '... (truncated)' marker."""
 
     def _repo(self, root, files, allow_empty=False):
-        repo = root / "repo"
-        repo.mkdir()
-
-        def git(*args):
-            return subprocess.run(["git", *args], cwd=repo, check=True,
-                                  capture_output=True, text=True).stdout.strip()
-
-        git("init")
-        git("config", "user.email", "fixture@example.invalid")
-        git("config", "user.name", "Fixture")
-        git("config", "commit.gpgsign", "false")
-        for name, body in files.items():
-            path = repo / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(body)
-        if allow_empty:
-            git("commit", "--allow-empty", "-m", "fixture")
-        else:
-            git("add", "-A")
-            git("commit", "-m", "fixture")
-        return repo, git("rev-parse", "HEAD")
+        return repo(root, files, allow_empty=allow_empty)
 
     def test_brief_lists_sorted_package_roots_before_the_skill_directories(self):
         # A src/<name> without __init__.py is not a package root: it must not appear, or the

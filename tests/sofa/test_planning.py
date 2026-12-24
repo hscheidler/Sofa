@@ -35,15 +35,36 @@ class PlanningRules(unittest.TestCase):
             assessment(self.policy, "enhancement", {**self.base, "severity": "severe"})
 
     def test_an_unrated_severity_normalises_so_assessed_work_is_plannable(self):
-        # "unknown" severity is never plannable, so an "assessed" assessment carrying it was forwarded to
-        # define-done only to be refused there ("unassessed work cannot define done") and wedge the item. A
-        # non-defect takes the not-applicable sentinel (severity rates a defect).
+        # A non-defect takes the not-applicable sentinel (severity rates a defect). A defect keeps the
+        # classification's own disposition: the model reasons the severity instead of opening a human gate.
         a = assessment(self.policy, "enhancement", {**self.base, "severity": "unknown"})
         self.assertEqual(a["severity"], "not-applicable")
         self.assertTrue(plannable(a))
-        # A defect cannot take the sentinel, so an unrated severity is not a completed assessment: clarify.
         d = assessment(self.policy, "defect", {**self.base, "severity": "unknown"})
-        self.assertEqual(d["disposition"], "clarification-needed")
+        self.assertEqual((d["disposition"], d["severity"]), ("assessed", "unknown"))
+
+    def test_scope_changes_cost_does_not_force_human_clarification(self):
+        a = assessment(self.policy, "enhancement",
+                       {**self.base, "scope_changes_cost": True, "cost_band": "m",
+                        "change_risk": "medium", "question": "Dataclass or TypedDict?"})
+        self.assertEqual((a["disposition"], a["cost_band"], a["change_risk"]),
+                         ("assessed", "m", "medium"))
+        self.assertTrue(plannable(a))
+
+    def test_classification_must_reason_instead_of_asking_the_operator(self):
+        pin = {"step": "classify", "policy": self.policy}
+        item = {"metadata": {"sofa": {"work_class": "enhancement"}}}
+        asked = {**self.base, "disposition": "clarification-needed", "question": "Which variant?"}
+        with self.assertRaisesRegex(Refused, "resolve facts and internal tradeoffs itself"):
+            checked_output(pin, item, {"assessment": asked}, {})
+        evidence = {**self.base, "disposition": "evidence-needed", "question": "Read the test"}
+        with self.assertRaisesRegex(Refused, "resolve facts and internal tradeoffs itself"):
+            checked_output(pin, item, {"assessment": evidence}, {})
+        incomplete = {**self.base, "priority": "unknown"}
+        with self.assertRaisesRegex(Refused, "complete ratings"):
+            checked_output(pin, item, {"assessment": incomplete}, {})
+        accepted = checked_output(pin, item, {"assessment": self.base}, {})
+        self.assertEqual(accepted["assessment"]["disposition"], "assessed")
 
     def test_rollback_can_only_raise_risk(self):
         for ordinary, rollback, expected in (("low", "readily-reversible", "low"), ("low", "coordinated", "high"),
@@ -445,8 +466,8 @@ class PlanningRules(unittest.TestCase):
         # fragment runs from the rendered question through the guard condition, so mutating that condition
         # (if False, a dropped restates, a reworded ask) reds this case instead of passing it.
         self.assertIn('f"it revised.")\n'
-                      '                    answered = approved_questions(m)\n'
-                      '                    if answered and restates(question, answered):\n', planning_source)
+                      '            answered = approved_questions(m)\n'
+                      '            if answered and restates(question, answered):\n', planning_source)
 
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates
@@ -478,6 +499,65 @@ class PlanningRules(unittest.TestCase):
             m = item["metadata"]["sofa"]
             self.assertEqual(m["next_step"], "parked")
             self.assertIn("repeated an answered question", m["park_reason"])
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_a_classification_question_retries_with_a_referee_instead_of_gating_the_operator(self):
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "priority": 2, "title": "t", "description": "d",
+                    "metadata": {"sofa": {"next_step": "classify"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            pin = {"step": "classify", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            asked = {**self.base, "disposition": "clarification-needed", "cost_band": "unknown",
+                     "question": "Dataclass or TypedDict?"}
+            planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, {"assessment": asked})
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "classify")
+            self.assertEqual(m["classification_referee_rounds"], 1)
+            self.assertEqual(m["classification_referee_question"], "Dataclass or TypedDict?")
+            self.assertNotIn("decision", m)
+            self.assertNotIn("sofa:waiting", store.update.call_args.kwargs["add"])
+            # A referee that still cannot settle after bounded passes parks for review, never asks again.
+            for attempt in (2, 3):
+                planning.project(store, "sofa-x", f"run-{attempt}", "sofa", f"trace-{attempt}", pin,
+                                 {"assessment": asked})
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "parked")
+            self.assertIn("classification referee could not settle", m["park_reason"])
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_a_dedupe_question_retries_with_a_referee_instead_of_gating_the_operator(self):
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "priority": 2, "title": "t", "description": "d",
+                    "metadata": {"sofa": {"next_step": "dedupe", "work_class": "enhancement"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            pin = {"step": "dedupe", "queue": "internal-issues", "next": "dedupe",
+                   "process": "internal-intake", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            out = {"decision": "unresolved", "evidence": "same component, unclear ownership",
+                   "compared": [], "question": "Does the other fix require changing the API?"}
+            planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, out)
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "dedupe")
+            self.assertEqual(m["classification_referee_rounds"], 1)
+            self.assertEqual(m["classification_referee_question"], "Does the other fix require changing the API?")
+            self.assertEqual(m["classification_referee_resume"], "dedupe")
+            self.assertNotIn("decision", m)
+            self.assertNotIn("sofa:waiting", store.update.call_args.kwargs["add"])
+            for attempt in (2, 3):
+                planning.project(store, "sofa-x", f"run-{attempt}", "sofa", f"trace-{attempt}", pin, out)
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "parked")
+            self.assertIn("dedupe referee could not settle", m["park_reason"])
 
     def test_a_diagnostic_coverage_answer_may_omit_tasks(self):
         pin = {"step": "diagnostic-coverage", "policy": self.policy}
@@ -556,7 +636,7 @@ class PlanningRules(unittest.TestCase):
                dict(performance_only=True), dict(priority="unknown")]
         scored = [assessment(self.policy, "enhancement", self.base | extra) for extra in raw]
         self.assertEqual((scored[0]["disposition"], scored[0]["cost_band"], scored[0]["priority"]),
-                         ("clarification-needed", "unknown", "high"))
+                         ("assessed", "s", "high"))
         store = Mock()
         store.list.return_value = [{"id": str(i), "metadata": {"sofa": {
             "assessment": a, "work_class": "enhancement"}}} for i, a in enumerate(reversed(scored))]

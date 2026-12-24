@@ -243,6 +243,54 @@ class TestInventoryTests(unittest.TestCase):
             self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
             self.assertFalse([i for i in inventory if "FailedTest" in i])
 
+    def test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root(self):
+        # The C3 artifact replays the collector snippet with only cwd and PYTHONPATH set, so run the
+        # production snippet without SOFA_TREE_ROOT and assert the real collected cases come back: a
+        # KeyError in the fallback would return an empty inventory that looks like parity.
+        from unittest import mock
+
+        import sofa.implement as impl
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            for d in ("src/sofa", "tests", "tests/sofa"):
+                (tree / d).mkdir(parents=True)
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "sofa" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            real_run = subprocess.run
+
+            def bare_run(cmd, **kwargs):
+                env = dict(kwargs.get("env") or {})
+                env.pop("SOFA_TREE_ROOT", None)
+                return real_run(cmd, **dict(kwargs, env=env))
+
+            with mock.patch.object(impl.subprocess, "run", bare_run):
+                inventory = worker().test_inventory(tree)
+            self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
+
+    def test_inventory_keeps_the_types_safe_str_src_join(self):
+        # C6-build-clean: invoking the collector on a real tree exercises the ``src`` path join; a
+        # Path/str slip (``root / "src"`` on a str) raises TypeError here and mypy reports the same
+        # unsupported operand in src/sofa/implement.py.
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            for d in ("src/sofa", "tests", "tests/sofa"):
+                (tree / d).mkdir(parents=True)
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "sofa" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            inventory = worker().test_inventory(tree)
+            self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
+
+
     def test_inventory_revision_stamps_the_tree_head_and_keeps_the_ids(self):
         # C1: the collector records the revision it collected at. The stamp must equal the tree's own
         # `git rev-parse HEAD`, a directory outside any git repo must yield the empty string without
@@ -1141,6 +1189,8 @@ class StepTests(unittest.TestCase):
         m["impl"] = {"implement_head": "a" * 40, "guard_proofs": [
             {"criterion": "C4", "case": "tests.t.Guard.test_c4", "proof": "pass", "detail": "ok"}]}
         w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "referee")
+        self.assertEqual(m["impl"]["referee_request"]["kind"], "unverifiable_criteria")
         self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "human-gate")
         self.assertNotIn("park_reason", m)
         self.assertEqual(m["decision"]["state"], "waiting")
@@ -1633,12 +1683,14 @@ class VerifyDoneGuardGateTests(unittest.TestCase):
         self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "protect-tests")
         message = m["impl"]["last_correction"] or ""
         self.assertIn("C2", message)                        # the missing criterion is named
-        # A repeated no-progress guard state opens a human gate and preserves work instead of parking
-        # in failed-work or charging the candidate correction budget.
+        # A repeated no-progress guard state goes to the referee first and preserves work instead of
+        # parking in failed-work or charging the candidate correction budget.
         m["impl"]["corrections"] = w.correction_limit(m)
-        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "referee")
         self.assertNotIn("park_reason", m)
         self.assertEqual(m["impl"]["corrections"], w.correction_limit(m))
+        # Repeating the same referee question opens the human gate.
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
         self.assertEqual(m["decision"]["state"], "waiting")
 
 
@@ -2705,6 +2757,30 @@ class ScopeExpansionGuidelineTests(unittest.TestCase):
                                   capture_output=True, text=True, check=True).stdout
             self.assertIn("Documented scope expansions:", body)
             self.assertIn("old expectation is now wrong", body)
+
+    def test_correction_after_publish_adds_a_commit_instead_of_amending_the_pr_head(self):
+        w, t = worker(), self._task("implement")
+        w.log = lambda *a, **k: None
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            first = {"edits": [{"path": "src/x.py", "old": "x = 1", "new": "x = 2"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", first, tree), "check-build")
+            old_head = m["impl"]["implement_head"]
+            count = subprocess.run(["git", "-C", str(tree), "rev-list", "--count", "HEAD"],
+                                   capture_output=True, text=True, check=True).stdout.strip()
+            # Once that commit is the published PR head, a correction must be a fast-forward child commit.
+            m["impl"]["pull_request"] = {"head": old_head, "opened": True, "number": 9}
+            second = {"edits": [{"path": "src/x.py", "old": "x = 2", "new": "x = 3"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", second, tree), "check-build")
+            new_head = m["impl"]["implement_head"]
+            self.assertNotEqual(new_head, old_head)
+            parent = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD~1"],
+                                    capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(parent, old_head)
+            new_count = subprocess.run(["git", "-C", str(tree), "rev-list", "--count", "HEAD"],
+                                       capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(int(new_count), int(count) + 1)
 
     def test_implement_edit_outside_touchpoints_without_expansion_stays_refused(self):
         w, t = worker(), self._task("implement")

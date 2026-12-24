@@ -17,8 +17,10 @@ MEMORY = ROOT / ".sofa" / "memory"
 # The nodes the general task instructions point an agent at; the roots of the graph.
 ENTRY = frozenset({"architecture", "project", "process", "inventory"})
 # File-memory observation notes are leaf records keyed by source path and consumed by the scanner
-# (src/sofa/improvements.py); they are read by key, not navigation nodes of this graph.
-LEAF_PREFIX = "source-file--"
+# (src/sofa/improvements.py); retrospective memory notes are leaf records consumed by the
+# retrospective scanner/review (src/sofa/self_improvement.py). They are read by key, not
+# navigation nodes of this graph.
+LEAF_PREFIX = ("source-file--", "retrospective-learning--")
 FRONT = "---"
 
 

@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "id": "sofa-eccpvkgqwkk3h2e5",
+  "rev": 13,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-21T08:53:16Z",
+  "closed": {
+    "at": "2026-12-21T07:20:58Z",
+    "reason": "Duplicate of sofa-r4hl5cgvqczrflrz: Same root problem, same component. Work item sofa-eccpvkgqwkk3h2e5 and candidate sofa-r4hl5cgvqczrflrz both name src/sofa/delivery.py:Delivery.__init__/claim/accept as the site, quote the same three statements \u2014 \"CREATE TABLE IF NOT EXISTS deliveries(...)\", \"SELECT paused FROM pool\" plus \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\", \"SELECT * FROM deliveries WHERE item=?\" \u2014 and the same direct ref write git(repo, \"update-ref\", REF, head, base). Both expected behavior is identical: move deliveries DDL and pool/runs reads behind Ledger methods, keep ref move in a candidate_checks/repo helper. One fix resolves both; only wording and effort label differ (m vs l). Verified in /source at HEAD: src/sofa/delivery.py lines 544, 560, 562, 608, 610, 766, 778, 794 hold those statements; src/sofa/candidate_checks.py defines REF = \"refs/sofa/experiment\" and git(); src/diwan/__init__.py owns transaction() and queries deliveries at line 659, so no ledger API wraps the delivery reads. Two other candidates, sofa-2w7akzmcnxojl6va and sofa-qkknji6lah4vxph3, are in the same cluster and should be linked to the same original rather than counted separately. Rejected: sofa-nexezlhdk75wqi7f (runner, different component, closed), sofa-2anmvpmxlwralm43 (crash recovery of accept, different fix), sofa-iyazfzbio5iuwmzd and sofa-eqefqhu7wnbfg27r (atomic pause/claim concurrency, different fix), sofa-7bdkhyyvupuynoh2 (schema migrations), sofa-kg6l5hs62e2o5ilo (replay index performance), sofa-llyyvhcekcgjmpwy and sofa-odrflvzxpu6y3ddk (class split), sofa-l23gyitstdwc2ase (docs). Search method: keyword search of dedupe pool (open plus closed within 30-day window) then source grep at HEAD; searched set 12 candidates from runner evidence, 8 matched the query. Unknown: candidate creation timestamps not visible, so original chosen by closest title/suggested-change match, not by age."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "237224b3d83c27bef7b93b26c88b6573a44a3ef6b7caf445e7c6d02c58240948"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+        "finding_key": "delivery-raw-sql-ref"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+        "finding_key": "delivery-raw-sql-ref",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "delivery issues SQL against ledger-owned tables and mutates the experiment ref directly, with no ledger/candidate-checks API between them.",
+        "expected": "Delivery should ask the ledger/claim/ref owner to create/read rows and move the ref, so schema and ref invariants live in one component.",
+        "evidence": "Recorded observation: Delivery.__init__ runs \"CREATE TABLE IF NOT EXISTS deliveries(...)\"; claim reads \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\"; accept reads \"SELECT * FROM deliveries WHERE item=?\" and calls git(repo, \"update-ref\", REF, head, base).",
+        "sensor": "rg 'CREATE TABLE|SELECT .* FROM (pool|runs|deliveries)|update-ref' src/sofa/delivery.py; add a delivery test with a fake ledger/store that fails if delivery executes raw SQL or calls git update-ref directly.",
+        "suggested_change": "Move delivery-table creation/read/write and claim/ref checks behind ledger and candidate_checks methods, then make Delivery depend on those methods rather than raw SQL and git update-ref.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/diwan/__init__.py",
+          "src/sofa/candidate_checks.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+        "expected": "Delivery should ask the ledger/claim/ref owner to create/read rows and move the ref, so schema and ref invariants live in one component.",
+        "observed": "delivery issues SQL against ledger-owned tables and mutates the experiment ref directly, with no ledger/candidate-checks API between them.",
+        "command": "rg 'CREATE TABLE|SELECT .* FROM (pool|runs|deliveries)|update-ref' src/sofa/delivery.py; add a delivery test with a fake ledger/store that fails if delivery executes raw SQL or calls git update-ref directly.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery's admission/claim/accept paths own ledger-table schema and repository refs instead of using the ledger and candidate-checks interfaces. A schema or ref-policy change in those components can silently break delivery or allow an unchecked ref move."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision: src/sofa/delivery.py Delivery.__init__ runs \"CREATE TABLE IF NOT EXISTS deliveries(...)\" (ledger.transaction db); Delivery.claim reads \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\"; Delivery.accept reads \"SELECT * FROM deliveries WHERE item=?\" and calls git(repo, \"update-ref\", REF, head, base) via imported candidate_checks.git/REF. Schema tables pool/runs are created by src/diwan/__init__.py Ledger, and pool-pause SQL is duplicated in project_planner.py, controller.py, recovery.py and diwan itself \u2014 no ledger API wraps these reads. No standalone behavior is requested; item asks to move structure behind ledger/candidate_checks interfaces, so refactoring, not defect/enhancement. Existing delivery tests not read; none needed to route.",
+      "step_runs": [
+        "ced1d59e2320427a8d92e4e0c6f7556e",
+        "f48bdbf378af45ebb0f9397b5cb98551"
+      ],
+      "last_step_run": "d96b4b0754d44b4bb07de318637acfef",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component. Work item sofa-eccpvkgqwkk3h2e5 and candidate sofa-r4hl5cgvqczrflrz both name src/sofa/delivery.py:Delivery.__init__/claim/accept as the site, quote the same three statements \u2014 \"CREATE TABLE IF NOT EXISTS deliveries(...)\", \"SELECT paused FROM pool\" plus \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\", \"SELECT * FROM deliveries WHERE item=?\" \u2014 and the same direct ref write git(repo, \"update-ref\", REF, head, base). Both expected behavior is identical: move deliveries DDL and pool/runs reads behind Ledger methods, keep ref move in a candidate_checks/repo helper. One fix resolves both; only wording and effort label differ (m vs l). Verified in /source at HEAD: src/sofa/delivery.py lines 544, 560, 562, 608, 610, 766, 778, 794 hold those statements; src/sofa/candidate_checks.py defines REF = \"refs/sofa/experiment\" and git(); src/diwan/__init__.py owns transaction() and queries deliveries at line 659, so no ledger API wraps the delivery reads. Two other candidates, sofa-2w7akzmcnxojl6va and sofa-qkknji6lah4vxph3, are in the same cluster and should be linked to the same original rather than counted separately. Rejected: sofa-nexezlhdk75wqi7f (runner, different component, closed), sofa-2anmvpmxlwralm43 (crash recovery of accept, different fix), sofa-iyazfzbio5iuwmzd and sofa-eqefqhu7wnbfg27r (atomic pause/claim concurrency, different fix), sofa-7bdkhyyvupuynoh2 (schema migrations), sofa-kg6l5hs62e2o5ilo (replay index performance), sofa-llyyvhcekcgjmpwy and sofa-odrflvzxpu6y3ddk (class split), sofa-l23gyitstdwc2ase (docs). Search method: keyword search of dedupe pool (open plus closed within 30-day window) then source grep at HEAD; searched set 12 candidates from runner evidence, 8 matched the query. Unknown: candidate creation timestamps not visible, so original chosen by closest title/suggested-change match, not by age.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-2w7akzmcnxojl6va",
+          "sofa-7bdkhyyvupuynoh2",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-llyyvhcekcgjmpwy",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-r4hl5cgvqczrflrz"
+        ]
+      },
+      "duplicate_of": "sofa-qkknji6lah4vxph3"
+    }
+  },
+  "master_sha256": "e74990779a867fe5606179c65935199c1287fd98fd668874c0985a249ae9c680"
+}

@@ -3,7 +3,8 @@
 These are uninstalled drafts for a **separate smell-mapping command**, not
 code-review instructions. Start with [map-code-smells](map-code-smells/SKILL.md)
 for a system or bounded area; it coordinates the focused mapping perspectives
-below. The categories come from [Code Smells.md](../Code%20Smells.md).
+below. The categories and refactoring guidance come from
+[code-smells.md](../../../docs/reference/code-smells.md).
 
 | Mapping perspective | Skill |
 |---|---|
@@ -14,10 +15,15 @@ below. The categories come from [Code Smells.md](../Code%20Smells.md).
 | Test behavior and reliability | [map-test-reliability-smells](map-test-reliability-smells/SKILL.md) |
 | Test structure and maintainability | [map-test-structure-smells](map-test-structure-smells/SKILL.md) |
 
-The map inventories observable symptoms and uncertainty. It may help choose
-targets for a separate code review, but it does not assert that a smell is a
-defect or prescribe a refactoring. The review produces actionable issues; it
-is a different command and need not be run when generating a map.
+The map inventories observable symptoms and uncertainty, including correlated
+maintainability signals such as behavior coverage, compiler/static-analysis
+warnings, cyclomatic complexity (CCN), function length, duplication, and
+coupling when measured with a recorded tool and scope. Metrics are indicators,
+not proof of quality. It may help choose targets for a separate code review,
+but it does not assert that a smell is a defect or prescribe a refactoring.
+Refactoring is a small behavior-preserving change that improves maintainability;
+the review produces actionable issues, and is a different command that need
+not be run when generating a map.
 
 ## Repeated maps
 

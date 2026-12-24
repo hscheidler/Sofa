@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "id": "sofa-cgmoucdkscryvmp2",
+  "rev": 21,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect",
+    "sofa:deferred:imported-refactoring.classify-indirect:1",
+    "sofa:needs-inspection"
+  ],
+  "updated": "2026-12-23T21:10:54Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "febbcdcc28589b8fa0bc2c56a1eaa36fe37929de5a1e5521447f5045fd2f9b1e"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "quality",
+        "level": "file",
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "finding_key": "quality-score-snapshot-split"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "quality",
+        "level": "file",
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "finding_key": "quality-score-snapshot-split",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Four distinct concerns are combined, and the inner `family_score` closure captures loop-scoped state, making correctness depend on loop iteration context.",
+        "expected": "Pure, separately testable functions for per-family density, cross-component normalization, ranking/status and snapshot envelope assembly, with no loop-scoped closure.",
+        "evidence": "The roughly 150-line body builds per-component line counts, accumulates weighted observations, defines a `family_score` closure inside the per-component loop, applies log1p min-max normalization, computes composite scores/status/coverage/ranks and assembles the snapshot document including schema, scoring version, component_map hash, slices/errors/skills.",
+        "sensor": "`python -m unittest tests.sofa.test_quality.QualityScanTests` and `python -m unittest tests.sofa.test_quality_html`.",
+        "suggested_change": "Extract explicit helpers for family statistics, normalization/ranking and snapshot document construction; move `family_score` to a module-level helper that receives explicit arguments.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "expected": "Pure, separately testable functions for per-family density, cross-component normalization, ranking/status and snapshot envelope assembly, with no loop-scoped closure.",
+        "observed": "Four distinct concerns are combined, and the inner `family_score` closure captures loop-scoped state, making correctness depend on loop iteration context.",
+        "command": "`python -m unittest tests.sofa.test_quality.QualityScanTests` and `python -m unittest tests.sofa.test_quality_html`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_score_snapshot interleaves four unrelated abstractions and creates a family_score closure inside a per-component loop. Readers cannot inspect ranking or normalization independently from snapshot envelope assembly."
+      },
+      "duplicate_sources": {
+        "sofa-o4mute7ak2s775xy": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_score_snapshot\nObserved: Scoring, normalization, ranking and document assembly are a single function; coverage structure is duplicated between producer and consumer.\nExpected: Density/normalization/ranking computation and snapshot envelope assembly are separate, with one shared coverage representation and no loop-scoped closure over mutable captures.\nEvidence: Function builds per-component line counts, accumulates weighted observations, defines a per-component `family_score` closure with a default dict literal for missing coverage, applies log-normalized cross-component ranking, computes composite scores/status/coverage, ranks components and assembles the snapshot in one body.\nSuggested change: Extract `_compute_family_densities`, `_normalize_and_rank`, and `_assemble_snapshot`; replace the coverage dict literal with a dataclass/constant shared with _scan_slices.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_quality.QualityScanTests; add a scoring-focused test that passes a minimal coverage/observation fixture and asserts ranks/scores without snapshot document fields.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_score_snapshot serves four unrelated abstractions in roughly 150 lines: per-(component,family) density from coverage+observations, cross-component log1p min-max normalization, composite/rank/status decision, and snapshot document assembly (schema, scoring version, component map hash, scan slices/errors/skills). It also re-declares the coverage cell default dict literal consumed from _scan_slices and creates a `family_score` closure inside the per-component loop. A scoring change and a snapshot-schema change are therefore coupled, and callers wanting ranking cannot get it without the envelope.\nFinding key: score-snapshot-decomposition"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52. src/sofa/quality.py:1134 `_score_snapshot` body spans ~167 lines (to line 1301) and interleaves four concerns: (1) per-component size/weighted observation accumulation (lines 1138-1179), (2) inner closure `def family_score(family)` at line 1158 inside the `for comp in components` loop, capturing loop-scoped `cid`, `weighted`, `counts`, plus a repeated coverage-cell default dict literal (`files_total/files_inspected/lines_total/lines_inspected/status/truncated`), (3) cross-component log1p min-max normalization (lines 1182-1207), (4) composite score/status/coverage/rank computation (lines 1209-1257) and snapshot envelope assembly with SCHEMA, SCORING_VERSION, component_map hash and scan slices/errors/skills (lines 1259-1281). This matches the item's Observed/Evidence exactly. Existing tests: tests/sofa/test_quality.py `QualityScanTests.test_scan_scores_components_relative_to_the_project` (line 117) asserts per-family raw_density, composite score, rank, and report output; other QualityScanTests cover slice failure and progress. `tests.sofa.test_quality_html` referenced by the sensor is not a separate file in tests/sofa/ (only tests/sofa/test_quality.py and test_quality_schedule.py exist), so the second sensor command cannot run as named; this does not change the class. The requested change is internal structure only with behavior preserved (pure helpers for family density, normalization/ranking, snapshot assembly; module-level family_score with explicit args), i.e. behavior-preserving decomposition = refactoring, not defect/enhancement. Duplicate item sofa-o4mute7ak2s775xy describes same finding key family (`quality-score-snapshot-split` / `score-snapshot-decomposition`). Tests were read, not run.",
+      "step_runs": [
+        "d75217cd5dea4b6b97022f6b9c904836",
+        "148b60eb136b41038ffa0e33f09b673b",
+        "6b6b65b478ef4f2c8264f37192501f5f"
+      ],
+      "last_step_run": "d6c7722ba47742ecafd2e45dd2b9f175",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate duplicates this item. `_score_snapshot` at `src/sofa/quality.py:1134` spans ~144 lines and contains the specific 4-way interleaving plus loop-scoped `def family_score(family)` closure at line 1158 capturing `cid`, `weighted`, `counts`; this matches the item exactly. Closest candidates each address different work: `sofa-t2jtpudwahagd7mg` is module-level submodule split (component, not this function); `sofa-yvqmyl24sovhoeb6` is `_scan_slices` decomposition; `sofa-xugtqqxffznnb2ya` is test splitting; `sofa-35usaxo75a7h6xtq` is coverage-cell state contract between `_scan_slices` and `_score_snapshot` (different root: typed shared state, not 4-concern decomposition of scoring body); `sofa-4yifwlnieyjpqoj2`/`sofa-v7yj3eddzo6w4ioh` are file re-read performance; `sofa-m4kd7shnrskyjm7e` is snapshot read validation; `sofa-6orqbenoq6mkk7ju`/`sofa-hawiyi5boo323rr7` are docs; `sofa-odp5ev4ts2v7xaoo` is untrusted model output; `sofa-rabfciijpttqvdtk` is `_snapshot_path` injection; `sofa-hhmfun4annbutnst` is revision provenance. `sofa-o4mute7ak2s775xy` (same finding key noted by prior evidence) is absent from the searchable pool. `search_issues` queries for `_score_snapshot family_score snapshot assembly normalization ranking`, `quality-score-snapshot-split`, `score-snapshot-decomposition family_score closure _score_snapshot decomposition`, and `sofa-o4mute7ak2s775xy` returned no match; `path=src/sofa/quality.py` returned 0. Searched pool total 8 per query over 2592000s window (open + recent closed). Existing test `QualityScanTests.test_scan_scores_components_relative_to_the_project` (tests/sofa/test_quality.py:117) covers scoring/rank output behavior; tests not run.",
+        "compared": [
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-f966d386ad3c4d17e894dff8f2377e90",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-gyozcl3i2ljwehzl",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-hhmfun4annbutnst",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-xugtqqxffznnb2ya",
+          "sofa-yvqmyl24sovhoeb6"
+        ]
+      },
+      "classification_referee_rounds": 1,
+      "classification_referee_question": "...",
+      "classification_referee_resume": "dedupe",
+      "classification_referee_history": [
+        "..."
+      ],
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:_score_snapshot",
+          "sensor": "`python -m unittest tests.sofa.test_quality.QualityScanTests` and `python -m unittest tests.sofa.test_quality_html`.",
+          "expected": "Pure, separately testable functions for per-family density, cross-component normalization, ranking/status and snapshot envelope assembly, with no loop-scoped closure.",
+          "observed": "Four distinct concerns are combined, and the inner `family_score` closure captures loop-scoped state, making correctness depend on loop iteration context.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "_score_snapshot interleaves four unrelated abstractions and creates a family_score closure inside a per-component loop. Readers cannot inspect ranking or normalization independently from snapshot envelope assembly."
+        }
+      },
+      "research_carry": "- `cd /source && sed -n '1,80p' src/sofa/quality.py && echo '---FUNC---' && sed -n '1050,1330p' src/sofa/quality.py` -> \"\"\"Monthly smell scan, per-component quality scores and the human-readable heatmap report. The scan is project-relative by design: it identifies ownership units (\"components\") in the checked out repository, invokes the existing smell-mapping skills against bounded slices, and turns the returned observations into raw smell density plus a 0-100 score normalized against the active project's own compo\n- `search_issues` -> \n- `search_issues` -> \n- `cd /source && sed -n '1,260p' tests/sofa/test_quality.py && echo '---FILES---' && ls tests/sofa | grep -i quality` -> \"\"\"Quality heatmap component: component discovery, smell scoring, report and monthly trigger.\"\"\" import json import os import subprocess import tempfile import unittest from pathlib import Path from unittest import mock from sofa import project_planner, quality from sofa.project_config import resolve_workflow def _git(repo, *args): subprocess.check_call([\"git\", \"-C\", str(repo), *args], stdout=subp\n- `cd /source && grep -rn \"_score_snapshot\\|from .quality import\\|from sofa.quality import\\|import quality\" --include=*.py src/sofa tests/sofa | head -40; echo ---; wc -l src/sofa/quality.py; grep -n \"def _score_snapshot\" src/sofa/quality.py; git log --oneline -3 -- src/sofa/quality.py` -> src/sofa/quality_scan.py:19:from sofa.quality import (QualityError, run_daily_review, run_project_review, # noqa: E402 src/sofa/quality.py:1134:def _score_snapshot(repo, revision, component_map, owners, files, scan, previous=None, now=None): src/sofa/quality.py:1499: snapshot = _score_snapshot(repo, revision, component_map, owners, files, scan, now=now) src/sofa/planning.py:387: from .quality impo\n- `cd /source && python -m unittest tests.sofa.test_quality.QualityScanTests 2>&1 | tail -15` -> _git(repo, \"init\", \"-q\") ~~~~^^^^^^^^^^^^^^^^^^^^ File \"/source/tests/sofa/test_quality.py\", line 16, in _git subprocess.check_call([\"git\", \"-C\", str(repo), *args], ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ File \"/usr/lib/python3.13/subprocess.py\", line 419, in check_call raise \n- `cd /source && TMPDIR=/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-f89502d37119429d967430c3913c1351-0/sofa-opencode-v2/tmp/opencode python -m unittest tests.sofa.test_quality.QualityScanTests 2>&1 | tail -12` -> subprocess.check_call([\"git\", \"-C\", str(repo), *args], ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ File \"/usr/lib/python3.13/subprocess.py\", line 419, in check_call raise CalledProcessError(retcode, cmd) subprocess.CalledProcessError: Command '['git', '-C', '/tmp/tmpmpucjhxw/repo'\n- `cd /source && mkdir -p /tmp/qtest && git -C /tmp/qtest init -q 2>&1; echo \"exit=$?\"; git --version` -> /git/hooks/: Read-only file system exit=1 git version 2.54.0\n- `cd /source && mkdir -p /tmp/emptygit && GIT_TEMPLATE_DIR=/tmp/emptygit python -m unittest tests.sofa.test_quality.QualityScanTests 2>&1 | tail -8` -> File \"/usr/lib/python3.13/subprocess.py\", line 419, in check_call raise CalledProcessError(retcode, cmd) subprocess.CalledProcessError: Command '['git', '-C', '/tmp/tmp9ypxachf/repo', 'init', '-q']' returned non-zero exit status 128. ---------------------------------------------------------------------- Ran 6 tests in 0.016s FAILED (errors=6)\n- `cd /source && sed -n '985,1045p' src/sofa/quality.py; echo ---; sed -n '1460,1520p' src/sofa/quality.py; echo ---; git show --stat --oneline HEAD | head -20; git show 3cc8e12 -- src/sofa/quality.py | head -40` -> family = \"architecture\" expected.setdefault((cid, family), set()).add(path) if _is_test_path(path): for name in (\"test-reliability\", \"test-structure\"): expected.setdefault((cid, name), set()).add(path) else: for name in (\"object-responsibility\", \"object-hierarchy\", \"implementation\"): expected.setdefault((cid, name), set()).add(path) coverage = {} for cid in by_id: for family in FAMILY_ORDER: paths"
+    }
+  },
+  "master_sha256": "6061d6bb76bb72e9b5cb88af3bdd0f01400422ab620e726429d1c966956048cb",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nSofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step imported-refactoring.classify-indirect exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step imported-refactoring.classify-indirect exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
+}
