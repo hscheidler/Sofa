@@ -472,6 +472,59 @@ def _priority_label(row: Mapping[str, Any]) -> str:
     return priority_label(row.get("priority"))
 
 
+def _runtime_alarm_rows(ledger: Mapping[str, Any], health: Mapping[str, Any],
+                        pool: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Alarms visible from current runtime health and the active ledger pause.
+
+    Historical ledger alarm events are not open alarms: once the pause clears they disappear
+    instead of keeping the Alarms widget red forever.
+    """
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    paused = str((pool or {}).get("paused") or "") if isinstance(pool, Mapping) else ""
+    if paused:
+        matching_at = ""
+        for event in ledger.get("events") or []:
+            if isinstance(event, Mapping) and str(event.get("kind") or "") == "alarm":
+                detail = str(event.get("detail") or "")
+                if detail and (detail in paused or paused in detail):
+                    matching_at = str(event.get("at") or "")
+                    break
+        title = _short(paused, 180)
+        rows.append({
+            "title": title,
+            "severity": "major",
+            "kind": "provider_budget" if "budget" in paused.lower() else "provider_configuration",
+            "key": "ledger-pause",
+            "occurrences": 1,
+            "first_seen": matching_at,
+            "last_seen": matching_at,
+            "silenced_until": "",
+            "state": "open",
+        })
+        seen.add(("ledger", title))
+    for name, check in health.items():
+        if not isinstance(check, Mapping) or check.get("ok") is not False:
+            continue
+        detail = _short(check.get("error") or check.get("note") or name, 180)
+        key = ("health", str(name))
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append({
+            "title": f"{name}: {detail}" if detail else str(name),
+            "severity": "major",
+            "kind": "health",
+            "key": str(name),
+            "occurrences": 1,
+            "first_seen": "",
+            "last_seen": "",
+            "silenced_until": "",
+            "state": "open",
+        })
+    return rows
+
+
 def _rate_equal(left: Any, right: Any) -> bool:
     if left is None or right is None:
         return False
@@ -491,6 +544,7 @@ def build_extras(
     project: Any,
     logs: Any,
     ledger_figures: Mapping[str, Any],
+    health: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the M3 snapshot sections from one issues list and one bounded ledger read."""
     ledger = report.ledger_dashboard(ledger_path)
@@ -624,6 +678,21 @@ def build_extras(
     providers = sorted(merged.values(), key=lambda row: (-float(row.get("cost_usd") or 0),
                                                          str(row.get("provider") or ""),
                                                          str(row.get("model") or "")))
+    alarms = collect_alarms(issues)
+    existing = {(str(row.get("kind") or ""), str(row.get("key") or "")) for row in alarms["items"]}
+    extra = [row for row in _runtime_alarm_rows(ledger, health or {}, pool)
+             if (str(row.get("kind") or ""), str(row.get("key") or "")) not in existing]
+    if extra:
+        rows = [*alarms.get("items", []), *extra]
+        rows.sort(key=lambda row: (0 if row["state"] == "open" else 1,
+                                   ALARM_SEVERITY_ORDER.get(row["severity"], 9),
+                                   row["last_seen"]), reverse=False)
+        counts = Counter(row["severity"] for row in rows if row["state"] == "open")
+        alarms = {"items": rows[:30],
+                  "open": sum(1 for row in rows if row["state"] == "open"),
+                  "silenced": sum(1 for row in rows if row["state"] == "silenced"),
+                  "counts": {name: counts.get(name, 0) for name in
+                             ("critical", "major", "minor", "trivial")}}
     settings = _collect_settings(repo, project, ledger_path, logs)
     settings["budgets"] = {"pool": pool, "provider": budget, "forecast": forecast}
     settings["providers"] = providers
@@ -634,7 +703,7 @@ def build_extras(
         "ledger_items": cost_items,
         "cost_by_provider": providers,
         "budget": {"provider": budget, "pool": pool, "forecast": forecast},
-        "alarms": collect_alarms(issues),
+        "alarms": alarms,
         "experiments": collect_experiments(repo),
         "settings": settings,
         "metrics": metrics,

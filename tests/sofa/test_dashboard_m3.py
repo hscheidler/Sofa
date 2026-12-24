@@ -286,6 +286,52 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(alarms["counts"]["minor"], 1)
         self.assertEqual(alarms["items"][0]["title"], "Flaky step")
 
+    def test_runtime_health_and_ledger_alarm_events_populate_alarms_widget_and_header(self):
+        ledger_metrics = {
+            "series": [], "steps": [], "items": [],
+            "events": [{"at": "2026-12-23 22:12:06", "date": "2026-12-23", "kind": "alarm",
+                        "detail": "provider configuration: HTTP 404"}],
+            "providers": [], "pool": {"paused": "provider configuration: HTTP 404"},
+            "burn_per_day": 0.0, "error": "",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            cleared_metrics = {**ledger_metrics, "pool": {"paused": None}}
+            with mock.patch("sofa.report.ledger_dashboard",
+                            side_effect=[ledger_metrics, cleared_metrics]), \
+                    mock.patch("sofa.provider_budget.cached", return_value=None):
+                extras = dashboard_m3.build_extras(
+                    issues=[], items=[], ledger_path="ledger.db", repo=repo,
+                    project={"name": "sofa"}, logs=repo / "logs",
+                    ledger_figures={"spend": 0, "done": 0, "failed": 0, "retries": 0},
+                    health={"planner": {"ok": False, "error": "inspect planning ledger: HTTP 404"}})
+                cleared = dashboard_m3.build_extras(
+                    issues=[], items=[], ledger_path="ledger.db", repo=repo,
+                    project={"name": "sofa"}, logs=repo / "logs",
+                    ledger_figures={"spend": 0, "done": 0, "failed": 0, "retries": 0},
+                    health={"planner": {"ok": True}})
+        self.assertGreaterEqual(extras["alarms"]["open"], 2)
+        titles = " ".join(row["title"] for row in extras["alarms"]["items"])
+        self.assertIn("provider configuration", titles)
+        self.assertIn("planner", titles)
+        self.assertEqual(cleared["alarms"]["open"], 0)
+        self.assertEqual(cleared["alarms"]["items"], [])
+        snapshot = _snapshot(alarms=extras["alarms"], controller="controller running",
+                             health={"planner": {"ok": False, "error": "HTTP 404"}})
+        html = dashboard._html(snapshot, "status", csrf_token="tok").decode("utf-8")
+        self.assertIn("status-chip unreachable", html)
+        self.assertIn("component(s) unhealthy", html)
+        self.assertIn("provider configuration", html)
+        self.assertNotIn("No alarm records in the store.", html)
+        transient = _snapshot(controller="controller running",
+                              health={"planner": {"ok": False, "error": "gateway rate limit 429, retry later"}})
+        transient_html = dashboard._html(transient, "status", csrf_token="tok").decode("utf-8")
+        self.assertIn("status-chip warning", transient_html)
+        held_only = _snapshot(controller="controller running",
+                              health={"interrupted_or_failed": {"ok": False, "error": "held"}})
+        held_html = dashboard._html(held_only, "status", csrf_token="tok").decode("utf-8")
+        self.assertIn('status-chip running"', held_html)
+
     def test_build_extras_projects_metrics_settings_budget_and_quality(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)

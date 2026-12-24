@@ -332,6 +332,32 @@ def _item_detail(issue: Any, by_id: Mapping[str, Any], *, repo: Path | str | Non
     }
 
 
+def item_detail_from_store(store: Any, item_id: str, *, repo: Path | str | None = None) -> dict[str, Any]:
+    """Build one item detail from the live store without rebuilding the full dashboard snapshot."""
+    issue = store.issue(item_id)
+    metadata = _metadata(issue)
+    sofa = metadata.get("sofa") if isinstance(metadata.get("sofa"), Mapping) else {}
+    targets: set[str] = set()
+    raw_links = _field(issue, "links")
+    if isinstance(raw_links, Sequence) and not isinstance(raw_links, (str, bytes)):
+        targets.update(str(edge.get("target") or "") for edge in raw_links
+                       if isinstance(edge, Mapping) and edge.get("target"))
+    for candidate in (sofa.get("parent") if isinstance(sofa, Mapping) else None,
+                      metadata.get("parent") if isinstance(metadata, Mapping) else None,
+                      sofa.get("duplicate_of") if isinstance(sofa, Mapping) else None):
+        if isinstance(candidate, str) and candidate:
+            targets.add(candidate)
+    by_id: dict[str, Any] = {str(_field(issue, "id", "") or ""): issue}
+    for target in targets:
+        if target in by_id or not target:
+            continue
+        try:
+            by_id[target] = store.issue(target)
+        except Exception:
+            continue
+    return _item_detail(issue, by_id, repo=repo)
+
+
 def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None,
                execution: Mapping[str, int] | None = None) -> list[dict[str, Any]]:
     """Project issues to the safe, allow-listed row shape used by the read pages and /api/items."""
@@ -938,6 +964,7 @@ def build(
         issues = issues_future.result()
         controller_state, status, controller_error = controller_future.result()
         ledger = ledger_future.result()
+    health = _health_status(repo, status)
     queues = _count(
         name for name in (_queue_of(_labels(issue)) for issue in issues) if name
     )
@@ -977,7 +1004,7 @@ def build(
     try:
         extras = dashboard_m3.build_extras(
             issues=issues, items=items, ledger_path=ledger_path, repo=repo,
-            project=project, logs=log_dir, ledger_figures=figures)
+            project=project, logs=log_dir, ledger_figures=figures, health=health)
     except Exception as exc:  # noqa: BLE001 - optional M3 panels never fail the read snapshot
         extras = {"series": [], "events": [], "ledger_steps": [], "ledger_items": [],
                   "cost_by_provider": [], "budget": {}, "alarms": {"items": [], "open": 0,
@@ -990,6 +1017,7 @@ def build(
         "steps": steps,
         "controller": controller_state,
         "controller_error": controller_error,
+        "health": health,
         "active_steps": active_steps,
         "ledger": figures,
         "ledger_error": ledger_error,
@@ -1255,8 +1283,61 @@ def _rows(values: Sequence[Any]) -> list[str]:
     return rows
 
 
-def _header(project: str, active: str, controller_state: str = "") -> list[str]:
+def _health_status(repo: Path | str | None, status: Any) -> dict[str, Any]:
+    """Run the same read-only diagnostics as `sofa status` for header/alarm consistency."""
+    if repo is None:
+        return {}
+    profile = Path(repo) / ".sofa" / "project.json"
+    if not profile.is_file():
+        return {}
+    try:
+        result = controller.diagnostics(Path(repo), os.environ, profile, status)
+    except Exception as exc:  # noqa: BLE001 - health is additive to the dashboard snapshot
+        return {"diagnostics": {"ok": False, "error": str(exc)}}
+    health = result.get("health") if isinstance(result, Mapping) else None
+    return dict(health) if isinstance(health, Mapping) else {}
+
+
+_TEMPORARY_HEALTH_WORDS = (
+    "temporarily", "timeout", "timed out", "rate limit", "rate-limit", "429",
+    "connection refused", "connection reset", "network connection", "deferred",
+)
+
+
+def _header_health_tone(health: Mapping[str, Any], failing: list[str]) -> str:
+    """Red for a fault Sofa cannot clear itself; yellow only for a transient/retryable fault."""
+    if any(str(name) == "controller" for name in failing):
+        return "unreachable"
+    diwan = health.get("diwan")
+    if isinstance(diwan, Mapping) and diwan.get("paused"):
+        return "unreachable"
+    for name in failing:
+        check = health.get(name)
+        text = ""
+        if isinstance(check, Mapping):
+            text = str(check.get("error") or check.get("note") or "").lower()
+        if any(word in text for word in ("provider configuration", "provider budget", "budget-exhausted",
+                                         "paused", "hold", "inspection", "404", "401", "402", "403",
+                                         "credentials", "unreconciled", "configuration")):
+            return "unreachable"
+        if text and not any(word in text for word in _TEMPORARY_HEALTH_WORDS):
+            return "unreachable"
+    return "warning"
+
+
+def _header(project: str, active: str, controller_state: str = "",
+            health: Mapping[str, Any] | None = None) -> list[str]:
     """Render the common page header and URL-addressable horizontal tab list."""
+    state_label = controller_state or "controller status unavailable"
+    tone = _controller_class(state_label)
+    if isinstance(health, Mapping) and tone == "running":
+        # Held/failed work items are queue alarms, not a controller component health failure.
+        failing = [str(name) for name, check in health.items()
+                   if str(name) != "interrupted_or_failed"
+                   and isinstance(check, Mapping) and check.get("ok") is False]
+        if failing:
+            tone = _header_health_tone(health, failing)
+            state_label = f"{state_label} · {len(failing)} component(s) unhealthy"
     lines = [
         '<header class="app-header">',
         '<div class="brand"><div class="brand-mark">S</div><div>'
@@ -1269,8 +1350,7 @@ def _header(project: str, active: str, controller_state: str = "") -> list[str]:
         current = ' aria-current="page"' if key == active else ""
         lines.append(f'<li><a href="{_esc(path)}"{current}>{_esc(label)}</a></li>')
     lines.extend(["</ul>", "</nav>", '<div class="header-tools">'])
-    state_label = controller_state or "controller status unavailable"
-    lines.append(f'<span class="status-chip {_esc(_controller_class(state_label))}">'
+    lines.append(f'<span class="status-chip {_esc(tone)}">'
                  f'{_esc(state_label)}</span>')
     lines.extend(["</div>", "</header>"])
     return lines
@@ -1498,6 +1578,7 @@ def _render_item_popup(token: str = "") -> list[str]:
         '<h2 id="item-popup-title" data-item-title>Item details</h2></div>'
         '<button type="button" class="item-popup-close" data-item-close aria-label="Close item details">×</button></div>',
         '<div class="item-popup-body">',
+        '<div class="item-popup-status" data-item-status role="status" aria-live="polite"></div>',
         '<div class="item-popup-grid" data-item-fields></div>',
         '<section><h3>Description</h3><pre data-item-description></pre></section>',
         '<section><h3>Previous-step comments</h3><ul data-item-notes></ul></section>',
@@ -1522,7 +1603,6 @@ def _render_item_popup(token: str = "") -> list[str]:
         '<label>Retrospective request <input name="reason" required></label>'
         '<label>Human retrospective <input name="human"></label>'
         '<button type="submit">Request retrospective</button></form></details>',
-        '<span class="new-issue-status" data-item-status role="alert"></span>',
         '</section>',
         '<section><h3>Linked items</h3><ul data-item-links></ul></section>',
         '<section><h3>History</h3><div data-item-history></div></section>',
@@ -2853,7 +2933,7 @@ def _html(snapshot: Mapping[str, Any], active: str = "status",
         "</head>",
         f'<body data-tab="{_esc(active)}">',
     ]
-    lines.extend(_header(project, active, controller_state))
+    lines.extend(_header(project, active, controller_state, snapshot.get("health")))
     lines.append('<div class="layout">')
     lines.append("<main>")
     if active == "status":
@@ -3041,11 +3121,19 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
             return
         if path.startswith("/api/item/"):
             item_id = unquote(path[len("/api/item/"):])
-            detail = _item_payload(snapshot, item_id) if item_id and "/" not in item_id else None
+            detail = None
+            lookup = getattr(server, "item_detail", None)
+            if item_id and "/" not in item_id and callable(lookup):
+                try:
+                    detail = lookup(item_id)
+                except Exception:
+                    detail = None
+            if not isinstance(detail, Mapping) and item_id and "/" not in item_id:
+                detail = _item_payload(snapshot, item_id)
             if detail is None:
                 self._json(404, {"ok": False, "error": "item not found"})
                 return
-            payload = json.dumps(detail, sort_keys=True, default=str)
+            payload = json.dumps(dict(detail), sort_keys=True, default=str)
             self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
             return
         found = (
@@ -3433,6 +3521,7 @@ class _DashboardServer(http_server.ThreadingHTTPServer):
         agent: Any = None,
         csrf_token: str | None = None,
         restart: Callable[[], None] | None = None,
+        item_detail: Callable[[str], Mapping[str, Any] | None] | None = None,
     ) -> None:
         self.snapshot = snapshot
         self.state_dir = state_dir
@@ -3440,6 +3529,7 @@ class _DashboardServer(http_server.ThreadingHTTPServer):
         self.agent = agent
         self.csrf_token = csrf_token or secrets.token_urlsafe(32)
         self.restart_callback = restart
+        self.item_detail = item_detail
         self._restarting = False
         self._restart_lock = threading.Lock()
         super().__init__(address, _DashboardHandler)
@@ -3479,6 +3569,7 @@ def make_server(
     agent: Any = None,
     csrf_token: str | None = None,
     restart: Callable[[], None] | None = None,
+    item_detail: Callable[[str], Mapping[str, Any] | None] | None = None,
 ) -> _DashboardServer:
     """Bind the dashboard to a free loopback port; return the idle server.
 
@@ -3492,7 +3583,8 @@ def make_server(
     address, and a caller cannot widen that.
     """
     return _DashboardServer(("127.0.0.1",0), snapshot, state_dir, control=control,
-                            agent=agent, csrf_token=csrf_token, restart=restart)
+                            agent=agent, csrf_token=csrf_token, restart=restart,
+                            item_detail=item_detail)
 
 
 def serve(
@@ -3505,6 +3597,7 @@ def serve(
     csrf_token: str | None = None,
     state_path: Path | str | None = None,
     restart: Callable[[], None] | None = None,
+    item_detail: Callable[[str], Mapping[str, Any] | None] | None = None,
 ) -> None:
     """Print the dashboard URL and serve until Ctrl-C.
 
@@ -3516,17 +3609,19 @@ def serve(
     the serving process records its pid/port/url there for ``sofa status`` and
     removes it on clean exit.
     """
-    extra = control is not None or agent is not None or csrf_token is not None or restart is not None
+    extra = (control is not None or agent is not None or csrf_token is not None or restart is not None
+             or item_detail is not None)
     if port == 0:
         server = (
             make_server(snapshot, state_dir, control=control, agent=agent, csrf_token=csrf_token,
-                        restart=restart)
+                        restart=restart, item_detail=item_detail)
             if extra else make_server(snapshot, state_dir)
         )
     else:
         server = (
             _DashboardServer(("127.0.0.1", port), snapshot, state_dir,
-                             control=control, agent=agent, csrf_token=csrf_token, restart=restart)
+                             control=control, agent=agent, csrf_token=csrf_token, restart=restart,
+                             item_detail=item_detail)
             if extra else _DashboardServer(("127.0.0.1", port), snapshot, state_dir)
         )
     address = server.server_address

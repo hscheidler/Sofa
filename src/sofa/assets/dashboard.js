@@ -662,7 +662,7 @@
     const say = (text, tone) => {
       if (!status) return;
       status.textContent = text || "";
-      status.className = "new-issue-status" + (tone ? " " + tone : "");
+      status.className = "item-popup-status" + (tone ? " " + tone : "");
     };
     const fillList = (node, entries, label) => {
       if (!node) return;
@@ -707,6 +707,8 @@
         setField("Assignee", item.assignee);
         setField("Queue", item.queue);
         setField("Next step", item.next_step);
+        setField("Parent", item.parent);
+        setField("Duplicate of", item.duplicate_of);
         setField("Created", item.created_at);
         setField("Updated", item.updated_at);
         setField("Closed", item.closed_at);

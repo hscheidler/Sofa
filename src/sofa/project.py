@@ -666,6 +666,13 @@ def main():
                 argv = list(getattr(sys, "orig_argv", [sys.executable, *sys.argv]))
                 os.execv(sys.executable, [sys.executable, *argv[1:]])
 
+            def item_detail_provider(item_id):
+                try:
+                    with serving(repo, env) as store:
+                        return dashboard_module.item_detail_from_store(store, item_id, repo=repo)
+                except Exception:
+                    return None
+
             try:
                 with dashboard_runtime.claim(repo, args.port) as state_file:
                     from .provider_budget import refresh as refresh_provider_budget
@@ -681,6 +688,7 @@ def main():
                         agent=agent,
                         state_path=state_file,
                         restart=restart_dashboard,
+                        item_detail=item_detail_provider,
                     )
             finally:
                 agent.stop()
