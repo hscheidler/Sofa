@@ -2,7 +2,7 @@
 
 Written from the documented contract, not from current output:
 
-- the verifier route (model_name ending in glm-5.3-flash) stays present in the
+- the verifier route (model_name subquadratic/subq-savant-1.5) stays present in the
   installed catalog, routes to openrouter/subquadratic/subq-savant-1.5 and keeps
   no-fallback routing;
 - its declared rate stays at or above the documented list price, so a
@@ -10,7 +10,7 @@ Written from the documented contract, not from current output:
   both the rate and the list price (x1e6 per million, compared with Decimal),
   so routing is capped but not blocked; cap above rate is only configured
   headroom and does not extend reservation coverage to the cap;
-- the deepseek route (historical alias deepseek/deepseek-v4.1-flash-1017)
+- the deepseek route (historical alias deepseek/deepseek-v4.1-flash-1214)
   routes to openrouter/deepseek/deepseek-v4.1-flash-1214; its declared rates and
   routing caps match the operator-confirmed list price for DeepSeek V4.1 Flash
   1214 ($0.034/$0.60 per M), with cap == rate x1e6 on both sides (Decimal), so a
@@ -20,7 +20,7 @@ Written from the documented contract, not from current output:
   when it is absent, so deleting the map would silence that guard), and every declared
   floor stays at or below the route's declared rate, with the deepseek entry either
   removed or re-pinned at the confirmed $0.034/$0.60 list, never the stale 0.045/0.25;
-- the blocks this change must not touch (strata, router_settings,
+- the blocks this change must not touch (subquadratic/subq-savant-1.5, router_settings,
   litellm_settings) stay pinned to their documented values;
 - the zero-price/`:free` extra-classifier rule in project_config stays intact.
 
@@ -34,7 +34,7 @@ from decimal import Decimal
 from sofa import project_config
 from sofa.gateway_admin import installed_catalog
 
-VERIFIER_SUFFIX = "glm-5.3-flash"
+VERIFIER_SUFFIX = "subq-savant-1.5"
 PER_MILLION = Decimal(1000000)
 # The verifier route's documented real list price, USD per million tokens.
 LIST_PROMPT = Decimal("0.05")
@@ -57,7 +57,8 @@ def block_text(text, model_name):
     if start is None:
         raise AssertionError(f"{model_name} block not found in the installed catalog")
     end = next((i for i in range(start + 1, len(lines))
-                if lines[i].startswith("  - model_name:") or lines[i].startswith("router_settings:")), len(lines))
+                if lines[i].startswith("  - model_name:") or lines[i].startswith("price_floors:")
+                or lines[i].startswith("router_settings:")), len(lines))
     if end <= start + 1:
         raise AssertionError(f"{model_name} block is empty in the installed catalog")
     return "\n".join(lines[start:end])
@@ -74,22 +75,22 @@ def glm_row(testcase):
     catalog = installed_catalog()
     rows = [r for r in catalog["model_list"] if r["model_name"].endswith(VERIFIER_SUFFIX)]
     if not rows:
-        testcase.fail("glm-5.3-flash route not found in the installed catalog")
+        testcase.fail("subq-savant-1.5 route not found in the installed catalog")
     if len(rows) > 1:
         names = ", ".join(r["model_name"] for r in rows)
-        testcase.fail(f"ambiguous glm-5.3-flash suffix match: {len(rows)} entries: {names}; "
+        testcase.fail(f"ambiguous subq-savant-1.5 suffix match: {len(rows)} entries: {names}; "
                       "resolve the catalog duplication")
     return rows[0]
 
 
 class VerifierRoutePriceHeadroomTest(unittest.TestCase):
 
-    def test_glm_route_is_present_in_catalog(self):
+    def test_subq_savant_route_is_present_in_catalog(self):
         row = glm_row(self)
         self.assertEqual(row["litellm_params"]["model"], "openrouter/subquadratic/subq-savant-1.5")
         self.assertFalse(row["litellm_params"]["extra_body"]["provider"]["allow_fallbacks"])
 
-    def test_glm_route_cap_is_strictly_above_declared_rate(self):
+    def test_subq_savant_route_cap_is_strictly_above_declared_rate(self):
         row = glm_row(self)
         params = row["litellm_params"]
         cap = params["extra_body"]["provider"]["max_price"]
@@ -128,7 +129,7 @@ class DeepseekPriceRuleTest(unittest.TestCase):
 
     def test_deepseek_declared_rate_equals_routing_cap(self):
         catalog = installed_catalog()
-        rows = [r for r in catalog["model_list"] if r["model_name"] == "deepseek/deepseek-v4.1-flash-1017"]
+        rows = [r for r in catalog["model_list"] if r["model_name"] == "deepseek/deepseek-v4.1-flash-1214"]
         self.assertEqual(len(rows), 1, "exactly one deepseek catalog entry expected")
         params = rows[0]["litellm_params"]
         cap = params["extra_body"]["provider"]["max_price"]
@@ -146,7 +147,7 @@ class DeepseekPriceRuleTest(unittest.TestCase):
                          "stale unverified deepseek list price claim must be removed or re-sourced")
 
     def test_deepseek_comment_states_the_applied_rule(self):
-        comments = block_comments(catalog_text(), "deepseek/deepseek-v4.1-flash-1017").lower()
+        comments = block_comments(catalog_text(), "deepseek/deepseek-v4.1-flash-1214").lower()
         self.assertIn("x1e6", comments,
                       "the deepseek comment must state the applied rule: declared rate x1e6 equals the routing cap")
         self.assertIn("operator-confirmed", comments,
@@ -156,10 +157,10 @@ class DeepseekPriceRuleTest(unittest.TestCase):
 
 
 class StrataCommentRuleTest(unittest.TestCase):
-    """Strata's declared rate sits below its routing cap, so its comment must say headroom, not equality."""
+    """SubQ Savant's declared rate sits below its routing cap, so its comment must say headroom, not equality."""
 
-    def test_strata_comment_does_not_claim_cap_equals_a_different_rate(self):
-        comments = block_comments(catalog_text(), "strata").lower()
+    def test_subq_savant_comment_does_not_claim_cap_equals_a_different_rate(self):
+        comments = block_comments(catalog_text(), "subquadratic/subq-savant-1.5").lower()
         self.assertIn("headroom", comments,
                       "strata's rate (0.05/0.25 per million) is below its cap (0.06/0.30); say headroom")
         self.assertNotIn("equal to the routing cap", comments,
@@ -175,7 +176,7 @@ class DeepseekRoutePriceHeadroomTest(unittest.TestCase):
     pins the configured floats per criterion C4.
     """
 
-    DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
+    DEEPSEEK = "deepseek/deepseek-v4.1-flash-1214"
     LIST_PROMPT = Decimal("0.034")
     LIST_COMPLETION = Decimal("0.60")
 
@@ -280,7 +281,7 @@ class PriceFloorsMapGuardTest(unittest.TestCase):
             "early-returns when it is absent, so deleting the map would silence the "
             "floor<=rate check instead of guarding anything")
         self.assertEqual(
-            floors.get("z-ai/glm-5.3-flash"), {"prompt": 0.05, "completion": 0.25},
+            floors.get("subquadratic/subq-savant-1.5"), {"prompt": 0.05, "completion": 0.25},
             "the verifier route's documented list price floor must match Subquadratic: SubQ Savant 1.5")
         rows = {r["model_name"]: r["litellm_params"] for r in catalog["model_list"]}
         for name, floor in floors.items():
@@ -293,7 +294,7 @@ class PriceFloorsMapGuardTest(unittest.TestCase):
                 Decimal(str(floor["completion"])),
                 Decimal(str(rows[name]["output_cost_per_token"])) * PER_MILLION,
                 f"{name} completion floor must stay at or below the declared rate, so the reservation covers the settled cost")
-        restored = floors.get("deepseek/deepseek-v4.1-flash-1017")
+        restored = floors.get("deepseek/deepseek-v4.1-flash-1214")
         if restored is not None:
             self.assertEqual(
                 restored, {"prompt": 0.034, "completion": 0.60},
@@ -323,7 +324,7 @@ class CatalogBoundaryGuardTest(unittest.TestCase):
     def test_untouched_blocks_stay_pinned(self):
         catalog = installed_catalog()
         rows = {r["model_name"]: r for r in catalog["model_list"]}
-        strata = rows["strata"]["litellm_params"]
+        strata = rows["subquadratic/subq-savant-1.5"]["litellm_params"]
         # `strata` is now a hosted openrouter route (moved off the operator's local qwen host), so the
         # single-slot cap and the upstream request_timeout no longer apply.
         self.assertEqual(strata["model"], "openrouter/subquadratic/subq-savant-1.5")
@@ -349,7 +350,7 @@ class CatalogBoundaryGuardTest(unittest.TestCase):
         self.assertGreater(Decimal(str(strata_provider["max_price"]["completion"])),
                            Decimal(str(strata["output_cost_per_token"])) * PER_MILLION,
                            "strata completion cap 0.30/M must stay strictly above the declared rate 0.25/M")
-        self.assertNotIn("equal to the routing cap", block_comments(catalog_text(), "strata").lower(),
+        self.assertNotIn("equal to the routing cap", block_comments(catalog_text(), "subquadratic/subq-savant-1.5").lower(),
                          "strata's rate is 0.05/0.25 per million, below its 0.06/0.30 cap; say headroom")
         self.assertEqual(catalog["router_settings"], {"num_retries": 0, "fallbacks": []})
         self.assertEqual(catalog["litellm_settings"], {"num_retries": 0, "cache": False})
@@ -374,14 +375,14 @@ class CatalogBoundaryGuardTest(unittest.TestCase):
         project_config.gateway_rows = lambda: [free, priced, unpaid]
         try:
             allowed = project_config.classifier_deployments(
-                {"planner": "deepseek/deepseek-v4.1-flash-1017",
+                {"planner": "deepseek/deepseek-v4.1-flash-1214",
                  "providers": {"openrouter": ["lab/free-model:free"]},
                  "classifiers": ["lab/free-model:free"]})
             self.assertEqual(allowed, {"lab/free-model:free": "free"})
             for name in ("lab/priced-model:free", "lab/unpaid-model"):
                 with self.assertRaises(ValueError):
                     project_config.classifier_deployments(
-                        {"planner": "deepseek/deepseek-v4.1-flash-1017",
+                        {"planner": "deepseek/deepseek-v4.1-flash-1214",
                          "providers": {"openrouter": [name]},
                          "classifiers": [name]})
         finally:

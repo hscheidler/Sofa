@@ -1327,11 +1327,10 @@ class FeedbackRoundTwoTests(unittest.TestCase):
     def test_in_progress_drops_status_queue_and_shows_model(self):
         rows = [{"id": "sofa-1", "title": "Active work", "status": "in_progress", "type": "task",
                  "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
-                 "waiting_count": 0, "model": "deepseek/deepseek-v4.1-flash-1017",
+                 "waiting_count": 0, "model": "deepseek/deepseek-v4.1-flash-1214",
                  "execution_order": 0}]
         html = dashboard._html(_snapshot(items=rows), "in-progress", csrf_token="tok").decode("utf-8")
         self.assertIn("deepseek/deepseek-v4.1-flash-1214", html)
-        self.assertNotIn("deepseek/deepseek-v4.1-flash-1017", html)
         self.assertIn("sort=model", html)
         self.assertNotIn("sort=status", html)
         self.assertNotIn("sort=queue", html)
@@ -1342,23 +1341,26 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("Update priority", html)
         self.assertIn("Reopen", html)
 
-    def test_in_progress_resolves_historical_model_aliases_to_upstream_models(self):
+    def test_in_progress_renders_canonical_models(self):
         base = {"status": "in_progress", "type": "task", "priority": "2", "queue": "ready",
                 "waiting": False, "waiting_count": 0, "execution_order": 0}
         rows = [
-            {**base, "id": "sofa-1", "title": "Classify", "step": "classify", "model": "strata"},
-            {**base, "id": "sofa-2", "title": "Review", "step": "review", "model": "z-ai/glm-5.3-flash"},
+            {**base, "id": "sofa-1", "title": "Classify", "step": "classify",
+             "model": "subquadratic/subq-savant-1.5"},
+            {**base, "id": "sofa-2", "title": "Review", "step": "review",
+             "model": "subquadratic/subq-savant-1.5"},
             {**base, "id": "sofa-3", "title": "Implement", "step": "implement",
-             "model": "deepseek/deepseek-v4.1-flash-1017"},
+             "model": "deepseek/deepseek-v4.1-flash-1214"},
         ]
         html = dashboard._html(_snapshot(items=rows), "in-progress", csrf_token="tok").decode("utf-8")
         self.assertIn("subquadratic/subq-savant-1.5", html)
         self.assertIn("deepseek/deepseek-v4.1-flash-1214", html)
-        for alias in ("<td>strata</td>", "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash-1017"):
-            self.assertNotIn(alias, html)
+        for retired in ("<td>strata</td>", "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash-1017"):
+            self.assertNotIn(retired, html)
         self.assertIn('value="subquadratic/subq-savant-1.5"', html)
         self.assertIn('value="deepseek/deepseek-v4.1-flash-1214"', html)
-        self.assertEqual(dashboard_m3.display_model("strata"), "subquadratic/subq-savant-1.5")
+        self.assertEqual(dashboard_m3.display_model("subquadratic/subq-savant-1.5"),
+                         "subquadratic/subq-savant-1.5")
         self.assertEqual(dashboard_m3.display_model("unknown/model"), "unknown/model")
 
     def test_completed_outcome_summary_and_closing_reason_filter_and_sort(self):
@@ -1712,7 +1714,7 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                                        lambda event, **kw: events.append((event, kw))), \
                         mock.patch.object(controller, "ledger_path",
                                           lambda _repo: repo / "ledger.db"):
-                    ctl.provider_fault("deepseek/deepseek-v4.1-flash-1017",
+                    ctl.provider_fault("deepseek/deepseek-v4.1-flash-1214",
                                        "provider credit exhausted (HTTP 402); no inference")
                 self.assertEqual(ledger.paused_reason(), "provider budget-exhausted")
             finally:
@@ -1732,8 +1734,8 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                 encoding="utf-8")
             (repo / ".sofa" / "project.json").write_text(json.dumps({
                 "workflow": "sofa-native.json",
-                "models": {"planner": "deepseek/deepseek-v4.1-flash-1017",
-                           "verifier": "z-ai/glm-5.3-flash"},
+                "models": {"planner": "deepseek/deepseek-v4.1-flash-1214",
+                           "verifier": "subquadratic/subq-savant-1.5"},
             }), encoding="utf-8")
             settings = dashboard_m3._collect_settings(repo, {}, repo / "ledger.db", repo / "logs")
         self.assertEqual(settings["paths"]["git_remote"], "https://codeberg.org/hscheidler/Sofa")
@@ -1768,9 +1770,9 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             ledger_metrics = {
                 "series": [], "events": [], "steps": [], "items": [],
                 "providers": [
-                    {"provider": "strata", "model": "deepseek/deepseek-v4.1-flash-1017",
+                    {"provider": "strata", "model": "deepseek/deepseek-v4.1-flash-1214",
                      "requests": 3, "tokens": 10, "cost_usd": 1.0},
-                    {"provider": "strata", "model": "z-ai/glm-5.3-flash",
+                    {"provider": "strata", "model": "subquadratic/subq-savant-1.5",
                      "requests": 2, "tokens": 8, "cost_usd": 0.5},
                     {"provider": "strata", "model": "strata",
                      "input_usd_per_token": 0, "output_usd_per_token": 0,
@@ -1796,21 +1798,18 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                          {"openrouter", "strata"})
         rows = {(row["provider"], row["model"]): row for row in extras["settings"]["providers"]}
         self.assertNotIn(("openrouter", "strata"), rows)
-        for key in (("openrouter", "deepseek/deepseek-v4.1-flash-1017"),
-                    ("openrouter", "z-ai/glm-5.3-flash"),
-                    ("strata", "qwen4-35b-a3b-compact"),
+        for key in (("strata", "qwen4-35b-a3b-compact"),
                     ("openrouter", "qwen/qwen4-35b-a3b"),
+                    ("openrouter", "subquadratic/subq-savant-1.5"),
                     ("openrouter", "deepseek/deepseek-v4.1-flash-1214")):
             self.assertIn(key, rows)
-        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1017")]["cost_usd"], 1.0)
-        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1017")]["requests"], 3)
-        self.assertAlmostEqual(rows[("openrouter", "z-ai/glm-5.3-flash")]["cost_usd"], 0.5)
+        self.assertAlmostEqual(rows[("openrouter", "subquadratic/subq-savant-1.5")]["cost_usd"], 0.5)
         self.assertAlmostEqual(rows[("strata", "qwen4-35b-a3b-compact")]["cost_usd"], 0.0)
         self.assertEqual(rows[("strata", "qwen4-35b-a3b-compact")]["requests"], 1)
         self.assertAlmostEqual(rows[("openrouter", "qwen/qwen4-35b-a3b")]["cost_usd"], 0.25)
         self.assertEqual(rows[("openrouter", "qwen/qwen4-35b-a3b")]["requests"], 2)
-        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1214")]["cost_usd"], 2.0)
-        self.assertEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1214")]["requests"], 4)
+        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1214")]["cost_usd"], 3.0)
+        self.assertEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1214")]["requests"], 7)
 
     def test_settings_budget_shows_unmetered_local_provider_and_model_names(self):
         with tempfile.TemporaryDirectory() as tmp:

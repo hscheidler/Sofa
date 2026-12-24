@@ -34,9 +34,9 @@ SPEC = "shared:spec-driven.json"
 WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa"), "spec": (SPEC, "spec")}
 # The Sofa-native default binding: a hosted implementer and an independent verifier behind the operator's
 # gateway, and the local flat-rate model for the high-volume classification steps.
-DEFAULT_IMPLEMENTER = "deepseek/deepseek-v4.1-flash-1017"
-DEFAULT_VERIFIER = "z-ai/glm-5.3-flash"
-DEFAULT_CLASSIFIER = "strata"
+DEFAULT_IMPLEMENTER = "deepseek/deepseek-v4.1-flash-1214"
+DEFAULT_VERIFIER = "subquadratic/subq-savant-1.5"
+DEFAULT_CLASSIFIER = "subquadratic/subq-savant-1.5"
 DEFAULT_OUTPUT_TOKENS = 32768
 # The verifier reasons longer than the implementer before it writes its answer, and its answer is a JSON
 # object the step must not lose. Default it above the implementer so a long deliberation cannot truncate it;
@@ -142,12 +142,11 @@ def model_history(model=None):
 
 
 def display_model(model, catalog=None):
-    """Return the upstream model name for a controller/ledger model alias.
+    """Return the configured upstream model name for a model id.
 
-    Historical aliases (``strata``, ``z-ai/glm-5.3-flash``,
-    ``deepseek/deepseek-v4.1-flash-1017``) are routing ids, not current
-    model names. The gateway catalog maps each to its configured upstream model;
-    an unknown model is left unchanged so a retired route still renders literally.
+    Current model ids are canonical provider model names. The gateway catalog can
+    still resolve a legacy recorded id when present; an unknown or retired model is
+    left unchanged so it renders literally.
     """
     raw = str(model or "")
     if not raw:

@@ -210,12 +210,11 @@ def display_model(
     model: Any,
     catalog: Mapping[str, tuple[Any, Any, Any, str]] | None = None,
 ) -> str:
-    """Return the upstream model name for a controller/ledger model alias.
+    """Return the configured upstream model name for a model id.
 
-    Historical aliases (``strata``, ``z-ai/glm-5.3-flash``,
-    ``deepseek/deepseek-v4.1-flash-1017``) are routing ids, not current
-    model names. The gateway catalog maps each to its configured upstream model;
-    an unknown model is left unchanged so a retired route still renders literally.
+    Current model ids are canonical provider model names. The gateway catalog can
+    still resolve a legacy recorded id when present; an unknown or retired model is
+    left unchanged so it renders literally.
     """
     from .project_config import display_model as resolve_display_model
     if catalog is None:
