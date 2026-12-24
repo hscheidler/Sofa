@@ -35,8 +35,8 @@ WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa"), "spec": (SP
 # The Sofa-native default binding: a hosted implementer and an independent verifier behind the operator's
 # gateway, and the local flat-rate model for the high-volume classification steps.
 DEFAULT_IMPLEMENTER = "deepseek/deepseek-v4.1-flash-1214"
-DEFAULT_VERIFIER = "subquadratic/subq-savant-1.5"
-DEFAULT_CLASSIFIER = "subquadratic/subq-savant-1.5"
+DEFAULT_VERIFIER = "mistralai/mistral-5-flash"
+DEFAULT_CLASSIFIER = "deepseek/deepseek-v4.1-flash-1214"
 DEFAULT_OUTPUT_TOKENS = 32768
 # The verifier reasons longer than the implementer before it writes its answer, and its answer is a JSON
 # object the step must not lose. Default it above the implementer so a long deliberation cannot truncate it;

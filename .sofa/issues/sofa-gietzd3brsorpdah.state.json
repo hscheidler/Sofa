@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "sofa-gietzd3brsorpdah",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T07:28:33Z",
+  "closed": {
+    "at": "2026-12-24T07:28:33Z",
+    "reason": "Duplicate of sofa-ulaet3oozyswwvai: Both describe same root problem: duplicate model-event abstractions in src/diwan/__init__.py (Ledger.exhaust_model/exhausted_until and hold_model/held_models). Current item asks for one event-record helper parameterized by kind and reset field plus named retention constant; candidate sofa-ulaet3oozyswwvai explicitly expects one model-event helper parameterised by event kind. Both cite same component ledger/revision f80fa52c and same methods. Candidate also bundles pause-clearing and unsettled_reservations, but its model-event portion is the same work; one fix resolves both. No other candidate addresses model-event retention helper."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "683eb5d18e0b38289f03ca139aded5933b67cfb4265b242f481be289d86c4a25"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.exhaust_model / exhausted_until / hold_model / held_models",
+        "finding_key": "ledger-model-events-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.exhaust_model / exhausted_until / hold_model / held_models",
+        "finding_key": "ledger-model-events-duplication",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Two copies of the same latest-unexpired model-event abstraction with a repeated retention literal.",
+        "expected": "One event-record helper parameterized by kind and reset field, with the retention window as a named constant.",
+        "evidence": "Both pairs write one encoded event kind ('model-budget-exhausted' / 'model-held'), read with `at >= datetime(?, 'unixepoch', '-2 days') ORDER BY rowid DESC`, and reduce to the newest unexpired record per model.",
+        "sensor": "Unit tests for both holders against one shared helper, plus a search check that '-2 days' appears once in the module.",
+        "suggested_change": "Introduce MODEL_EVENT_RETENTION = '-2 days' and a _latest_model_events(db, kind, until_key) helper used by exhausted_until and held_models; have both writers call one _record_model_event.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.exhaust_model / exhausted_until / hold_model / held_models",
+        "expected": "One event-record helper parameterized by kind and reset field, with the retention window as a named constant.",
+        "observed": "Two copies of the same latest-unexpired model-event abstraction with a repeated retention literal.",
+        "command": "Unit tests for both holders against one shared helper, plus a search check that '-2 days' appears once in the module.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "exhaust_model/exhausted_until and hold_model/held_models are two parallel record pairs with the same event shape and the same '-2 days' read window, differing only in event kind and the reset/until field. Repeating the window literal and the newest-unexpired reduction makes expiry policy inconsistent to change. Factor one event helper and named retention window."
+      },
+      "disposition": "assessed",
+      "evidence": "src/diwan/__init__.py Ledger.exhaust_model/exhausted_until/hold_model/held_models duplicate one event pattern. Both writers call self.event with encoded kind plus model/reason. Both readers use literal \"at >= datetime(?, 'unixepoch', '-2 days') ORDER BY rowid DESC\" (found twice in module) then pick newest unexpired record per model. Differ only in kind and reset_at vs until field. Tests exist: tests/sofa/test_runner.py test_ledger_remembers_spent_daily_budget_and_counts_only_sent_requests and tests/sofa/test_controller_slot.py test_an_expired_hold_is_ignored. No behavior change implied; pure internal factoring with named retention constant fits refactoring. Tests read, not run.",
+      "step_runs": [
+        "4ef47367e91c4346b08d3e56b182b3cc",
+        "ccd34071720a4a469f5673662af1a991"
+      ],
+      "last_step_run": "c19883b720a64169a9b68641706bb4f4",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Both describe same root problem: duplicate model-event abstractions in src/diwan/__init__.py (Ledger.exhaust_model/exhausted_until and hold_model/held_models). Current item asks for one event-record helper parameterized by kind and reset field plus named retention constant; candidate sofa-ulaet3oozyswwvai explicitly expects one model-event helper parameterised by event kind. Both cite same component ledger/revision f80fa52c and same methods. Candidate also bundles pause-clearing and unsettled_reservations, but its model-event portion is the same work; one fix resolves both. No other candidate addresses model-event retention helper.",
+        "compared": [
+          "sofa-23mxzdtcvzx5ffzu",
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-2jhxfummpczobqlu",
+          "sofa-363v4ufknlkosn4p",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-6lqlbv23pr6fhqsh",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-7joybumrrjkvdkor",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-nhqsntj2qrmjdbrp",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-spabfqykuyior4xi",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-wniapek42e3pxpgg",
+          "sofa-wyt527ma7b4qywsm",
+          "sofa-ywliiobku3tsqgaz"
+        ]
+      },
+      "duplicate_of": "sofa-ulaet3oozyswwvai"
+    }
+  },
+  "master_sha256": "fb85dd8268e81418f290e9ded073d6f2db0948c90bf13154e776050d90f2b7d6"
+}

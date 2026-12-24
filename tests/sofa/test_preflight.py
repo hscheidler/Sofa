@@ -35,7 +35,7 @@ def bindings():
 class ConfigTests(unittest.TestCase):
     def test_registered_models_must_be_distinct_installed_openrouter_aliases(self):
         from sofa.project_config import project_models
-        free = "subquadratic/subq-savant-1.5"
+        free = "mistralai/mistral-5-flash"
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo/".sofa").mkdir()
@@ -54,7 +54,7 @@ class ConfigTests(unittest.TestCase):
     def test_verifier_must_be_a_registered_distinct_openrouter_alias(self):
         from sofa.project_config import project_models
         paid = "deepseek/deepseek-v4.1-flash-1214"
-        verifier = "subquadratic/subq-savant-1.5"
+        verifier = "mistralai/mistral-5-flash"
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo/".sofa").mkdir()

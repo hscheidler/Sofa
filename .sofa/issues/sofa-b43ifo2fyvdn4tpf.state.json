@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "sofa-b43ifo2fyvdn4tpf",
+  "rev": 12,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T21:24:07Z",
+  "closed": {
+    "at": "2026-12-24T07:26:49Z",
+    "reason": "Duplicate of sofa-tk3wyyutx56dlez7: Same root problem, same component, same fix. src/diwan/__init__.py Ledger.create inlines runs DDL (line 93); Ledger.__init__ loops ALTER tuple (line 131, error/error_class/progress); module-level report() probes PRAGMA table_info(runs) and emits NULL AS for error/error_class (lines 652-654). No shared RUNS_COLUMNS constant in src (grep only hit test-local RUNS_DDL/RUNS_COLUMNS in tests/sofa/test_report_missing_requests_table.py and tests/sofa/test_report_ledger_column_contract.py). Candidate sofa-tk3wyyutx56dlez7 names the identical three encodings and identical fix (one declarative column/migration table driving create, ALTER loop, report NULL-fill). Its extra stale-comment note is an additional detail, not a different fix. Rejected as not duplicates: sofa-6hai2dwzmqphkdtz (broader: also sofa/report.py read paths), sofa-jktxc5lglfhqiv4g and sofa-knolgbk4sir6gkew (tests' fixture DDL, different fix), sofa-ecz6776lv5m5ufgw (class-splitting), sofa-om6mouzokbz74par (memoising PRAGMA probes), sofa-vubs66eqlzd3nbf2 (typed read models)."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "24aa531f60046fc32fd9595e90c571023ea568c380ab87aa3119fa9317aab733"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report",
+        "finding_key": "ledger-runs-column-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report",
+        "finding_key": "ledger-runs-column-duplication",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The column list and optional-column handling are duplicated between writer and reader.",
+        "expected": "One column definition table drives DDL, migrations and compatible read projections.",
+        "evidence": "create() defines runs columns inline; __init__ loops `for column, kind in ((\"error\",\"TEXT\"),(\"error_class\",\"TEXT\"),(\"progress\",\"INTEGER\"))` issuing ALTERs; report() builds `columns = {row[\"name\"] for row in db.execute(\"PRAGMA table_info(runs)\")}` and emits `NULL AS` projections for optional error fields.",
+        "sensor": "Test that adding a column to the central definition yields it in create(), migration and report projections; source check that the runs column list is declared once.",
+        "suggested_change": "Define RUNS_COLUMNS = (name, sql_type, nullable/default) once and derive the CREATE TABLE, ALTER migration statements and report's compatibility projection from it.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report",
+        "expected": "One column definition table drives DDL, migrations and compatible read projections.",
+        "observed": "The column list and optional-column handling are duplicated between writer and reader.",
+        "command": "Test that adding a column to the central definition yields it in create(), migration and report projections; source check that the runs column list is declared once.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The runs table layout is encoded in three places: the CREATE TABLE string in create(), the ALTER migration tuple in __init__, and report()'s PRAGMA-based column projection for error/error_class. Adding a runs column requires coordinated edits in all three, which is fragile for an online-migrated schema."
+      },
+      "duplicate_sources": {
+        "sofa-jxb6l5zqnydwg6mz": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.create / Ledger.__init__ / report\nObserved: Column names, types and migration steps are repeated across create(), __init__() and report(); the report path re-derives the column set from SQLite metadata on every read.\nExpected: One authoritative schema declaration (columns + types + migration additions) that schema creation, online migration and the report projection all consume, so a column change is a single-site edit.\nEvidence: `create()` builds runs/requests DDL; `__init__` loops `for column, kind in ((\"error\",\"TEXT\"),(\"error_class\",\"TEXT\"),(\"progress\",\"INTEGER\"))` issuing ALTERs plus `DROP INDEX IF EXISTS slot`; `report()` computes `columns = {row[\"name\"] for row in db.execute(\"PRAGMA table_info(runs)\")}` and projects `detail += [name if name in columns else \"NULL AS \" + name for name in (\"error\",\"error_class\")]`. No shared constant lists the runs columns.\nSuggested change: Introduce module constants (e.g. RUNS_COLUMNS mapping name->type and MIGRATION_COLUMNS) used by `Ledger.create`, the `__init__` ALTER loop and `report()`'s projection; delete the per-call PRAGMA re-derivation in favour of that declaration.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a unit test that mutates the single column-list constant and asserts create()/migration/report projection stay consistent; existing tests/diwan/test_ledger_reported_cost.py::test_open_migrates_an_existing_requests_table and tests/sofa/test_report_ledger_column_contract.py cover the two ends.\nAffected paths: src/diwan/__init__.py, tests/diwan/test_ledger_reported_cost.py, tests/sofa/test_report_ledger_column_contract.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe `runs` table layout is encoded in three unrelated places in `src/diwan/__init__.py`: the `CREATE TABLE runs(...)` DDL in `Ledger.create`, the `ALTER TABLE ADD COLUMN` migration loop in `Ledger.__init__`, and the column-projection logic in `report()` that re-reads `PRAGMA table_info(runs)` and substitutes `NULL AS <name>` for missing columns. Adding or renaming a single runs column requires coordinated edits at all three sites, and a missed edit silently degrades report output rather than failing a test. `tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table` already proves the migration path exists, so the column knowledge has two owners by design. Consolidate the column list, its types, and the migration steps into a single module-level declaration that both `create()`/`__init__` and the reporting reader derive from; the report reader can then build its SELECT projection from that declaration instead of probing `PRAGMA table_info` per call.\nFinding key: ledger-runs-column-contract-split",
+        "sofa-lg5ogzuo4qa2b3wd": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.create / Ledger.__init__ / CONCURRENCY_INDEXES / report\nObserved: Column lists, run/request state literals and the period-spend definition are hard-coded SQL fragments scattered across methods and the module-level report reader.\nExpected: One definition each: a column/DDL declaration list used by both create() and __init__ migration and by report projection, named state constants used in every guard, and one period-spend query helper reused by admit/remaining/report.\nEvidence: Smells recorded: 'shotgun surgery' \u2014 runs layout encoded three times: `CREATE TABLE runs(...)` in create(), migration loop `for column, kind in ((\"error\",\"TEXT\"),(\"error_class\",\"TEXT\"),(\"progress\",\"INTEGER\"))` in __init__, and report()'s `columns = {row[\"name\"] for row in db.execute(\"PRAGMA table_info(runs)\")}` with `detail += [name if name in columns else \"NULL AS \" + name for name in (\"error\",\"error_class\")]`; 'repeated switch' \u2014 `state NOT IN ('done','failed','cancelled')` appears in CONCURRENCY_INDEXES (two statements), admit, resume and clear_unreconciled_pause, `state='reserved'` guards in cancel/begin_request/defer_local_attempt/retire_local_attempt/complete, `state='publishing'` in complete/published/abandon; 'shotgun surgery' \u2014 `SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run WHERE period=?` appears identically in admit, remaining and report; `'unreconciled provider request'` is a bare string token compared/written across cancel, clear_unreconciled_pause, clear_reconciled_pause and retire_local_attempt.\nSuggested change: Introduce module-level constants for run/request states and pause tokens, a single RUNS_COLUMNS/REQUESTS_COLUMNS declaration from which DDL, migration ALTERs and report column projection are generated, and a `_period_spend(db, period)` helper used by admit, remaining and report.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add/extend a unit test that adds a runs column (as tests/diwan/test_ledger_reported_cost.py:test_open_migrates_an_existing_requests_table does for requests) and asserts report() projects it without editing more than one definition; grep check that the period-spend SQL and 'unreconciled provider request' each appear once.\nAffected paths: src/diwan/__init__.py, tests/diwan/test_ledger_reported_cost.py, tests/sofa/test_report_ledger_column_contract.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe runs/requests layout, the terminal-state literal set and the period-spend SQL are each re-encoded in several places inside src/diwan/__init__.py. Adding or renaming a state or column requires lockstep edits in DDL, migration tuple, state guards, concurrency indexes and report projections, and mismatched edits surface as silent wrong reports rather than a failing test.\nFinding key: ledger-schema-state-drift"
+      },
+      "disposition": "assessed",
+      "evidence": "Refactoring confirmed. src/diwan/__init__.py: Ledger.create inlines runs DDL with error/error_class/progress last; Ledger.__init__ loops ALTER tuple ((\"error\",\"TEXT\"),(\"error_class\",\"TEXT\"),(\"progress\",\"INTEGER\")); module-level report() probes PRAGMA table_info(runs) and projects NULL AS for optional error fields. Three owners, no shared RUNS_COLUMNS constant. No behavior change requested, so refactoring. Test cited in item tests/diwan/test_ledger_reported_cost.py absent; tests/sofa/test_report_ledger_column_contract.py present but covers sofa.report column-shape contract, not diwan. Reporter observation verified in source; no tests run.",
+      "step_runs": [
+        "4fc5aad10a65441f8bcc2e6d55373b00",
+        "807066d8d1614ba1a8daad4d295fa641"
+      ],
+      "last_step_run": "b22eaf439f784a5abd1dc04dd9432daa",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component, same fix. src/diwan/__init__.py Ledger.create inlines runs DDL (line 93); Ledger.__init__ loops ALTER tuple (line 131, error/error_class/progress); module-level report() probes PRAGMA table_info(runs) and emits NULL AS for error/error_class (lines 652-654). No shared RUNS_COLUMNS constant in src (grep only hit test-local RUNS_DDL/RUNS_COLUMNS in tests/sofa/test_report_missing_requests_table.py and tests/sofa/test_report_ledger_column_contract.py). Candidate sofa-tk3wyyutx56dlez7 names the identical three encodings and identical fix (one declarative column/migration table driving create, ALTER loop, report NULL-fill). Its extra stale-comment note is an additional detail, not a different fix. Rejected as not duplicates: sofa-6hai2dwzmqphkdtz (broader: also sofa/report.py read paths), sofa-jktxc5lglfhqiv4g and sofa-knolgbk4sir6gkew (tests' fixture DDL, different fix), sofa-ecz6776lv5m5ufgw (class-splitting), sofa-om6mouzokbz74par (memoising PRAGMA probes), sofa-vubs66eqlzd3nbf2 (typed read models).",
+        "compared": [
+          "sofa-2aqdcpq42babpk3s",
+          "sofa-3tze65btaa765g36",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-ecz6776lv5m5ufgw",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-jcvetxhayyimnzjd",
+          "sofa-jktxc5lglfhqiv4g",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-knolgbk4sir6gkew",
+          "sofa-om6mouzokbz74par",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-tk3wyyutx56dlez7",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-vubs66eqlzd3nbf2"
+        ]
+      },
+      "duplicate_of": "sofa-6hai2dwzmqphkdtz"
+    }
+  },
+  "master_sha256": "65f5a5a357585db2faa411e6cbc68ce151a8b7c2485dfeccd5e8204203c07ed6"
+}

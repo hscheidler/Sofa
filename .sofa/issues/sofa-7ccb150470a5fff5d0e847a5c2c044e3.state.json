@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "sofa-7ccb150470a5fff5d0e847a5c2c044e3",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d614508d706eed58efc8b745",
+    "expires": 1798154490.7450151
+  },
+  "priority": 1,
+  "labels": [
+    "sofa:task-sofa-7ccb150470a5fff5d0e847a5c2c044e3",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-24T22:21:37Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "79e8ac2bed4c4d99aef3f5839ca48d9e",
+      "parent": "sofa-jukh2vun5kr5qbu7",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Observed defect, class from prior route. src/diwan/__init__.py:`classifier_pin`, `project_flat_rate_pin` authorize solely `pin.get(\"claim_actor\") == PROJECT_ACTOR`. Pin stored verbatim by `admit`. Ledger methods `admit`, `cancel`, `abandon`, `retire_local_attempt`, `defer_local_attempt` accept no caller identity. tests/sofa/test_ledger_wedge_sweep.py `reserve_with_pending` sets actor only in pin. Caller of ledger API is trusted local code, not remote attacker; defect is missing caller binding. Rated defect not refactoring: authorization semantics wrong. Severity: primary workflow wrong-result; workaround absent; regular occurrence; major. Risk: cross-component signature changes (src/sofa/controller.py, runner.py, implement.py, promote.py, delivery.py) plus pause-clear methods; public `admit`/retire API change; high. Cost l: several components, API-compatible signature additions, tests extended. Priority high: primary workflow authorization, moderate effort, elevated risk. Unit test run failed disk I/O at sandbox, no receipt validation.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "high",
+        "question": "",
+        "reversibility": "coordinated",
+        "rollback": "Revert signature and checks; old callers unbound pin actor again. No data migration. Consumers in src/sofa must revert together; coordinated rollback.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Authorization forgery in ledger control. Any in-process caller can claim project ownership."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -m unittest tests.sofa.test_ledger_wedge_sweep` plus a new negative test: admit a run with a foreign `claim_actor`, then call `retire_local_attempt` from the controller path and assert it refuses without a receipt; `grep -n \"claim_actor\" src/diwan/__init__.py src/sofa/controller.py`.",
+          "expected": "The actor that owns a reservation should come from the calling context (e.g. a parameter on `admit`/controller gate that the ledger validates), and retirement/takeover methods should reject when the recorded owner does not match the authenticated caller, failing closed when the field is missing or malformed. (observed: Authorization to retire, pause-clear, or admit is decided by a string a caller writes into its own submission record; nothing binds `claim_actor` to the caller of the ledger API, so a misbehaving or buggy caller can act as the project controller and retire another actor's in-flight reservation.)",
+          "artifact": "`python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-jukh2vun5kr5qbu7",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/diwan/__init__.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "79e8ac2bed4c4d99aef3f5839ca48d9e",
+      "approval_required": false,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for actor/ownership is a plain string in the pin, so any caller can retire or release project-owned runs? rollback: revert signature and checks; old callers unbound pin actor again. no data migration. consumers in src/sofa must revert together; coordinated rollback."
+        ],
+        "base": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "branch": "sofa/task-sofa-7ccb150470a5fff5d0e847a5c2c044e3",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-7ccb150470a5fff5d0e847a5c2c044e3",
+        "head": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "risk_approval",
+            "decision": "allow_exception",
+            "root_cause": "`src/diwan/__init__.py` `classifier_pin` trusts caller-written `pin.get(\"claim_actor\")`.\nHigh risk: public API, coordinated callers.\nDesign binds caller actor; fails closed.\nRollback reverts signatures together; no migration.",
+            "instruction": "Proceed in worktree; implement caller binding and run c1.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Approve high risk for Actor/ownership is a plain string in the pin, so any caller can retire or release project-owned runs? Rollback: Revert signature and checks; old callers unbound pin actor again. No data migration. Consumers in src/sofa must revert together; coordinated rollback.",
+            "at": "2026-12-24T22:19:01Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "`src/diwan/__init__.py` `classifier_pin` trusts caller-written `pin.get(\"claim_actor\")`.\nHigh risk: public API, coordinated callers.\nDesign binds caller actor; fails closed.\nRollback reverts signatures together; no migration.",
+          "instruction": "Proceed in worktree; implement caller binding and run c1.",
+          "decision": "allow_exception",
+          "paths": []
+        }
+      },
+      "risk_approval": {
+        "decision": "allow_exception",
+        "root_cause": "`src/diwan/__init__.py` `classifier_pin` trusts caller-written `pin.get(\"claim_actor\")`.\nHigh risk: public API, coordinated callers.\nDesign binds caller actor; fails closed.\nRollback reverts signatures together; no migration.",
+        "instruction": "Proceed in worktree; implement caller binding and run c1.",
+        "risk": "high",
+        "at": "2026-12-24T22:19:01Z"
+      }
+    }
+  },
+  "acceptance_criteria": "`python -m unittest tests.sofa.test_ledger_wedge_sweep` plus a new negative test: admit a run with a foreign `claim_actor`, then call `retire_local_attempt` from the controller path and assert it refuses without a receipt; `grep -n \"claim_actor\" src/diwan/__init__.py src/sofa/controller.py`. -> The actor that owns a reservation should come from the calling context (e.g. a parameter on `admit`/controller gate that the ledger validates), and retirement/takeover methods should reject when the recorded owner does not match the authenticated caller, failing closed when the field is missing or malformed. (observed: Authorization to retire, pause-clear, or admit is decided by a string a caller writes into its own submission record; nothing binds `claim_actor` to the caller of the ledger API, so a misbehaving or buggy caller can act as the project controller and retire another actor's in-flight reservation.)",
+  "master_sha256": "58c1a4b44e0924b191f60e2fc50eb12ff42082f69cd2cffe4ac1bc134c51b206"
+}

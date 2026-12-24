@@ -128,3 +128,8 @@ keeps each, the items you filed with queue and link type, and the questions you
 could not answer from the code base. Report coverage: what you read, what you
 ran, and what you could not reach. Append the retrospective and hand-over block:
 the hand-over names what the verification steps must check, from the evidence.
+14. A referee directive is a mandatory prompt for this step, not optional metadata.
+    Follow its instruction and root_cause exactly in your reply. Do not repeat the
+    previous answer or leave the same failing state. If the same problem must be
+    sent to the referee again, that repetition is a process failure and will be
+    escalated for process review.
