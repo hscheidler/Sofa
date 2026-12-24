@@ -16,6 +16,7 @@ starts "referee:") or whose next question repeats an earlier one are left for th
 from __future__ import annotations
 
 import re
+import subprocess
 
 from .implement import REFEREE_HISTORY, referee_question, referee_question_repeats
 from .planning import cursor_labels
@@ -57,11 +58,31 @@ def _requeue(store, item, m, labels, action):
         add = {PULL, "sofa:next-merge"}
     elif action == "protect-tests":
         add = {READY, "sofa:next-protect-tests"}
+    elif action == "check-build":
+        add = {READY, "sofa:next-check-build"}
     else:
         add = {READY, "sofa:next-referee"}
     remove -= add
     store.update(item["id"], metadata={"sofa": m}, add=sorted(add), remove=sorted(remove),
                  set={"assignee": None, "status": "open"})
+
+
+def _stale_against_main(repo, branch):
+    """Return origin/main when the parked task branch does not contain it yet."""
+    if not branch:
+        return None
+    def git(*args):
+        result = subprocess.run(["git", "-C", str(repo), *args],
+                                capture_output=True, text=True, check=False)
+        return result.returncode, result.stdout.strip()
+    code, latest = git("rev-parse", "--verify", "origin/main")
+    if code != 0 or not latest:
+        return None
+    code, _ = git("rev-parse", "--verify", "refs/heads/" + branch)
+    if code != 0:
+        return None
+    code, _ = git("merge-base", "--is-ancestor", latest, "refs/heads/" + branch)
+    return None if code == 0 else latest
 
 
 def triage_parked(store, repo, *, limit=5, now=None):
@@ -78,10 +99,17 @@ def triage_parked(store, repo, *, limit=5, now=None):
         impl = m.get("impl") or {}
         reason = str(m.get("park_reason") or "")
         lower = reason.lower()
-        rem = m.get("remediation") or {}
+        rem = m.setdefault("remediation", {})
         if reason.startswith("referee:") or "unprotected" in lower or not isinstance(impl, dict):
             continue
         if not impl.get("branch"):
+            continue
+        stale_main = _stale_against_main(repo, str(impl.get("branch") or ""))
+        if stale_main and rem.get("stale_main_retry") != stale_main:
+            rem["stale_main_retry"] = stale_main
+            _requeue(store, item, m, item.get("labels") or [], "check-build")
+            taken.append({"issue": item["id"], "action": "check-build",
+                          "cause": "stale task branch behind main"})
             continue
         if "cannot open a pull request" in lower:
             continue
