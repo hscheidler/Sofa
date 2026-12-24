@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-4873ce25c0308bb7d3b09e946218e029",
-  "rev": 6,
+  "rev": 17,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-4873ce25c0308bb7d3b09e946218e029",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T02:20:59Z",
+  "updated": "2026-12-24T00:46:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,26 +22,26 @@
       "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
       "work_class": "operations",
       "assessment": {
-        "basis": "Sentinel returns at :975 ([]), :1014 (set()), :1053 (base), :1565 (None); no log call on any path; Worker.log at :383; worktree_quarantined :746 shows the established event style. Missing: no executed observe of a log record.",
+        "basis": "> Declared operations diagnostic; impact indirect per project rule.\n> Confirmed sentinel returns without logging in src/sofa/implement.py: test_inventory :975 returns [] in `except (OSError, subprocess.SubprocessError)`; changed_test_modules :1014 returns set() in `except Refused`; diff_base :1053 returns base in `except Refused`; remote :1565 returns None in `except Refused`. No self.log call on any path.\n> Worker.log injectable at :383: `self.log = log or (lambda *a, **k: None)`.\n> Event style precedent: implement.worktree_prune_failed :745 and implement.worktree_quarantined :746 use self.log(\"implement.<event>\", key=valor).\n> Severity minor: missing diagnostic per severity vocabulary (\"missing diagnostic\"); likelihood rare because trigger is git unavailable/Refused (non-repo, spawn error) not normal-use; no wrong result in collection itself.\n> Gate premise checked: self.git at src/sofa/implement.py:660-666 catches nothing; it only raises Refused on non-zero exit. OSError/SubprocessError from subprocess.run escapes. Runner reproduction confirms: tests/sofa/test_implement_stamp_degrade.py::StampDegradesOutsideRefusalChannel::test_oserror_from_git_spawn_degrades_to_empty_stamp fails with OSError escaping test_inventory_revision. So the helper does NOT normalize to Refused; stamp collector needs its own OSError/SubprocessError handling or self.git must catch it.\n> test_inventory_revision is absent at revision ab8c54b; criterion c3 depends on the branch that adds it.\n> Cost m, not s as metadata said: four sentinel sites plus log calls in one file (src/sofa/implement.py), plus tests extended in tests/sofa/test_implement.py; one component, no API change. scope_changes_cost true because the OSError escape at self.git expands the change beyond logging.\n> Priority normal: operations default normal; silent empty inventory/base can cause wrong protect-tests and diff scopes that are hard to diagnose; low change risk and small cost. No blocked workflow, so not high.\n> Rejected clarification-needed: record shape is internal design; can use self.log with event name, collector name, failure class (type(exc).__name__), tree path.\n> Evidence strength static-reasoning: no executed observe of a log record yet; only sensor run proves OSError escape.",
         "change_risk": "low",
-        "cost_band": "s",
+        "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "indirect",
         "likelihood": "rare",
-        "measurement": ":1014-1015 returns set() with no log; :1053-1054 returns base with no log; :1565-1566 returns None with no log; stamp method absent at this revision.",
+        "measurement": ":975-976 returns [] with no log; :1014-1015 returns set() with no log; :1053-1054 returns base with no log; :1565-1566 returns None with no log; self.git :660-666 raises Refused on non-zero exit and lets OSError/SubprocessError escape; test_inventory_revision absent at revision ab8c54b.",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "the log calls are additive and each is guarded by a log callable default lambda (:383); removing them restores prior state exactly; no data touched.",
-        "scope_changes_cost": false,
+        "rollback": "Revert the change commit. Calls are additive self.log lines; Worker.log defaults to a no-op lambda at src/sofa/implement.py:383. No data, schema, or API change; no consumer depends on the new log events.",
+        "scope_changes_cost": true,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "A paired caller can tell a refused stamp from a degraded stamp; today the '' and [] sentinels are indistinguishable in the run trace."
+        "value": "reusable-diagnostic"
       },
       "pool": "chufu",
-      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_implement.py",
@@ -61,6 +63,34 @@
           "expected": "Return ''; one record identifying the stamp collector and the OSError spawn class.",
           "id": "c3",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py TestInventoryTests",
+          "check": ":temp tree whose test module imports a src package, collected without PYTHONPATH, then Worker.test_inventory(tree)",
+          "expected": ":inventory record names the interpreter, resolved PYTHONPATH, cwd, discover args, exit code and stderr tail; placeholder ids remain visible",
+          "id": "dba1f935-C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py TestInventoryTests",
+          "check": ":same tree with importable src and one passing case",
+          "expected": ":record shows exit 0 and no _FailedTest ids; non-zero exit path records the reason instead of silent []",
+          "id": "dba1f935-C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "call Worker.test_inventory on temp tree with PYTHONPATH removed; assert result carries cwd, PYTHONPATH=src, top_level_dir '.', argv, returncode",
+          "expected": "provenance present, no bare id list",
+          "id": "dba1f935-13b9755e-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "same call with empty stdout and exit 0; assert emission returns [] not failure, and returncode recorded",
+          "expected": "empty collection distinguished from failure",
+          "id": "dba1f935-13b9755e-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -69,12 +99,165 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/implement.py",
+        "src/sofa/carry.py",
+        "src/sofa/promote.py",
+        "tests/sofa/test_implement.py"
+      ],
+      "next_step": "define-done",
       "released_by": "76cf368179d44c3f89e3c2a923bec52e",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
+        "entry_sha256": "5947b68b462625b4dadc300c6980dc3aeeaa19add05ef4a519304c58d61d4bd5"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate covers logging failure class at collector sentinel returns. Closest: sofa-13d7112a (record test-inventory env/failure in item metadata, not log records in Worker), sofa-c0f147a6 (PYTHONPATH env), sofa-fc582b0f (Worker.git normalize), sofa-16d8480e (loader placeholders). All distinct components/fixes. Source confirms silent returns: implement.py:975 test_inventory returns []; :1014 changed_test_modules returns set(); :1053 diff_base returns base; :1565 remote returns None; no self.log on degrade paths. Worker.log injectable at :383. Note: c3's test_inventory_revision method absent at revision ab8c54b, so that criterion is stale.",
+        "compared": [
+          "sofa-13d7112a327f919406b70531dba1f935",
+          "sofa-16d8480ed5d117eb5ebd629d21f4dd6e",
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-426564732db1cf22deb8b86ebfd98109",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-c0f147a68b84a3866057aa785870cc85",
+          "sofa-d7f291b8e367a1f7dbac9bb18b85673d",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b"
+        ]
+      },
+      "step_runs": [
+        "66f85936a6404fe28fdf3cabd5ef8dc3",
+        "d3b5234c8ae14059925c085a3f7b7ce0",
+        "ca82c28cbe2f4046ab497f19a0d24d42"
+      ],
+      "last_step_run": "3b0493ffedda4dd9b77cbe402aefe6ac",
+      "grouped_tasks": [
+        {
+          "id": "sofa-13d7112a327f919406b70531dba1f935",
+          "title": ":Record test-inventory collection environment and failure reason",
+          "description": "> Location: src/sofa/implement.py:796-816 Worker.test_inventory.\n> Would show: which PYTHONPATH, cwd, discover args and exit code produced the ids.\n> Next occurrence: consumer sees ModuleNotFoundError reason, not bare placeholders.\n> Batching: also expose the collection command in the step context beside test_inventory (implement.py:951, 985, 1048).\n> Cost: no extra subprocess; env already built; ~200 bytes per item metadata; digest already covers test_inventory (src/sofa/carry.py:48).\n> Keep best-effort contract: never raise, still return ids.",
+          "parent": "sofa-j6cd6cvc3o7lxtpl",
+          "touchpoints": [
+            "src/sofa/implement.py",
+            "src/sofa/carry.py",
+            "src/sofa/promote.py",
+            "tests/sofa/test_implement.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py TestInventoryTests",
+              "check": ":temp tree whose test module imports a src package, collected without PYTHONPATH, then Worker.test_inventory(tree)",
+              "expected": ":inventory record names the interpreter, resolved PYTHONPATH, cwd, discover args, exit code and stderr tail; placeholder ids remain visible",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py TestInventoryTests",
+              "check": ":same tree with importable src and one passing case",
+              "expected": ":record shows exit 0 and no _FailedTest ids; non-zero exit path records the reason instead of silent []",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "call Worker.test_inventory on temp tree with PYTHONPATH removed; assert result carries cwd, PYTHONPATH=src, top_level_dir '.', argv, returncode",
+              "expected": "provenance present, no bare id list",
+              "id": "13b9755e-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "same call with empty stdout and exit 0; assert emission returns [] not failure, and returncode recorded",
+              "expected": "empty collection distinguished from failure",
+              "id": "13b9755e-c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "> Worker.test_inventory returns bare id list only, src/sofa/implement.py:796-816. > Non-zero exit or OSError silently yields [], src/sofa/implement.py:813-816. > PYTHONPATH is built at src/sofa/implement.py:811 but never returned or logged. > Callers pass only ids: protect-tests context src/sofa/implement.py:952, verify-done context src/sofa/implement.py:985, check-build src/sofa/implement.py:1048, protect commit src/sofa/implement.py:1116, reproduce diff src/sofa/implement.py:1417,1429; review context src/sofa/promote.py:131. > Ran worker().test_inventory on temp tree whose test imports a missing module: returned ['unittest.loader._FailedTest.tests.sofa.test_bad']; no exit code, env, cwd, or error reason visible to consumer. > Existing test tests/sofa/test_implement.py:125-140 pins ids only, no provenance contract; suite passes. > Runner evidence: consumers cannot tell environment loader failures from real ones; collection command not exposed next to inventory. > Rejected clarification-needed: exact record shape is internal design, can choose dict alongside ids or inventory_provenance key; no operator intent needed. > Measurement absent; value_threshold not applied as this is a non-performance diagnostic capability.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "measurement": "runner evidence: repeated review/implement inventory mismatch; ~40 tests.sofa.* _FailedTest placeholders while unit-tests passed 761/761; temp-tree check returned _FailedTest id with no reason",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "git revert the single change commit; extra metadata keys (provenance record) are additive and ignored by old readers, no on-disk schema migration, no data loss",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "reusable-diagnostic"
+          },
+          "base": "b3cda375f23275beb2450f05008e44f0ff2690ce"
+        },
+        {
+          "id": "sofa-c25a4261bf8e0922cac4d3d413b9755e",
+          "title": "Record inventory discovery provenance (command, PYTHONPATH, cwd, top_level_dir)",
+          "description": "src/sofa/implement.py:667-686 test_inventory returns bare case-id list; no command, PYTHONPATH, cwd, top_level_dir or returncode recorded (gap 1). Same function logs no discovery invocation (gap 3). Return provenance beside ids (or via new inventory_provenance) and log it at implement.py:852 and promote.py:118. Cost: one subprocess call already runs; field capture free, no hot path.",
+          "parent": "sofa-5r2ergzivpubhjc6",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "call Worker.test_inventory on temp tree with PYTHONPATH removed; assert result carries cwd, PYTHONPATH=src, top_level_dir '.', argv, returncode",
+              "expected": "provenance present, no bare id list",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "same call with empty stdout and exit 0; assert emission returns [] not failure, and returncode recorded",
+              "expected": "empty collection distinguished from failure",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ":",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "measurement": ":  ,",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ": ,",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "reported-only",
+            "value": "every reviewer can separate stale row from real import failure without reconciliation"
+          },
+          "base": "4d6a834e47d31f66f2c4c109f52ffa64f61c9a80"
+        }
+      ],
+      "grouping": {
+        "evidence": "Current task changes Worker collector sentinels: test_inventory at src/sofa/implement.py:955 catches (OSError, subprocess.SubprocessError) and returns [], changed_test_modules returns set() on Refused, diff_base returns base on Refused, remote returns None on Refused. Candidate sofa-13d7112a327f919406b70531dba1f935 covers Worker.test_inventory failure-path recording in src/sofa/implement.py with tests/sofa/test_implement.py; same method and diagnostics surface, one implementation can add the log event while recording collection cause. Other candidates touch distinct areas: sofa-67545127 model_turn timeout, sofa-f1b3f24a Worker.git zero-arg refusal, sofa-0255da12 guard proof pins, sofa-d7e770d7 document context, sofa-1a384dd3 inventory parity.",
+        "members": [
+          "sofa-13d7112a327f919406b70531dba1f935"
+        ],
+        "run": "8ceb59c2149441479e3eed70afff7d41"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Inject a log callable into Worker (as Worker(...) positions log today at :383) that records calls; force test_inventory's subprocess to raise OSError and assert one record names the collector and the failure class. -> One log record from test_inventory with event naming the collector and 'OSError', plus the tree path; return stays [].\nForce changed_test_modules and diff_base onto Refused and assert each emits a distinct record naming its own collector and the Refused reason. -> changed_test_modules record names collector and 'Refused'; diff_base record names collector and 'Refused'; both preserve their sentinel returns.\nOn the branch adding test_inventory_revision, drive it with a self.git raising OSError and assert its degrade both returns '' and emits the record. -> Return ''; one record identifying the stamp collector and the OSError spawn class.",
-  "master_sha256": "ee4cbd33cfe12aff78dfa4b49394624a56fb882930ec546ece7d809fc78f928b"
+  "master_sha256": "976f23ba778da0a7938f26b2daeb3741ee1f4e35baf28733b166c35f054cd749"
 }

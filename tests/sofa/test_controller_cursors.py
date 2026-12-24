@@ -10,6 +10,7 @@ from sofa import controller
 
 DELIVERY = ("worktree", "related-tasks", "protect-tests", "implement", "check-build", "verify-done")
 STEPS = {f"implement.{s}": {"delivery": True, "queue": "ready-for-implementation", "cursor": s} for s in DELIVERY}
+STEPS["implement.referee"] = {"delivery": True, "queue": "ready-for-implementation", "cursor": "referee"}
 STEPS["implement.worktree"]["first"] = True
 STEPS["validate-and-merge.adversarial-review"] = {"delivery": True, "queue": "pull-request",
                                                   "cursor": "adversarial-review"}
@@ -69,6 +70,24 @@ class CursorReconcileTest(unittest.TestCase):
 
     def test_a_fresh_task_at_the_first_step_is_left_alone(self):
         fixed, updated, _events, _ = reconcile([row([READY], "worktree")])
+        self.assertEqual((fixed, updated), (0, []))
+
+    def test_an_open_task_with_no_queue_labels_is_requeued_from_next_step(self):
+        fixed, updated, events, _ = reconcile([row([], "referee")])
+        self.assertEqual(fixed, 1)
+        self.assertIn("sofa:q-ready-for-implementation", updated[0]["add"])
+        self.assertIn("sofa:next-referee", updated[0]["add"])
+        self.assertEqual(events[0]["event"], "cursor.reconciled")
+        self.assertEqual(events[0]["next_step"], "referee")
+
+    def test_operator_waiting_and_parked_tasks_are_not_requeued(self):
+        fixed, updated, _events, _ = reconcile([
+            {"id": "waiting", "labels": ["sofa:waiting"], "metadata": {"sofa": {"next_step": "referee"}}},
+            {"id": "held", "labels": ["sofa:needs-inspection"],
+             "metadata": {"sofa": {"next_step": "referee"}}},
+            {"id": "parked", "labels": ["sofa:q-failed-work"],
+             "metadata": {"sofa": {"next_step": "referee"}}},
+        ])
         self.assertEqual((fixed, updated), (0, []))
 
     def test_a_stale_cursor_on_a_first_step_task_is_dropped(self):

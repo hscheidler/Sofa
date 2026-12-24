@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "sofa-v4okefxhfilyraqp",
+  "rev": 9,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T16:33:41Z",
+  "closed": {
+    "at": "2026-12-23T16:33:41Z",
+    "reason": "Duplicate of sofa-d4crc56vynjuurd2: Confirmed all three files are same root problem in same component and one shared helper fixes both. /source at f80fa52: src/sofa/gateway_admin.py:180 `write_config` uses `path.with_name(\".\" + path.name + \".new\")`, `write_text`, `os.replace`, no cleanup or chmod; src/sofa/gateway_admin.py:233 `save_binding` same temp name, `os.replace` then `os.chmod(path, 0o600)`; src/sofa/provider_budget.py:92 `remember` uses `path.with_name(path.name + \".new\")`, no chmod, no cleanup. Candidate sofa-d4crc56vynjuurd2 reports same writers, same divergence, same expected shared unique-temp 0600 atomic helper. Candidate sofa-ewdsjxpnoiqhwpvy and sofa-cbcxyif6hgnyrgvk add security hardening details (pre-replace mode, mkstemp/O_EXCL, symlink, fsync) on the same three writers. Same component (gateway) and same proposed fix (one atomic write helper used by write_config, save_binding, provider_budget.remember). Choosing sofa-d4crc56vynjuurd2 as original because it already covers all three writers and both temp-name and permission divergence."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "67b0a7eb33c606840c9e0ee71ded909e88b848e799e47b7ac53cb1b9779c1b93"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway_admin.py:write_config",
+        "finding_key": "atomic-write-divergence-cleanup"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway_admin.py:write_config",
+        "finding_key": "atomic-write-divergence-cleanup",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Failed writes can leave `*.new` files behind; the secret-bearing binding file exists under default umask between os.replace and chmod; permission/temp behaviour differs across the three writers with no stated reason.",
+        "expected": "One shared atomic write helper with explicit file mode (created before replace), temp naming and an unlink-on-failure cleanup, used by config, binding and budget caches.",
+        "evidence": "Recorded gateway observations: write_config/save_binding use `path.with_name(\".\" + path.name + \".new\")` while provider_budget.remember uses `path.with_name(path.name + \".new\")`; only save_binding applies chmod(0o600) after os.replace; all three use `mkdir(mode=0o700, parents=True, exist_ok=True)` + write_text + os.replace with no cleanup on exception. (save_binding body was not in the supplied excerpt; evidence is the recorded observation.)",
+        "sensor": "Inject an exception into write_text/os.replace and assert no `*.new` remains; call save_binding and check the file mode before/after replace; run `python -m unittest tests.sofa.test_gateway_admin`.",
+        "suggested_change": "Factor a single `atomic_write(path, text, *, mode=0o600)` that creates the temp with secure permissions, replaces, and deletes the temp on any exception; call it from write_config, save_binding and provider_budget.remember.",
+        "affected_paths": [
+          "src/sofa/gateway_admin.py",
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway_admin.py:write_config",
+        "expected": "One shared atomic write helper with explicit file mode (created before replace), temp naming and an unlink-on-failure cleanup, used by config, binding and budget caches.",
+        "observed": "Failed writes can leave `*.new` files behind; the secret-bearing binding file exists under default umask between os.replace and chmod; permission/temp behaviour differs across the three writers with no stated reason.",
+        "command": "Inject an exception into write_text/os.replace and assert no `*.new` remains; call save_binding and check the file mode before/after replace; run `python -m unittest tests.sofa.test_gateway_admin`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "write_config, save_binding and provider_budget.remember each re-implement mkdir + write temp + os.replace with diverging details: temp names differ, only save_binding applies chmod 0o600 (after os.replace, leaving a window where a secret-bearing file has default permissions), and none unlinks the temp file when write_text or os.replace fails. A fixed copy in one place does not fix the others, and a mid-write failure leaves a stray `.new` artifact next to the real file."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933.\nsrc/sofa/gateway_admin.py:write_config: path.parent.mkdir(mode=0o700, parents=True, exist_ok=True); tmp = path.with_name(\".\" + path.name + \".new\"); tmp.write_text(...); os.replace(tmp, path); no chmod, no try/except cleanup, returns True.\nsrc/sofa/gateway_admin.py:save_binding: same mkdir and \".\"-prefixed temp; write_text(json.dumps(binding, indent=2)+\"\\n\"); os.replace(tmp, path); then if os.name != \"nt\": os.chmod(path, 0o600)  # the binding carries the gateway master key \u2014 post-replace chmod.\nsrc/sofa/provider_budget.py:remember: same mkdir; temp = path.with_name(path.name + \".new\") (no leading dot); temp.write_text(json.dumps({**budget, \"at\": time.time()})+\"\\n\"); os.replace(temp, path); no chmod, no cleanup.\nTemp names diverge (.name.new vs name.new), permission handling diverges (only save_binding chmods, after replace), and none of the three unlinks temp on write_text/os.replace exception.\nExisting tests: tests/sofa/test_gateway_admin.py test_write_config_is_idempotent_and_refuses_drift and binding test (line ~151 asserts mode 0o600 after save_binding); tests/sofa/test_provider_budget.py exists; no test injects write/replace failure or asserts no *.new remains (grep for atomic/.new in those tests found none).\nRunner check: `PYTHONPATH=/source/src python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_provider_budget` -> 21 tests, OK (not re-run with injected failure; the fault-injection sensor is the missing check).\nBehavior contract (config, binding, budget cache contents and file modes) is intended unchanged; the item asks to unify helpers and harden failure/permission handling -> refactoring. Internal feedback: the assistant issued a command line via bash action while tool is inspect_source; inspect_source accepted it, but the mismatch is worth noting.",
+      "step_runs": [
+        "9a21a8af5bfd4bc18faace2ef828c99e",
+        "2b6fc6b4c9644bb99a5064cfbd50387c"
+      ],
+      "last_step_run": "1a62bbbffa534963a241c28518caf72b",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-jd6sqlovjgw5tott": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component gateway \u00b7 file level\nLocation: src/sofa/gateway_admin.py:write_config / save_binding; src/sofa/provider_budget.py:remember\nObserved: Three differently-behaving copies of one persistence algorithm; permissions and temp naming differ silently between them.\nExpected: One atomic_write helper (with explicit permission argument) is the single definition of the recipe; all three callers delegate and no longer repeat mkdir/temp/os.replace.\nEvidence: Recorded observation: 'The same atomic-write recipe is re-implemented three times: mkdir(mode=0o700, parents=True, exist_ok=True), write to a sibling temp file, then os.replace(temp, path). The temp-file naming differs \u2026 while write_config/save_binding use `path.with_name(\".\" + path.name + \".new\")` while remember uses `path.with_name(path.name + \".new\")` \u2014 and only save_binding applies chmod(0o600) after the replace, so the three copies already disagree on the permission hardening they each claim to provide.'\nSuggested change: Add a shared atomic_write(path, text, *, mode) helper (e.g. in gateway.py or a small fs util) that does mkdir(0o700), dot-temp naming, write and os.replace, and optional chmod; call it from write_config, save_binding and remember.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: `grep -rn \"os.replace\" src/sofa/gateway_admin.py src/sofa/provider_budget.py` returns exactly one definition site (inside the helper); `python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_provider_budget` remains green.\nAffected paths: src/sofa/gateway_admin.py, src/sofa/provider_budget.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nwrite_config, save_binding and provider_budget.remember each re-implement mkdir(mode=0o700, parents=True) + write sibling temp + os.replace, and they already disagree: write_config/save_binding use `'.' + path.name + '.new'` while remember uses `path.name + '.new'`, and only save_binding chmods 0o600 after the replace. The copies cost comprehension (a reviewer must diff three recipes to know whether atomicity/permissions hold) and have drifted on exactly the property users care about. Extract a single `atomic_write(path, text, mode=...)` in one module and call it from all three places.\nFinding key: atomic-write-duplication"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Confirmed all three files are same root problem in same component and one shared helper fixes both. /source at f80fa52: src/sofa/gateway_admin.py:180 `write_config` uses `path.with_name(\".\" + path.name + \".new\")`, `write_text`, `os.replace`, no cleanup or chmod; src/sofa/gateway_admin.py:233 `save_binding` same temp name, `os.replace` then `os.chmod(path, 0o600)`; src/sofa/provider_budget.py:92 `remember` uses `path.with_name(path.name + \".new\")`, no chmod, no cleanup. Candidate sofa-d4crc56vynjuurd2 reports same writers, same divergence, same expected shared unique-temp 0600 atomic helper. Candidate sofa-ewdsjxpnoiqhwpvy and sofa-cbcxyif6hgnyrgvk add security hardening details (pre-replace mode, mkstemp/O_EXCL, symlink, fsync) on the same three writers. Same component (gateway) and same proposed fix (one atomic write helper used by write_config, save_binding, provider_budget.remember). Choosing sofa-d4crc56vynjuurd2 as original because it already covers all three writers and both temp-name and permission divergence.",
+        "compared": [
+          "sofa-27tvccxnqbdoycul",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-cbcxyif6hgnyrgvk",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-ewdsjxpnoiqhwpvy",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-gmn5kfsdmc4tf6be",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-kzksekcfe5jggcd5",
+          "sofa-peainksblysky62d",
+          "sofa-tzjxj3koe5bvfb2b"
+        ]
+      },
+      "duplicate_of": "sofa-d4crc56vynjuurd2"
+    }
+  },
+  "master_sha256": "eb51c772b486df55f3a33163d5f91885ae07caaffa03ae3e2fc2c77029f82103"
+}

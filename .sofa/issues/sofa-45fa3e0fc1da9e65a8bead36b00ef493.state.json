@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
-  "rev": 5,
-  "status": "open",
+  "rev": 14,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-45fa3e0fc1da9e65a8bead36b00ef493",
-    "sofa:q-operations"
+    "sofa:task-sofa-45fa3e0fc1da9e65a8bead36b00ef493"
   ],
-  "updated": "2026-12-17T02:20:58Z",
-  "closed": null,
+  "updated": "2026-12-24T00:35:26Z",
+  "closed": {
+    "at": "2026-12-24T00:35:26Z",
+    "reason": "Grouped into sofa-9e12d0200a2ba2bc7d32a76d99f5c29f: Both edit select_model/classifier_op route pricing in src/sofa/project_planner.py and tests/sofa/test_planner.py: current task adds report_route(activity classifier.route) after classifier_op(select_model(...)) in plan(); candidate sofa-45fa3e0f adds rebased_route(op, base, model, deployment) shared by select_model branches with a zero-classifier-rate assert. Same function group, same deployment/pooled route rate contract, one test surface."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -39,7 +41,7 @@
         "value": "turns silent pricing drift into a named build-time failure"
       },
       "pool": "chufu",
-      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_planner.py new test select_model_deployments_rate_contract",
@@ -62,12 +64,53 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/project_planner.py",
+        "tests/sofa/test_planner.py"
+      ],
+      "next_step": "classify",
       "released_by": "49005fadbe3e4644a68a2a673092ed0d",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "d4c271e92cd5537b08561d7aa38f63d72aacce0b",
+        "entry_sha256": "837813ce67cc23eb32d0c06ee87bb830baf7e75d462cdafc9bfd5961551da5ec"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-9e12d0200a2ba2bc7d32a76d99f5c29f logs priced branch and rates at planner dispatch; it adds report_route emitting activity('classifier.route'), no assertion, and reads rates rather than refusing nonzero classifier rates. This item adds rebased_route in project_planner.py select_model ({...op, base, model, deployment, gateway_headers}) and asserts classifier_input_usd_per_token / classifier_output_usd_per_token == 0; different fix, different failure point (plan-time AssertionError). Sofa-a0fed1fe592f06da433b3c1f8d5ef446 and sofa-19c348a208ddd4df69cf703ba8109b43 write diwan ledger/request events at reserve/settle, unrelated component. No candidate asserts or adds the shared rebase helper; source at d4c271e9 has no rebased_route (grep src tests: none) and select_model builds the deployments dict directly, matching this item's premise.",
+        "compared": [
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-c6b4385d706eaf6dbd1aef265d398016",
+          "sofa-ec9818824346d4ea82d7ccd915669a78",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90"
+        ]
+      },
+      "step_runs": [
+        "9dfd7809610d4641ae8a1f91e04a079e",
+        "0760bf2f5a2c4776a27d99014be469eb"
+      ],
+      "last_step_run": "539d4008a36f4108ae269613448351ef",
+      "grouping": {
+        "evidence": "Both edit select_model/classifier_op rate handling in src/sofa/project_planner.py and its dispatch in plan(), pinned by tests/sofa/test_planner.py. This task adds rebased_route assertion on classifier rates; sofa-9e12d0200a2ba2bc7d32a76d99f5c29f adds report_route reading those same rates at planner dispatch.",
+        "members": [],
+        "run": "539d4008a36f4108ae269613448351ef"
+      },
+      "grouped_into": "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f"
     }
   },
   "acceptance_criteria": "call select_model with op rates 1.5e-6/6e-6 and classifier_input_usd_per_token 4e-7 -> AssertionError naming the nonzero classifier rate\ncall select_model with classifier rates 0 -> returns dict with deployment and input_usd_per_token absent or 0, no assertion",
-  "master_sha256": "5276e13ffd763835f4839303c178e9e5089a64f4a04cca2bf0ab48a42efa9493"
+  "master_sha256": "46fb6c0d37f3e6319f885fee31af920886f7b775765a8472bee3c77a8bcc9d1b"
 }

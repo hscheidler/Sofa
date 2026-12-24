@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-a9f6601bcd2add8b068f8e403e4db410",
-  "rev": 7,
+  "rev": 21,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-a9f6601bcd2add8b068f8e403e4db410",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:deferred:operations-planning.group-operations:1",
+    "sofa:deferred:operations-planning.classify:1",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T02:21:22Z",
+  "updated": "2026-12-23T18:23:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,7 +24,7 @@
       "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/checks.py:63-66 capture; :75-76 handler drops payload; :87-88 record has no output key. Bisect evidence: exc.output holds partial bytes measured on Python 3.13.5 POSIX. tests/sofa/test_checks.py:95-101 pins exit 124 only. Operator decision sofa-v4iojxrv64ar7rkp binds partial-output semantics.",
+        "basis": "Work class operations: product is the factory's own check diagnostics, per task and severity vocab (operations). Confirmed in src/sofa/checks.py run(): TimeoutExpired handler sets exit_code, output = 124, 'timed out' and discards the exception payload; record dict carries name, command, exit, diagnostics, counts, failures, passed but no output. Confirmed tests/sofa/test_checks.py test_a_timeout_is_not_a_pass raises TimeoutExpired without payload and pins exit 124 and passed False. Runner reproduction observed record output '' with exit 124 and status assertions passing, failing only the output assertion. Severity minor: missing diagnostic on the rare timeout path; workaround exists (re-run with off-system capture); blast radius localized to the timed-out record. Impact indirect per operations task rule. Likelihood rare: fires only when a check times out. Priority low over normal: narrow gap on a rare secondary path with a documented workaround; over backlog: filed defect, clear beneficiary, cost s and low risk. Mechanism attribution: item metadata states bisect measured partial bytes on exc.output (Python 3.13.5 POSIX); _subprocess rewrite rejected per item's attribution note. exc.output byte presence was not re-run in this step.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -28,17 +32,18 @@
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
-        "priority": "normal",
-        "question": "",
+        "priority": "low",
+        "question": "...?",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the patch; record returns to empty output on timeout. No stored data or format changes.",
+        "rollback": ": [",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Timed-out check records become diagnosable: reader sees the bytes the check wrote before the kill."
+        "value": "Timed-out check records become diagnosable: a reader sees the bytes the check wrote before the kill instead of empty output.",
+        "measurement": ":null},"
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_checks.py (new case next to test_a_timeout_is_not_a_pass)",
@@ -75,12 +80,61 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/checks.py",
+        "tests/sofa/test_checks.py"
+      ],
+      "next_step": "define-done",
       "released_by": "109a203a536e4efbaf961ac30faab04a",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+        "entry_sha256": "a330bf3e595acfc16395c2d1b3af736b006b5e5c16e9958fc4ce9da33bcdb091"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates rejected. sofa-c78a65246569b8171eb14348074d3ad4 (group kill verdict) edits _subprocess spawn/kill and adds timeout {pgid, group_killed}; different field, different fix, caller forbids _subprocess rewrite here.\nsofa-a40b5b19fffb2714cb8874825792ac9c (surviving pipe holders) scans /proc after kill; no child output capture, separate fix.\nsofa-96eadf8595f27534704634dfd3fdedf4 (post-timeout drain) bounds drain and records drain outcome; orthogonal to preserving exc.output bytes.\nsearches: search_issues queries 'Timed-out check record output' (8 hits), 'TimeoutExpired checks.py timeout output' (8 hits), path query src/sofa/checks.py returned 0 (path filter likely unsupported, treated as unknown coverage).\nChecked src/sofa/checks.py run(): handler line 75-76 sets exit_code, output = 124, 'timed out', record line 87-88 keeps no output key. tests/sofa/test_checks.py test_a_timeout_is_not_a_pass pins exit 124 only, so no candidate shares root problem.\nUnknown: path-scoped search coverage unverified.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-c6b4385d706eaf6dbd1aef265d398016",
+          "sofa-c78a65246569b8171eb14348074d3ad4",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90"
+        ]
+      },
+      "step_runs": [
+        "e95747af27ac4b0db0352599bb2c9ee0",
+        "3077b0a270ae4641be9e8bb9ce9cdeb1",
+        "0fe0a5bd80234c52b3ce116e14b309f7"
+      ],
+      "last_step_run": "ca9ac568dc71471babb496b10cdbd8df",
+      "research_carry": "- `sed -n '1,130p' src/sofa/checks.py; echo ---; grep -n \"timeout\\|TimeoutExpired\\|output\" src/sofa/checks.py | head -80` -> \"\"\"Revision-bound project checks: run the profile's `project_checks.<project>.commands` in a candidate worktree and judge the result \u2014 the evidence the local merge metric needs. Chufu's Catch2 path stays in candidate_checks; this runs any project's declared commands (for Sofa: ruff, mypy, the unittest suite) and reads their output. It never executes a command from a work item or a model. \"\"\" impor\n- `sed -n '1,140p' tests/sofa/test_checks.py; echo ---; ls tests/sofa | grep -i timeout` -> \"\"\"The profile-driven check runner: output parsing and pass/fail judgement.\"\"\" import unittest from sofa.checks import counts, diagnostics, failures, run COMMANDS = [{\"name\": \"lint\", \"cmd\": \"ruff check .\", \"expect\": \"exit-zero\"}, {\"name\": \"types\", \"cmd\": \"mypy sofa\", \"expect\": \"exit-zero\"}, {\"name\": \"unit-tests\", \"cmd\": \"python -m unittest\", \"expect\": \"full-unfiltered-suite-passed\"}] def fake(outp\n- `ls tests/sofa/test_timeout_partial_output.py tests/sofa/test_check_timeout_grandchildren.py 2>&1; git grep -n \"TimeoutExpired\" -- src tests | head -30` -> ls: cannot access 'tests/sofa/test_timeout_partial_output.py': No such file or directory ls: cannot access 'tests/sofa/test_check_timeout_grandchildren.py': No such file or directory src/sofa/checks.py:75: except subprocess.TimeoutExpired: src/sofa/opencode.py:83: raise subprocess.TimeoutExpired(\"opencode\", timeout) src/sofa/research.py:263: except subprocess.TimeoutExpired: tests/sofa/opencode_co",
+      "grouping": {
+        "evidence": "src/sofa/checks.py run() TimeoutExpired handler (line 75) drops exception payload; only current task edits that handler plus test_checks.py timeout test. Closest candidates differ: sofa-c78a65246569b8171eb14348074d3ad4 edits _subprocess spawn/kill and records timeout {pgid, group_killed}; sofa-5302ce481191346d67609225d34305b5 and sofa-2b4f8d78555f148a0e388a5e770042c4 judge _FailedTest placeholders; sofa-1a384dd38d4282114ef1fa6405aeccdf builds payload parity in implement.py. No candidate edits the timeout record's output field or its handler path, so smallest complete group is empty.",
+        "members": [],
+        "run": "2679741a984b411387cf584aac8f8d30"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Test runs `run()` with `execute` raising `subprocess.TimeoutExpired(cmd, timeout, output=b'probe-wrote-before-hang\\n')` (text-mode variant with str output too). -> Record for that check has exit 124, passed false, and its output text contains 'probe-wrote-before-hang'.\nTest raises `TimeoutExpired` with output=None (current tests/sofa/test_checks.py:95-101 uses no payload) and a timeout with empty output. -> No crash; output key present as empty string; exit 124; passed false.\nEnd-to-end: real `_subprocess` runs a shell command that echoes 'probe-wrote-before-hang' then sleeps past a short timeout. -> Report record exit 124 and output contains 'probe-wrote-before-hang' (ANSI-stripped).\nMutation: revert handler to `exit_code, output = 124, \"timed out\"` and rerun C1/C3. -> New cases fail on the output assertion; exit-124 assertion still passes.",
-  "master_sha256": "9a28a04d560f0982d5414522839a352638df47b9844756303895332ca2b67c2f"
+  "master_sha256": "9a28a04d560f0982d5414522839a352638df47b9844756303895332ca2b67c2f",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

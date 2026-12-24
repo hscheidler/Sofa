@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "sofa-6dlyzry4g3ut44pi",
+  "rev": 9,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T16:15:49Z",
+  "closed": {
+    "at": "2026-12-23T16:15:49Z",
+    "reason": "Duplicate of sofa-rpaesgvkkh7jytgc: Candidate sofa-rpaesgvkkh7jytgc matches same root defect in same tests: test_gateway_admin.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates has `if floors is None: return` and `if deepseek_floor is not None:`; same suggested change (fail or visible skip). Source confirms early return in tests/sofa/test_gateway_admin.py. test_gateway_price_headroom already asserts `assertIsNotNone(floors)` and `if restored is not None:` exists due catalog contract dropping deepseek; item's claim there is partly stale, but duplicate candidate covers both."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3c72d66b255a8b9178e998634ea05f17fa3ad69f4ea1e41511ad15a3fa55048b"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "gateway",
+        "level": "file",
+        "location": "tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates; tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate",
+        "finding_key": "price-floor-vacuous-guards"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "file",
+        "location": "tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates; tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate",
+        "finding_key": "price-floor-vacuous-guards",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A missing price_floors map or missing deepseek entry makes the guard pass green with zero assertions executed, so the guard cannot catch the deletion it documents.",
+        "expected": "The test either supplies a fixture containing the floors (and asserts the invariant on it) or fails/skips visibly when the shipped catalog lacks the key, so a green result means the invariant was checked.",
+        "evidence": "Recorded observation: `floors = gw.installed_catalog().get('price_floors'); if floors is None: return` and the deepseek assertion wrapped in `if deepseek_floor is not None:`; 'The test can pass without exercising the invariant named in its title when the catalog omits either value'; in test_gateway_price_headroom 'when the entry is absent the assertion is skipped entirely and the guard passes green on a missing/re-pinned floor \u2014 the very condition the docstring says it must catch.'",
+        "sensor": "`python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates tests.sofa.test_gateway_price_headroom` after temporarily deleting price_floors from a fixture: the test must fail (or skip visibly), not pass with no assertions.",
+        "suggested_change": "Inject a fixture catalog with price_floors via mock.patch.object(gw, 'installed_catalog', ...) (as other tests already do) and assert the floor relation on it; if the shipped catalog is genuinely optional, call self.skipTest('catalog declares no price_floors') instead of bare return and fail if the named deepseek entry is absent.",
+        "affected_paths": [
+          "tests/sofa/test_gateway_admin.py",
+          "tests/sofa/test_gateway_price_headroom.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates; tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate",
+        "expected": "The test either supplies a fixture containing the floors (and asserts the invariant on it) or fails/skips visibly when the shipped catalog lacks the key, so a green result means the invariant was checked.",
+        "observed": "A missing price_floors map or missing deepseek entry makes the guard pass green with zero assertions executed, so the guard cannot catch the deletion it documents.",
+        "command": "`python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates tests.sofa.test_gateway_price_headroom` after temporarily deleting price_floors from a fixture: the test must fail (or skip visibly), not pass with no assertions.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Several gateway test guards early-return or skip assertions when the catalog omits a value, so the test reports pass while never exercising the invariant named in its title. Examples: test_gateway_admin ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates does `floors = gw.installed_catalog().get('price_floors'); if floors is None: return`, and wraps the deepseek floor pin in `if deepseek_floor is not None:`; test_gateway_price_headroom does the same for the deepseek floor. If these guards are allowed to pass vacuously, the only thing that can no longer be detected is the defect they exist for (a deleted/re-pinned floor). Either make the catalog fixture explicit (construct floors in the test or fail when absent) or convert the vacuous path into self.skipTest with a message so the pass is visible."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source (revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933): tests/sofa/test_gateway_admin.py ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates line 47-49 `floors = gw.installed_catalog().get(\"price_floors\")` / `if floors is None: return` executes zero floor assertions when the map is absent. Ran the sandbox check by patching sofa.gateway_admin.installed_catalog: with price_floors removed, admin test reported run 1, fail 0, err 0 (silent green); with deepseek floor removed, admin test reported run 1, fail 0 (deepseek assertion wrapped in `if deepseek_floor is not None:`); with stale deepseek floor {0.045,0.25}, admin fails. tests/sofa/test_gateway_price_headroom.py PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate (lines 272-300) differs from the item's observation: it does assert `self.assertIsNotNone(floors, ...)` (line 275), and with price_floors removed it reported run 1, fail 1; with stale deepseek floor, run 1, fail 1; with glm floor 0.09 over rate 0.08, run 1, fail 1. Its `if restored is not None:` deepseek branch is intentional per config/gateway/strata.yaml comment lines 71-76 ('The deepseek entry is dropped...'), so failing when the deepseek entry is absent would contradict the current documented catalog contract. Shipped catalog config/gateway/strata.yaml declares `price_floors: z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}`. Current suite: `python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates tests.sofa.test_gateway_price_headroom` ran 18 tests OK. The remaining defect is the silently-returning guard in test_gateway_admin (observed behavior contradicts the item's expected contract that a green result means the invariant was checked), not a requested new capability; production behavior is unchanged. Not tested: behavior when price_floors exists but is empty or has an unknown route.",
+      "step_runs": [
+        "8de2ff92c19840968050d9392dc86e89",
+        "1b3bb4d3760a4977bc332c202ccd869c"
+      ],
+      "last_step_run": "404e60c940bb4a69b629598b32eee7f0",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-2ljkcs5i4n7boixi": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate\nObserved: A missing deepseek floor is treated as success, so the guard cannot distinguish documented absence from accidental deletion or an omitted fixture.\nExpected: The test should encode the intended allowed states explicitly: either assert the entry is present with the confirmed value, or assert absence only when the catalog contract says absence is the expected state. It should not silently skip.\nEvidence: `restored = floors.get(\"deepseek/deepseek-v4.1-flash-1017\"); if restored is not None: self.assertEqual(restored, {\"prompt\": 0.036, \"completion\": 0.50}, ...)`. When `restored` is None the assertion is skipped entirely.\nSuggested change: Remove the `if restored is not None` guard and make the test assert the exact allowed contract (present+value or documented absence). Split the allowed-absence case into its own named test if needed.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Delete the deepseek entry from `price_floors` and run `python -m unittest tests.sofa.test_gateway_price_headroom.PriceFloorsMapGuardTest`; currently green. After the fix it should either fail or assert the documented absence branch explicitly.\nAffected paths: tests/sofa/test_gateway_price_headroom.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nIn PriceFloorsMapGuardTest, the deepseek floor assertion is guarded by `if restored is not None`. If the deepseek entry is deleted from price_floors, the test still passes even though the docstring says the entry must be either removed or re-pinned, and the guard is meant to catch a missing entry.\nFinding key: gateway-deepseek-floor-conditional-skip"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-rpaesgvkkh7jytgc matches same root defect in same tests: test_gateway_admin.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates has `if floors is None: return` and `if deepseek_floor is not None:`; same suggested change (fail or visible skip). Source confirms early return in tests/sofa/test_gateway_admin.py. test_gateway_price_headroom already asserts `assertIsNotNone(floors)` and `if restored is not None:` exists due catalog contract dropping deepseek; item's claim there is partly stale, but duplicate candidate covers both.",
+        "compared": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-4e6kjgdeifgnbfm2",
+          "sofa-cxfboigl2je6facg",
+          "sofa-ea4mnwjvdecsxz3a",
+          "sofa-f4ua4pbnn6gcv5a5",
+          "sofa-ff2f2857ac83e105255a42632562d69c",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-k7v54widcevjkl7e",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-rpaesgvkkh7jytgc",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-txkiql4ft5ygkfox",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-x3rjoij2qfwkhj3z",
+          "sofa-xjgmjx5rnm63b577"
+        ]
+      },
+      "duplicate_of": "sofa-rpaesgvkkh7jytgc"
+    }
+  },
+  "master_sha256": "28b29cc6d856a3cd7ad6c89b21b4e2d9e9d45227da335e4a6e35c0ea045d1f3d"
+}

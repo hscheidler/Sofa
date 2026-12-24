@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "id": "sofa-jic4zlwglirz53im",
+  "rev": 19,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect",
+    "sofa:needs-inspection"
+  ],
+  "updated": "2026-12-23T16:01:02Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "7d07487b232682a3269620ea0daead617eff75f35146a0e1c8a907200ce75507"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge, _completion",
+        "finding_key": "gateway-entry-contract-undocumented"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge, _completion",
+        "finding_key": "gateway-entry-contract-undocumented",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "No documented contract for the bridge's public entry: parameter meanings (cap, final_reserve, source, tracker, memory, schema, validate, read_issue), required side effects on the ledger and state dict, the return tuple order, or which exception a caller may treat as fallback-permitting.",
+        "expected": "Docstrings (or a named result/state type with documented keys) stating each parameter's meaning, the ledger and state side effects performed, the exception taxonomy with the caller action each permits, and the return tuple order; the exception classes documented at one definition site.",
+        "evidence": "bridge(ledger, run, route, model, gateway, cap, *, record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue) takes 15 parameters and _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue) takes 16, neither with a docstring; gateway.py initialises state = {'used': False, 'charged': False, 'error': None}, Handler.do_POST sets state['used']/state['error'] and _completion sets state['charged']; _completion returns request, tin, tout, choice['message'] positionally (consumed as result[3]['content'] in tests/sofa/test_gateway_context.py); NotDispatched and CredentialsExpired carry one-line docstrings ('Only this permits fallback' / 'Operator repair required') while BudgetExceeded is defined mid-module with none and is the only one singled out in `except NotDispatched`.",
+        "sensor": "`python -c 'import sofa.gateway as g; print(g.bridge.__doc__, g._completion.__doc__)'`; `python -m unittest tests.sofa.test_gateway_context` for behaviour that the docstring must describe.",
+        "suggested_change": "Add docstrings to bridge() and _completion() covering parameters, the state keys they read/write ('used', 'charged', 'error'), ledger.begin_request/settle/not_sent/pause calls, tracker/memory/schema/validate/read_issue roles, the return tuple order, and the NotDispatched/CredentialsExpired/BudgetExceeded caller contract; move BudgetExceeded next to the other two so the taxonomy has one documented definition site.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge, _completion",
+        "expected": "Docstrings (or a named result/state type with documented keys) stating each parameter's meaning, the ledger and state side effects performed, the exception taxonomy with the caller action each permits, and the return tuple order; the exception classes documented at one definition site.",
+        "observed": "No documented contract for the bridge's public entry: parameter meanings (cap, final_reserve, source, tracker, memory, schema, validate, read_issue), required side effects on the ledger and state dict, the return tuple order, or which exception a caller may treat as fallback-permitting.",
+        "command": "`python -c 'import sofa.gateway as g; print(g.bridge.__doc__, g._completion.__doc__)'`; `python -m unittest tests.sofa.test_gateway_context` for behaviour that the docstring must describe.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The two functions that external callers and tests actually use have no docstrings describing purpose, inputs, side effects, errors or return shape, and the only prose about the failure taxonomy is two one-line class docstrings. A caller cannot learn from the code that a call books and settles ledger requests, mutates state['charged'], emits tracker events, or which exception permits fallback. This is missing information on the component's most important interface."
+      },
+      "research_carry": "- `cd /source && sed -n '25,40p;205,213p;535,560p;625,660p;705,790p' src/sofa/gateway.py` -> # Claude-style <tool_call>/<invoke> wrappers and DeepSeek's native <|DSML|...|...> markers (whose bars are # sometimes the fullwidth U+FF5C). Detected so a leaked call is named for what it is, never executed. TOOL_MARKUP = re.compile(r\"<[|\\uff5c]\\s*DSML|<tool_call|<tool_invoke|<invoke\\b|<function=\") class NotDispatched(RuntimeError): \"\"\"A trusted adapter proved no inference took place. Only this p\n- `cd /source && grep -rn \"bridge(\\|_completion(\" src tests | grep -v \"def \"; echo ---; grep -n \"def test\\|result\\[\" tests/sofa/test_gateway_context.py; echo ---; wc -l src/sofa/gateway.py tests/sofa/test_gateway_context.py; echo ---; grep -rn \"NotDispatched\\|BudgetExceeded\\|CredentialsExpired\" src/sofa | head -40` -> src/sofa/runner.py:1091: with bridge(ledger, run, route, alias, gateway, cap, record=record, src/sofa/gateway.py:780: request, tin, tout, reply = _completion(ledger, run, route, gateway, messages, output, src/sofa/delivery.py:642: with bridge(self.ledger, run, route, \"local\", self.gateway, cap) as (url, turn): tests/sofa/test_runner.py:444: _request, _tin, _tout, reply = _completion( tests/sofa/te\n- `cd /source && sed -n '1080,1150p' src/sofa/runner.py; echo ===; sed -n '630,660p' src/sofa/delivery.py; echo ===; sed -n '95,135p' tests/sofa/test_gateway_context.py; echo ===; sed -n '380,410p' tests/sofa/test_gateway_context.py` -> timeout = int(deadline - time.monotonic()) if timeout < 1: raise Refused(\"step deadline reached\") cap = None if output_cap is None else min(output_cap, route[\"max_output_tokens\"]) from .research import snapshot with (snapshot(tree, pin[\"base\"], refs, checkout) if research else nullcontext()) as answer_tree: resumed = _prior_model_session(ledger, state, pin, run, index) attempts = [resumed, None] i\n- `cd /source && git log --format='%h %ad %s' --date=short -- src/sofa/gateway.py | head -25; echo ===; grep -rn \"gateway.py\\|bridge\\|_completion\" README.md docs 2>/dev/null | head -30; echo ===; ls docs docs/design 2>/dev/null` -> 0bfd654 2026-12-17 Merge main into branch resolving src/sofa/runner.py b45ab3b 2026-12-17 chore: read_issue id form: issue, gates, step list 0498a62 2026-12-17 PATCH pull request state on forge close/reopen bf6670f 2026-12-17 chore: Calibration sample of settled rows 47d47b4 2026-12-17 chore: Calibration sample of settled rows 394aacd 2026-12-17 Resolve the conflict with main in src/sofa/gateway.p\n- `search_issues` -> \n- `cd /source && grep -n \"^class BudgetExceeded\\|^def _completion\\|^def bridge\\|state = {\\|state\\[\\|ledger\\.begin_request\\|ledger\\.settle\\|ledger\\.not_sent\\|ledger\\.pause\\|return request, tin, tout\\|request, tin, tout, reply\\|yield url, state\\|except NotDispatched\" src/sofa/gateway.py; echo ===; sed -n '790,859p' src/sofa/gateway.py` -> 208:class BudgetExceeded(NotDispatched): 538:def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0, 634: request = ledger.begin_request(run, route, token_estimate(bound), output) 643: except NotDispatched as exc: 644: ledger.not_sent(request) 646: ledger.pause(\"gateway budget-exhausted\") 648: ledger.settle(request, receipt, actual, tin, tou\n- `cd /source && grep -c \"def test\" tests/sofa/test_gateway_context.py; grep -n \"def test\" tests/sofa/test_gateway_context.py | head -30; echo ===; PYTHONPATH=src timeout 60 python -m unittest tests.sofa.test_gateway_context 2>&1 | tail -4` -> 18 114: def test_first_message_and_latest_round_reach_every_request(self): 133: def test_requests_that_fit_are_sent_verbatim(self): 147: def test_request_admission_refusal_opens_no_request(self): 154: def test_tool_results_are_recorded_under_their_producing_request(self): 166: def test_a_carried_assistant_turn_drops_provider_reasoning(self): 181: def test_over_threshold_research_is_compacted_befor\n- `cd /source && PYTHONPATH=src python -c \"import sofa.gateway as g; print(repr(g.bridge.__doc__)); print(repr(g._completion.__doc__)); print(repr(g.BudgetExceeded.__doc__)); print(repr(g.NotDispatched.__doc__)); print(repr(g.CredentialsExpired.__doc__))\" && sed -n '660,675p' src/sofa/gateway.py && grep -n \"def research_reserve\\|def research_margin\\|def token_estimate\\|def answer_problem\" src/sofa/gateway.py` -> 'Accept one OpenCode POST. Meter every upstream completion, including research and invalid outputs.' None None 'A trusted adapter proved no inference took place. Only this permits fallback.' 'The deployment refused authentication before inference. Operator repair required.' if corrective is None and corrective_left and validate is not None and isinstance(content, str): # The step's own validator c",
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: src/sofa/gateway.py defines bridge (line 709) with only `Accept one OpenCode POST. Meter every upstream completion, including research and invalid outputs.` and _completion (line 538) with `__doc__` None. bridge takes 15 parameters (`ledger, run, route, model, gateway, cap, *, record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue`); _completion takes 16 (`ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue`). bridge initialises `state = {\"used\": False, \"charged\": False, \"error\": None}` (line 713); Handler.do_POST sets state['used'] (line 747) and state['error'] (line 811), and _completion sets state['charged'] = True after ledger.settle (lines 648-649). _completion calls ledger.begin_request (line 634), ledger.not_sent (line 644), ledger.pause (line 646), and ledger.settle (line 648), and catches NotDispatched (line 643). bridge unpacks the four-element result with `request, tin, tout, reply = _completion(...)` (line 780), confirming the positional 4-tuple shape; the reporter's exact return expression `request, tin, tout, choice['message']` was not re-inspected in this step. Exception taxonomy is split: NotDispatched (line 30, docstring `A trusted adapter proved no inference took place. Only this permits fallback.`), CredentialsExpired (line 34, `The deployment refused authentication before inference. Operator repair required.`), and BudgetExceeded(NotDispatched) at line 208 with body `pass` and `__doc__` None. The reporter's statement that neither function has a docstring is partially inaccurate for bridge, which has a one-line summary but no contract for parameters, ledger/state side effects, return tuple, or exception caller actions; _completion has none. Runtime check `PYTHONPATH=src python -c 'import sofa.gateway as g; print(repr(g.bridge.__doc__)); print(repr(g._completion.__doc__)); print(repr(g.BudgetExceeded.__doc__)); print(repr(g.NotDispatched.__doc__)); print(repr(g.CredentialsExpired.__doc__))'` returned exactly those docstring values. `PYTHONPATH=src timeout 60 python -m unittest tests.sofa.test_gateway_context` ran 18 tests and returned OK, confirming existing behavior is test-covered but its contract is undocumented. tests/sofa/test_gateway_context.py exists; its exact `result[3]['content']` assertion was not independently re-inspected in this step. No behavior contradicting the expected contract was observed; the requested change documents existing behavior and groups exception definitions, so the correct class is refactoring, not defect.",
+      "step_runs": [
+        "4ac4473aefb04b75847a95f6bc0785ef",
+        "324608151f144ea0ad44c1a50708cba2"
+      ],
+      "last_step_run": "648616727cc9426da8c7d1b246efd7e3",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate owns gateway entry-contract documentation. sofa-iockeiwhhaw2vn4n, sofa-z7z5av7dmzaciwet, sofa-qdgk5exry2smkibx, sofa-5h3rycazlflewkrh target shared mutable state/lifecycle/transport design; sofa-43smlzwqo2i2yasr wants named result types for LiteLLM.infer and _completion; sofa-ootxffpj3ymukbzl and sofa-xceedq2t24q3s55l target CredentialsExpired inheriting fallback path. Item is documentation-only: gateway.py bridge has only one-line summary, _completion none, BudgetExceeded lacks docstring and sits apart at line 208. No candidate requests parameter/state/ledger/return-tuple docstrings or moving BudgetExceeded. Closest sofa-43smlzwqo2i2yasr changes return types, different fix. Different root problem, same component -> not duplicate.",
+        "compared": [
+          "sofa-2ljkcs5i4n7boixi",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-4fu6ih6wg4bghnjv",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-oe2qy5fwxkry27a4",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-qdgk5exry2smkibx",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-vh2s34jc3u2jwfio",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-xceedq2t24q3s55l",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-z7z5av7dmzaciwet"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway.py:bridge, _completion",
+          "sensor": "`python -c 'import sofa.gateway as g; print(g.bridge.__doc__, g._completion.__doc__)'`; `python -m unittest tests.sofa.test_gateway_context` for behaviour that the docstring must describe.",
+          "expected": "Docstrings (or a named result/state type with documented keys) stating each parameter's meaning, the ledger and state side effects performed, the exception taxonomy with the caller action each permits, and the return tuple order; the exception classes documented at one definition site.",
+          "observed": "No documented contract for the bridge's public entry: parameter meanings (cap, final_reserve, source, tracker, memory, schema, validate, read_issue), required side effects on the ledger and state dict, the return tuple order, or which exception a caller may treat as fallback-permitting.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The two functions that external callers and tests actually use have no docstrings describing purpose, inputs, side effects, errors or return shape, and the only prose about the failure taxonomy is two one-line class docstrings. A caller cannot learn from the code that a call books and settles ledger requests, mutates state['charged'], emits tracker events, or which exception permits fallback. This is missing information on the component's most important interface."
+        }
+      }
+    }
+  },
+  "master_sha256": "22097eca1d5cf303fef723bdb5107b087a0791bc1318c30965f05e878980e367",
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step imported-refactoring.classify-indirect exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step imported-refactoring.classify-indirect exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
+}

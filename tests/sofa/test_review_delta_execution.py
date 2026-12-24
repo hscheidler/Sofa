@@ -169,13 +169,9 @@ class ReworkReviewContextFlow(unittest.TestCase):
                            disposition='fix', owner='sofa-flow', fix='add coverage',
                            **{'source-trust': 'confirmed-in-code',
                               'evidence-strength': 'static-reasoning'})
-            worker = delivery_module.Delivery.__new__(delivery_module.Delivery)
-            worker.state = repo.parent
-            worker.store = Store()
-            worker.ledger = Ledger()
-            worker.actor = 'sofa-delivery'
+            worker = Delivery.for_task(repo.parent, Ledger(), Store(),
+                                       {'adversarial-review': {'tokens': 16}})
             worker.version = 'flow-version'
-            worker.bundles = {'adversarial-review': {'tokens': 16}}
             worker.rules = {'approval_paths': [], 'approval_lines': None}
             worker.capacity = lambda: None
 

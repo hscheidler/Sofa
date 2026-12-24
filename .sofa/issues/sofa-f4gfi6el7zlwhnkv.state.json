@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "sofa-f4gfi6el7zlwhnkv",
+  "rev": 14,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T18:53:36Z",
+  "closed": {
+    "at": "2026-12-23T18:37:18Z",
+    "reason": "Duplicate of sofa-wf7lw2p2ddzestav: Same root problem in same component `src/sofa/quality_scan.py:main`. Confirmed in source at revision f80fa52: `if \"--scan\" in argv:` (line 30) precedes `if \"--review\" in argv:` (line 35), so `--review project --scan` runs scan_project and `--review --scan` takes `--scan` as mode; unknown/extra tokens are ignored because no full-argv validation exists; `usage: quality_scan.py --scan | --review project|daily` is printed verbatim in two branches (lines 43 and 48). Candidate sofa-wf7lw2p2ddzestav reports the identical defects (substring precedence, ignored unknown flags, duplicated usage, missing --help) and proposes the same fix: one argparse contract with required mutually exclusive group and centralized usage text. One fix resolves both. Distinct extra detail in this item: only `except (QualityError, OSError, ValueError)` (line 50) is caught, so unexpected exceptions such as KeyError from a malformed snapshot escape as a traceback rather than mapped exit code 1; this detail is merged into the original. Test-evidence candidate sofa-zdmblnrs4doyhls5, docs candidate sofa-wnvza3pggxfygwyw and import-time sys.path candidate sofa-dewsgnmmdwj2hiab cover overlapping or adjacent defects; after dedupe against the original they read as separate concern (tests), separate concern (docs wording), and separate fix (import side effect) \u2014 not counted as the same root fix, and the sys.path item is already unmerged open work with its own patch. Search coverage: supplied dedupe candidate set (13 candidates) inspected; exact-path grep of src/sofa/quality_scan.py confirms all cited lines; search_issues for this path returned 0 matches in pool window (search method: path/query issue search + source grep; unknowns: no external tracker filing observed, no test run)."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c7f3790496a3a549c4084bc03790ad99f0de647b6cc5ce28dcec423faace0c6b"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-ambiguous-argv"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-ambiguous-argv",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "`--review project --scan` runs the scan; `--review --scan` reads `--scan` as the mode; unknown flags are accepted silently; an unexpected exception (e.g. KeyError from a malformed snapshot) exits with a traceback rather than exit code 1.",
+        "expected": "A single declared CLI contract: mutually exclusive --scan/--review choices, unknown arguments rejected with exit 2 and one usage constant, and a documented exit-code mapping for all failure classes the subprocess caller can observe.",
+        "evidence": "`if \"--scan\" in argv:` is checked before `if \"--review\" in argv:`; `index = argv.index(\"--review\"); mode = argv[index + 1] if index + 1 < len(argv) else \"\"`; `print(\"usage: quality_scan.py --scan | --review project|daily\", file=sys.stderr)` appears both in the invalid-mode branch and the no-command branch; `except (QualityError, OSError, ValueError) as exc:` is the only catch; module import executes `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))`.",
+        "sensor": "python -m unittest tests.sofa.test_quality -v, plus new cases: main([\"--review\",\"project\",\"--scan\"]) -> 2, main([\"--scan\",\"--bogus\"]) -> 2, and a forced unexpected exception -> 1.",
+        "suggested_change": "Use argparse with a required, mutually exclusive --scan/--review {project,daily}, factor the usage string into one constant, and widen the top-level exception handling to convert any unexpected error into a clear stderr message plus exit 1 while keeping the entry-point import side effect documented.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:main",
+        "expected": "A single declared CLI contract: mutually exclusive --scan/--review choices, unknown arguments rejected with exit 2 and one usage constant, and a documented exit-code mapping for all failure classes the subprocess caller can observe.",
+        "observed": "`--review project --scan` runs the scan; `--review --scan` reads `--scan` as the mode; unknown flags are accepted silently; an unexpected exception (e.g. KeyError from a malformed snapshot) exits with a traceback rather than exit code 1.",
+        "command": "python -m unittest tests.sofa.test_quality -v, plus new cases: main([\"--review\",\"project\",\"--scan\"]) -> 2, main([\"--scan\",\"--bogus\"]) -> 2, and a forced unexpected exception -> 1.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "quality_scan.py parses arguments by membership/index tests: `--scan` wins over `--review` regardless of order, `--review` takes the next token as the mode, and unknown or extra arguments are ignored when a known flag is present. The usage line is duplicated verbatim, and only QualityError/OSError/ValueError are converted to the documented exit codes, so other failures escape as tracebacks instead of the 0/1/2 contract the subprocess caller relies on."
+      },
+      "research_carry": "- `sed -n '1,200p' src/sofa/quality_scan.py; echo \"---TESTS---\"; grep -n \"quality_scan\\|main(\\|usage\" tests/sofa/test_quality.py | head -60` -> \"\"\"Subprocess entry point for the scheduled quality processes. The controller launches this module with python -I for run items: --scan monthly smell scan -> heatmap snapshot and report --review project monthly project-wide review perspectives -> refactoring issues --review daily daily lowest-quality component review -> refactoring issues It reads SOFA_PROJECT_ROOT and uses the same functions as t",
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/quality_scan.py:main (revision f80fa52): `if \"--scan\" in argv:` is checked before `if \"--review\" in argv:`, so `--review project --scan` runs scan_project and `--review --scan` sets mode to `--scan`, giving the duplicated `usage: quality_scan.py --scan | --review project|daily` stderr print and return 2. Unknown/extra flags are ignored because only membership and `argv.index(\"--review\")` are used; no argparse or full-argv validation exists. Only `except (QualityError, OSError, ValueError) as exc:` catches errors (prints `quality scan failed: ...`, returns 1); any other exception (e.g. KeyError on malformed snapshot) escapes as a traceback and process exit code 1 from Python's uncaught exception path, not the intended documented mapping. `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` executes at import time. tests/sofa/test_quality.py has no tests exercising quality_scan.main argv parsing or exit codes (grep showed only controller-quality tests at lines 437-514); the cited sensor `python -m unittest tests.sofa.test_quality -v` and new argv cases were not run in this step. Expected contract (mutually exclusive required --scan/--review {project,daily}, unknown args exit 2 with single usage constant, documented exit-code mapping with unexpected errors -> 1) is not met by current behavior, so this is an observed-vs-expected behavior mismatch (defect), not behavior-preserving refactoring despite the item's proposed work_class.",
+      "step_runs": [
+        "9c8ced326a14455bb3e17bf2191732e2",
+        "3c4c2be609dd4c0294ec8725dc7ba739"
+      ],
+      "last_step_run": "9b2add22f9e140fe98857da4c35db060",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem in same component `src/sofa/quality_scan.py:main`. Confirmed in source at revision f80fa52: `if \"--scan\" in argv:` (line 30) precedes `if \"--review\" in argv:` (line 35), so `--review project --scan` runs scan_project and `--review --scan` takes `--scan` as mode; unknown/extra tokens are ignored because no full-argv validation exists; `usage: quality_scan.py --scan | --review project|daily` is printed verbatim in two branches (lines 43 and 48). Candidate sofa-wf7lw2p2ddzestav reports the identical defects (substring precedence, ignored unknown flags, duplicated usage, missing --help) and proposes the same fix: one argparse contract with required mutually exclusive group and centralized usage text. One fix resolves both. Distinct extra detail in this item: only `except (QualityError, OSError, ValueError)` (line 50) is caught, so unexpected exceptions such as KeyError from a malformed snapshot escape as a traceback rather than mapped exit code 1; this detail is merged into the original. Test-evidence candidate sofa-zdmblnrs4doyhls5, docs candidate sofa-wnvza3pggxfygwyw and import-time sys.path candidate sofa-dewsgnmmdwj2hiab cover overlapping or adjacent defects; after dedupe against the original they read as separate concern (tests), separate concern (docs wording), and separate fix (import side effect) \u2014 not counted as the same root fix, and the sys.path item is already unmerged open work with its own patch. Search coverage: supplied dedupe candidate set (13 candidates) inspected; exact-path grep of src/sofa/quality_scan.py confirms all cited lines; search_issues for this path returned 0 matches in pool window (search method: path/query issue search + source grep; unknowns: no external tracker filing observed, no test run).",
+        "compared": [
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-7mtbdda5ofwoqduh",
+          "sofa-aabwnsxf7hogcq62",
+          "sofa-dewsgnmmdwj2hiab",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-ikud7nbudxozcr7k",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wf7lw2p2ddzestav",
+          "sofa-wnvza3pggxfygwyw",
+          "sofa-zdmblnrs4doyhls5"
+        ]
+      },
+      "duplicate_of": "sofa-7mtbdda5ofwoqduh"
+    }
+  },
+  "master_sha256": "e4ae3f0426e569f3e1ee874ac73be0f427f1221ff338da7930070e259e00302c",
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged"
+}
