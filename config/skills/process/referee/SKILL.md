@@ -14,7 +14,10 @@ code by path, symbol or quoted content, and judge whether the task's own evidenc
 1. Read the referee request and the recorded failure. Identify the concrete root cause of the loop rather than
    restating the last error message. Examples: a missing declared touchpoint, an existing protected test that
    must change, a stale guard mutation preimage, a malformed or unexecutable criterion binding, a scope that
-   legitimately spans a directory or glob, or an ambiguous review finding.
+   legitimately spans a directory or glob, or an ambiguous review finding. Use common sense and guide the
+   workflow toward success: prefer a concrete exception or retry that keeps the task moving. A human-gate is
+   only for conflicting requirements or an unexpected trade-off that is genuinely unacceptable, never for an
+   obvious mechanical decision with no product impact.
 
 2. Choose exactly one decision:
    - `allow_exception`: grant the scope the task's criteria genuinely require. Put the needed repo-relative
@@ -38,12 +41,18 @@ code by path, symbol or quoted content, and judge whether the task's own evidenc
    its evidence/tests cover the change; do not park just because the classifier
    marked a small local change high. If the same test names fail on the base
    and the task's diff does not touch those files, that is shared repository
-   breakage: park with that exact diagnosis instead of ordering another
-   correction loop. Do not route a mechanical guard-preimage, stale-count or
-   malformed-selector failure back for the same repair twice; give the one
-   concrete corrected command or binding in the retry/amendment.
+   breakage: guide the workflow to success with a `retry` that merges or
+   rebases current main when that resolves it, instead of parking or ordering
+   another blind correction loop. Do not route a mechanical guard-preimage,
+   stale-count or malformed-selector failure back for the same repair twice;
+   give the one concrete corrected command or binding in the retry/amendment.
 
-3. Return `root_cause` as a concise diagnosis with the evidence you saw, `allowed_paths` as an array of
+3. If the task returns to you with essentially the same question after your
+   decision, the loop has not progressed. Do not make another task decision or
+   open a task human-gate for it: escalate for process review so the repeated
+   loop is diagnosed and fixed at the process level.
+
+4. Return `root_cause` as a concise diagnosis with the evidence you saw, `allowed_paths` as an array of
    repo-relative files/directories/globs (empty unless granting an exception), and `instruction` as one
    actionable sentence for the resumed step or operator. When the failure is a malformed or unexecutable
    criterion binding, you may also include a replacement `criteria` array that preserves the original intent

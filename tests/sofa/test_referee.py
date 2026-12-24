@@ -150,8 +150,9 @@ class RefereeDecisionTests(unittest.TestCase):
                "evidence": "the documented contract needs a production hook not in this task"}
         self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, None), "referee")
         self.assertEqual(m["impl"]["referee_request"]["kind"], "unprotected_criteria")
-        self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, None), "human-gate")
-        self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertIsNone(w.apply_model_step(t, m, "protect-tests", out, None))
+        self.assertIn("process_review", m["impl"])
+        self.assertNotIn("decision", m)
 
 
 class RiskApprovalRefereeTests(unittest.TestCase):
@@ -315,18 +316,32 @@ class CorrectionRoutingTests(unittest.TestCase):
         self.assertEqual(m["impl"]["referee_rounds"], 1)
         self.assertNotIn("park_reason", m)
 
-    def test_same_referee_question_twice_opens_a_human_gate(self):
+    def test_same_referee_question_twice_escalates_process_review_instead_of_task_gate(self):
+        created = []
+
+        class ProcessStore:
+            def list(self, *, status=None, **kwargs):
+                return []
+
+            def create(self, **fields):
+                created.append(fields)
+                return {"id": "sofa-process-1"}
+
         w = worker()
+        w.store = ProcessStore()
         t = task(assessment={"change_risk": "low"}, impl={"corrections": 2})
         m = t["metadata"]["sofa"]
         self.assertEqual(w.correct(t, m, "check-build failed: x"), "referee")
         m["impl"]["corrections"] = 2
         m["impl"].pop("referee_request", None)
-        self.assertEqual(w.correct(t, m, "check-build failed: x"), "human-gate")
-        self.assertNotIn("park_reason", m)
-        self.assertEqual(m["decision"]["state"], "waiting")
-        self.assertEqual(m["decision"]["resume"], "implement")
-        self.assertIn("Correction limit 2 reached", m["decision"]["question"])
+        self.assertIsNone(w.correct(t, m, "check-build failed: x"))
+        self.assertNotIn("decision", m)
+        self.assertIn("process review requested", m["park_reason"])
+        self.assertEqual(m["impl"]["process_review"]["issue"], "sofa-process-1")
+        self.assertEqual(len(created), 1)
+        self.assertIn("Process review: repeated referee loop", created[0]["title"])
+        self.assertIn("sofa:q-internal-issues", created[0]["labels"])
+        self.assertIn("Do not make a decision on the original task", created[0]["description"])
 
     def test_distinct_referee_questions_are_not_capped_by_lifetime_rounds(self):
         w = worker()
