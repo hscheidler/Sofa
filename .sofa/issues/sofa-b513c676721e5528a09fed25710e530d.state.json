@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-b513c676721e5528a09fed25710e530d",
-  "rev": 107,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 131,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d70673bf51852f31941c2e07",
+    "expires": 1798166525.5152888
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-b513c676721e5528a09fed25710e530d",
     "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:next-referee"
   ],
-  "updated": "2026-12-24T22:22:54Z",
+  "updated": "2026-12-25T01:42:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,16 +62,17 @@
       ],
       "touchpoints": [
         "src/sofa/delivery.py",
-        "tests/sofa/test_delivery_records.py"
+        "tests/sofa/test_delivery_records.py",
+        "tests/sofa/test_criterion_execution_messages.py"
       ],
-      "next_step": "check-build",
+      "next_step": "referee",
       "released_by": "7b20f6f60536404590942d3c57866671",
       "approval_required": false,
       "impl": {
         "base": "949879c6fe487eb88d08118716b15f2e7e486cf0",
         "branch": "sofa/task-sofa-b513c676721e5528a09fed25710e530d",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-b513c676721e5528a09fed25710e530d",
-        "head": "be79040f91515d48c3dc8fe1345ee360fa0bb76a",
+        "head": "49890b9b1a5e82bce9893b83c76d2279edd2b8fd",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -182,26 +187,16 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
               "counts": null,
               "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": {
-                "total": 2668,
-                "passed": 2668
-              },
-              "failures": [],
-              "passed": true
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -245,6 +240,20 @@
             "step": "implement",
             "head": "e5d8fe36faa95a7eb3286b7dd795a0f9d07598b7",
             "at": "2026-12-23T03:26:11Z"
+          },
+          {
+            "path": "tests/sofa/test_criterion_execution_messages.py",
+            "reason": "referee exception: Rework broke shared gate.\nsrc/sofa/delivery.py helper reparses; guards show 4 != 3.\nDelivery.accept rewrite loses executions wiring; KeyError 'executions'.\nC1 message change needs one related test update.\nOther failures touch untouched files; rebase main.\nVerification cites stale head be79040.",
+            "step": "referee",
+            "head": "80db389687ef4978f63a63f567c090cab2a462fb",
+            "at": "2026-12-25T01:03:41Z"
+          },
+          {
+            "path": "tests/sofa/test_criterion_execution_messages.py",
+            "reason": "Referee-approved update: existing guard still asserted obsolete missing-execution text; now asserts C1 contradiction and exit 1 while preserving the other contradiction assertions.",
+            "step": "implement",
+            "head": "80db389687ef4978f63a63f567c090cab2a462fb",
+            "at": "2026-12-25T01:08:51Z"
           }
         ],
         "guard_failure": "unit-tests: ERROR: test_a_contradicted_pass_refusal_names_the_criterion_and_exit (tests.sofa.test_delivery_contradicted_cause_guard.ContradictedPassCauseGuard.test_a_contradicted_pass_refusal_names_the_criterion_and_exit) | KeyError: 'head' | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_",
@@ -2929,7 +2938,7 @@
             "evidence": "The case uses AcceptBehaviour._accept(1), which stores a c8 pass with an executed exit-1 record, and asserts the accept refusal names c8, reports 'pass contradicted by its executed record', names 'exit 1', and is not the bare missing-evidence sentence. At the reverted implementation accept does not consult criterion_records, so no refusal is raised and the guard fails on its own case."
           }
         ],
-        "implement_head": "ff2ee5350c651b92163e40ec017f129928a612a0",
+        "implement_head": "8804d8558c6510026579dcde2a27cc383768e4fa",
         "guard_proof_carry": {
           "head": "be79040f91515d48c3dc8fe1345ee360fa0bb76a",
           "digest": "cba393ee55f32b5d664d365db1117e60e9ffd73d2cd5227ad5b725fbb332b473",
@@ -3021,10 +3030,13 @@
             "not_reached": "src/sofa/implement.py call site of check_verification (unchanged by this diff; covered only indirectly by the passing full suite)."
           }
         },
-        "referee_rounds": 2,
+        "referee_rounds": 5,
         "referee_questions": [
           "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: criterion_records.c1 is not-run: reason 'no shell command to run: check is empty or prose, a human must confirm it'; no exit recorded. project checks at head: lint exit 0, types exit 0, unit-tests exit 0 (2665/2665). guard mutation proof for tests.sofa.test_delivery_records.acceptbehaviour.test_contradicted_pass_is_refused_at_accept passed, but that test only asserts 'missing independent verification' in the refusal and never asserts the criterion id or contradiction/exit. the diff in src/sofa/d",
-          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: the runner's c1 record is not-run: command is the prose check ('feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction...'), reason 'no shell command to run: check is empty or prose, a human must confirm it'. the diff adds the contradiction suffix in src/sofa/delivery.py:delivery.accept via criterion_failures and adds tests.sofa.test_delivery_records.acceptbehaviour.test_contra"
+          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: the runner's c1 record is not-run: command is the prose check ('feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction...'), reason 'no shell command to run: check is empty or prose, a human must confirm it'. the diff adds the contradiction suffix in src/sofa/delivery.py:delivery.accept via criterion_failures and adds tests.sofa.test_delivery_records.acceptbehaviour.test_contra",
+          "correction_limit | implement | merge conflict needs resolution: main's delivery.py refactor (parse_verification, check_verification returning bool, strict executions keyword, run_criteria adapter) replaces the same region as this change's verificationoutcome; ours_theirs diff shows whole gate region rewritten on both sides. reconciling now would drop main's parse_verification/run_criteria work or leave the task's cause-carrying gate unbuildable; implementation rework needed to port verificationoutcome onto main's check_verification shape and update tests/sofa/test_delivery.py + tests/sofa/test_delivery_records.py, which are outside conflicted path.",
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: error: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.acceptexecutionwiringtests.test_accept_passes_verification_executions) | keyerror: 'executions' | fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green)",
+          "correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]"
         ],
         "referee_history": [
           {
@@ -3048,9 +3060,33 @@
             "criteria_changed": true,
             "request": "verify-done failed: c1 unverifiable: The runner's c1 record is not-run: command is the prose check ('Feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction...'), reason 'no shell command to run: check is empty or prose, a human must confirm it'. The diff adds the contradiction suffix in src/sofa/delivery.py:Delivery.accept via criterion_failures and adds tests.sofa.test_delivery_records.AcceptBehaviour.test_contra",
             "at": "2026-12-23T03:41:02Z"
+          },
+          {
+            "round": 3,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Blocker is stale base, not c1. Main rewrote src/sofa/delivery.py gate region. Branch adds VerificationOutcome there. Criterion binding now executes: c1 exit 0. Checks green: 2668/2668.",
+            "instruction": "Rebase onto current main and reimplement the cause-carrying gate against main's parse_verification/check_verification/run_criteria APIs, preserving strict executions behavior, protected assertions, Delivery.accept's head-binding check, and c1/stale-head tests, then run ruff, mypy, and full unittest discovery.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "merge conflict needs resolution: Main's delivery.py refactor (parse_verification, check_verification returning bool, strict executions keyword, run_criteria adapter) replaces the same region as this change's VerificationOutcome; ours_theirs diff shows whole gate region rewritten on both sides. Reconciling now would drop main's parse_verification/run_criteria work or leave the task's cause-carrying gate unbuildable; implementation rework needed to port VerificationOutcome onto main's check_verification shape and update tests/sofa/test_delivery.py + tests/sofa/test_delivery_records.py, which are outside conflicted path.",
+            "at": "2026-12-25T00:20:18Z"
+          },
+          {
+            "round": 4,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Rework broke shared gate.\nsrc/sofa/delivery.py helper reparses; guards show 4 != 3.\nDelivery.accept rewrite loses executions wiring; KeyError 'executions'.\nC1 message change needs one related test update.\nOther failures touch untouched files; rebase main.\nVerification cites stale head be79040.",
+            "instruction": "Rebase onto current main, then minimally repair src/sofa/delivery.py by passing parse_verification rows into _criterion_failure_parts, restoring Delivery.accept's executions and head-binding behavior while appending contradiction reasons only for records bound to the candidate head, and strengthen tests/sofa/test_criterion_execution_messages.py to assert the C1 contradiction plus nonzero exit instead of the obsolete missing-execution text before running ruff, mypy, and full unittest discovery.",
+            "allowed_paths": [
+              "tests/sofa/test_criterion_execution_messages.py"
+            ],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions) | KeyError: 'executions' | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+            "at": "2026-12-25T01:03:41Z"
           }
         ],
-        "corrections": 2,
+        "corrections": 4,
         "criteria_amendments": [
           {
             "round": 2,
@@ -3074,10 +3110,11 @@
           }
         },
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "c1",
-              "evidence": "src/sofa/delivery.py:Delivery.accept computes ready (verification.head==head and records.head==head) before check_verification, then need(ready and verified, \"missing independent verification, protected sensor or LGTM on this candidate\" + (\": \" + why if why else \"\")) with why=verified.reason from VerificationOutcome; check_verification returns VerificationOutcome naming criterion id and record exit via _criterion_failure_parts. Guard test_contradicted_pass_refusal_names_criterion_and_exit at head."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "verified = check_verification(d[\"verification\"], criteria(m[\"done_criteria\"]), records.get(\"records\"))"
             }
           ]
         },
@@ -3085,12 +3122,7 @@
           {
             "id": "c1",
             "path": "src/sofa/delivery.py",
-            "excerpt": "need(ready and verified,"
-          },
-          {
-            "id": "c1",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "return VerificationOutcome(passed, \"\" if passed else \" | \".join(_criterion_failure_parts(output, records)))"
+            "excerpt": "verified = check_verification(d[\"verification\"], criteria(m[\"done_criteria\"]), records.get(\"records\"))"
           }
         ],
         "prediction": {
@@ -3455,16 +3487,7 @@
           }
         },
         "review_responses": {
-          "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head": "Head computes ready before check_verification; why only from gate.reason; stale head keeps plain missing-evidence refusal."
-        },
-        "merge_conflict": {
-          "paths": [
-            "src/sofa/delivery.py"
-          ],
-          "base": "949879c6fe487eb88d08118716b15f2e7e486cf0",
-          "ours": "be79040f91515d48c3dc8fe1345ee360fa0bb76a",
-          "theirs": "64657c6664b19181d44089f6d25f6ba426254370",
-          "round": 2
+          "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf": "Delivery.accept now appends refusal cause only when verification and criterion_records bind to candidate head; stale maps keep generic message, gate still called for executions wiring."
         },
         "merge_conflict_history": [
           {
@@ -3488,6 +3511,44 @@
             "outcome": "unresolvable",
             "reason": "...",
             "edits": []
+          },
+          {
+            "round": 3,
+            "head": "be79040f91515d48c3dc8fe1345ee360fa0bb76a",
+            "theirs": "6e71bb3768f6517b19f358078fdb37d84f6e15c6",
+            "paths": [
+              "src/sofa/delivery.py"
+            ],
+            "outcome": "unresolvable",
+            "reason": "Main's delivery.py refactor (parse_verification, check_verification returning bool, strict executions keyword, run_criteria adapter) replaces the same region as this change's VerificationOutcome; ours_theirs diff shows whole gate region rewritten on both sides. Reconciling now would drop main's parse_verification/run_criteria work or leave the task's cause-carrying gate unbuildable; implementation rework needed to port VerificationOutcome onto main's check_verification shape and update tests/sofa/test_delivery.py + tests/sofa/test_delivery_records.py, which are outside conflicted path.",
+            "edits": []
+          },
+          {
+            "round": 4,
+            "head": "be79040f91515d48c3dc8fe1345ee360fa0bb76a",
+            "theirs": "a2cf26257235af45d1e28d9670f5a334f0e6470e",
+            "paths": [
+              "src/sofa/delivery.py"
+            ],
+            "outcome": "resolved",
+            "reason": "Reconciled src/sofa/delivery.py by keeping main's parse_verification, strict executions gate and run_criteria adapter while carrying this change's VerificationOutcome reason through check_verification, accept and verify-done.",
+            "edits": [
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "class VerificationOutcome:\n    \"\"\"One cause-carrying verify-done gate result.\n\n    Truthiness stays the gate verdict so callers keep testing it as a boolean, while ``reason`` names the\n    criterion and executed record that refuted a verdic",
+                "new": "class VerificationOutcome:\n    \"\"\"One cause-carrying verify-done gate result.\n\n    Truthiness stays the gate verdict so callers keep testing it as a boolean, while ``reason`` names the\n    criterion and executed record that refuted a verdic"
+              },
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "    def accept(self, task, tree):\n        m = task[\"metadata\"][\"sofa\"]\n        d = m[\"delivery\"]\n        base, head = d[\"base\"], d[\"head\"]\n        clean(tree, head)\n        files = files_at(tree, head)\n        # The executed criterion recor",
+                "new": "    def accept(self, task, tree):\n        m = task[\"metadata\"][\"sofa\"]\n        # A durable record that lost its done criteria is refused by the candidate need below, never as a bare\n        # KeyError out of accept before the gate runs: the"
+              },
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "        elif step == \"verify-done\":\n            # The records check-build stored are the run behind each verdict: a pass (or unverifiable) over an\n            # executed record with a nonzero exit is contradicted, never accepted as done.\n  ",
+                "new": "        elif step == \"verify-done\":\n            # The records check-build stored are the run behind each verdict; records bound to another revision\n            # describe a run that is not this head, so the criteria are executed here instea"
+              }
+            ]
           }
         ],
         "merge_check": {
@@ -3524,6 +3585,13 @@
             }
           ],
           "passed": true
+        },
+        "last_correction": "check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+          "resume": "implement",
+          "round": 5
         }
       },
       "step_carry": {
@@ -3539,9 +3607,10 @@
       },
       "remediation": {
         "actions": [
-          "merge"
+          "merge",
+          "referee"
         ],
-        "last": "merge"
+        "last": "referee"
       }
     }
   },
