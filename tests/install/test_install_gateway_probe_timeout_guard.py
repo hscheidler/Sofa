@@ -9,32 +9,36 @@ documented contract, not the current output.
 """
 
 import contextlib
-import importlib.util
 import inspect
 import io
 import re
 import subprocess
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 
 def _load_install_module():
-    """Load src/install/install.py by path, so this guard ignores sys.path precedence.
+    """Execute current installer bytes in one fresh module namespace.
 
-    Under discovery a top-level module named ``install`` can shadow the src/install
-    package, so the guard must not depend on package resolution to reach the code
-    under test.
+    No import cache, bytecode cache or earlier binding can supply stale
+    install_gateway code when the runner reverts the implementation.
     """
     path = Path(__file__).resolve().parents[2] / "src" / "install" / "install.py"
-    spec = importlib.util.spec_from_file_location(
-        "_sofa_install_under_test", path)
-    if spec is None or spec.loader is None:
-        raise AssertionError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = types.ModuleType("_sofa_install_under_test")
+    module.__file__ = str(path)
+    exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
     return module
+
+
+def _prefix_with_probe_target():
+    root = Path(tempfile.mkdtemp())
+    python = root / "lib" / "sofa" / "venvs" / "gateway" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text("")
+    return root
 
 
 install_gateway = _load_install_module().install_gateway
@@ -73,11 +77,17 @@ class ProbeTimeBoundedGuard(unittest.TestCase):
     """C1: the gateway reachability probe is time bounded."""
 
     def test_probe_subprocess_run_is_time_bounded(self):
-        call = _probe_call_source()
-        self.assertIsNotNone(
-            re.search(r"timeout\s*=\s*(?!None\b)", call),
-            f"probe call carries no explicit timeout: {call}")
-        self.assertIn("capture_output=True", call)
+        prefix = _prefix_with_probe_target()
+        module = _load_install_module()
+        probe = mock.Mock(returncode=0)
+        with mock.patch.object(subprocess, "run", return_value=probe) as run:
+            result = module.install_gateway(prefix)
+        self.assertEqual(result, prefix / "lib/sofa/venvs/gateway")
+        self.assertEqual(run.call_count, 1)
+        self.assertIn("import litellm.proxy.proxy_server",
+                      run.call_args.args[0])
+        self.assertIs(run.call_args.kwargs.get("capture_output"), True)
+        self.assertEqual(run.call_args.kwargs.get("timeout"), 60)
 
 
 class ProbeFailureContainmentGuard(unittest.TestCase):
@@ -123,9 +133,24 @@ class PipRepairCallGuard(unittest.TestCase):
     """C4: the pip repair call keeps check=True and timeout=1800."""
 
     def test_pip_repair_call_keeps_check_and_timeout(self):
-        call = _pip_call_source()
-        self.assertIn("check=True", call)
-        self.assertIn("timeout=1800", call)
+        prefix = _prefix_with_probe_target()
+        target = prefix / "lib/sofa/venvs/gateway"
+        expired = subprocess.TimeoutExpired("import litellm.proxy.proxy_server", 60)
+        pip_success = mock.Mock(returncode=0)
+        module = _load_install_module()
+        try:
+            with mock.patch.object(subprocess, "run",
+                                   side_effect=[expired, pip_success]) as run:
+                result = module.install_gateway(prefix)
+        except subprocess.TimeoutExpired as exc:
+            self.fail(f"probe timeout escaped before pip repair: {exc}")
+        self.assertEqual(result, target)
+        self.assertEqual(run.call_count, 2)
+        pip_call = run.call_args_list[1]
+        self.assertIn("-m", pip_call.args[0])
+        self.assertIn("pip", pip_call.args[0])
+        self.assertIs(pip_call.kwargs.get("check"), True)
+        self.assertEqual(pip_call.kwargs.get("timeout"), 1800)
 
 
 class ProbeSuccessPathGuard(unittest.TestCase):
