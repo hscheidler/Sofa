@@ -1604,8 +1604,19 @@ def _drive_launch_recovery(repo, record, marker, events, legs=None):
     recorded, so the recovery action is observed by name, never assumed.
     Returns the readiness mapping launch returned.
     """
+    import io
+    from contextlib import nullcontext
     from unittest import mock
+
     from sofa import controller as controller_module
+
+    def fake_log_path(path, _flag):
+        candidate = Path(path)
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        return candidate
+
+    def fake_prepare_step_logs(folder):
+        Path(folder).mkdir(parents=True, exist_ok=True)
 
     target = (record or {}).get("target") or "t" * 40
     state_base = Path(project_config.state_dir(str(repo)))
@@ -1651,6 +1662,14 @@ def _drive_launch_recovery(repo, record, marker, events, legs=None):
         "load_workflow": lambda *args, **kwargs: ({}, {}, False),
     }
     patchers = [
+        mock.patch.object(controller_module, "log_path", fake_log_path, create=True),
+        mock.patch.object(controller_module, "prepare_step_logs", fake_prepare_step_logs, create=True),
+        mock.patch.object(controller_module, "controller_log",
+                          lambda path: nullcontext(io.StringIO()), create=True),
+        mock.patch.object(controller_module, "write_json", lambda *args, **kwargs: None, create=True),
+        mock.patch.object(controller_module, "ledger_path",
+                          lambda a_repo: Path(a_repo) / ".sofa" / "ledger.db", create=True),
+        mock.patch.object(controller_module, "concurrency", lambda a_repo: 1, create=True),
         mock.patch.object(controller_module, "workflow", lambda *args, **kwargs: {}),
         mock.patch.object(controller_module, "request", lambda a_repo, action: None),
         mock.patch.object(controller_module, "project_store", lambda *args, **kwargs: None),
@@ -1863,6 +1882,11 @@ class RecoveryTests(unittest.TestCase):
             repo.mkdir()
             events = []
             _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events)
+            self.assertTrue([event for event in events if event[0] == "reinstall"],
+                            "positive control: recovery must fire before the skip branch")
+            events.clear()
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
                                    "t" * 40, events, legs={"settings": lambda doc: 0})
             self.assertEqual([event for event in events if event[0] == "reinstall"], [],
                              "after_merges=0 must reinstall nothing")
@@ -1881,6 +1905,11 @@ class RecoveryTests(unittest.TestCase):
             repo = Path(tmp) / "repo"
             repo.mkdir()
             events = []
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events)
+            self.assertTrue([event for event in events if event[0] == "reinstall"],
+                            "positive control: recovery must fire before the skip branch")
+            events.clear()
             _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
                                    "t" * 40, events, legs={"pending": lambda a_repo: 0})
             self.assertEqual([event for event in events if event[0] == "reinstall"], [],
