@@ -21,6 +21,20 @@ from sofa import delivery, implement, promote
 from sofa.diff import (DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, _bounded, _diff_name,
                         number_diff, render_diff)
 
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DIFF_BASE_RENDER_CALL = 'diff = render_diff(tree, self.diff_base(tree, base, head), head,'
+DELIVERY_RENDER_CALL = ('diff = render_diff(tree, d["base"], head, '
+                        'context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)')
+HELPER_RENDER_CALL = ('return render_diff(tree, base, head, '
+                      'context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)')
+
+
+def worktree_source(relative):
+    """Read candidate worktree bytes for differential proof, never an import cache."""
+    return (REPO_ROOT / relative).read_text(encoding="utf-8")
+
+
 SAMPLE_DIFF = (
     "diff --git a/f.txt b/f.txt\n"
     "index 1111111..2222222 100644\n"
@@ -236,6 +250,7 @@ class C4Tests(unittest.TestCase):
         source = inspect.getsource(implement.Worker.context)
         self.assert_numbered_window(source)
         self.assertNotIn("self.git(tree, \"diff\",", source)
+        self.assertIn(DIFF_BASE_RENDER_CALL, worktree_source("src/sofa/implement.py"))
 
     def test_c4_delivery_advance_calls_render_diff_not_bare_git_diff(self):
         source = inspect.getsource(delivery.Delivery._advance)
@@ -250,11 +265,14 @@ class C4Tests(unittest.TestCase):
         # Narrowed to the bare base..head build this change replaces; the surviving --name-only argv
         # answers a different question (which sources the change touched) and stays.
         self.assertNotIn("git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)", source)
+        self.assertIn(DELIVERY_RENDER_CALL, worktree_source("src/sofa/delivery.py"))
+        self.assertIn(HELPER_RENDER_CALL, worktree_source("src/sofa/delivery.py"))
 
     def test_c4_promote_review_calls_render_diff_not_bare_git_diff(self):
         source = inspect.getsource(promote.Promoter.review)
         self.assert_numbered_window(source)
         self.assertNotIn("self.git(tree, \"diff\",", source)
+        self.assertIn(DIFF_BASE_RENDER_CALL, worktree_source("src/sofa/promote.py"))
 
 
 class DiffFlowTests(unittest.TestCase):
@@ -300,6 +318,7 @@ class DiffFlowTests(unittest.TestCase):
         return promoter
 
     def test_worker_context_carries_the_rendered_diff(self):
+        self.assertIn(DIFF_BASE_RENDER_CALL, worktree_source("src/sofa/implement.py"))
         repo = Repo({"f.txt": ["a"]})
         records = []
         m = {"impl": {"base": repo.base}}
@@ -311,6 +330,7 @@ class DiffFlowTests(unittest.TestCase):
         self.assertEqual(records, [])
 
     def test_worker_context_degrades_to_empty_diff_and_logs(self):
+        self.assertIn(DIFF_BASE_RENDER_CALL, worktree_source("src/sofa/implement.py"))
         repo = Repo({"f.txt": ["a"]})
         records = []
         m = {"impl": {"base": repo.base}}
@@ -327,6 +347,7 @@ class DiffFlowTests(unittest.TestCase):
         self.assertTrue(ctx["diff_error"].startswith("ValueError: unrenderable"))
 
     def test_delivery_fallback_returns_empty_and_notes_the_error(self):
+        self.assertIn(HELPER_RENDER_CALL, worktree_source("src/sofa/delivery.py"))
         repo = Repo({"f.txt": ["a"]})
         noted = []
         with mock.patch.object(delivery, "render_diff", create=True, side_effect=ValueError("unrenderable")):
@@ -340,11 +361,13 @@ class DiffFlowTests(unittest.TestCase):
         self.assertIn('"diff unrenderable"', advance)
 
     def test_delivery_render_diff_or_empty_returns_the_numbered_diff(self):
+        self.assertIn(HELPER_RENDER_CALL, worktree_source("src/sofa/delivery.py"))
         repo = Repo({"f.txt": ["a", "c"]})
         head = repo.commit({"f.txt": ["a", "b", "c"]})
         self.assertIn("     2|+b\n", delivery.render_diff_or_empty(repo.dir, repo.base, head))
 
     def test_promote_review_carries_the_rendered_diff(self):
+        self.assertIn(DIFF_BASE_RENDER_CALL, worktree_source("src/sofa/promote.py"))
         repo = Repo({"f.txt": ["a"]})
         seen, events = {}, []
         promoter = self.promoter(repo, seen, events)
@@ -357,6 +380,7 @@ class DiffFlowTests(unittest.TestCase):
         self.assertNotIn(("promote.diff_unrenderable",), events)
 
     def test_promote_review_degrades_to_empty_diff_and_logs(self):
+        self.assertIn(DIFF_BASE_RENDER_CALL, worktree_source("src/sofa/promote.py"))
         repo = Repo({"f.txt": ["a"]})
         seen, events = {}, []
         promoter = self.promoter(repo, seen, events)
@@ -428,6 +452,7 @@ class DeliveryAdvanceFlowTests(unittest.TestCase):
         return nxt, seen, m["delivery"]
 
     def test_delivery_advance_carries_the_rendered_diff(self):
+        self.assertIn(DELIVERY_RENDER_CALL, worktree_source("src/sofa/delivery.py"))
         nxt, seen, d = self.drive(return_value="MARKER-DIFF\n")
         self.assertEqual(nxt, "protect-tests")
         self.assertEqual(seen["diff"], "MARKER-DIFF\n")
@@ -435,6 +460,7 @@ class DeliveryAdvanceFlowTests(unittest.TestCase):
         self.assertEqual([h for h in d["history"] if h.get("note")], [])
 
     def test_delivery_advance_degrades_and_records_the_failure(self):
+        self.assertIn(DELIVERY_RENDER_CALL, worktree_source("src/sofa/delivery.py"))
         nxt, seen, d = self.drive(side_effect=ValueError("unrenderable"))
         self.assertEqual(nxt, "protect-tests")
         self.assertEqual(seen["diff"], "")
