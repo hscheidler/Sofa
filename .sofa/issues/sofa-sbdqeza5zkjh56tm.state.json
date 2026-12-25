@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-sbdqeza5zkjh56tm",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-25T06:37:09Z",
+  "updated": "2026-12-25T06:51:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,6 +62,9 @@
         "command": "Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_sources tests.sofa.test_delivery_blob_helper_guard`; then perform a semantic mutation such as deleting the `run_criteria` call from check-build or the `records=` forwarding in verify-done. The behavioral suite must fail, and a harmless local-variable rename must remain green.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Several delivery safety guards inspect `inspect.getsource(...)` or count string literals instead of exercising the workflow and asserting durable state, return values, or refusals. These guards are brittle to harmless refactoring and can pass when the checked text appears in an unreachable or ineffective branch. The important invariants should be verified by driving the relevant transition or helper with a temporary repository, state, and ledger and asserting the observable side effects."
+      },
+      "duplicate_sources": {
+        "sofa-da43lq3ngjykvrkh": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records.py:CheckBuildRecords\nObserved: The tests pin private implementation text and can pass without executing check-build, verify-done, accept, or blob retrieval; harmless extraction or reordered imports breaks them, while a broken runtime path may not.\nExpected: Regression guards should run the transition or helper against a temporary repository/ledger and assert observable state, refusals, records, and review packet contents.\nEvidence: CheckBuildRecords and VerifyDoneWiring inspect Delivery._advance and assert source substrings such as 'from .checks import run_criteria', regexes over call text, and source index ordering. test_delivery_records_guards.py duplicates these source sensors; test_delivery_sources.py asserts a source line in Delivery._advance; test_delivery_blob_helper_guard.py asserts source.count('\"cat-file\"') == 1.\nSuggested change: Replace source-string assertions with end-to-end transition tests using temp git repos/ledgers and assertions on stored criterion_records, gate outcomes, review packet payloads, and blob text; keep only public API checks in guards.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Extract the check-build criterion-run into a helper or add an equivalent comment containing the expected strings; behavior is unchanged, so the guards should remain green. Then delete the actual run_criteria call and confirm a behavioral test fails.\nAffected paths: tests/sofa/test_delivery_records.py, tests/sofa/test_delivery_records_guards.py, tests/sofa/test_delivery_blob_helper_guard.py, tests/sofa/test_delivery_sources.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nSeveral delivery guard suites inspect method source and assert exact strings, ordering, and literal counts instead of driving the behavior. They are brittle to harmless refactoring and can be satisfied by comments or dead code while missing incorrect runtime behavior.\nFinding key: source-text-guards"
       }
     }
   },
