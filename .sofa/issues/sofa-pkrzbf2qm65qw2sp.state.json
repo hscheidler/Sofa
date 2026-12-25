@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-pkrzbf2qm65qw2sp",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "89027885e967768028147ff0",
+    "expires": 1798202091.5384617
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:27:37Z",
+  "updated": "2026-12-25T11:35:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "2587e8d0c692fdf88feba6b7f45ee1058cd80e66d9e569e261a643d37d4859cf"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -60,7 +66,15 @@
         "command": "`python -m unittest tests.sofa.test_delivery_sources tests.sofa.test_delivery_blob_text_guard tests.sofa.test_delivery_blob_helper_guard`; add cases for non-UTF-8 bytes and an over-limit body asserting explicit status rather than silent key omission.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "blob_text decodes git output with the platform-default decode policy, and source_bodies silently omits bodies that are too large or non-text, with absence from the returned mapping as the only signal. Callers cannot distinguish a missing path from an intentionally skipped binary/oversized body, and a non-UTF-8 file can fail the whole review packet instead of producing an explicit status."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/delivery.py: blob_text uses bare .decode() (no encoding/errors); source_bodies skips entry None, modes not in (100644,100755), and bodies > limit, returning a plain dict keyed by present paths only. Docstring of source_bodies already documents 'missing key is visible to the reader' intent. Callers besides source_bodies: blob_text used directly at delivery.py _advance/context construction (~1073, 1109), blob-size/line path (~332, 1179), so any decode policy change affects them too. Tests tests/sofa/test_delivery_sources.py only assert absent path -> missing key; test_delivery_blob_text_guard.py and test_delivery_blob_helper_guard.py use ASCII 'hello\\n' only. Class chosen enhancement, not defect: reported raising on non-UTF-8 is real but current contract explicitly documents omission and nothing declares decode policy; the request adds a status-bearing result and fixed encoding policy, which changes return shape/behavior. Not run: unittest sensor not executed here; only source read.",
+      "step_runs": [
+        "fa733e36e17649a08acee12c5ece1532"
+      ],
+      "last_step_run": "6a60c8285ca1429c84e061696c4311fa",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "dc62a66c75b4025477e247d9018176972e7fb76c78be87db3b944b1562abe432"
