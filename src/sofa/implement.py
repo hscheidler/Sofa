@@ -2889,9 +2889,11 @@ class Worker:
                 resume = (req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee"
                           else "implement")
                 combined = (root_cause + " " + instruction).lower()
-                process_terms = ("process review", "process escalation", "repeated loop", "repeated shared",
-                                 "repeated shared-main", "shared repository breakage", "shared-main",
-                                 "shared main", "no progress", "repeated shared-breakage")
+                process_terms = ("process review", "process escalation", "process owner", "process loop",
+                                 "process-level", "repeated loop", "repeated shared", "repeated shared-main",
+                                 "shared repository breakage", "shared-main", "shared main", "shared test",
+                                 "referee routing", "referee-dispatch", "workflow loop", "automation",
+                                 "no progress", "repeated shared-breakage")
                 if any(term in combined for term in process_terms):
                     self.log("implement.referee_process_review", issue=task.get("id"),
                              reason=root_cause[:300])
