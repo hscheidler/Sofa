@@ -243,7 +243,9 @@ class C4Tests(unittest.TestCase):
         # holds on the function the criterion names, not only on a helper it delegates to.
         self.assert_numbered_window(source)
         # The named degrade path stays, and keeps the same numbered window.
-        self.assert_numbered_window(inspect.getsource(delivery.render_diff_or_empty))
+        helper = getattr(delivery, "render_diff_or_empty", None)
+        self.assertIsNotNone(helper, "delivery.render_diff_or_empty must exist")
+        self.assert_numbered_window(inspect.getsource(helper))
         self.assertIn("render_diff(tree, d[\"base\"], head", source)
         # Narrowed to the bare base..head build this change replaces; the surviving --name-only argv
         # answers a different question (which sources the change touched) and stays.
@@ -301,7 +303,7 @@ class DiffFlowTests(unittest.TestCase):
         repo = Repo({"f.txt": ["a"]})
         records = []
         m = {"impl": {"base": repo.base}}
-        with mock.patch.object(implement, "render_diff", return_value="MARKER-DIFF\n"):
+        with mock.patch.object(implement, "render_diff", create=True, return_value="MARKER-DIFF\n"):
             ctx = self.worker(repo, records).context(
                 {"id": "t1", "title": "t", "description": "d"}, m,
                 "verify-quality", repo.dir)
@@ -312,7 +314,7 @@ class DiffFlowTests(unittest.TestCase):
         repo = Repo({"f.txt": ["a"]})
         records = []
         m = {"impl": {"base": repo.base}}
-        with mock.patch.object(implement, "render_diff", side_effect=ValueError("unrenderable")):
+        with mock.patch.object(implement, "render_diff", create=True, side_effect=ValueError("unrenderable")):
             ctx = self.worker(repo, records).context(
                 {"id": "t1", "title": "t", "description": "d"}, m,
                 "verify-quality", repo.dir)
@@ -327,7 +329,7 @@ class DiffFlowTests(unittest.TestCase):
     def test_delivery_fallback_returns_empty_and_notes_the_error(self):
         repo = Repo({"f.txt": ["a"]})
         noted = []
-        with mock.patch.object(delivery, "render_diff", side_effect=ValueError("unrenderable")):
+        with mock.patch.object(delivery, "render_diff", create=True, side_effect=ValueError("unrenderable")):
             out = delivery.render_diff_or_empty(repo.dir, repo.base, repo.base, note=noted.append)
         self.assertEqual(out, "")
         self.assertEqual(len(noted), 1)
@@ -348,7 +350,7 @@ class DiffFlowTests(unittest.TestCase):
         promoter = self.promoter(repo, seen, events)
         m = {"impl": {"tree": repo.dir, "base": repo.base},
              "assessment": {"change_risk": "medium"}, "done_criteria": []}
-        with mock.patch.object(promote, "render_diff", return_value="MARKER-DIFF\n"):
+        with mock.patch.object(promote, "render_diff", create=True, return_value="MARKER-DIFF\n"):
             self.assertEqual(promoter.review({"id": "t1", "title": "t", "description": "d"}, m),
                              "merge")
         self.assertEqual(seen["diff"], "MARKER-DIFF\n")
@@ -360,7 +362,7 @@ class DiffFlowTests(unittest.TestCase):
         promoter = self.promoter(repo, seen, events)
         m = {"impl": {"tree": repo.dir, "base": repo.base},
              "assessment": {"change_risk": "medium"}, "done_criteria": []}
-        with mock.patch.object(promote, "render_diff", side_effect=ValueError("unrenderable")):
+        with mock.patch.object(promote, "render_diff", create=True, side_effect=ValueError("unrenderable")):
             self.assertEqual(promoter.review({"id": "t1", "title": "t", "description": "d"}, m),
                              "merge")
         self.assertEqual(seen["diff"], "")
@@ -413,7 +415,7 @@ class DeliveryAdvanceFlowTests(unittest.TestCase):
 
         coordinator.model = model
         tree = Path("/nonexistent-state/work/task-t1")
-        with mock.patch.object(delivery, "render_diff", **render), \
+        with mock.patch.object(delivery, "render_diff", create=True, **render), \
                 mock.patch.object(delivery, "workspace", return_value=tree), \
                 mock.patch.object(delivery, "clean", return_value=None), \
                 mock.patch.object(delivery, "files_at", return_value={}), \
