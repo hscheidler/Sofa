@@ -552,6 +552,7 @@ class RemediationTests(unittest.TestCase):
                              "protected and outside this task's permitted files (src/sofa/x.py); "
                              "protect-tests must extend them"),
             parked("sofa-op", "referee: already decided", impl={"referee_rounds": 2}),
+            parked("sofa-process", "process review requested: repeated referee question: same loop"),
             parked("sofa-repeat", "Correction limit 4 reached: same failure",
                    impl={"referee_questions": [referee_question({
                        "kind": "correction_limit", "reason": "Correction limit 4 reached: same failure",
@@ -564,6 +565,7 @@ class RemediationTests(unittest.TestCase):
         self.assertEqual(by_id["sofa-r"]["action"], "referee")
         self.assertEqual(by_id["sofa-r"]["kind"], "protected_test_exception")
         self.assertNotIn("sofa-op", by_id)
+        self.assertNotIn("sofa-process", by_id)
         self.assertNotIn("sofa-repeat", by_id)
         rows = {r["id"]: r for r in store.rows}
         self.assertIn("sofa:q-ready-for-implementation", rows["sofa-b"]["labels"])
@@ -593,7 +595,8 @@ class RemediationTests(unittest.TestCase):
             (repo / "a.txt").write_text("main fix\n", encoding="utf-8")
             git(repo, "commit", "-q", "-am", "main fix")
             git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-            item = parked("sofa-stale", "process review requested: repeated referee question: old failure")
+            item = parked("sofa-stale", "Correction limit 4 reached: check-build failed: "
+                                  "shared-main test regression")
             store = FakeStore([item])
             actions = triage_parked(store, repo, limit=10)
             self.assertEqual(actions, [{"issue": "sofa-stale", "action": "check-build",
