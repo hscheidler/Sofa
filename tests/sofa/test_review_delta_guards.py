@@ -44,5 +44,9 @@ class ReworkDeltaSources(unittest.TestCase):
     def test_the_cumulative_diff_previous_slice_and_findings_keys_survive_the_delta(self):
         source = inspect.getsource(Delivery._advance)
         self.assertIn('previous=d["history"][-4:]', source)
-        self.assertIn('diff=git(tree, "diff", "--no-ext-diff", d["base"], head))', source)
+        # The cumulative diff still rides the context under diff=; it is the numbered render of
+        # base..head now, so the bare build this change replaced must no longer appear.
+        self.assertIn('render_diff(tree, d["base"], head', source)
+        self.assertIn("diff=diff)", source)
+        self.assertNotIn('git(tree, "diff", "--no-ext-diff", d["base"], head)', source)
         self.assertIn('previous_findings=d.get("open_findings", {})', source)

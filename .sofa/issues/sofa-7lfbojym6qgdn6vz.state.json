@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-7lfbojym6qgdn6vz",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c3fecaee64d36daaec971f36",
+    "expires": 1798203667.0147333
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:37:46Z",
+  "updated": "2026-12-25T12:02:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "ecf3a7c5737888bc5399a36931836613422ea43a828aa2880f4bdca66ed520dc"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +64,15 @@
         "command": "Run `python -m unittest tests.sofa.test_delivery_accept_receipts` after temporarily disabling the head-binding or receipt-equality check; the tests must fail because no `Refused` with the expected message is raised. Also break a fixture field and confirm the test reports a fixture error rather than passing.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "The receipt guards assert only that some `Exception` escapes. Because the fixtures construct `Delivery` with `object.__new__` and hand-built collaborators, incidental `KeyError` or `AttributeError` failures can satisfy the test even if the intended refusal logic is removed. These tests should assert the expected refusal type and invariant message or state."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item reports weak refusal assertions in tests/sofa/test_delivery_accept_receipts.py. Verified both guards use bare `with self.assertRaises(Exception):` for CandidateNeedBinding.test_candidate_need_binds_the_stored_verification_to_this_head and ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused. Verified `accept_log` constructs `Delivery` via `object.__new__(Delivery)`, assigns `state = Path(\"/ws\")` and a hand-built `Ledger`, and mocks multiple module collaborators, so incidental fixture errors can satisfy those guards. Verified `Delivery.accept` in src/sofa/delivery.py has distinct refusal conditions: the candidate need at the head/verification check and the receipt check using message `unbound verification receipt`. Verified sibling test `test_candidate_need_keeps_the_existing_refusal_message` already asserts a message substring. Reporter's observation is confirmed; mutation check was not run. This is a defect in test-guard behavior (false green on unrelated exceptions), not behavior-preserving refactoring; disposition assessed from code evidence.",
+      "step_runs": [
+        "6579ddaba09b47648e92d3d81e2612a4"
+      ],
+      "last_step_run": "bf8c9b4ce52d4e9fa6b7b326693f895c",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "e891902d299571f3061efb2f5cdcc80211520d7fe30ccb83b64f9f006c3f8076"
