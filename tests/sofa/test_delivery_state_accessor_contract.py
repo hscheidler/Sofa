@@ -194,6 +194,23 @@ class DeliveryStateAccessorContract(unittest.TestCase):
         with self.assertRaises(ValueError):
             worker.delivery_state("sofa-4")
 
+    def test_delivery_accessor_represents_stored_non_step_cursors(self):
+        _table()
+        _require_accessor()
+        for cursor in ("parked", "human-gate"):
+            with self.subTest(cursor=cursor):
+                record = {"round": 1, "base": "base-rev", "head": "head-rev",
+                          "open_findings": {"finding-1": {"severity": "minor"}}, "history": []}
+                tasks = {"sofa-cursor": {"id": "sofa-cursor", "metadata": {"sofa": {
+                    "next_step": cursor, "delivery": record}}}}
+                worker = _worker(tasks)
+                self.assertEqual(worker.current_step("sofa-cursor"), cursor)
+                state = worker.delivery_state("sofa-cursor")
+                self.assertEqual(state.current_step, cursor)
+                self.assertEqual(state.successor, "")
+                self.assertEqual((state.round, state.base, state.head), (1, "base-rev", "head-rev"))
+                self.assertEqual(dict(state.open_findings), record["open_findings"])
+
     def test_advance_dispatches_a_step_renamed_in_the_delivery_table(self):
         table = _table()
         closed = next((name for name, spec in table.items() if spec.action == "closed"), None)

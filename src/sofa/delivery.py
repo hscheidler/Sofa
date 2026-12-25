@@ -763,8 +763,9 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
 class DeliveryState(NamedTuple):
     """Typed view of one delivery; consumers read this instead of metadata['sofa']['delivery'].
 
-    current_step is the queued step the delivery will run next (the store's next_step);
-    successor is the step after it read from DELIVERY_STEPS.
+    current_step is the stored cursor the delivery will run next (the store's next_step),
+    including non-step cursors such as parked or human-gate;
+    successor is the step after it read from DELIVERY_STEPS, empty for a non-step cursor.
     """
 
     current_step: str
@@ -798,13 +799,14 @@ class Delivery:
         """Typed delivery state read at the boundary, never decoded by consumers."""
         m = (task.get("metadata") or {}).get("sofa") or {}
         d = m.get("delivery") or {}
-        step = m.get("next_step") or ""
-        spec = DELIVERY_STEPS.get(step)
-        if step and spec is None:
-            raise ValueError("unknown delivery step: " + str(step))
+        cursor = m.get("next_step") or ""
+        non_step = cursor in ("human-gate", "parked")
+        spec = None if non_step else DELIVERY_STEPS.get(cursor)
+        if cursor and not non_step and spec is None:
+            raise ValueError("unknown delivery cursor: " + str(cursor))
         keys = ("baseline", "precheck", "verification", "prediction", "review", "criterion_records",
                 "proofs", "guards", "protected", "merge_check", "approval_gate")
-        return DeliveryState(current_step=step, successor=spec.successor if spec else "",
+        return DeliveryState(current_step=cursor, successor=spec.successor if spec else "",
                              round=d.get("round", 0), base=d.get("base", ""), head=d.get("head", ""),
                              open_findings=d.get("open_findings") or {},
                              evidence={key: d[key] for key in keys if key in d})
