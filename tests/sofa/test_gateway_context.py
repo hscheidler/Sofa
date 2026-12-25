@@ -565,9 +565,10 @@ class GatewayClientInterfaceGuardTests(unittest.TestCase):
                 self.script = list(script)
                 self.calls = []
 
-            def infer(self, request, route, messages, max_output):
+            def infer(self, request, route, messages, max_output, *, timeout=None, tools=None):
                 self.calls.append({"request": request, "messages": messages,
-                                   "max_output": max_output})
+                                   "max_output": max_output, "timeout": timeout,
+                                   "tools": tools})
                 return "receipt-" + request, route, 11, 7, [self.script.pop(0)]
 
         ledger = LedgerStub(2)
@@ -578,9 +579,18 @@ class GatewayClientInterfaceGuardTests(unittest.TestCase):
                  "input_usd_per_token": 1.0, "output_usd_per_token": 1.0,
                  "options": options}
         source = {"options": options}
-        with self.assertRaisesRegex(TypeError, "unexpected keyword argument 'timeout'"):
-            _completion(ledger, "run-1", route, gateway,
-                        [{"role": "user", "content": "grade this work item"}], 256,
-                        tempfile.mkdtemp(), recorder(events), source,
-                        time.monotonic() + 600.0)
-        self.assertEqual([], gateway.calls)
+        probe = {"command": "echo sofa-guard-probe", "exit_status": 0, "output": ""}
+        with mock.patch("sofa.research.inspect", return_value=(probe, False)):
+            result = _completion(ledger, "run-1", route, gateway,
+                                 [{"role": "user", "content": "grade this work item"}], 256,
+                                 tempfile.mkdtemp(), recorder(events), source,
+                                 time.monotonic() + 600.0)
+        self.assertEqual("final answer", result[3]["content"])
+        self.assertEqual(2, len(gateway.calls))
+        first, second = gateway.calls
+        self.assertGreater(first["timeout"], 0)
+        self.assertLessEqual(first["timeout"], 600.0)
+        self.assertEqual([INSPECT], first["tools"])
+        self.assertGreater(second["timeout"], 0)
+        self.assertLessEqual(second["timeout"], 600.0)
+        self.assertIsNone(second["tools"])
