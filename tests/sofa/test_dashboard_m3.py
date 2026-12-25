@@ -1386,6 +1386,12 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("data-workflow-activity", html)
         self.assertIn("Workflow execution", html)
         self.assertIn("backward transitions", html)
+        self.assertIn("All time", html)
+        self.assertIn("Last hour", html)
+        self.assertIn("Last 24 hours", html)
+        self.assertIn("Last week", html)
+        self.assertIn('name="wtime"', html)
+        self.assertIn("data-workflow-time-filter", html)
         self.assertIn("wsort=executions", html)
         self.assertIn("wsort=success_pct", html)
         self.assertIn("wsort=p100", html)
@@ -1396,6 +1402,27 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("12.3s", html)
         self.assertIn("1m 05s", html)
         self.assertIn("2m 00s", html)
+
+    def test_workflow_activity_timeframe_selects_window_rows(self):
+        rows = [{"id": "sofa-1", "title": "Active work", "status": "in_progress", "type": "task",
+                 "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+                 "waiting_count": 0, "model": "deepseek/deepseek-v4.1-flash-1214",
+                 "execution_order": 0}]
+        windows = {
+            "": [{"step": "implement.implement", "model": "deepseek/deepseek-v4.1-flash-1214",
+                  "executions": 99, "success_pct": 80.0, "p50": 10.0, "p90": 20.0, "p100": 30.0}],
+            "1h": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                    "executions": 2, "success_pct": 50.0, "p50": 1.0, "p90": 2.0, "p100": 3.0}],
+            "24h": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                     "executions": 7, "success_pct": 71.4, "p50": 1.5, "p90": 2.5, "p100": 3.5}],
+            "7d": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                    "executions": 20, "success_pct": 75.0, "p50": 2.0, "p90": 3.0, "p100": 4.0}],
+        }
+        html = dashboard._html(_snapshot(items=rows, workflow_activity_windows=windows),
+                               "in-progress", {"wtime": ["24h"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn('<option value="24h" selected>Last 24 hours</option>', html)
+        self.assertIn("implement.check-build", html)
+        self.assertNotIn('<td class="num">99</td>', html)
 
     def test_workflow_activity_aggregates_ledger_runs_by_step_and_model(self):
         with tempfile.TemporaryDirectory() as tmp:

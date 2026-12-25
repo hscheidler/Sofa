@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-kjcdbekvxbakv466",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "729da7020835b9ad7b3ce7aa",
+    "expires": 1798184508.1495843
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:11:23Z",
+  "updated": "2026-12-25T06:43:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_verify_parser_guard` and add a test asserting that positional and keyword record inputs produce identical strict outcomes for a contradicted pass.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "`check_verification` accepts the same run-record information through a positional `records` parameter and a keyword-only `executions` parameter, but these paths have different semantics: the legacy positional path returns `False` for contradictions while the strict path raises `Refused`, and the legacy path also skips kind checks when `defined` is not a dict. The docstring explicitly preserves two caller populations with different expected behavior. A caller using the positional path can therefore receive weaker checking for the same safety-critical verdict."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at cited revision. src/sofa/delivery.py check_verification signature is check_verification(output, defined, records=None, *, executions=None). Body sets legacy = not isinstance(defined, dict), selects supplied and required from executions vs records, and computes strict = not legacy and required is not None. Executable pass strictness is gated by if (strict and isinstance(criterion, dict) ... kind == executable ...), so positional records skip that refusal; strict path calls need(..., \"criterion passed without an executed check: ...\"). Docstring explicitly states positional records keeps contradiction check and older callers see False instead of raised refusal. Callers: src/sofa/delivery.py:1226 and src/sofa/implement.py:3219 pass records=..., executions=...; two-arg call at Delivery.verify path (delivery.py:960). Tests pin divergent semantics: tests/sofa/test_delivery_records.py AcceptWiring.test_contradicted_pass_is_refused_and_all_pass_accepts calls three-arg positional check_verification(reply, defined, {\"c8\": ...}) and expects False/True; tests/sofa/test_delivery_verify_parser_guard.py line 79 calls check_verification(output, DEFINED, records) expecting positional result; test_delivery_records.py defines ACCEPTS_RECORDS from signature and branches around old/new behavior. Not run: suggested unittest command and proposed identical-outcome test. Item asks collapse to one strict contract with boundary adapter; this is internal design refactor preserving legacy via adapter, not a new capability.",
+      "step_runs": [
+        "26358ed053e9486fac8087db658d5e5e"
+      ],
+      "last_step_run": "756ba9c0f8124780a761c677e3757a24",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "0b37e3c3e050759f29607717fd21afeac8a12b8de416f597f0929bea70c4b80e"

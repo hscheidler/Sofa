@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-fdzimwj64ojvxg7x",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:19:07Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "8d34fec8d00204fc274989df1b420cf46e3f18d174a5c3ed7e6eacb5ae0de4a0"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "verify-records-dual-contract"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "verify-records-dual-contract",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The same verification verdict and executed-record map can be evaluated under strict or lenient rules depending on which argument form a caller uses.",
+        "expected": "One keyword-only criterion-record contract with one validation rule and one failure mode is used by every caller; compatibility, if needed, is implemented at an explicit versioned data boundary rather than by weakening the reader.",
+        "evidence": "The signature carries both positional records=None and keyword-only executions=None; the docstring says the positional slot exists so 'an existing three-argument call keeps working' and an older caller 'still sees a contradiction as False instead of a raised refusal'. It also computes a legacy mode from not isinstance(defined, dict), skipping kind checks.",
+        "sensor": "Call check_verification through both legacy and current forms with an executed nonzero-exit record and assert identical refusal/result behavior; run python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records",
+        "suggested_change": "Remove the dual strict/lenient path; make records keyword-only and schema-validated, update all callers to that form, and encode any legacy compatibility as an explicit adapter that normalizes data before the single strict check.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_verify_parser_guard.py",
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification",
+        "expected": "One keyword-only criterion-record contract with one validation rule and one failure mode is used by every caller; compatibility, if needed, is implemented at an explicit versioned data boundary rather than by weakening the reader.",
+        "observed": "The same verification verdict and executed-record map can be evaluated under strict or lenient rules depending on which argument form a caller uses.",
+        "command": "Call check_verification through both legacy and current forms with an executed nonzero-exit record and assert identical refusal/result behavior; run python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Persisted execution evidence is judged through two incompatible APIs: positional records and keyword executions. They differ in whether a contradiction is returned as False or raised as Refused, and a set-shaped defined fallback skips kind checks. A caller using the legacy positional form receives weaker integrity checks for the same stored criterion_records map, so acceptance can vary by call convention rather than by evidence."
+      }
+    }
+  },
+  "master_sha256": "68d85a65e468bef49bbe4a2c14fd8fba778bff72052dd36806c66c77e721bc30"
+}
