@@ -557,40 +557,40 @@ class TokenEstimateSeamTests(unittest.TestCase):
 class GatewayClientInterfaceGuardTests(unittest.TestCase):
     """Criterion c1: keep the real client interface visible to _completion tests."""
 
-    def test_completion_timeout_reaches_a_strict_real_signature_fake(self):
-        class StrictLiteLLMSignatureFake:
-            """Match LiteLLM.infer without an options escape hatch."""
+    def test_completion_timeout_and_tools_reach_the_real_litellm_client(self):
+        from sofa.gateway import LiteLLM
 
-            def __init__(self, script):
-                self.script = list(script)
-                self.calls = []
-
-            def infer(self, request, route, messages, max_output, *, timeout=None, tools=None):
-                self.calls.append({"request": request, "messages": messages,
-                                   "max_output": max_output, "timeout": timeout,
-                                   "tools": tools})
-                return "receipt-" + request, route, 11, 7, [self.script.pop(0)]
-
-        ledger = LedgerStub(2)
-        gateway = StrictLiteLLMSignatureFake([tool_round("c1"), final_round()])
-        events = []
-        options = {"timeout": 30}
         route = {"provider": "strata", "context_tokens": 10 ** 9,
-                 "input_usd_per_token": 1.0, "output_usd_per_token": 1.0,
-                 "options": options}
-        source = {"options": options}
+                 "input_usd_per_token": 1.0, "output_usd_per_token": 1.0}
+        gateway = LiteLLM("http://127.0.0.1:8000", "key", None,
+                          {"deployment-1": ("alias", route)}, 30)
+        ledger = LedgerStub(2)
+        events = []
+        script = [tool_round("c1"), final_round()]
+        calls = []
+
+        def fake_local_json(_url, headers, payload, timeout):
+            calls.append({"request": headers["x-litellm-call-id"],
+                          "payload": payload, "timeout": timeout})
+            return ({"usage": {"prompt_tokens": 11, "completion_tokens": 7},
+                     "choices": [script.pop(0)]},
+                    {"x-litellm-call-id": headers["x-litellm-call-id"],
+                     "x-litellm-model-id": "deployment-1"})
+
         probe = {"command": "echo sofa-guard-probe", "exit_status": 0, "output": ""}
-        with mock.patch("sofa.research.inspect", return_value=(probe, False)):
-            result = _completion(ledger, "run-1", route, gateway,
-                                 [{"role": "user", "content": "grade this work item"}], 256,
-                                 tempfile.mkdtemp(), recorder(events), source,
-                                 time.monotonic() + 600.0)
+        with mock.patch("sofa.gateway_optimizer.request_extra_body", return_value=None):
+            with mock.patch("sofa.gateway.local_json", side_effect=fake_local_json):
+                with mock.patch("sofa.research.inspect", return_value=(probe, False)):
+                    result = _completion(
+                        ledger, "run-1", route, gateway,
+                        [{"role": "user", "content": "grade this work item"}], 256,
+                        tempfile.mkdtemp(), recorder(events), {}, time.monotonic() + 600.0)
         self.assertEqual("final answer", result[3]["content"])
-        self.assertEqual(2, len(gateway.calls))
-        first, second = gateway.calls
-        self.assertGreater(first["timeout"], 0)
-        self.assertLessEqual(first["timeout"], 600.0)
-        self.assertEqual([INSPECT], first["tools"])
-        self.assertGreater(second["timeout"], 0)
+        self.assertEqual(2, len(calls))
+        first, second = calls
+        self.assertGreater(first["timeout"], 30)
+        self.assertLessEqual(first["timeout"], 360.0)
+        self.assertEqual([INSPECT], first["payload"]["tools"])
+        self.assertGreater(second["timeout"], 30)
         self.assertLessEqual(second["timeout"], 600.0)
-        self.assertIsNone(second["tools"])
+        self.assertNotIn("tools", second["payload"])
