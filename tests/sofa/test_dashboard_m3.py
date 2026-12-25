@@ -1330,6 +1330,61 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                           for link in detail["links"]],
                          [("child", "sofa-child", "closed")])
 
+    def test_in_progress_shows_workflow_execution_card(self):
+        rows = [{"id": "sofa-1", "title": "Active work", "status": "in_progress", "type": "task",
+                 "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+                 "waiting_count": 0, "model": "deepseek/deepseek-v4.1-flash-1214",
+                 "execution_order": 0}]
+        activity = [{"step": "implement.implement", "model": "deepseek/deepseek-v4.1-flash-1214",
+                     "executions": 42, "success_pct": 75.0, "p50": 12.3, "p90": 65.0, "p100": 120.0}]
+        html = dashboard._html(_snapshot(items=rows, workflow_activity=activity),
+                               "in-progress", csrf_token="tok").decode("utf-8")
+        self.assertIn("data-workflow-activity", html)
+        self.assertIn("Workflow execution", html)
+        self.assertIn("implement.implement", html)
+        self.assertIn("deepseek/deepseek-v4.1-flash-1214", html)
+        self.assertIn("42", html)
+        self.assertIn("75.0%", html)
+        self.assertIn("12.3s", html)
+        self.assertIn("1m 05s", html)
+        self.assertIn("2m 00s", html)
+
+    def test_workflow_activity_aggregates_ledger_runs_by_step_and_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db_path = root / "ledger.db"
+            con = sqlite3.connect(db_path)
+            con.execute("CREATE TABLE runs(id TEXT, step TEXT, state TEXT, pin TEXT, timestamp TEXT)")
+            start = datetime(2026, 12, 25, 1, 0, 0, tzinfo=timezone.utc)
+            start_text = start.strftime("%Y-%m-%d %H:%M:%S")
+            records = [
+                ("r1", "implement", "done", "implement", "deepseek/deepseek-v4.1-flash-1214", 10.0),
+                ("r2", "implement", "done", "implement", "deepseek/deepseek-v4.1-flash-1214", 20.0),
+                ("r3", "implement", "failed", "implement", "deepseek/deepseek-v4.1-flash-1214", 100.0),
+                ("r4", "referee", "done", "implement", "mistralai/mistral-5-flash", 5.0),
+            ]
+            for rid, step, state, process, model, duration in records:
+                log = root / (rid + ".jsonl")
+                log.write_text("{}", encoding="utf-8")
+                os.utime(log, (start.timestamp() + duration, start.timestamp() + duration))
+                pin = {"process": process, "routes": [{"model": model}], "step_log": str(log)}
+                con.execute("INSERT INTO runs VALUES(?,?,?,?,?)",
+                            (rid, step, state, json.dumps(pin), start_text))
+            con.commit()
+            con.close()
+            dashboard._WORKFLOW_ACTIVITY_CACHE.clear()
+            try:
+                rows = dashboard._workflow_activity(db_path)
+            finally:
+                dashboard._WORKFLOW_ACTIVITY_CACHE.clear()
+            by_step = {row["step"]: row for row in rows}
+            implement = by_step["implement.implement"]
+            self.assertEqual(implement["model"], "deepseek/deepseek-v4.1-flash-1214")
+            self.assertEqual(implement["executions"], 3)
+            self.assertAlmostEqual(implement["success_pct"], 200.0 / 3.0)
+            self.assertEqual((implement["p50"], implement["p90"], implement["p100"]), (20.0, 100.0, 100.0))
+            self.assertEqual(by_step["implement.referee"]["p50"], 5.0)
+
     def test_priority_labels_are_consistent_and_numerically_sortable(self):
         rows = [
             {"id": "sofa-2", "title": "Normal work", "status": "in_progress", "type": "task",
