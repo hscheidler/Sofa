@@ -1264,12 +1264,12 @@ class Delivery:
                 self.correct(task, step, reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             # The configured checks passed, so the executable criteria are run at this same revision: their
-            # records let verify-done's gate catch a verdict that contradicts what actually ran, and are bound
-            # to the head that ran them. A criterion that cannot run is recorded not-run, never a pass, and no
-            # criterion is run at all when the checks failed above.
+            # records let verify-done's gate catch a verdict that contradicts what actually ran, and they are
+            # bound to the head that ran them. A criterion that cannot run is recorded not-run, never a pass,
+            # and no criterion is run at all when the checks failed above.
             # Resolved at call time through ``checks`` on purpose: the conformance cases patch
-            # ``checks.run_criteria``, while the module-level ``run_checks`` name is patched on this module.
-            # Hoisting this import would silently change which call those tests intercept.
+            # ``checks.run_criteria``, while the module-level ``run_checks`` name is patched on this module. The
+            # alias also keeps this branch from shadowing the module-level ``run_criteria`` adapter below.
             from .checks import run_criteria
             executable = [c for c in m["done_criteria"] if isinstance(c, dict)]
             rows = run_criteria(tree, executable, timeout=self.bundles["implement"]["timeout"])

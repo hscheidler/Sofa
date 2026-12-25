@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "id": "sofa-m2x4tvab4ac7e2id",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T21:13:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3a07d61103da570a5db59bd23a12111b699d8884f572cf46fcec94bf45afdb09"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "settle-replay-and-correction-evidence-gap"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "settle-replay-and-correction-evidence-gap",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Replay idempotency is only checked for the reported_cost dimension; pending-request settlement and correction caps are unverified.",
+        "expected": "Tests assert that replaying the same receipt with identical tokens/route is a no-op (row unchanged, single event) and that a differing token count refuses; and that Ledger.correction refuses past its cap with CorrectionLimit while recording the event.",
+        "evidence": "In-scope settle coverage: test_ledger_max_output_units.py (input/output above booked max, exact boundary), test_ledger_max_input_units.py (input above booked max), test_ledger_reported_cost.py (reported_cost stored, conflicting reported_cost replay refused, invalid reported_cost ValueError). No test replays an identical receipt with the same tokens and route, asserts the pending-request state transition, or exercises Ledger.correction's CorrectionLimit.",
+        "sensor": "unittest tests/diwan/test_ledger_settle_replay.py tests/diwan/test_ledger_correction_cap.py",
+        "suggested_change": "Add two small test modules: one replaying identical and token-divergent receipts and asserting the requests row and events count; one driving Ledger.correction to its cap and asserting CorrectionLimit plus the recorded event.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/diwan/"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "expected": "Tests assert that replaying the same receipt with identical tokens/route is a no-op (row unchanged, single event) and that a differing token count refuses; and that Ledger.correction refuses past its cap with CorrectionLimit while recording the event.",
+        "observed": "Replay idempotency is only checked for the reported_cost dimension; pending-request settlement and correction caps are unverified.",
+        "command": "unittest tests/diwan/test_ledger_settle_replay.py tests/diwan/test_ledger_correction_cap.py",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The ledger guarantees that an uncertain request keeps its reservation and that a replayed receipt is idempotent, and it enforces correction caps. Only settle's identity/usage mismatch and reported_cost branches are pinned in scope; the replay of identical tokens/route without reported_cost, the pending-request reconciliation in settle, and the correction cap refusals have no assertions."
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observations vs my reading.\n`settle` in src/diwan/__init__.py:510-541.\nDefinite replay branch: added-return path vs filtered-R-driven auto-append; auto-append deduplicates strings.\nTests exist.\ntests/sofa/test_runner.py `AccountingTests.test_replay_and_uncertain_or_missing_meter` replays with identical tokens (settle twice), asserts differing count `10,6` raises `Refused(\"conflicting receipt\")`, and row/usage stays len 1.\nPartially stale claim: identical receipt with same tokens is covered there (no reported_cost dimension present in this revision; grep in src/tests returns none).\ntests/sofa/test_runner.py `test_strata_contention_and_independent_counters` calls correction twice same round, then differing round raises Refused \"correction limit\"; parity field list unchanged.\nPrimary gap confirmed: no assertion that exception type is CorrectionLimit (needs assertRaises(CorrectionLimit) or subclass check), and no assertion on corrections row/events. events count only `events` table; correction method doesn't call self.event, only INSERT INTO corrections rows, so \"recording the event\" reading needs clarification/adjustment in test.\nPending-request reconciliation path through settle is not asserted.\nsrc/diwan/__init__.py `Ledger.settle` checks `q[\"state\"] == \"settled\"` and rejects pending mismatch; pending transition uncovered in tests.\nsrc/diwan/__init__.py `Ledger.correction` at line 446-457 raises CorrectionLimit at count>=limit;\ntests/diwan has only `test_ledger_max_input_units.py`; in this revision no `test_ledger_max_output_units.py` or `test_ledger_reported_cost.py` at homogeneous path except tests/sofa area; so finding paths partially stale.\nWork is adding/refining test-evidence work class refactoring (internal verification without behavior change); no operator-owned scope question needed; missing code facts resolved from source. Mark assessed (clear to route as a test-evidence item), although several claims were stale and scope should be trimmed by implementer.",
+      "step_runs": [
+        "50131de657474782a8042f7aa7976c49",
+        "1990c09b6bac44118e63b45391489ab3",
+        "cbc20660efee476387ad91b3e479e9f0"
+      ],
+      "last_step_run": "15dbb376cf914afcb5a0e8b879f3240d",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-nhqsntj2qrmjdbrp covers admit refusals, different method/branches. sofa-2jhxfummpczobqlu covers typed refusal contract, not replay/correction-cap tests. sofa-8dd4bb027aceefece24f6fb8129836c3 pins usage-above-max settle refusal already covered by tests/diwan/test_ledger_max_input_units.py; not replay idempotency or correction cap. sofa-j6zxo2bet7hwtr4b concerns delivery.py dual-store correction accounting, different root. sofa-2zaumhj7hcahfd5v concerns ownership/range-check of settle input, different work. No candidate targets tests/diwan replay no-op and CorrectionLimit+event assertions.",
+        "compared": [
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-2jhxfummpczobqlu",
+          "sofa-2zaumhj7hcahfd5v",
+          "sofa-3ghszalzl6jifaxs",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-c4oefyejsodqvtg4",
+          "sofa-ds4pffaghqs23d3h",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-nhqsntj2qrmjdbrp",
+          "sofa-tzgqqcwpr3lpzvik",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-vdle7taoa2nahtcp",
+          "sofa-wo3xfopd7qfnaazg",
+          "sofa-xryzhxfw4mtkmjmc"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.settle",
+          "sensor": "unittest tests/diwan/test_ledger_settle_replay.py tests/diwan/test_ledger_correction_cap.py",
+          "expected": "Tests assert that replaying the same receipt with identical tokens/route is a no-op (row unchanged, single event) and that a differing token count refuses; and that Ledger.correction refuses past its cap with CorrectionLimit while recording the event.",
+          "observed": "Replay idempotency is only checked for the reported_cost dimension; pending-request settlement and correction caps are unverified.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The ledger guarantees that an uncertain request keeps its reservation and that a replayed receipt is idempotent, and it enforces correction caps. Only settle's identity/usage mismatch and reported_cost branches are pinned in scope; the replay of identical tokens/route without reported_cost, the pending-request reconciliation in settle, and the correction cap refusals have no assertions."
+        }
+      },
+      "assessment": {
+        "basis": "Finding partly stale. tests/sofa/test_runner.py:635 test_replay_and_uncertain_or_missing_meter already replays same receipt and asserts len(usage)==1; conflicting token count asserts Refused regex. tests/sofa/test_runner.py:568 exercises correction twice then asserts Refused regex; no exact CorrectionLimit assert, no corrections-row assert. Confirmed gap: pending-request settlement branch and pending state transition unpinned; correction event wording is misleading because correction() writes only corrections table, no self.event call (src/diwan/__init__.py:446-457).",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert added test files or commit; no production code changes, no data migration.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: settle replay/conflict branches and correction cap unwitnessed by assertion. Later-work cost: pinning them costs 1-2 test modules. Component carries metered spend for gateway and implement (src/sofa/gateway.py:648, src/sofa/implement.py:1269). Confusion cost: high if a future edit breaks cap; spread limited to ledger. Fix risk low: tests only."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Tests assert that replaying the same receipt with identical tokens/route is a no-op (row unchanged, single event) and that a differing token count refuses; and that Ledger.correction refuses past its cap with CorrectionLimit while recording the event.\",\"location\":\"src/diwan/__init__.py:Ledger.settle\",\"observed\":\"Replay idempotency is only checked for the reported_cost dimension; pending-request settlement and correction caps are unverified.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The ledger guarantees that an uncertain request keeps its reservation and that a replayed receipt is idempotent, and it enforces correction caps. Only settle's identity/usage mismatch and reported_cost branches are pinned in scope; the replay of identical tokens/route without reported_cost, the pending-request reconciliation in settle, and the correction cap refusals have no assertions.\",\"sensor\":\"unittest tests/diwan/test_ledger_settle_replay.py tests/diwan/test_ledger_correction_cap.py\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "unittest tests/diwan/test_ledger_settle_replay.py tests/diwan/test_ledger_correction_cap.py",
+          "expected": "Tests assert that replaying the same receipt with identical tokens/route is a no-op (row unchanged, single event) and that a differing token count refuses; and that Ledger.correction refuses past its cap with CorrectionLimit while recording the event. (observed: Replay idempotency is only checked for the reported_cost dimension; pending-request settlement and correction caps are unverified.)",
+          "artifact": "unittest"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Add evidence for settle's receipt-replay, pending-request and correction-cap invariants",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.settle\nObserved: Replay idempotency is only checked for the reported_cost dimension; pending-request settlement and correction caps are unverified.\nExpected: Tests assert that replaying the same receipt with identical tokens/route is a no-op (row unchanged, single event) and that a differing token count refuses; and that Ledger.correction refuses past its cap with CorrectionLimit while recording the event.\nEvidence: In-scope settle coverage: test_ledger_max_output_units.py (input/output above booked max, exact boundary), test_ledger_max_input_units.py (input above booked max), test_ledger_reported_cost.py (reported_cost stored, conflicting reported_cost replay refused, invalid reported_cost ValueError). No test replays an identical receipt with the same tokens and route, asserts the pending-request state transition, or exercises Ledger.correction's CorrectionLimit.\nSuggested change: Add two small test modules: one replaying identical and token-divergent receipts and asserting the requests row and events count; one driving Ledger.correction to its cap and asserting CorrectionLimit plus the recorded event.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: unittest tests/diwan/test_ledger_settle_replay.py tests/diwan/test_ledger_correction_cap.py\nAffected paths: src/diwan/__init__.py, tests/diwan/\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe ledger guarantees that an uncertain request keeps its reservation and that a replayed receipt is idempotent, and it enforces correction caps. Only settle's identity/usage mismatch and reported_cost branches are pinned in scope; the replay of identical tokens/route without reported_cost, the pending-request reconciliation in settle, and the correction cap refusals have no assertions.\nFinding key: settle-replay-and-correction-evidence-gap\n\nPinned intake evidence: {\"expected\":\"Tests assert that replaying the same receipt with identical tokens/route is a no-op (row unchanged, single event) and that a differing token count refuses; and that Ledger.correction refuses past its cap with CorrectionLimit while recording the event.\",\"location\":\"src/diwan/__init__.py:Ledger.settle\",\"observed\":\"Replay idempotency is only checked for the reported_cost dimension; pending-request settlement and correction caps are unverified.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The ledger guarantees that an uncertain request keeps its reservation and that a replayed receipt is idempotent, and it enforces correction caps. Only settle's identity/usage mismatch and reported_cost branches are pinned in scope; the replay of identical tokens/route without reported_cost, the pending-request reconciliation in settle, and the correction cap refusals have no assertions.\",\"sensor\":\"unittest tests/diwan/test_ledger_settle_replay.py tests/diwan/test_ledger_correction_cap.py\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-14cb6a2b3ccc46d7cf538378ca9d159e"
+      ]
+    }
+  },
+  "master_sha256": "278ca2f478bbe0c1e62fce493eb7f5a09d681e285029c2537ede377d6f1ee316"
+}

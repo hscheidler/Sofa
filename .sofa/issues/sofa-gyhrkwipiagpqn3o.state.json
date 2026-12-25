@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-gyhrkwipiagpqn3o",
-  "rev": 1,
+  "rev": 10,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 1,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-22T23:40:16Z",
+  "updated": "2026-12-23T16:10:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +19,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "4879765f9f49b8ec68e4e5af8e549b4bb70749978e5015dd83acc86e73b60ce6"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +59,108 @@
         "command": "Call `_completion` with the real `LiteLLM` or a fake whose `infer` signature matches `LiteLLM.infer` and a route/source that sets `options[\"timeout\"]`; currently the real client would raise `TypeError: infer() got an unexpected keyword argument 'timeout'`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "GatewayStub.infer accepts `**options`, so `_completion` tests exercise timeout/tools options without proving the real gateway client's interface supports them. The real `LiteLLM.infer` signature is `(request, route, messages, max_output)`, so a production call with `options` would raise TypeError while the stub-based tests stay green."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source. `src/sofa/gateway.py:150` defines `LiteLLM.infer(self, request, route, messages, max_output)` with no `**options`. `src/sofa/gateway.py:_completion` sets `options[\"timeout\"] = research_seconds if researching else remaining` (gateway.py:602) and `options[\"tools\"] = tools` when `researching` (gateway.py:606), then calls `gateway.infer(request, route, messages, output, **options)` (gateway.py:636). The real client therefore raises `TypeError: infer() got an unexpected keyword argument 'timeout'` whenever `_completion` reaches it with options set. `tests/sofa/test_gateway_context.py:71` `GatewayStub.infer(self, request, route, messages, max_output, **options)` swallows those kwargs, and the only other infer double at line 513 mirrors that permissive signature; grepping tests shows no `_completion` test using `LiteLLM`. The stub masks a real interface mismatch, so the contract (`gateway.infer` accepts the options `_completion` passes) is violated in production. The item's proposed alternatives (add `**options` to `LiteLLM.infer` or tighten the stub and add an integration test) are both legitimate fixes; choosing between them is an implementation detail, not an operator scope question, so the item is actionable now. Not run: no test executed in this read-only sandbox, only source inspection.",
+      "step_runs": [
+        "0dbcba8ba3654daeb4204e717e9b9f6b",
+        "ff57d7ec9f06418885579394b729217b",
+        "7c8df79bf19c455c86c700cc5dc9ee93"
+      ],
+      "last_step_run": "f6afeb3e3ad64490958abfe076241890",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "duplicate_sources": {
+        "sofa-bmky7n5zdanf7bzm": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion and LiteLLM.infer\nObserved: Two collaborating gateway implementations expose different callable contracts; only the test double matches the caller.\nExpected: One explicit GatewayClient protocol with keyword-only timeout/tools (or an options object), implemented by LiteLLM and every test double.\nEvidence: In src/sofa/gateway.py, _completion adds options['timeout'] and options['tools'] and calls gateway.infer(request, route, messages, output, **options); the in-module LiteLLM.infer is declared (request, route, messages, max_output) with no keyword options. tests/sofa/test_gateway_context.py GatewayStub.infer accepts **options.\nSuggested change: Define a GatewayClient protocol or shared options type, make LiteLLM.infer accept the same keyword options _completion sends, and update test doubles to implement the declared contract.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a test that drives _completion with source set (or research tools enabled) using gateway.LiteLLM and a mocked local_json; it must not raise TypeError and must include timeout/tools in the posted payload/options.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py, tests/sofa/test_gateway_optimizer.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe bridge passes timeout/tools keywords to a gateway client whose concrete LiteLLM.infer signature does not accept them. A real client in the research or timeout path raises TypeError, while the test double accepts **options and hides the mismatch.\nFinding key: gateway-infer-options-contract",
+        "sofa-nvwfwxnoizb2ucgc": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion -> LiteLLM.infer\nObserved: A real LiteLLM-backed call that supplies timeout or research tools can raise TypeError, while the context tests pass because the stub swallows extra kwargs.\nExpected: LiteLLM.infer and test doubles expose one declared interface: either accept and honor timeout/tools, or make those explicit parameters on separate methods.\nEvidence: The component smell record shows `_completion` calls `gateway.infer(..., **options)` with `options['timeout']` and `options['tools']`, while the same-module client is declared `LiteLLM.infer(self, request, route, messages, max_output)` and accepts no keyword options. `tests/sofa/test_gateway_context.py:GatewayStub.infer` accepts `**options`, which hides the mismatch.\nSuggested change: Define one gateway adapter protocol, add `**options` handling or explicit timeout/tools parameters to LiteLLM.infer, and replace GatewayStub with a fake whose signature matches the production adapter.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a test comparing `inspect.signature(gateway.LiteLLM.infer)` against the keys `_completion` passes, or run `_completion` with a signature-faithful LiteLLM fake and assert no TypeError.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe production gateway adapter and the stub used by tests disagree on the callable contract, so the research/timed path can fail only outside tests. Make the adapter interface explicit and use a signature-faithful fake in the context tests.\nFinding key: gateway-infer-options-mismatch"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Confirmed mismatch, no candidate same work. Source: `src/sofa/gateway.py:LiteLLM.infer` signature `(self, request, route, messages, max_output)`, no `**options`. `_completion` builds `options` with `options[\"timeout\"]` and `options[\"tools\"]` and calls `gateway.infer(request, route, messages, output, **options)`. Test doubles `tests/sofa/test_gateway_context.py:GatewayStub.infer` and `DenseGateway.infer` accept `**options`; grep of that test file shows no `LiteLLM`. Candidates checked and rejected: sofa-b6xwfwfvwrzsy6vt (spend-log adapter), sofa-43smlzwqo2i2yasr (named result types), sofa-prx5lx6ij4vgjirt (cost durability), sofa-zbqgq3sbajrpb6c3 (opener reuse), sofa-usvkxqkbfj6en7ny (planning.checked_output introspection), sofa-ootxffpj3ymukbzl (CredentialsExpired fallback), sofa-sfwjctutw4na4sku (_window_size accounting), sofa-jic4zlwglirz53im (docs), sofa-iockeiwhhaw2vn4n (state dict), sofa-wlqigdohbczpyhdo (split _completion), sofa-pzr5u2bnbw7er7nj (probe test), sofa-ncrtzgwqx2fgyk5e (Delivery init), sofa-8dd4bb027aceefece24f6fb8129836c3 (diwan settle refusal). Searches: search_issues by wording on GatewayStub/LiteLLM/options, path tests/sofa/test_gateway_context.py (0 hits), source grep. Pool total 8 per query, window 30d.",
+        "compared": [
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-a7zvgqni6lm7bo32",
+          "sofa-b6xwfwfvwrzsy6vt",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-im7ymlhzfrqb2pzs",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-jic4zlwglirz53im",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-pzr5u2bnbw7er7nj",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-tgjyxmw7lr5im6ui",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-zbqgq3sbajrpb6c3",
+          "sofa-zwo6kpyzqvujxvtg"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/test_gateway_context.py:GatewayStub.infer",
+          "sensor": "Call `_completion` with the real `LiteLLM` or a fake whose `infer` signature matches `LiteLLM.infer` and a route/source that sets `options[\"timeout\"]`; currently the real client would raise `TypeError: infer() got an unexpected keyword argument 'timeout'`.",
+          "expected": "The stub should mirror the real client's accepted parameters, or the real client should be changed to accept the options. At least one test should exercise `_completion` with a real `LiteLLM` instance or a strict fake that rejects unexpected kwargs.",
+          "observed": "The test double is more permissive than the production collaborator, masking an interface mismatch in the `_completion` to `gateway.infer` call path.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "GatewayStub.infer accepts `**options`, so `_completion` tests exercise timeout/tools options without proving the real gateway client's interface supports them. The real `LiteLLM.infer` signature is `(request, route, messages, max_output)`, so a production call with `options` would raise TypeError while the stub-based tests stay green."
+        }
+      },
+      "assessment": {
+        "basis": "Declared work_class is 'defect' (metadata.work_class); evidence confirms, so defect stands and the finding's label 'Work class: refactoring' is not used. Impact: primary use case wrong-result-producing (live calls fail with TypeError), workaround exists (only when no options set) => 'wrong-result'. Likelihood: affects more than one caller site pattern (any researching call sets options['tools'] at src/sofa/gateway.py:606 and every call sets options['timeout'] at :602; research is enabled in runner.dispatch via project-rule RESEARCH_STEPS in src/sofa/research.py) => 'regular'. Impact + regular => major (major criteria: primary use case broken but documented workaround exists; frequency regular or more than one caller site). Severity not critical: no data loss/corruption; not minor: wrong results not cosmetic. Risk: several files (src/sofa/gateway.py, tests/sofa/test_gateway_context.py, tests/sofa/test_gateway_optimizer.py), one component (gateway), internal behavior correction; existing tests pin surrounding behavior but no test pins the gateway.infer contract; no public API change => medium. Reversibility: pure code/test edit, git revert restores prior state, no migration/data => readily-reversible. Cost: 2 src/test files plus test rewrite of test double likely (stub signature change breaks tests depending on **options), tests extended/rewritten => m (larger than s's \u22643 touchpoints no test rewrite). Priority: high \u2014 customer impact is a broken primary path on any live dispatch with timeout (all live calls) yet workaround is test-only; effort m and risk medium lower it from urgent; the menu forces urgent only for critical defect; not critical here (no loss). Rejected alternative for priority 'normal': a primary workflow (every live gateway call) fails in production, so impact outweighs m effort. Rejected 'urgent': severity is major not critical. Low-value rule not applicable: this is not a performance enhancement. Source trust confirmed-in-code: all four facts verified in /source via source inspection. Evidence strength static-reasoning: no test was executed (sandbox read-only); I did not run python. Correction to prior finding evidence: `options[\"timeout\"]` is set unconditionally in _completion (gateway.py:602 \u2014 `options[\"timeout\"] = research_seconds if researching else remaining`), not only when researching, so the TypeError occurs on every live LiteLLM call, not only research/timeout paths. Rollback: revert the commit in src/sofa/gateway.py and tests/sofa/test_gateway_context.py; no data migration, no wire-format change.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "measurement": "ledger-median-completed-item: median_cost_usd=0.035559, median_requests=19, median_runs=9, sample_items=1157, window_seconds=2592000",
+        "performance_only": false,
+        "priority": "high",
+        "question": "Is this item worth doing, and should it go ahead as a defect fix? Yes: fix the gateway.infer contract mismatch (accept options in LiteLLM.infer or tighten test doubles and add a strict-contract test); priority high, cost m, risk medium.",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert the change to src/sofa/gateway.py and tests/sofa/test_gateway_context.py; no persistent data, no migration, no wire contract touched",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "high"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The stub should mirror the real client's accepted parameters, or the real client should be changed to accept the options. At least one test should exercise `_completion` with a real `LiteLLM` instance or a strict fake that rejects unexpected kwargs.\",\"location\":\"tests/sofa/test_gateway_context.py:GatewayStub.infer\",\"observed\":\"The test double is more permissive than the production collaborator, masking an interface mismatch in the `_completion` to `gateway.infer` call path.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"GatewayStub.infer accepts `**options`, so `_completion` tests exercise timeout/tools options without proving the real gateway client's interface supports them. The real `LiteLLM.infer` signature is `(request, route, messages, max_output)`, so a production call with `options` would raise TypeError while the stub-based tests stay green.\",\"sensor\":\"Call `_completion` with the real `LiteLLM` or a fake whose `infer` signature matches `LiteLLM.infer` and a route/source that sets `options[\\\"timeout\\\"]`; currently the real client would raise `TypeError: infer() got an unexpected keyword argument 'timeout'`.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Call `_completion` with the real `LiteLLM` or a fake whose `infer` signature matches `LiteLLM.infer` and a route/source that sets `options[\"timeout\"]`; currently the real client would raise `TypeError: infer() got an unexpected keyword argument 'timeout'`.",
+          "expected": "The stub should mirror the real client's accepted parameters, or the real client should be changed to accept the options. At least one test should exercise `_completion` with a real `LiteLLM` instance or a strict fake that rejects unexpected kwargs. (observed: The test double is more permissive than the production collaborator, masking an interface mismatch in the `_completion` to `gateway.infer` call path.)",
+          "artifact": "Call"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Context test double accepts options the real LiteLLM client does not",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_context.py:GatewayStub.infer\nObserved: The test double is more permissive than the production collaborator, masking an interface mismatch in the `_completion` to `gateway.infer` call path.\nExpected: The stub should mirror the real client's accepted parameters, or the real client should be changed to accept the options. At least one test should exercise `_completion` with a real `LiteLLM` instance or a strict fake that rejects unexpected kwargs.\nEvidence: The test stub is `def infer(self, request, route, messages, max_output, **options): ...`; the real client in `src/sofa/gateway.py` is `LiteLLM.infer(self, request, route, messages, max_output)`. `_completion` passes `options[\"timeout\"]` and `options[\"tools\"]` from the bridge path.\nSuggested change: Either add `**options` support to `LiteLLM.infer` and cover it, or remove `**options` from `GatewayStub` and add an integration test that drives `_completion` with the real client interface.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Call `_completion` with the real `LiteLLM` or a fake whose `infer` signature matches `LiteLLM.infer` and a route/source that sets `options[\"timeout\"]`; currently the real client would raise `TypeError: infer() got an unexpected keyword argument 'timeout'`.\nAffected paths: tests/sofa/test_gateway_context.py, src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nGatewayStub.infer accepts `**options`, so `_completion` tests exercise timeout/tools options without proving the real gateway client's interface supports them. The real `LiteLLM.infer` signature is `(request, route, messages, max_output)`, so a production call with `options` would raise TypeError while the stub-based tests stay green.\nFinding key: gateway-stub-options-mismatch\n\nPinned intake evidence: {\"expected\":\"The stub should mirror the real client's accepted parameters, or the real client should be changed to accept the options. At least one test should exercise `_completion` with a real `LiteLLM` instance or a strict fake that rejects unexpected kwargs.\",\"location\":\"tests/sofa/test_gateway_context.py:GatewayStub.infer\",\"observed\":\"The test double is more permissive than the production collaborator, masking an interface mismatch in the `_completion` to `gateway.infer` call path.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"GatewayStub.infer accepts `**options`, so `_completion` tests exercise timeout/tools options without proving the real gateway client's interface supports them. The real `LiteLLM.infer` signature is `(request, route, messages, max_output)`, so a production call with `options` would raise TypeError while the stub-based tests stay green.\",\"sensor\":\"Call `_completion` with the real `LiteLLM` or a fake whose `infer` signature matches `LiteLLM.infer` and a route/source that sets `options[\\\"timeout\\\"]`; currently the real client would raise `TypeError: infer() got an unexpected keyword argument 'timeout'`.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/test_gateway_context.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-a719d8749b035c6c6110458d59867710"
+      ]
     }
   },
   "master_sha256": "0f9107033f97e19939c930a138ed93a9bac3bd04e85c01a3f13aa06c8d38a33a"

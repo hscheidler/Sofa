@@ -160,7 +160,10 @@ def install(source, prefix, gateway=False):
     if registry.is_file():
         put(registry, share / "config" / "models/models.yaml")
     put(source / "config" / "gateway" / "strata.yaml", share / "config" / "gateway/strata.yaml")
-    put(Path(__file__).resolve().parent / "sofa", prefix / "bin/sofa", 0o755, lf=True)
+    launcher = source / "src" / "install" / "sofa"
+    if not launcher.is_file():
+        launcher = Path(__file__).resolve().parent / "sofa"
+    put(launcher, prefix / "bin/sofa", 0o755, lf=True)
     if gateway:
         install_gateway(prefix)
     # Written last: a self-deploy compares this marker with the wanted revision

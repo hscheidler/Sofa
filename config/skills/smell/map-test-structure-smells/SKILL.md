@@ -9,9 +9,11 @@ Inventory symptoms in the assigned tests, not defects or refactoring tasks.
 Record revision, boundaries, exclusions, occurrence units, detection methods,
 thresholds if used, and inspected coverage before reporting counts.
 
-1. Inspect **eager test**, **general fixture**, and **mystery guest** by
-   tracing test setup, operations, external dependencies, and failure
-   localization.
+1. Inspect **eager test**, **general fixture**, **mystery guest**, and
+   **unclear test name** (a name that omits the behavior under test or its
+   purpose) by tracing test setup, operations, external dependencies, names,
+   and failure localization. Meaningful test names tell the reader what is
+   verified and why.
 2. Examine **assertion roulette**, **magic number test**, **lazy test**,
    **duplicate assertion**, and **test-code duplication** using test intent
    and representative failure diagnostics. Similar tests may cover distinct

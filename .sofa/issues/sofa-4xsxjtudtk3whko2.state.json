@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "sofa-4xsxjtudtk3whko2",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:q-internal-defects",
+    "sofa:next-reproduce"
+  ],
+  "updated": "2026-12-24T05:24:27Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "92072277a9eed449199918f24282f73cd8ab3792",
+        "entry_sha256": "f32113d19407c6956d29f3ee771396355a97a33857f927ea6ab8951cba24ba66"
+      },
+      "origin": {
+        "kind": "process-review",
+        "task": "sofa-64a400d39416a23aced1cb00b5dcebeb"
+      },
+      "process_review": {
+        "task": "sofa-64a400d39416a23aced1cb00b5dcebeb",
+        "title": "Delivery mutates persisted nested task metadata in place instead of committing a transition atomically",
+        "question": "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: error: test_verify_done_stores_run_criteria_records (tests.sofa.test_criterion_execution.acceptexecutionwiringtests.test_verify_done_stores_run_criteria_records) | keyerror: 'executions' | fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green)",
+        "reason": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_verify_done_stores_run_criteria_records (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records) | KeyError: 'executions' | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+        "resume": "implement"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Reproduced failure: `PYTHONPATH=src python -m unittest tests.sofa.test_criterion_execution` gives `ERROR: test_verify_done_stores_run_criteria_records ... KeyError: 'executions'` (tests/sofa/test_criterion_execution.py:164). Cause verified: test's `fake_model` reads `d[\"verification\"][\"executions\"]` inside the model call, but `Delivery._advance` only assigns `d[\"verification\"] = dict(d.get(\"verification\") or {}, head=head, executions=executions)` at src/sofa/delivery.py:1289, after `out = invoke(step)` (src/sofa/delivery.py:1290) and again at :1291. Replicated test without the swallow-all `except Exception: pass` and got `KeyError: 'verification'` at fake_model, then captured stays empty and the test's final `captured[\"executions\"]` raises `KeyError: 'executions'`. So the stored contract in tests/sofa/test_criterion_execution.py:100-164 is incompatible with current delivery.py ordering; repeated correction rounds cannot satisfy both. Origin commit: `198b5fc2 chore: Run and require executed criteria in verify-done` introduced `d[\"verification\"] = dict(d.get(\"verification\") or {}, head=head, executions=executions)` (`git log -S` shows it). Full-suite sensor (tests/sofa/test_closed_at_full_suite_sensor.py:21) runs the whole `unittest discover -s tests -t . -p 'test_*.py'` command; a direct nested run produced multiple E/F results including failures unrelated to this task and environment failures (`[Errno 28] no space left on device`), output truncated before a summary, so the sensor amplifies any global suite instability into this task's check-build. The process-review intake itself (src/sofa/implement.py:2740 `escalate_process_review`, :2828 `request_referee`/`referee_question_repeats`, tests/sofa/test_closed_at_full_suite_sensor.py) exists and fired as designed after correction limit 3; the loop was not caused by the intake redirect but by the unfixable-by-task test/implementation contract mismatch and the broad full-suite sensor. What remains unknown without a full untruncated suite run: exact final list of failing tests in the full suite (summary line was not captured).",
+      "step_runs": [
+        "c65144ff23b54365a5f930c0ac93a030",
+        "493863fab5ad4505a6112b64930b455e"
+      ],
+      "last_step_run": "a79dce86006745e7b140d6be90a7f907",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "next_step": "reproduce",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool 3 queries (24 hits): 'test_verify_done_stores_run_criteria_records KeyError executions Delivery verification' 8 hits, 'Process review repeated referee loop sofa-64a400d39416a23aced1cb00b5dcebeb' 8 hits, 'correction_limit implement criterion_execution full suite sensor' 8 hits. Nearest candidates: sofa-rn4boxxosgvdwoxd, sofa-rtuncgrwpkrjloov, sofa-ar6wnms5pqeybvmh, sofa-smybvjhlnr65i44x are process reviews for other tasks (WorkerGit, dashboard types, README guard) \u2014 different failed check sets, not same root problem. sofa-stgadygcjzuhi7gw concerns c5-full-suite expected prose; different issue. Verified at /source HEAD 92072277: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_execution => 3 tests, FAILED (errors=1). Cause visible in source: tests/sofa/test_criterion_execution.py:147 fake_model reads d['verification']['executions'] during model call; src/sofa/delivery.py:1289 assigns d['verification'] before out = invoke(step) at :1290 so KeyError('executions') is raised inside invoke and swallowed by test except Exception: pass, leaving captured empty. Full-suite sensor test_the_full_unfiltered_suite_command_stays_green runs entire unfiltered suite (tests/sofa/test_closed_at_full_suite_sensor.py). No candidate describes this process-review loop for sofa-64a400d39416a23aced1cb00b5dcebeb or this verify-done/executions ordering contract.",
+        "compared": [
+          "sofa-186cfd0d30590074e59e6832342cf6c3",
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-37feefe547fd868da15d6f5b016c7c12",
+          "sofa-4wtrq7katbadttn2",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-ahfky3lf4jh4j3s7",
+          "sofa-ar6wnms5pqeybvmh",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-exwmutgkgsw3yk6o",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-iv3hglajp7mxylfj",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-rn4boxxosgvdwoxd",
+          "sofa-rtuncgrwpkrjloov",
+          "sofa-smybvjhlnr65i44x",
+          "sofa-stgadygcjzuhi7gw",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-vf5nmg5yvlqluwwp"
+        ]
+      }
+    }
+  },
+  "master_sha256": "812c38b6f15890add3eb3b6f172f3b46ccaf84abc9cbdf4ce803757faa58efce",
+  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1; no retry charged"
+}

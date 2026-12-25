@@ -14,6 +14,7 @@ import subprocess
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Any
 
 import yaml
@@ -336,7 +337,31 @@ def queue_groups(issues):
 _DASHBOARD_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
 
 
-def ledger_dashboard(path, *, days=14):
+def _display_zone(name):
+    """Return the requested IANA zone, or UTC when it is absent or invalid."""
+    try:
+        return ZoneInfo(str(name)) if name else timezone.utc
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        return timezone.utc
+
+
+def _local_day(value, zone):
+    """Convert a stored UTC timestamp to a YYYY-MM-DD label in `zone`."""
+    if isinstance(zone, str):
+        zone = _display_zone(zone)
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(zone).strftime("%Y-%m-%d")
+    except (ValueError, TypeError, OverflowError):
+        return text[:10]
+
+
+def ledger_dashboard(path, *, days=14, timezone_name="UTC"):
     """Read-only dashboard projections over the ledger: series, step/item attribution, events, pool.
 
     One bounded read serves the M3 charts and budget cards without giving the HTTP handler a
@@ -362,7 +387,7 @@ def ledger_dashboard(path, *, days=14):
         wal_key = (wal_stat.st_mtime_ns, wal_stat.st_size)
     except OSError:
         wal_key = (0, 0)
-    key = (str(resolved), stat.st_mtime_ns, stat.st_size, wal_key, days)
+    key = (str(resolved), stat.st_mtime_ns, stat.st_size, wal_key, days, str(timezone_name))
     cached = _DASHBOARD_CACHE.get(key)
     if cached is not None:
         return copy.deepcopy(cached)
@@ -375,9 +400,13 @@ def ledger_dashboard(path, *, days=14):
             run_cols = _table_columns(db, "PRAGMA table_info(runs)")
             req_cols = _table_columns(db, "PRAGMA table_info(requests)")
             from datetime import timedelta
-            now = datetime.now(timezone.utc)
-            cutoff = (now - timedelta(days=max(1, days))).strftime("%Y-%m-%d %H:%M:%S")
-            month_start = now.replace(day=1).strftime("%Y-%m-%d")
+            zone = _display_zone(timezone_name)
+            now = datetime.now(zone)
+            day_labels = [(now - timedelta(days=max(1, days) - 1 - offset)).strftime("%Y-%m-%d")
+                          for offset in range(max(1, days))]
+            earliest_day = min(day_labels)
+            month_start = (now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+                           .astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
 
             run_rows: list[tuple[Any, Any, Any, Any]] = []
             if {"id", "item", "step", "state"} <= run_cols:
@@ -450,8 +479,8 @@ def ledger_dashboard(path, *, days=14):
                     "SELECT id, timestamp FROM runs ORDER BY rowid DESC LIMIT 6000"))
                 id_day: dict[str, str] = {}
                 for rid, timestamp in tail:
-                    day = str(timestamp or "")[:10]
-                    if not day or day < cutoff[:10]:
+                    day = _local_day(timestamp, zone)
+                    if not day or day < earliest_day:
                         continue
                     rid_s = str(rid)
                     id_day[rid_s] = day
@@ -485,8 +514,7 @@ def ledger_dashboard(path, *, days=14):
                             step_models = rec["steps"].setdefault(step_name, {})
                             step_models[model] = step_models.get(model, 0) + model_cost
             days_out = []
-            for offset in range(max(1, days)):
-                day = (now - timedelta(days=max(1, days) - 1 - offset)).strftime("%Y-%m-%d")
+            for day in day_labels:
                 rec = by_day.get(day, {})
                 days_out.append({
                     "day": day, "done": rec.get("done", 0),
@@ -511,21 +539,27 @@ def ledger_dashboard(path, *, days=14):
                                  if "reported_cost" in req_cols else "COALESCE(SUM(q.cost),0)")
                     provider_rows = db.execute(
                         "SELECT COALESCE(json_extract(q.route,'$.provider'),'unknown'),"
-                        " COALESCE(json_extract(q.route,'$.model'),'unknown'), COUNT(*),"
+                        " COALESCE(json_extract(q.route,'$.model'),'unknown'),"
+                        " json_extract(q.route,'$.input_usd_per_token'),"
+                        " json_extract(q.route,'$.output_usd_per_token'), COUNT(*),"
                         " COALESCE(SUM(q.input+q.output),0), " + cost_expr +
                         " FROM requests q JOIN runs r ON r.id=q.run"
-                        " WHERE q.state='settled' AND substr(r.timestamp,1,10)>=?"
-                        " GROUP BY 1,2 ORDER BY 5 DESC LIMIT 20", (month_start,))
+                        " WHERE q.state='settled' AND r.timestamp>=?"
+                        " GROUP BY 1,2,3,4 ORDER BY 7 DESC", (month_start,))
                 else:
                     cost_expr = ("COALESCE(SUM(COALESCE(reported_cost,cost)),0)"
                                  if "reported_cost" in req_cols else "COALESCE(SUM(cost),0)")
                     provider_rows = db.execute(
                         "SELECT COALESCE(json_extract(route,'$.provider'),'unknown'),"
-                        " COALESCE(json_extract(route,'$.model'),'unknown'), COUNT(*),"
+                        " COALESCE(json_extract(route,'$.model'),'unknown'),"
+                        " json_extract(route,'$.input_usd_per_token'),"
+                        " json_extract(route,'$.output_usd_per_token'), COUNT(*),"
                         " COALESCE(SUM(input+output),0), " + cost_expr + " FROM requests"
-                        " WHERE state='settled' GROUP BY 1,2 ORDER BY 5 DESC LIMIT 20")
-                for provider, model, count, tokens, cost in provider_rows:
+                        " WHERE state='settled' GROUP BY 1,2,3,4 ORDER BY 7 DESC")
+                for provider, model, input_rate, output_rate, count, tokens, cost in provider_rows:
                     providers.append({"provider": str(provider), "model": str(model),
+                                      "input_usd_per_token": input_rate,
+                                      "output_usd_per_token": output_rate,
                                       "requests": int(count or 0), "tokens": int(tokens or 0),
                                       "pico_usd": int(cost or 0)})
             events = []
@@ -535,8 +569,8 @@ def ledger_dashboard(path, *, days=14):
                     detail_col = "detail" if "detail" in ev_cols else "''"
                     for at, kind, detail in db.execute(
                             f"SELECT at, kind, {detail_col} FROM events ORDER BY rowid DESC LIMIT 60"):
-                        events.append({"at": str(at), "date": str(at)[:10], "kind": str(kind),
-                                       "detail": str(detail or "")[:180]})
+                        events.append({"at": str(at), "date": _local_day(at, zone),
+                                       "kind": str(kind), "detail": str(detail or "")[:180]})
             pool = None
             if "pool" in tables:
                 pool_cols = _table_columns(db, "PRAGMA table_info(pool)")

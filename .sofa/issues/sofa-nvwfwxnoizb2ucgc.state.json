@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-nvwfwxnoizb2ucgc",
-  "rev": 2,
-  "status": "open",
+  "rev": 11,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-22T23:18:35Z",
-  "closed": null,
+  "updated": "2026-12-23T11:07:22Z",
+  "closed": {
+    "at": "2026-12-23T01:59:52Z",
+    "reason": "Duplicate of sofa-bmky7n5zdanf7bzm: Same root problem, same component. src/sofa/gateway.py:LiteLLM.infer declared `def infer(self, request, route, messages, max_output)` with no keyword options; src/sofa/gateway.py:_completion sets `options[\"timeout\"]` and `options[\"tools\"]` then calls `gateway.infer(..., **options)`. tests/sofa/test_gateway_context.py:GatewayStub.infer and DenseGateway.infer both accept `**options`, masking TypeError. Candidate sofa-bmky7n5zdanf7bzm names same contract mismatch and same fix. Second candidate sofa-gyhrkwipiagpqn3o is also same defect as test-double evidence; both should fold into the one original. Other candidates (spend-log adapter, tuple result type, context object, local_json opener, reported_costs durability, CredentialsExpired) are different work."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -19,7 +22,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "9cc2d70ea224566a1728491f596af4802a24fe2c5352dc4503012526a1922cfe"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,9 +62,38 @@
         "command": "Add a test comparing `inspect.signature(gateway.LiteLLM.infer)` against the keys `_completion` passes, or run `_completion` with a signature-faithful LiteLLM fake and assert no TypeError.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The production gateway adapter and the stub used by tests disagree on the callable contract, so the research/timed path can fail only outside tests. Make the adapter interface explicit and use a signature-faithful fake in the context tests."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source: LiteLLM.infer is defined as `def infer(self, request, route, messages, max_output)` in src/sofa/gateway.py:LiteLLM and accepts no keyword options. _completion builds `options[\"timeout\"]` (when `source is not None or final_reserve`) and `options[\"tools\"]` (when `researching`) and calls `gateway.infer(request, route, messages, output, **options)` in src/sofa/gateway.py:_completion. Any real LiteLLM instance reached on a research/timed path therefore raises TypeError for unexpected keyword argument; tests pass only because tests/sofa/test_gateway_context.py:GatewayStub.infer and test_runner.py doubles accept `**options`/`**kwargs`. src/sofa/implement.py:1268 calls `gateway.infer(request, route, messages, cap)` with no options, so plain paths work but research/timeout paths fail against production adapter. Item's metadata says refactoring, but observed failure is wrong runtime behavior against expected interface (a crash), so the work class is defect. Scope is clear; evidence sufficient, no human decision needed.",
+      "step_runs": [
+        "d14b935e751d4ce4bd647084245aab72",
+        "d3e8df70c7e8421e9e67c33f98d5ed10"
+      ],
+      "last_step_run": "9efa2eb90c894024902be7fa2aed691c",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component. src/sofa/gateway.py:LiteLLM.infer declared `def infer(self, request, route, messages, max_output)` with no keyword options; src/sofa/gateway.py:_completion sets `options[\"timeout\"]` and `options[\"tools\"]` then calls `gateway.infer(..., **options)`. tests/sofa/test_gateway_context.py:GatewayStub.infer and DenseGateway.infer both accept `**options`, masking TypeError. Candidate sofa-bmky7n5zdanf7bzm names same contract mismatch and same fix. Second candidate sofa-gyhrkwipiagpqn3o is also same defect as test-double evidence; both should fold into the one original. Other candidates (spend-log adapter, tuple result type, context object, local_json opener, reported_costs durability, CredentialsExpired) are different work.",
+        "compared": [
+          "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-b6xwfwfvwrzsy6vt",
+          "sofa-bgrfygpl5niikui3",
+          "sofa-bmky7n5zdanf7bzm",
+          "sofa-cyqnah7m456b5afk",
+          "sofa-efkncu4mpyydgyxe",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-zbqgq3sbajrpb6c3"
+        ]
+      },
+      "duplicate_of": "sofa-gyhrkwipiagpqn3o"
     }
   },
-  "master_sha256": "da7d431ade95503a6490c63f6c4c09cb5a45a94e60beead28afd5b1cd5e1b547",
+  "master_sha256": "91aad3825228cb394ddf36fd061abe767a3d4217597fef5cdec147be532c7b72",
   "notes": "Re-observed by quality daily review (review-component-design) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion -> gateway.infer / LiteLLM.infer\nObserved: The production client and the call site do not share a declared interface; calls passing timeout/tools only work with the test double and would raise TypeError against LiteLLM.\nExpected: One Gateway protocol with explicitly supported timeout/tools options, implemented by LiteLLM and by test doubles.\nEvidence: _completion calls gateway.infer(request, route, messages, output, **options) and populates options['timeout'] and options['tools']. LiteLLM.infer is declared as infer(self, request, route, messages, max_output). GatewayStub in tests/sofa/test_gateway_context.py accepts **options.\nSuggested change: Define a Gateway protocol or base class with infer(request, route, messages, max_output, *, timeout=None, tools=None); implement it in LiteLLM and update GatewayStub to match.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a test invoking LiteLLM.infer with timeout/tools while patching local_json, or assert the protocol method signature; tests/sofa/test_gateway_optimizer.py currently calls infer without options.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py, tests/sofa/test_gateway_optimizer.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_completion calls gateway.infer with keyword options for timeout and tools, but the production LiteLLM client is declared without those keyword options. The test GatewayStub accepts **options, so the test suite does not catch this interface mismatch. The bridge therefore depends on an undeclared duck-typed collaborator rather than a protocol both implementations satisfy.\nFinding key: gateway-infer-options-contract"
 }

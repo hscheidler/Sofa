@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
-  "rev": 6,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:19Z",
+  "updated": "2026-12-24T01:51:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,7 +22,7 @@
       "base": "d4c271e92cd5537b08561d7aa38f63d72aacce0b",
       "work_class": "operations",
       "assessment": {
-        "basis": "Code read: src/sofa/runner.py:664 pins classifier_slot; src/diwan/__init__.py:38 identity drops rates; only provider.request lines at project_planner.py:341-347 log model, not rates. No rate-branch log found by grep in src.",
+        "basis": "Work class operations: the item's product is the factory's own diagnostics (one stderr JSON line from activity()). Not a defect: no wrong behavior is claimed, the requested behavior is an observability event. Checked at head d4c271e92cd5537b08561d7aa38f63d72aacce0b: grep for report_route or classifier.route in src/tests/docs returns no occurrences; project_planner has no report_route (hasattr False). src/sofa/activity.py:23 activity() prints one JSON line to sys.stderr and flushes; it is already imported at src/sofa/project_planner.py:12. src/sofa/project_planner.py:491 is `op = classifier_op(select_model(private, op, slot), step)` inside plan(), after the pooled/slot Refused check (lines 486-490). Select_model at lines 208-215: returns op unchanged when slot None or slot == op['model']; otherwise requires slot in classifier_deployments and returns op with base=classifier_gateway, model=slot, deployment=classifier_deployments[slot], gateway_headers=classifier_headers(private). classifier_op at 217-228 zeroes input/output_usd_per_token only when step in CLASSIFIERS and classifier_model set. Direct call check: classifier_deployments={deploy-a: dep-1}, slot deploy-a, classifier_model empty -> deployment dep-1, rates 1.5e-6/6e-6 (planner rates kept); with classifier_model strata -> rates 0/0; slot None with classifier_model empty -> planner model and 1.5e-6/6e-6, no deployment key. So rates come from op after classifier_op/select_model and the pricing branch is derivable from op.get('classifier_model'), slot/deployment. Tests: tests/sofa/test_planner.py covers classifier_op (ClassifierOpTests) and health labelling (HealthLabelTests), but has no test of any stderr event; running `python -m unittest tests.sofa.test_planner -v` gives 12 tests OK, and RetrospectiveAggregationTests shows stderr activity output is observable/capturable, so the new log is testable with a stderr capture. Severity: operations => impact indirect; likelihood regular because plan() runs on every scheduled step launch (controller schedules every model step, src/sofa/project_planner.py steps()); severity minor = missing diagnostic with no behavior change. change_risk low: one file (src/sofa/project_planner.py) plus tests in tests/sofa/test_planner.py; no API/wire/on-disk change; stderr only; rollback is git revert and no stored state. Cost s: \u22643 touchpoints, no API change, local test additions only. Priority normal: operations default; diagnostic targets frequent fan-out launches, but it is a single log line with no blocking effect; rejected 'high' because no primary workflow is blocked or unblocked by this line. performance_only false: the benefit is a new diagnostic observation, not making an existing workload faster. measurement null: no performance measurement involved. scope_changes_cost false: grouped task sofa-45fa3e0fc1da9e65a8bead36b00ef493 edits the same function group and test file, no extra cost band.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -33,14 +34,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "git revert stderr line and helper; activity is stderr only, no stored state.",
+        "rollback": "git revert the activity('classifier.route', ...) call and report_route helper in src/sofa/project_planner.py and the tests in tests/sofa/test_planner.py; activity() is stderr-only, no stored state or consumers.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "per-worker line names the pricing branch chosen at fan-out"
+        "value": "Adds a stderr classifier.route line at every plan() launch naming pricing branch (classifier_model/deployments/planner), model, deployment and effective per-token rates; makes deployment fan-out rate drift visible at intake instead of at settle."
       },
       "pool": "chufu",
-      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_planner.py new test",
@@ -55,6 +56,20 @@
           "expected": "event classifier.route priced_branch 'planner', no deployment key",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planner.py new test select_model_deployments_rate_contract",
+          "check": "call select_model with op rates 1.5e-6/6e-6 and classifier_input_usd_per_token 4e-7",
+          "expected": "AssertionError naming the nonzero classifier rate",
+          "id": "b00ef493-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planner.py same test",
+          "check": "call select_model with classifier rates 0",
+          "expected": "returns dict with deployment and input_usd_per_token absent or 0, no assertion",
+          "id": "b00ef493-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -63,15 +78,103 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "dedupe",
+      "touchpoints": [
+        "src/sofa/project_planner.py",
+        "tests/sofa/test_planner.py"
+      ],
+      "next_step": "define-done",
       "released_by": "49005fadbe3e4644a68a2a673092ed0d",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "d4c271e92cd5537b08561d7aa38f63d72aacce0b",
         "entry_sha256": "aba1c6ac23f0ab615ffa66085f49125f47619c71d2caf5440d95ed62059a22ca"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item asks stderr classifier.route event in project_planner.py plan() after classifier_op, reporting priced_branch and per-token rates. No candidate logs pricing branch or rates at planner dispatch. sofa-45fa3e0f asserts zero classifier rates on deployments route at rebased_route; check, not log. sofa-a0fed1fe (closed, grouped into sofa-19c348a2) records request.priced in diwan begin_request at reserve time; sqlite ledger event, different component. sofa-19c348a2 logs ledger settlement headroom event; different component/point. sofa-336ee81f logs stall_timeout at dispatch; different field. sofa-4b2baa4a logs refusal fallback chain; different. Searched 8 candidates by title/description terms classifier.route, pricing, rates, dispatch, log.",
+        "compared": [
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-336ee81f1454016ba1357cb50b264e48",
+          "sofa-426564732db1cf22deb8b86ebfd98109",
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-ec9818824346d4ea82d7ccd915669a78",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2"
+        ]
+      },
+      "step_runs": [
+        "efa96e47ebfb4ad3b4c231ed664c882f",
+        "0ce1b89b32bd47ccb22afc4af0ee8ce0",
+        "31f673a12fd14c6292d3a706a7e7de77"
+      ],
+      "last_step_run": "f36b4cf046434e06a84a990f05b69005",
+      "grouped_tasks": [
+        {
+          "id": "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "title": "Assert deployments route carries zero classifier rates",
+          "description": "Location src/sofa/project_planner.py:208-215.\nAdd helper rebased_route(op, base, model, deployment) used by both branches.\nBefore return: assert op.get('classifier_input_usd_per_token', 0) == 0 and op.get('classifier_output_usd_per_token', 0) == 0, 'free route carries nonzero classifier rate'.\nCost: two dict gets per rebase call, offline, no I/O.\nShows: deployments route authored with metered classifier rates fails at plan() not at settle.\nCaveat: assertion catches config error; it does not fail on the observed missing-rebase gap, because that gap is zero-valued under the same convention.",
+          "parent": "sofa-dcyzyc37shzmlnr4",
+          "touchpoints": [
+            "src/sofa/project_planner.py",
+            "tests/sofa/test_planner.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_planner.py new test select_model_deployments_rate_contract",
+              "check": "call select_model with op rates 1.5e-6/6e-6 and classifier_input_usd_per_token 4e-7",
+              "expected": "AssertionError naming the nonzero classifier rate",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planner.py same test",
+              "check": "call select_model with classifier rates 0",
+              "expected": "returns dict with deployment and input_usd_per_token absent or 0, no assertion",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Code read: src/sofa/project_planner.py:213 no rate keys; classifier_op:217-228 zeroes only classifier_model. Reproduction gaps 1. No existing assertion on select_model at d4c271e9.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "measurement": ".EncodeOps.never publishes the include the rates together with the call count, and output records cannot pass silently.",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "git revert single function addition; helper is new name, no caller outside select_model.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "turns silent pricing drift into a named build-time failure"
+          },
+          "base": "d4c271e92cd5537b08561d7aa38f63d72aacce0b"
+        }
+      ],
+      "grouping": {
+        "evidence": "Both edit select_model/classifier_op route pricing in src/sofa/project_planner.py and tests/sofa/test_planner.py: current task adds report_route(activity classifier.route) after classifier_op(select_model(...)) in plan(); candidate sofa-45fa3e0f adds rebased_route(op, base, model, deployment) shared by select_model branches with a zero-classifier-rate assert. Same function group, same deployment/pooled route rate contract, one test surface.",
+        "members": [
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493"
+        ],
+        "run": "260ca6f23e8a44fb9d47befbc7414e44"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "call report_route with process internal-intake, step separate-defects, slot 'deploy-a', op carrying classifier_deployments and planner rates -> one stderr JSON event classifier.route with priced_branch 'deployments', model 'deploy-a', input_usd_per_token 1.5e-6\ncall report_route with slot None -> event classifier.route priced_branch 'planner', no deployment key",

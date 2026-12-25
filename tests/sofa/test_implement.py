@@ -183,6 +183,54 @@ class TestInventoryTests(unittest.TestCase):
             self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
             self.assertFalse([i for i in inventory if "FailedTest" in i])
 
+    def test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root(self):
+        # The C3 artifact replays the collector snippet with only cwd and PYTHONPATH set, so run the
+        # production snippet without SOFA_TREE_ROOT and assert the real collected cases come back: a
+        # KeyError in the fallback would return an empty inventory that looks like parity.
+        from unittest import mock
+
+        import sofa.implement as impl
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            for d in ("src/sofa", "tests", "tests/sofa"):
+                (tree / d).mkdir(parents=True)
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "sofa" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            real_run = subprocess.run
+
+            def bare_run(cmd, **kwargs):
+                env = dict(kwargs.get("env") or {})
+                env.pop("SOFA_TREE_ROOT", None)
+                return real_run(cmd, **dict(kwargs, env=env))
+
+            with mock.patch.object(impl.subprocess, "run", bare_run):
+                inventory = worker().test_inventory(tree)
+            self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
+
+    def test_inventory_keeps_the_types_safe_str_src_join(self):
+        # C6-build-clean: invoking the collector on a real tree exercises the ``src`` path join; a
+        # Path/str slip (``root / "src"`` on a str) raises TypeError here and mypy reports the same
+        # unsupported operand in src/sofa/implement.py.
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            for d in ("src/sofa", "tests", "tests/sofa"):
+                (tree / d).mkdir(parents=True)
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "sofa" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            inventory = worker().test_inventory(tree)
+            self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
+
+
     def test_inventory_revision_stamps_the_tree_head_and_keeps_the_ids(self):
         # C1: the collector records the revision it collected at. The stamp must equal the tree's own
         # `git rev-parse HEAD`, a directory outside any git repo must yield the empty string without
@@ -1083,11 +1131,10 @@ class StepTests(unittest.TestCase):
         w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
         self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "referee")
         self.assertEqual(m["impl"]["referee_request"]["kind"], "unverifiable_criteria")
-        self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "human-gate")
-        self.assertNotIn("park_reason", m)
-        self.assertEqual(m["decision"]["state"], "waiting")
-        self.assertEqual(m["decision"]["resume"], "verify-done")
-        self.assertIn("unverifiable", m["decision"]["question"])
+        self.assertIsNone(w.apply_model_step(t, m, "verify-done", only_unverifiable, None))
+        self.assertIn("process_review", m["impl"])
+        self.assertNotIn("decision", m)
+        self.assertIn("process review requested", m["park_reason"])
 
     def test_correction_limit_comes_from_the_risk_vocabulary(self):
         w = worker()
@@ -1581,9 +1628,10 @@ class VerifyDoneGuardGateTests(unittest.TestCase):
         self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "referee")
         self.assertNotIn("park_reason", m)
         self.assertEqual(m["impl"]["corrections"], w.correction_limit(m))
-        # Repeating the same referee question opens the human gate.
-        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
-        self.assertEqual(m["decision"]["state"], "waiting")
+        # Repeating the same referee question escalates process review instead of a task gate.
+        self.assertIsNone(w.apply_model_step(t, m, "verify-done", out, None))
+        self.assertIn("process_review", m["impl"])
+        self.assertNotIn("decision", m)
 
 
 class BookTokensTests(unittest.TestCase):

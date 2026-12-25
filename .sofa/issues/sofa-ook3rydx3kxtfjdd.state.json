@@ -1,0 +1,260 @@
+{
+  "schema": 1,
+  "id": "sofa-ook3rydx3kxtfjdd",
+  "rev": 22,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7c9006f3f2730b9d8df8a587",
+    "expires": 1798159799.9662604
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.define-done:1"
+  ],
+  "updated": "2026-12-24T23:51:25Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "766c7ab00017219ac825015c0e5c82a709312ed3ecefa42b0d091cdb165386bc"
+      },
+      "work_class": "enhancement",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:report / Ledger.__init__",
+        "finding_key": "ledger-corruption-error-contract"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:report / Ledger.__init__",
+        "finding_key": "ledger-corruption-error-contract",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Corruption is detected by SQLite message text at the sofa report layer, and the ledger exposes no corruption/unreadable-storage error type.",
+        "expected": "The ledger validates the file header and raises a named corruption error type that report/dashboard catch by type; the exact SQLite message is not part of the contract.",
+        "evidence": "test_report_corrupt_ledger.py asserts exact SQLite message text twice (`assertEqual(str(raised.exception), \"file is not a database\")`) and notes the corrupt bytes are a hand-crafted 'SQLite format 3' header plus 0xff bytes; the review's test-reliability observations flag both assertions as 'sensitive equality' pinning build-dependent SQLite text. The ledger module defines only Refused/HardLimit/CorrectionLimit and no storage/corruption exception.",
+        "sensor": "A diwan-level test that feeds the corrupt header to the ledger reader and asserts a named exception type (not the string), while the sofa tests assert only that the named type causes the unreadable marker.",
+        "suggested_change": "Add a `CorruptLedger(Refused)` (or `LedgerError`) exception, validate the SQLite header/`PRAGMA user_version` on open, raise the named type on DatabaseError, and change readers/dashboard to branch on that type instead of message text.",
+        "affected_paths": [
+          "src/diwan/__init__.py",
+          "tests/sofa/test_report_corrupt_ledger.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:report / Ledger.__init__",
+        "expected": "The ledger validates the file header and raises a named corruption error type that report/dashboard catch by type; the exact SQLite message is not part of the contract.",
+        "observed": "Corruption is detected by SQLite message text at the sofa report layer, and the ledger exposes no corruption/unreadable-storage error type.",
+        "command": "A diwan-level test that feeds the corrupt header to the ledger reader and asserts a named exception type (not the string), while the sofa tests assert only that the named type causes the unreadable marker.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The corruption behaviour is currently defined only as 'sqlite3.DatabaseError with message file is not a database' in sofa-side tests (test_report_corrupt_ledger.py pins `str(raised.exception) == \"file is not a database\"`). That is a build-dependent message and it leaves the ledger itself without a single failure contract: a corrupt or foreign file can surface as DatabaseError, OperationalError or a partial result depending on which reader runs. The ledger should define and raise its own error taxonomy for corrupt/unreadable storage (e.g. a `CorruptLedger` subclass of Refused/StorageError) so dashboard/report degradation is decided on type rather than on SQLite text, and attacker-supplied corrupt bytes cannot be mistaken for a valid empty ledger."
+      },
+      "duplicate_sources": {
+        "sofa-k2kj757xpo76tmme": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes\nObserved: The test asserts a build-specific message text in a protected, non-editable file.\nExpected: Assert only the contract: type is sqlite3.DatabaseError and the reader does not swallow it; do not pin the exact message string, or pin a stable predicate (e.g. 'database' in message.lower()).\nEvidence: Two cases assert `self.assertEqual(str(raised.exception), \"file is not a database\")`; the fixture is a hand-crafted header b\"SQLite format 3\\x00\" + b\"\\xff\"*84 whose parser verdict depends on the SQLite build.\nSuggested change: Relax the two message-equality assertions to a type + non-swallow contract check, keeping the bytes-unchanged and dashboard-degrades assertions as they are.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: unittest tests/sofa/test_report_corrupt_ledger.py\nAffected paths: tests/sofa/test_report_corrupt_ledger.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ntests/sofa/test_report_corrupt_ledger.py pins str(exc) == 'file is not a database'. That string is SQLite-version/build dependent, so an unrelated SQLite bump breaks a protected test (the module header states the implementing step may not edit it).\nFinding key: corrupt-ledger-exact-sqlite-message",
+        "sofa-mamxbnk5wd3nwpqj": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes\nObserved: Exact equality on SQLite's error text and a hand-crafted corrupt header.\nExpected: Assert the exception type (sqlite3.DatabaseError) and read-only behavior; do not depend on the exact message string beyond a coarse marker.\nEvidence: `self.assertEqual(str(raised.exception), \"file is not a database\")` in two tests; module docstring records the header probe was build-specific ('Probe-confirmed on this build').\nSuggested change: Replace the `assertEqual(str(exc), ...)` with a type assertion (already present) and a loose check such as `'database' in str(exc).lower()`, or drop the message check in favour of the bytes-unchanged assertion.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: tests/sofa/test_report_corrupt_ledger.py under a different SQLite build / `python -c 'import sqlite3; print(sqlite3.sqlite_version)'`\nAffected paths: tests/sofa/test_report_corrupt_ledger.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe corrupt-ledger guards assert `str(raised.exception) == \"file is not a database\"` for both `report._ledger` and `report.recent_runs`, and the fixture is a hand-crafted header (`b\"SQLite format 3\\x00\" + b\"\\xff\"*84`) whose parse failure message depends on the SQLite build. That pins an implementation detail rather than the contract (the read raises `sqlite3.DatabaseError` and leaves the bytes unchanged). Asserting type plus a substring/behavior keeps the same guarantee and stops the test from breaking on a different SQLite version.\nFinding key: corrupt-ledger-sensitive-equality",
+        "sofa-b7xfljlcktkpmm6c": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component ledger \u00b7 component level\nLocation: tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests and tests/sofa/test_report_ledger_shape_surface.py\nObserved: Tests pin message text and rendered strings that belong to SQLite and the renderer, not to the ledger reader's contract, and several cases assert the same cluster with no discriminating check.\nExpected: Tests assert exception type/semantics (sqlite3.DatabaseError raised, bytes unchanged, structured fields empty) and the dashboard's structured `ledger_error`, with rendering format covered by at most one case.\nEvidence: Smells recorded: 'sensitive equality' \u2014 `self.assertEqual(str(raised.exception), \"file is not a database\")` asserted in both test_ledger_raises_on_corrupt_bytes and test_recent_runs_raises_on_corrupt_bytes; 'flaky test' \u2014 CORRUPT_BYTES is a hand-crafted header `b\"SQLite format 3\\x00\" + b\"\\xff\" * 84` relying on parser/build behaviour; 'sensitive equality' \u2014 assertions on rendered fragments \"spend: 0.0\" / \"ledger unreadable\" rather than structured ledger fields; 'duplicate assertion' \u2014 the same `spend==0.0, failed==0, retries==0` + marker absence cluster repeated across three cases; 'eager test' in test_c6/test_c7 combining two behaviours.\nSuggested change: Relax exact-message equality to type + non-empty-message assertions, keep the byte-unchanged check, and collapse the repeated zero-figure cluster into one structured-field assertion with a single render-format case.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Replace `assertEqual(str(exc), ...)` with `assertIsInstance(exc, sqlite3.DatabaseError)` plus a non-empty-message check, and re-run tests/sofa/test_report_corrupt_ledger.py and test_report_ledger_shape_surface.py on the target SQLite build.\nAffected paths: tests/sofa/test_report_corrupt_ledger.py, tests/sofa/test_report_ledger_shape_surface.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nCorrupt-ledger tests assert the exact SQLite message and hand-crafted corrupt bytes, and rendered-output fragments, which couples the ledger's read-only error contract to a specific SQLite build and report format. Refactoring the reader or upgrading SQLite would break tests for reasons unrelated to the contract.\nFinding key: ledger-corrupt-contract-tests"
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter's claim about message-text handling is partly wrong; ask is for a named error contract.\n- src/sofa/dashboard.py `_missing_schema_error`/`_ledger_data` gate by `isinstance(exc, sqlite3.OperationalError)` plus `no such table`, not corruption text.\n- src/sofa/report.py `_ledger`/`recent_runs` only use `_has_runs_table`/`_table_columns`; no corruption check.\n- src/diwan/__init__.py exposes only `Refused`/`HardLimit`/`CorrectionLimit`; `report()` no typed corruption.\n- tests/sofa/test_report_corrupt_ledger.py pins `assertEqual(str(...), 'file is not a database')` twice.\n- Requested named `CorruptLedger` type changes behavior and extends API, so enhancement rather than refactoring.",
+      "step_runs": [
+        "872f1a93f1e141e4973d17deb89b890e",
+        "54f91dddece247bea1aed997cc6236d6",
+        "ae364effbd9d4747b2f0c1af6ef212d2",
+        "0b669656ee1c499cadce8c38b6447e3b",
+        "0d6a3fd22fb242519e9b74e1e1241e7e",
+        "ca624aa5d14f4bfa9a765a56cc8d6e8e",
+        "fecb327a29b14d918d34cba994ae1e95",
+        "d92e7503a0834131b647248576226612"
+      ],
+      "last_step_run": "5cf610e623b542df863eab00ba59bf6f",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-nwbugltlkdqhfcnm is about path/identity authorization in report readers, not about a typed corruption error contract. Its title: 'Report readers accept any filesystem path and degrade silent write-free reads into an operational surface without path/identity checks'; expected behavior is validating the path against the configured ledger location, which is a different root problem and a different fix. It shares only the phrase 'replace exact SQLite message assertions' in its suggested change, which is incidental. No candidate asks for a named CorruptLedger/LedgerError type in src/diwan/__init__.py. Confirmed against source: src/diwan/__init__.py defines only Refused, HardLimit, CorrectionLimit (lines 14-22); no corruption exception type. report._ledger (src/sofa/report.py:281) and recent_runs (src/sofa/report.py:336) raise raw sqlite3.DatabaseError on corrupt bytes; dashboard._missing_schema_error (src/sofa/dashboard.py:123) gates only on OperationalError + 'no such table' text, not corruption text, so the finding's 'message text at sofa report layer' claim is partly stale. tests/sofa/test_report_corrupt_ledger.py pins assertEqual(str(raised.exception), 'file is not a database') twice (lines 41, 49) and assertIs(type(...), sqlite3.DatabaseError) twice. No duplicate found.",
+        "compared": [
+          "sofa-2jhxfummpczobqlu",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-ey6b3b3oqd6i3ywh",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-hr2alnrhdu6eq76g",
+          "sofa-i5ux3vtdg4zd55ga",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-ikud7nbudxozcr7k",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-nwbugltlkdqhfcnm",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-om6mouzokbz74par",
+          "sofa-uzki6545icvlhump",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xryzhxfw4mtkmjmc",
+          "sofa-ynpsxabtg2kjkdj4",
+          "sofa-yqk67vgpnz34owrc"
+        ]
+      },
+      "problem": "Gap: corrupt ledger file fails as raw sqlite3.DatabaseError with build-dependent message text ('file is not a database'), no ledger-owned error type. Observed: src/diwan/__init__.py defines only Refused/HardLimit/CorrectionLimit; report._ledger and report.recent_runs let sqlite3.DatabaseError escape; dashboard._ledger_data catches Exception and gates only isinstance(OperationalError)+'no such table' (so corruption does not reach that branch, but the readable branch keys off exception type+text). Expected: ledger (Ledger.__init__ and read-only reader path) validates file header and raises a named corruption error (e.g. CorruptLedger/LedgerError); report/dashboard catch/branch by type; exact SQLite text not in contract. Scenario class: any corrupt, truncated, or foreign-schema ledger file read by report._ledger, report.recent_runs, dashboard._ledger_data, and Ledger.__init__ (PRAGMA journal_mode on open). Path: diwan storage error surface -> sofa report/dashboard consumers. Proposed edit status: partial-to-full; note reporter claim 'detected by SQLite message text at sofa report layer' is wrong: tests pin message text, code does not; dashboard gates on OperationalError type + 'no such table' text. Existing test tests/sofa/test_report_corrupt_ledger.py pins exact type sqlite3.DatabaseError and exact message string in two cases, and is marked protected (implementing step may not edit) \u2014 conflicts with changing error type; full contract change needs test updates. Ambiguity: none needing Ask a Human; named type is design choice; public API change.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "In scope. Item changes diwan ledger error surface. Project owns src/diwan/__init__.py. Adds named corruption error; report/dashboard catch by type. Test reliability change also belongs to project. Not another product or unadopted scope."
+      },
+      "design": "Risk high: public API addition, several components, protected-test change. Cost m recorded. Pre-implementation acceptance required. Human gate required.\n\nChosen design:\n- Add CorruptLedger in src/diwan/__init__.py beside Refused. Base: sqlite3.DatabaseError. Existing sqlite3.Error catches stay compatible.\n- Add public storage_error(exc, path) there. Codes 11/26 or exact DatabaseError raise CorruptLedger. Other errors re-raise unchanged. Message names path only.\n- Add private header probe there. Ledger.__init__ and report call it before connect. Missing paths and zero bytes skip probe. Short or wrong magic raises CorruptLedger.\n- Wrap src/sofa/report.py:_ledger and src/sofa/report.py:recent_runs with storage_error. Keep src/sofa/report.py:_read_only and mode=ro unchanged.\n- Catch CorruptLedger explicitly in src/sofa/dashboard.py:_ledger_data before generic Exception. Return existing error mapping. Keep _missing_schema_error unchanged.\n- report.build stays fail-loud. Dashboard renders unreadable marker. Never false empty report.\n\nRejected alternatives:\n- Refused base: RuntimeError control flow. Breaks sqlite3.Error consumers.\n- SQLite message matching: build-dependent text.\n- Wrap every sqlite3.Error: misclassifies locks and missing tables.\n- Reject zero-byte or foreign schema: existing guards pin empty sofa reads.\n- PRAGMA integrity_check per open: unnecessary full scan.\n\nBoundaries:\n- Missing ledger returns {} and [].\n- Zero-byte and foreign-schema sofa reads stay empty.\n- Runs-only ledger stays readable with zero cost figures.\n- Lock and missing-schema OperationalError behavior stays unchanged.\n- Corrupt reads leave bytes unchanged.\n- Controller sofa_remaining and ledger_gate keep catching sqlite3.Error.\n- No persistent format change. Rollback reverts source and test edits.\n\nAcceptance and binding:\n- C1/C2 are new inline sensors. Named type absent now. Protect-tests must persist them.\n- C3 needs protect-tests scope_expansion for tests/sofa/test_report_corrupt_ledger.py. Replace exact type/message assertions. Preserve byte, missing-file, dashboard assertions. Implementer cannot edit directly.\n- C4/C5 are regression guards. Focused baseline exited 0.\n- C6 is end-state gate. No separate build configured. Ruff checks lint. Mypy checks types. Unittest runs full unfiltered suite. Exit 0, zero failures, no new diagnostic required.\n- Task binding pending plan-tasks. C1/C2 implementation. C3 protect-tests. C4/C5 regression. C6 end-state.\n- No criterion lacks a check. No Ask a Human question.\n- File separately: tests/sofa/test_dashboard.py:DashboardCliTests.test_sofa_dashboard_dispatch_renders_the_repo_dashboard fails before change because git init exits 1 in sandbox.",
+      "assessment": {
+        "basis": "tests/sofa/test_report_corrupt_ledger.py asserts exact sqlite3.DatabaseError type and message twice. src/diwan/__init__.py defines only Refused, HardLimit, CorrectionLimit. reporter's message-text diagnosis stale: src/sofa/report.py uses no corruption text, dashboard gates on OperationalError plus no such table. Work class enhancement: adds named API and new header validation behavior, not refactoring. Evidence static read, tests not run.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the source and test changes. Restoring prior files: diwan exception/helpers, sofa reader wrapping, dashboard catch branch, and old corrupt-ledger tests. No persistent format change. Existing ledgers unaffected.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Encoded header contract plus typed corruption error in ledger. Enables dashboard text independent of SQLite builds. No current data loss."
+      },
+      "research_carry": "ar; the dashboard guard mutates it to prove the read-only pin would catch that. \"\"\" return sqlite3.connect(Path(path).as_uri() + \"?mode=ro\", \n- `printf '%s\\n' '-- shape surface 1-260 --'; sed -n '1,260p' tests/sofa/test_report_ledger_shape_surface.py; printf '%s\\n' '-- dashboard ledger tests --'; sed -n '680,810p' tests/sofa/test_dashboard.py; printf '%s\\n' '-- report tableless context --'; sed -n '220,250p' tests/sofa/test_report.py; printf '%s\\n' '-- controller catches --'; grep -nB8 -A12 -E 'except \\(OSError, sqlite3.Error\\)|except sqlite3.Error|def sofa_remaining|def ledger_gate' src/sofa/controller.py` -> -- shape surface 1-260 -- \"\"\"Caller-surface tests for a real runs-only ledger file. A ledger that carries the ``runs`` table but no ``requests`` table is a valid, readable ledger: ``report.build`` and ``sofa.dashboard.build`` must both read it without raising and must report zero ledger figures (no cost entries, no requests, zero spend) instead of the ``ledger unreadable`` marker, which is reserve\n- `printf '%s\\n' '-- test commands documented --'; grep -RInE 'ruff check|mypy src|unittest discover|project_checks|build:' README.md docs config/process pyproject.toml | head -220; printf '%s\\n' '-- diwan test list --'; find tests/diwan -type f -maxdepth 2 -print -exec wc -l {} \\;; printf '%s\\n' '-- all Ledger constructor callers --'; grep -RInE 'Ledger\\(|\\.create\\(' src tests | grep -E 'diwan|Ledger' | head -220; printf '%s\\n' '-- report function callers --'; grep -RInE 'diwan\\.report|from diwan import .*report|report\\(.*ledger' src tests | head -180` -> -- test commands documented -- README.md:84:- Run the project's checks before proposing a change: `python -m ruff check .`, README.md:85: `python -m mypy src/sofa src/ottoman src/diwan`, and README.md:86: `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`. docs/design/project-structure.md:127:Done is checkable: `python -m unittest discover -s tests`, the ruff and mypy guards\n- `search_issues` -> \n- `search_issues` -> \n- `cat config/skills/process/define-done/SKILL.md; printf '\\n-- protect tests skill --\\n'; cat config/skills/process/protect-tests/SKILL.md 2>/dev/null || find config/skills -path '*protect-tests*' -type f -print; printf '\\n-- runner output validation refs --\\n'; grep -RInE 'acceptance_tests|regression_guards|done_criteria|criteria.*artifact|retrospective.*handover|define-done' src/sofa tests/sofa/test_process_guidance_guards.py | head -260` -> --- name: define-done description: Define what done means for one work item - the design of the best solution, the criteria the finished product must meet, and the pre-implementation acceptance tests that must pass before code changes, scaled by the risk of the change. --- # Define done For one work item, decide what done means before anyone tries to achieve it. The acceptance tests you write are \n- `printf '%s\\n' '-- current targeted baseline --'; PYTHONPATH=src python -m unittest tests.sofa.test_report_corrupt_ledger tests.sofa.test_report_tableless_ledger tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_shape_surface tests.sofa.test_dashboard 2>&1; printf '%s\\n' '-- sqlite capability probe --'; PYTHONPATH=src python - <<'PY'\nimport sqlite3, tempfile\nfrom pathlib import Path\nfrom sofa import report\nfrom diwan import Ledger\nprint('python sqlite', sqlite3.sqlite_version)\nwith tempfile.TemporaryDirectory() as tmp:\n    p=Path(tmp)/'ledger.db'\n    p.write_bytes(b'SQLite format 3\\x00'+b'\\xff'*84)\n    for name, call in [('report._ledger', lambda: report._ledger(p)), ('report.recent_runs', lambda: report.recent_runs(p,5)), ('Ledger', lambda: Ledger(p))]:\n        try: call()\n        except Exception as e: print(name, type(e).__name__, repr(str(e)), getattr(e,'sqlite_errorcode',None))\n    q=Path(tmp)/'short.db'; q.write_bytes(b'not sqlite')\n    for name, call in [('report short', lambda: report._ledger(q)), ('Ledger short', lambda: Ledger(q))]:\n        try: call()\n        except Exception as e: print(name, type(e).__name__, repr(str(e)), getattr(e,'sqlite_errorcode',None))\nPY` -> -- current targeted baseline -- .................................E.E.............. ====================================================================== ERROR: test_sofa_dashboard_dispatch_renders_the_repo_dashboard (tests.sofa.test_dashboard.DashboardCliTests.test_sofa_dashboard_dispatch_renders_the_repo_dashboard) ---------------------------------------------------------------------- Traceback \n- `printf '%s\\n' '-- process guidance relevant --'; grep -nB12 -A35 -E 'revision|run_criteria|absolute|suite count|define.done|acceptance' tests/sofa/test_process_guidance_guards.py | head -300; printf '%s\\n' '-- output models --'; grep -RInE 'class .*Done|done_criteria|acceptance_tests_pre_implementation|regression_guards|criteria:' src/sofa | head -220; printf '%s\\n' '-- docs done contract --'; grep -RInE 'acceptance tests|pre-implementation|done criteria|criteria.*artifact|revision pin' docs/design config/skills/process | head -220` -> -- process guidance relevant -- 5-close the gap; a refactor that drops one must fail here. 6-\"\"\" 7-import unittest 8-from pathlib import Path 9- 10-ROOT = Path(__file__).resolve().parents[2] 11- 12- 13-class ProcessGuidanceTests(unittest.TestCase): 14- def _norm(self, rel): 15- return \" \".join((ROOT / rel).read_text(encoding=\"utf-8\").split()) 16- 17: def test_define_done_requires_executing_a_calle\n- `search_issues` -> \n- `sed -n '280,335p' src/sofa/runner.py; sed -n '70,115p' src/sofa/planning.py; grep -nA45 '^def criteria' src/sofa/planning.py` -> indirect = {**assessment, \"properties\": {**assessment[\"properties\"], \"impact\": {\"type\": \"string\", \"enum\": [\"indirect\"]}}} # A criterion may carry the revision its check was pinned to. The premise is optional: a criterion about # candidate-tree state pins nothing, so omitting the field must stay a valid answer. criterion = obj({\"id\": string, \"kind\": {\"type\": \"string\", \"enum\": [\"executable\", \"checkl",
+      "done_criteria": [
+        {
+          "artifact": "src/diwan/__init__.py:Refused exception section; src/diwan/__init__.py:Ledger.__init__; src/diwan/__init__.py:report",
+          "check": "PYTHONPATH=src python - <<'PY'\nimport sqlite3\nimport tempfile\nfrom pathlib import Path\nfrom diwan import CorruptLedger, Ledger, Refused, report, storage_error\nassert CorruptLedger is not sqlite3.DatabaseError\nassert issubclass(CorruptLedger, sqlite3.DatabaseError)\nassert not issubclass(CorruptLedger, Refused)\nwith tempfile.TemporaryDirectory() as tmp:\n    root = Path(tmp)\n    for name, data in ((\"corrupt\", b\"SQLite format 3\\x00\" + b\"\\xff\" * 84), (\"short\", b\"not sqlite\")):\n        path = root / (name + \".db\")\n        path.write_bytes(data)\n        for call in (lambda p=path: Ledger(p), lambda p=path: report(p)):\n            try:\n                call()\n            except CorruptLedger as exc:\n                assert str(exc)\n                assert \"file is not a database\" not in str(exc)\n            else:\n                raise AssertionError(\"typed corruption missing\")\n    try:\n        storage_error(sqlite3.DatabaseError(\"build-specific\"), root)\n    except CorruptLedger as exc:\n        assert \"build-specific\" not in str(exc)\n    else:\n        raise AssertionError(\"DatabaseError not mapped\")\n    try:\n        storage_error(sqlite3.OperationalError(\"database is locked\"), root)\n    except sqlite3.OperationalError:\n        pass\n    else:\n        raise AssertionError(\"operational error reclassified\")\n    empty = root / \"empty.db\"\n    empty.write_bytes(b\"\")\n    for call in (lambda: Ledger(empty), lambda: report(empty)):\n        try:\n            call()\n        except CorruptLedger:\n            raise AssertionError(\"empty file reclassified\")\n        except sqlite3.Error:\n            pass\nPY",
+          "expected": "Exit 0 after implementation. Zero failures. Red before: named type absent. Pin none; candidate-tree contract.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/report.py:_ledger; src/sofa/report.py:recent_runs; src/sofa/dashboard.py:_ledger_data; tests/sofa/test_report_corrupt_ledger.py:CORRUPT_BYTES",
+          "check": "PYTHONPATH=src python - <<'PY'\nimport tempfile\nfrom pathlib import Path\nfrom unittest import mock\nfrom diwan import CorruptLedger\nfrom sofa import dashboard, report\nwith tempfile.TemporaryDirectory() as tmp:\n    root = Path(tmp)\n    for name, data in ((\"corrupt\", b\"SQLite format 3\\x00\" + b\"\\xff\" * 84), (\"short\", b\"not sqlite\")):\n        path = root / (name + \".db\")\n        path.write_bytes(data)\n        before = path.read_bytes()\n        for call in (lambda p=path: report._ledger(p), lambda p=path: report.recent_runs(p, 5)):\n            try:\n                call()\n            except CorruptLedger as exc:\n                assert str(exc)\n            else:\n                raise AssertionError(\"reader swallowed corruption\")\n        assert path.read_bytes() == before\n        with mock.patch.object(dashboard, \"_missing_schema_error\", return_value=True):\n            result = dashboard._ledger_data(path)\n        assert result.get(\"error\"), result\n        assert \"file is not a database\" not in str(result[\"error\"])\n        rendered = dashboard.render({\"ledger_error\": result[\"error\"]})\n        assert \"ledger unreadable\" in rendered\n        assert \"spend:\" not in rendered\n        assert path.read_bytes() == before\nPY",
+          "expected": "Exit 0 after implementation. Zero failures. Red before: named type absent. Original CORRUPT_BYTES sensor retained.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_corrupt_ledger",
+          "expected": "Exit 0 after approved protect-tests update. Zero failures. Named type asserted. Exact SQLite message no longer asserted.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_tableless_ledger.py:TablelessLedgerTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_tableless_ledger",
+          "expected": "Exit 0. Zero failures. Zero-byte and foreign-schema reads stay empty and write-free.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_ledger_shape_surface.py:ReportLedgerShapeSurfaceTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_ledger_shape_surface",
+          "expected": "Exit 0. Zero failures. Runs-only readability and unreadable-marker boundaries hold.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "README.md Contributing checks; src/diwan/__init__.py; src/sofa/report.py; src/sofa/dashboard.py",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"",
+          "expected": "Exit 0. Ruff and mypy clean. Full unfiltered suite. Zero failures. No new diagnostic.",
+          "id": "C6",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "depends_on": [],
+          "description": "Add CorruptLedger beside Refused.\nBase sqlite3.DatabaseError.\nAdd storage_error and header probe.\nWrap Ledger.__init__, report, report readers.\nKeep message path-only.\nPreserve tableless and OperationalError behavior.",
+          "key": "T1-ledger-storage-contract",
+          "title": "Add typed ledger corruption contract",
+          "touchpoints": [
+            "src/diwan/__init__.py:Refused exception section",
+            "src/diwan/__init__.py:Ledger.__init__",
+            "src/diwan/__init__.py:report",
+            "src/sofa/report.py:_ledger",
+            "src/sofa/report.py:recent_runs"
+          ]
+        },
+        {
+          "criteria": [
+            "C2"
+          ],
+          "depends_on": [
+            "T1-ledger-storage-contract"
+          ],
+          "description": "Catch CorruptLedger in dashboard._ledger_data before generic Exception.\nReturn existing error mapping.\nDo not branch on SQLite message text.",
+          "key": "T2-dashboard-typed-corruption",
+          "title": "Branch dashboard on CorruptLedger type",
+          "touchpoints": [
+            "src/sofa/dashboard.py:_ledger_data"
+          ]
+        },
+        {
+          "criteria": [
+            "C3"
+          ],
+          "depends_on": [
+            "T1-ledger-storage-contract"
+          ],
+          "description": "Replace exact SQLite type and message assertions with CorruptLedger.\nKeep bytes-unchanged, missing-file, and dashboard assertions.\nRequires protected scope_expansion.",
+          "key": "T3-corrupt-ledger-protected-tests",
+          "title": "Update protected corrupt-ledger tests",
+          "touchpoints": [
+            "tests/sofa/test_report_corrupt_ledger.py:CorruptLedgerTests",
+            "tests/sofa/test_report_corrupt_ledger.py:CORRUPT_BYTES"
+          ]
+        },
+        {
+          "criteria": [
+            "C4",
+            "C5",
+            "C6"
+          ],
+          "depends_on": [
+            "T1-ledger-storage-contract",
+            "T2-dashboard-typed-corruption",
+            "T3-corrupt-ledger-protected-tests"
+          ],
+          "description": "Verify tableless, shape-surface, and full repository checks.\nRecord existing sandbox dashboard dispatch failure separately.",
+          "key": "T4-regression-and-final-gates",
+          "title": "Run regression and final quality gates",
+          "touchpoints": [
+            "tests/sofa/test_report_tableless_ledger.py:TablelessLedgerTests",
+            "tests/sofa/test_report_ledger_shape_surface.py:ReportLedgerShapeSurfaceTests",
+            "README.md:Contributing checks"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9fbfc21db18c78c4ca8838de7bd6159b",
+        "sofa-ed4c7e364f2166917c0a85397ce84324",
+        "sofa-dbede5d13b8b4337a201f4475d1c4482",
+        "sofa-dee7c661c8b3a66b66cf095770bd79bf"
+      ]
+    }
+  },
+  "master_sha256": "3160c7c93a27ba13d2f19eaecf64365815a85b2a68051cfa5a20dc3dab81b2b3",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

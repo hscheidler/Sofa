@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-bgrfygpl5niikui3",
-  "rev": 1,
-  "status": "open",
+  "rev": 11,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-22T23:31:58Z",
-  "closed": null,
+  "updated": "2026-12-23T13:54:51Z",
+  "closed": {
+    "at": "2026-12-23T11:08:49Z",
+    "reason": "Duplicate of sofa-tkmhdwu56bclvz4a: Same root problem, same component. Source at revision confirms both signatures: src/sofa/gateway.py `def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0, tracker=None, memory=None, schema=None, validate=None, read_issue=None)` and `def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0, tracker=None, memory=None, schema=None, validate=None, read_issue=None)`. Handler.do_POST calls `_completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue)` positionally. tests/sofa/test_gateway_context.py start_step calls `_completion(ledger, \"run-1\", route, gateway, ...)` positionally. Candidate sofa-tkmhdwu56bclvz4a (from review-api-consumer-fit) names same locations bridge/_completion, same data clump across bridge/do_POST/_completion/tests, same expected CompletionRequest/context object with keyword-only knobs. One refactor resolves both. Related but distinct candidates rejected: sofa-wlqigdohbczpyhdo (readability split of _completion stages, wider scope), sofa-jic4zlwglirz53im (documentation of contracts), sofa-z7z5av7dmzaciwet / sofa-iockeiwhhaw2vn4n / sofa-qdgk5exry2smkibx / sofa-5h3rycazlflewkrh (bridge state/lifecycle/threading), sofa-43smlzwqo2i2yasr (named result tuple), sofa-sfwjctutw4na4sku (window_size accounting), sofa-gyhrkwipiagpqn3o / sofa-325q3k45dnc37cr4 / sofa-ncrtzgwqx2fgyk5e (other components or other gateway interfaces). Search: search_issues query \"completion parameter clump context object bridge _completion\", 8 matches in 30-day pool. Checks not run: tests not executed."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -59,8 +62,37 @@
         "command": "Add a signature guard asserting bridge/_completion expose only a small positional prefix and all run-scoped knobs are keyword-only; run tests/sofa/test_gateway_context.py.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "bridge and _completion thread 15-16 positional parameters through three call layers. A new per-run knob must be added to all three signatures and a swapped dict/callable can silently change behavior."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/gateway.py:538 def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0, ...) has a long run-scoped parameter list. src/sofa/gateway.py:709 def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0, ...). Inside bridge, nested do_POST at gateway.py:737 calls _completion at gateway.py:780 forwarding the parameters positionally. tests/sofa/test_gateway_context.py line 109 calls _completion(ledger, \"run-1\", route, gateway, ...) positionally. The item requests a context value object or keyword-only grouped options. This is purely an internal API/structural change: no behavior change is asked for, and the proposed sensor is a signature guard plus the existing test_gateway_context.py suite. Project vocabulary: refactoring means internal structure or quality changes without changing behavior. The item asks for no contract change, and the code evidence confirms the parameter clump exists as described, so intent is clear. The effect is structural only, so the right class is refactoring and the disposition is assessed. The exact dataclass fields and keyword-only boundary are internal design choices for implementation, not scope questions. Checks not run: I did not run tests/sofa/test_gateway_context.py, and I only inspected the target signatures and call sites. Known code facts make this route decidable without a human.",
+      "step_runs": [
+        "731738d4c4d94911bb9d072bff0f589b",
+        "d1cf3277f8ca4051bcb309837f3612cf"
+      ],
+      "last_step_run": "ee46c14bad5a40c4ad3bc00f1006752a",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component. Source at revision confirms both signatures: src/sofa/gateway.py `def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0, tracker=None, memory=None, schema=None, validate=None, read_issue=None)` and `def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0, tracker=None, memory=None, schema=None, validate=None, read_issue=None)`. Handler.do_POST calls `_completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue)` positionally. tests/sofa/test_gateway_context.py start_step calls `_completion(ledger, \"run-1\", route, gateway, ...)` positionally. Candidate sofa-tkmhdwu56bclvz4a (from review-api-consumer-fit) names same locations bridge/_completion, same data clump across bridge/do_POST/_completion/tests, same expected CompletionRequest/context object with keyword-only knobs. One refactor resolves both. Related but distinct candidates rejected: sofa-wlqigdohbczpyhdo (readability split of _completion stages, wider scope), sofa-jic4zlwglirz53im (documentation of contracts), sofa-z7z5av7dmzaciwet / sofa-iockeiwhhaw2vn4n / sofa-qdgk5exry2smkibx / sofa-5h3rycazlflewkrh (bridge state/lifecycle/threading), sofa-43smlzwqo2i2yasr (named result tuple), sofa-sfwjctutw4na4sku (window_size accounting), sofa-gyhrkwipiagpqn3o / sofa-325q3k45dnc37cr4 / sofa-ncrtzgwqx2fgyk5e (other components or other gateway interfaces). Search: search_issues query \"completion parameter clump context object bridge _completion\", 8 matches in 30-day pool. Checks not run: tests not executed.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-jic4zlwglirz53im",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-qdgk5exry2smkibx",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-z7z5av7dmzaciwet"
+        ]
+      },
+      "duplicate_of": "sofa-wlqigdohbczpyhdo"
     }
   },
-  "master_sha256": "9633a3a6e00c51c72bca11b1277580fe363bc0693402c5450df32a977686b6a0"
+  "master_sha256": "1c234db6b7fd88f3bd81d0374066d78603c50157415442d66541fcbc00538534"
 }
