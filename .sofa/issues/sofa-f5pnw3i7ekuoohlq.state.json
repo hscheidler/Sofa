@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-f5pnw3i7ekuoohlq",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4430e9ae7d06cd27d8d5397d",
+    "expires": 1798200347.191881
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:26:03Z",
+  "updated": "2026-12-25T11:07:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Add contract tests that instantiate Promoter with protocol implementations and assert missing required methods fail at construction; run `python -m unittest tests.sofa.delivery_conformance` for the existing workflow wiring.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Promoter detects optional keywords by inspecting callee signatures and selects storage behavior by probing store attributes. The effective contract therefore depends on runtime arity and capability combinations, silently supporting historical signatures and mutable fallback state rather than a declared interface."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed in src/sofa/promote.py at HEAD.\n- Promoter._accepts uses inspect.signature to detect head/probes kwargs; callers branch on it at review perspective selection (line ~505), scope_by_base (line ~609), record_observation (line ~634), and file_followup fallback (line ~882).\n- record_observation probes hasattr(self.store, 'memory_put'/'memory_keys') and falls back to file_followup via file_note.\n- Mutable fallback state: perspectives, file_followup, and review-turn code read getattr(self, '_review_head'/'_review_probes').\n- Tests confirm reliance on historical signatures and staged attributes: tests/sofa/test_promoter_review_turn_state.py (_TurnPromoter, KeywordOnlyProbe, ArgsOnlyPerspectives, KwargsProbe); tests/sofa/test_improvements.py sets p._review_head; tests/sofa/test_promote.py sets w._review_head and references _review_probes.\n- tests/sofa/delivery_conformance.py instantiates Delivery/Promoter against a real store and contains no Promoter protocol-contract tests.\n- Suggested change removes runtime dispatch and isolates compatibility at boundary; no observed behavioral contract change. Purely internal structure/contract refactoring.\n- Not run: unittest suite. No genuine scope question; implementation approach is model-decidable.",
+      "step_runs": [
+        "ed7dc03612674c96ac9461cd8cee5c1b"
+      ],
+      "last_step_run": "63fee5c369454617929ee1f95b3729a4",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "cad3820655ad99af1a9132c34411434502b95151e4f7e2d2e9dffdd8768b17f2"
