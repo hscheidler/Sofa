@@ -371,22 +371,72 @@ class DashboardAgent:
 
     def __init__(self, *, control: Any = None, runner: Callable[[str, Mapping[str, Any]], Any] | None = None,
                  repo: Path | str | None = None, session: str = "ses_dashboard",
-                 ledger_path: Path | str | None = None):
+                 ledger_path: Path | str | None = None, state_path: Path | str | None = None):
         self.control = control
         self.repo = Path(repo) if repo else None
-        self.session = session
         self.ledger_path = Path(ledger_path) if ledger_path is not None else None
-        self.runner = runner or OpenCodeRunner(self.repo, session=session, ledger_path=self.ledger_path)
+        self.state_path = Path(state_path) if state_path is not None else None
+        saved = self._load_state()
+        self.session = str(saved.get("session") or session)
+        self.runner = runner or OpenCodeRunner(self.repo, session=self.session, ledger_path=self.ledger_path)
+        if saved and hasattr(self.runner, "session"):
+            try:
+                setattr(self.runner, "session", self.session)
+            except Exception:
+                pass
         self.model = str(getattr(self.runner, "model", "") or "OpenCode default")
-        self.messages: list[dict[str, Any]] = []
-        self.proposals: dict[str, dict[str, Any]] = {}
-        self.context: dict[str, Any] = {}
+        self.messages: list[dict[str, Any]] = [
+            dict(item) for item in saved.get("messages", [])
+            if isinstance(item, Mapping) and item.get("role") in ("user", "assistant")
+        ] if isinstance(saved.get("messages"), list) else []
+        self.proposals: dict[str, dict[str, Any]] = {
+            str(key): dict(value) for key, value in saved.get("proposals", {}).items()
+            if isinstance(value, Mapping)
+        } if isinstance(saved.get("proposals"), Mapping) else {}
+        self.context = dict(saved.get("context", {})) if isinstance(saved.get("context"), Mapping) else {}
         self._subscribers: list[queue.Queue[dict[str, Any]]] = []
         self._lock = threading.RLock()
         self._closed = False
         self._busy = False
-        self._counter = 0
+        self._counter = int(saved.get("counter") or 0)
+        if self._counter <= 0:
+            ids = [str(m.get("id") or "") for m in self.messages]
+            ids += [str(p.get("id") or "") for p in self.proposals.values()]
+            for ident in ids:
+                _, _, suffix = ident.rpartition("-")
+                if suffix.isdigit():
+                    self._counter = max(self._counter, int(suffix))
         self._generation = 0
+
+    def _load_state(self) -> dict[str, Any]:
+        if self.state_path is None:
+            return {}
+        try:
+            value = json.loads(self.state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def _save_state(self) -> None:
+        if self.state_path is None:
+            return
+        with self._lock:
+            payload = {
+                "schema": 1,
+                "session": self.session,
+                "messages": list(self.messages[-200:]),
+                "proposals": dict(self.proposals),
+                "context": dict(self.context),
+                "counter": self._counter,
+                "saved_at": _utcnow(),
+            }
+        try:
+            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.state_path.with_name(self.state_path.name + ".tmp")
+            tmp.write_text(json.dumps(payload, sort_keys=True, default=str), encoding="utf-8")
+            tmp.replace(self.state_path)
+        except OSError:
+            pass
 
     def start(self) -> "DashboardAgent":
         start = getattr(self.runner, "start", None)
@@ -458,6 +508,7 @@ class DashboardAgent:
                     cleaned[key] = value
         with self._lock:
             self.context = cleaned
+            self._save_state()
         self._emit("context", cleaned)
         return cleaned
 
@@ -471,6 +522,7 @@ class DashboardAgent:
             self.messages.append(message)
             if len(self.messages) > 200:
                 self.messages = self.messages[-200:]
+            self._save_state()
         self._emit("message", message)
         return message
 
@@ -524,6 +576,7 @@ class DashboardAgent:
                       "summary": str(raw.get("summary") or action)[:300],
                       "status": "pending", "at": _utcnow(), "result": None}
             self.proposals[proposal_id] = record
+            self._save_state()
         self._emit("proposal", record)
         return record
 
@@ -537,6 +590,7 @@ class DashboardAgent:
             self.proposals = {}
             self.context = {}
             self.session = session
+            self._save_state()
         reset = getattr(self.runner, "reset_session", None)
         if callable(reset):
             reset(session)
@@ -621,6 +675,7 @@ class DashboardAgent:
         if not confirm:
             proposal["status"] = "rejected"
             proposal["result"] = {"ok": False, "error": "rejected by operator"}
+            self._save_state()
             self._emit("proposal", proposal)
             return {"ok": True, "proposal": proposal}
         if self.control is None:
@@ -653,9 +708,11 @@ class DashboardAgent:
         except Exception as exc:  # noqa: BLE001 - delegated refusal is recorded for the operator
             proposal["status"] = "failed"
             proposal["result"] = {"ok": False, "error": str(exc) or type(exc).__name__}
+            self._save_state()
             self._emit("proposal", proposal)
             return {"ok": False, "proposal": proposal, "error": proposal["result"]["error"]}
         proposal["status"] = "confirmed"
         proposal["result"] = {"ok": True, "state": state}
+        self._save_state()
         self._emit("proposal", proposal)
         return {"ok": True, "proposal": proposal, "state": state}
