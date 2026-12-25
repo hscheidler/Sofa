@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-zcdswrmzkm7jzlft",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "af2649292add909907e1eb49",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:48:48Z",
+  "updated": "2026-12-25T06:51:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +67,15 @@
         "command": "Add `tests/sofa/test_delivery_operation_injection_guard.py` that runs candidate checking with two explicit operation doubles and no context variable, then run `python -m unittest tests.sofa.test_delivery_operation_injection_guard tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_records_guards`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Delivery and candidate checking depend on an ambient `current_operation` context variable and an implicitly duck-typed `op.check(...)` contract. Whether checks execute directly or through an ambient operation changes at runtime, so callers and tests cannot see the effective dependency from the function signature. The operation object's required `check(tree, revision, phase, options)` shape and option keys exist only at the call site."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observations confirmed in source. `src/sofa/candidate_checks.py:run_checks` imports `current_operation` locally (line 114), builds `options = dict(timeout=..., allow_crc_skip=..., confirm_failure=...)`, and branches `if op := current_operation.get(): return op.check(tree, revision, phase, options)` before falling back to `_run_checks`. `src/sofa/recovery.py` defines `current_operation = ContextVar(\"sofa_recovery_event\", default=None)` (line 25) and sets `Operation(self, event)` at line 405; `Operation` is a concrete class (`src/sofa/recovery.py:70`), not a declared protocol. `src/sofa/delivery.py` reads `current_operation.get()` in `commit_edits` (line 354, calls `op.edit(...)`), `prove_guards` (line 583, uses `op.id`, `op.prepare_tree`), `model` (line 832, uses `op.id`, `op.provider_health`), and `_advance` (line 1021, checks `(op.id, iid)` ownership); no explicit operation/runner parameter exists in these signatures (`commit_edits(tree, head, edits, scope, *, guards=False, expanded=())`; `prove_guards(tree, head, guards, scope, base_check, **options)`; `run_checks(tree, revision, phase, *, timeout, allow_crc_skip=False, confirm_failure=None)`). Existing test `tests/sofa/test_delivery_pin_actor.py:71` patches `sofa.recovery.current_operation` with `mock.patch`, demonstrating tests install ambient context rather than injecting a dependency; `tests/sofa/test_recovery.py` also sets/resets `current_operation` directly. Requested change removes implicit ambient branching and declares an explicit operation/check-runner contract without changing external behavior, matching refactoring. Not run: any tests, including the suggested new `tests/sofa/test_delivery_operation_injection_guard.py` (absent from `tests/sofa/`).",
+      "step_runs": [
+        "66c407a712d74269b6cda2ff2f3ce67d"
+      ],
+      "last_step_run": "2d83b2225bed4ad7bec309f854e3b5b2",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "fc5b819c78dbf689dd99bd523cef9d016f51d724d9cdc2baf221cee04b471987"

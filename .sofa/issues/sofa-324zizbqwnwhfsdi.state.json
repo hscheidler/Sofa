@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-324zizbqwnwhfsdi",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:56:32Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "7e5ee8f5921122ce60c034d5d8ff2657c615b474675bc56d6cd5758fc33a0c34"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.accept",
+        "finding_key": "delivery-accept-empty-done-criteria"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.accept",
+        "finding_key": "delivery-accept-empty-done-criteria",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "A missing `done_criteria` field is changed to an empty list during the acceptance authorization path instead of producing a controlled refusal. The acceptance gate then evaluates a weaker criteria set.",
+        "expected": "Missing or invalid `done_criteria` is refused with a controlled error; acceptance does not mutate the durable authorization input to make it pass.",
+        "evidence": "Observation records `accept` reading raw `task['metadata']['sofa']['delivery']` sub-dicts and rewriting a missing key via `m.setdefault(\"done_criteria\", [])`; the guard comment admits a durable record 'lost its done criteria' and that a bare KeyError must not escape.",
+        "sensor": "Add an acceptance test with task metadata missing `done_criteria` and assert `Refused` is raised without persisting a repaired empty list. Run `python -m unittest tests.sofa.test_delivery_accept_receipts`.",
+        "suggested_change": "In `Delivery.accept`, validate `done_criteria` before use and raise `Refused` when it is absent or not a non-empty list of valid criteria. Remove the `setdefault` repair; if state corruption is possible, report a distinct corruption refusal.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_accept_receipts.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.accept",
+        "expected": "Missing or invalid `done_criteria` is refused with a controlled error; acceptance does not mutate the durable authorization input to make it pass.",
+        "observed": "A missing `done_criteria` field is changed to an empty list during the acceptance authorization path instead of producing a controlled refusal. The acceptance gate then evaluates a weaker criteria set.",
+        "command": "Add an acceptance test with task metadata missing `done_criteria` and assert `Refused` is raised without persisting a repaired empty list. Run `python -m unittest tests.sofa.test_delivery_accept_receipts`.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "`Delivery.accept` mutates task metadata with `m.setdefault(\"done_criteria\", [])` when the durable record lacks done criteria. Missing authorization data is silently converted to an empty criteria set rather than refusing. A corrupted or forged durable record can therefore weaken the merge gate by removing the listener criteria that verification is supposed to bind to. Treat missing or malformed `done_criteria` as a refusal and do not repair authorization state during acceptance."
+      }
+    }
+  },
+  "master_sha256": "2df28a8579e9950286df8b9ccf3610fe5a8e6f4f47ca304cbce4383f0bf4187b"
+}

@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-tlxosw734fa44zgq",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:54:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "52037721e817ce0c3f20455e3ce449fe356edd5f8a04edba7b10d77c344abadd"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "delivery-verification-legacy-gate"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "delivery-verification-legacy-gate",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Authorization outcome depends on which call shape is used. Set-shaped `defined` skips kind checks, positional `records` and keyword `executions` have different strictness, and the verification policy is duplicated in `implement.py`.",
+        "expected": "One canonical verification API taking a mapping of defined criteria and a record map; accepted and rejected outcomes are identical across callers; contradiction and wrong-kind always fail closed with a refusal.",
+        "evidence": "Observed signature `check_verification(output, defined, records=None, *, executions=None)`; the recorded implementation has `legacy = not isinstance(defined, dict)` skipping kind checks, and the docstring states an older positional caller sees a contradiction as `False` instead of a raised refusal. The observation also records `implement.Worker.verification_failures` as keeping the same shape as `criterion_failures`, i.e. a second consumer of the same record contract.",
+        "sensor": "Extend `tests/sofa/test_delivery_verify_parser_guard.py` to call `check_verification` with a set-shaped `defined` and with positional versus keyword records for a contradicted pass; both must refuse. Also assert `implement.Worker.verification_failures` uses the same parser. Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery`.",
+        "suggested_change": "Replace the dual `records`/`executions` and set/dict compatibility paths with one explicit typed contract. Route `Delivery.accept`, `verify-done`, and `implement.Worker.verification_failures` through the same parser and fail-closed verifier; if a legacy adapter is required, place it at the boundary and always normalize to the canonical shape.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/implement.py",
+          "tests/sofa/test_delivery_verify_parser_guard.py",
+          "tests/sofa/test_delivery.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification",
+        "expected": "One canonical verification API taking a mapping of defined criteria and a record map; accepted and rejected outcomes are identical across callers; contradiction and wrong-kind always fail closed with a refusal.",
+        "observed": "Authorization outcome depends on which call shape is used. Set-shaped `defined` skips kind checks, positional `records` and keyword `executions` have different strictness, and the verification policy is duplicated in `implement.py`.",
+        "command": "Extend `tests/sofa/test_delivery_verify_parser_guard.py` to call `check_verification` with a set-shaped `defined` and with positional versus keyword records for a contradicted pass; both must refuse. Also assert `implement.Worker.verification_failures` uses the same parser. Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery`.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "The merge authorization gate `check_verification` exposes both strict and lenient shapes for the same reply: keyword `executions` versus positional `records`, plus a set-shaped `defined` fallback that skips kind checks. An alternate caller therefore gets weaker contradiction/kind enforcement for the same verification reply. `implement.py` also has a parallel `Worker.verification_failures` implementation of the same record-shape rules. This creates two authorization policies that can diverge, allowing a contradicted or malformed verification reply to pass on the weaker path. Make one typed parser/gate and require all callers to use it."
+      }
+    }
+  },
+  "master_sha256": "faf579024402c3eb514e51d0f0936116082109793b1fa0b2e25453cd838c1fba"
+}
