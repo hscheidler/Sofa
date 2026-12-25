@@ -1383,9 +1383,20 @@ class Worker:
         request = None
         try:
             while True:
-                request = self.ledger.begin_request(run, route, token_estimate(bound), cap)
-                self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
-                receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
+                max_input = token_estimate(bound)
+                request = self.ledger.begin_request(run, route, max_input, cap)
+                try:
+                    receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
+                except TimeoutError:
+                    # A timeout otherwise reaches the operator as only "timed out", with no evidence of
+                    # whether the turn carried a body-sized context or a small one; record the request facts
+                    # and re-raise unchanged so the transient classification is preserved.
+                    self.log("implement.request_timeout", run=run, step=step, perspective=perspective,
+                             input_bound=bound, max_output_tokens=cap, max_input=max_input,
+                             findings_carried=len(context.get("previous_findings") or {}))
+                    raise
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=tin)
                 reported_cost = take_reported_cost(gateway, request)
                 if reported_cost is None:
                     self.ledger.settle(request, receipt, actual, tin, tout)

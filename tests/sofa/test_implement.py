@@ -1453,6 +1453,117 @@ class ModelTurnTests(unittest.TestCase):
                 ctx = w.context(task, sofa, "verify-done", ".")
                 self.assertEqual(ctx.get("criterion_records"), expected)
 
+    def test_timeout_logs_request_facts_and_reraises(self):
+        from unittest import mock
+
+        import sofa.implement as impl
+        w = worker()
+        w.p["steps"] = {"implement": {"cost": w.bands[0]["name"]}}
+        events, seen = [], {}
+        original = TimeoutError("timed out")
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap, **kw):
+                seen["messages"] = messages
+                raise original
+
+        class Ledger:
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, max_input, cap):
+                seen["max_input"] = max_input
+                return "req-1"
+
+            def settle(self, *args):
+                pass
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def cancel(self, run, reason):
+                pass
+
+        w.ledger = Ledger()
+        w.log = lambda event, **fields: events.append((event, fields))
+        task_ = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
+        context = {"previous_findings": {"a": {}, "b": {}}}
+        with mock.patch("sofa.project_planner.StaticModel", Gateway), \
+                mock.patch.object(impl, "bundle_for_step",
+                                  lambda *a, **k: {"prompt": "do the step", "step": "implement",
+                                                   "delivery": True}):
+            with self.assertRaises(TimeoutError) as caught:
+                w.model_turn(task_, "implement", context)
+        self.assertIs(caught.exception, original)
+        timeout_events = [fields for event, fields in events if event == "implement.request_timeout"]
+        self.assertEqual(1, len(timeout_events))
+        fields = timeout_events[0]
+        bound = sum(len(m["content"].encode()) + 64 for m in seen["messages"]) + 64
+        self.assertEqual("run-1", fields["run"])
+        self.assertEqual("implement", fields["step"])
+        self.assertIsNone(fields["perspective"])
+        self.assertEqual(bound, fields["input_bound"])
+        self.assertEqual(w.route("implement")["max_output_tokens"], fields["max_output_tokens"])
+        self.assertEqual(seen["max_input"], fields["max_input"])
+        self.assertEqual(2, fields["findings_carried"])
+
+    def test_request_log_carries_input_bound_and_provider_tokens(self):
+        import json
+        from unittest import mock
+
+        import sofa.implement as impl
+        w = worker()
+        w.p["steps"] = {"protect-tests": {"cost": w.bands[0]["name"]}}
+        events = []
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap, **kw):
+                reply = {"verdict": "protected", "guards": [], "evidence": "e", "edits": []}
+                return "receipt", route, 37, 5, [{"finish_reason": "stop",
+                                                  "message": {"role": "assistant",
+                                                              "content": json.dumps(reply)}}]
+
+        class Ledger:
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, max_input, cap):
+                return "req-1"
+
+            def settle(self, *args):
+                pass
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def cancel(self, run, reason):
+                pass
+
+        w.ledger = Ledger()
+        w.log = lambda event, **fields: events.append((event, fields))
+        task_ = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
+        with mock.patch("sofa.project_planner.StaticModel", Gateway), \
+                mock.patch.object(impl, "bundle_for_step",
+                                  lambda *a, **k: {"prompt": "do the step", "step": "protect-tests",
+                                                   "delivery": True}):
+            w.model_turn(task_, "protect-tests", {})
+        requests = [fields for event, fields in events if event == "implement.request"]
+        self.assertEqual(1, len(requests))
+        self.assertEqual(37, requests[0]["input_tokens"])
+        self.assertIn("input_bound", requests[0])
+
 
 class VerifyDoneRecordHeadTests(unittest.TestCase):
     """The stale-record refusal compares against the candidate tree HEAD, not the implement commit."""
