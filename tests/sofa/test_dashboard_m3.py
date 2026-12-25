@@ -798,6 +798,50 @@ class AgentTests(unittest.TestCase):
         for needle in ("agent-reset", "/api/agent/reset", "renderReset", 'kind === "reset"'):
             self.assertIn(needle, script)
 
+    def test_agent_conversation_persists_across_dashboard_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "dashboard-agent.json"
+
+            def wait_idle(agent):
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline and agent.state()["busy"]:
+                    time.sleep(0.01)
+
+            first = DashboardAgent(runner=lambda prompt, context: {
+                "reply": "Persisted answer", "proposal": {"action": "pause",
+                                                          "payload": {"reason": "persist"}}},
+                state_path=state_path)
+            first.update_context({"tab": "inbox", "path": "/inbox"})
+            first.send("remember this")
+            wait_idle(first)
+            original_session = first.state()["session"]
+            self.assertTrue(state_path.is_file())
+
+            class Runner:
+                session = "ses_new_process_default"
+
+                def __call__(self, prompt, context):
+                    return "continued"
+
+            second_runner = Runner()
+            second = DashboardAgent(runner=second_runner, state_path=state_path)
+            restored = second.state()
+            self.assertEqual(restored["session"], original_session)
+            self.assertEqual(second_runner.session, original_session)
+            self.assertEqual([m["text"] for m in restored["messages"]],
+                             ["remember this", "Persisted answer"])
+            self.assertEqual(restored["context"], {"tab": "inbox", "path": "/inbox"})
+            self.assertEqual(len(restored["proposals"]), 1)
+            second.send("continue")
+            wait_idle(second)
+            self.assertEqual(second.state()["messages"][-1]["text"], "continued")
+
+            second.reset()
+            third = DashboardAgent(runner=Runner(), state_path=state_path)
+            self.assertEqual(third.state()["messages"], [])
+            self.assertEqual(third.state()["proposals"], [])
+            self.assertNotEqual(third.state()["session"], original_session)
+
     def test_opencode_runner_reports_missing_binary(self):
         with mock.patch("sofa.dashboard_agent.shutil.which", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "not installed"):
@@ -1341,6 +1385,16 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                                "in-progress", csrf_token="tok").decode("utf-8")
         self.assertIn("data-workflow-activity", html)
         self.assertIn("Workflow execution", html)
+        self.assertIn("backward transitions", html)
+        self.assertIn("All time", html)
+        self.assertIn("Last hour", html)
+        self.assertIn("Last 24 hours", html)
+        self.assertIn("Last week", html)
+        self.assertIn('name="wtime"', html)
+        self.assertIn("data-workflow-time-filter", html)
+        self.assertIn("wsort=executions", html)
+        self.assertIn("wsort=success_pct", html)
+        self.assertIn("wsort=p100", html)
         self.assertIn("implement.implement", html)
         self.assertIn("deepseek/deepseek-v4.1-flash-1214", html)
         self.assertIn("42", html)
@@ -1349,27 +1403,52 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("1m 05s", html)
         self.assertIn("2m 00s", html)
 
+    def test_workflow_activity_timeframe_selects_window_rows(self):
+        rows = [{"id": "sofa-1", "title": "Active work", "status": "in_progress", "type": "task",
+                 "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+                 "waiting_count": 0, "model": "deepseek/deepseek-v4.1-flash-1214",
+                 "execution_order": 0}]
+        windows = {
+            "": [{"step": "implement.implement", "model": "deepseek/deepseek-v4.1-flash-1214",
+                  "executions": 99, "success_pct": 80.0, "p50": 10.0, "p90": 20.0, "p100": 30.0}],
+            "1h": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                    "executions": 2, "success_pct": 50.0, "p50": 1.0, "p90": 2.0, "p100": 3.0}],
+            "24h": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                     "executions": 7, "success_pct": 71.4, "p50": 1.5, "p90": 2.5, "p100": 3.5}],
+            "7d": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                    "executions": 20, "success_pct": 75.0, "p50": 2.0, "p90": 3.0, "p100": 4.0}],
+        }
+        html = dashboard._html(_snapshot(items=rows, workflow_activity_windows=windows),
+                               "in-progress", {"wtime": ["24h"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn('<option value="24h" selected>Last 24 hours</option>', html)
+        self.assertIn("implement.check-build", html)
+        self.assertNotIn('<td class="num">99</td>', html)
+
     def test_workflow_activity_aggregates_ledger_runs_by_step_and_model(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             db_path = root / "ledger.db"
             con = sqlite3.connect(db_path)
-            con.execute("CREATE TABLE runs(id TEXT, step TEXT, state TEXT, pin TEXT, timestamp TEXT)")
+            con.execute("CREATE TABLE runs(id TEXT, step TEXT, state TEXT, pin TEXT, timestamp TEXT, output TEXT)")
             start = datetime(2026, 12, 25, 1, 0, 0, tzinfo=timezone.utc)
             start_text = start.strftime("%Y-%m-%d %H:%M:%S")
             records = [
-                ("r1", "implement", "done", "implement", "deepseek/deepseek-v4.1-flash-1214", 10.0),
-                ("r2", "implement", "done", "implement", "deepseek/deepseek-v4.1-flash-1214", 20.0),
-                ("r3", "implement", "failed", "implement", "deepseek/deepseek-v4.1-flash-1214", 100.0),
-                ("r4", "referee", "done", "implement", "mistralai/mistral-5-flash", 5.0),
+                ("r1", "implement", "done", "implement", "deepseek/deepseek-v4.1-flash-1214", 10.0, None),
+                ("r2", "implement", "done", "implement", "deepseek/deepseek-v4.1-flash-1214", 20.0, None),
+                ("r3", "implement", "failed", "implement", "deepseek/deepseek-v4.1-flash-1214", 100.0, None),
+                ("r4", "referee", "done", "implement", "mistralai/mistral-5-flash", 5.0, None),
+                ("r5", "adversarial-review", "done", "validate-and-merge", "mistralai/mistral-5-flash",
+                 5.0, json.dumps({"verdict": "LGTM", "findings": []})),
+                ("r6", "adversarial-review", "done", "validate-and-merge", "mistralai/mistral-5-flash",
+                 5.0, json.dumps({"verdict": "LGTM", "findings": [{"status": "open"}]})),
             ]
-            for rid, step, state, process, model, duration in records:
+            for rid, step, state, process, model, duration, output in records:
                 log = root / (rid + ".jsonl")
                 log.write_text("{}", encoding="utf-8")
                 os.utime(log, (start.timestamp() + duration, start.timestamp() + duration))
                 pin = {"process": process, "routes": [{"model": model}], "step_log": str(log)}
-                con.execute("INSERT INTO runs VALUES(?,?,?,?,?)",
-                            (rid, step, state, json.dumps(pin), start_text))
+                con.execute("INSERT INTO runs VALUES(?,?,?,?,?,?)",
+                            (rid, step, state, json.dumps(pin), start_text, output))
             con.commit()
             con.close()
             dashboard._WORKFLOW_ACTIVITY_CACHE.clear()
@@ -1384,6 +1463,9 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             self.assertAlmostEqual(implement["success_pct"], 200.0 / 3.0)
             self.assertEqual((implement["p50"], implement["p90"], implement["p100"]), (20.0, 100.0, 100.0))
             self.assertEqual(by_step["implement.referee"]["p50"], 5.0)
+            review = by_step["validate-and-merge.adversarial-review"]
+            self.assertEqual(review["executions"], 2)
+            self.assertEqual(review["success_pct"], 50.0)
 
     def test_priority_labels_are_consistent_and_numerically_sortable(self):
         rows = [

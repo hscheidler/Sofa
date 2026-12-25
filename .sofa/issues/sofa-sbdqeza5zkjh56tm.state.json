@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "sofa-sbdqeza5zkjh56tm",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:37:09Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "0cfa11eb4eb085cd2fa5cc54d54e797c67d73e83c11f4fa05cccc4dfbacbe5ed"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:CheckBuildRecords / AcceptWiring; tests/sofa/test_delivery_records_guards.py; tests/sofa/test_delivery_accept_receipts.py; tests/sofa/test_delivery_sources.py; tests/sofa/test_delivery_blob_helper_guard.py",
+        "finding_key": "delivery-source-text-wiring-guards"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:CheckBuildRecords / AcceptWiring; tests/sofa/test_delivery_records_guards.py; tests/sofa/test_delivery_accept_receipts.py; tests/sofa/test_delivery_sources.py; tests/sofa/test_delivery_blob_helper_guard.py",
+        "finding_key": "delivery-source-text-wiring-guards",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "The tests pin method text and literal counts rather than proving that check-build stores head-bound criterion records, verify-done forwards them, acceptance reaches the intended refusal/accept decision, or source bodies are read from the pinned revisions.",
+        "expected": "Behavioral tests should fail when a required call is removed, moved behind an unsatisfied guard, or made ineffective at runtime, while passing on harmless renames or formatting changes.",
+        "evidence": "`CheckBuildRecords` uses `inspect.getsource(Delivery._advance)` and regexes such as `run_criteria\\(` and `criterion_records\"\\] = \\{\"head\": head, \"records\":`; `test_delivery_records_guards.py` re-parses `_ADVANCE` with `_branch(...)` and regexes; `AcceptWiring` applies `re.sub(..., inspect.getsource(Delivery.accept))`; `test_delivery_sources.py` asserts `'context[\"base_sources\"] = source_bodies(...)'` is present in `Delivery._advance`; `test_delivery_blob_helper_guard.py` asserts `source.count('\"cat-file\"') == 1`.",
+        "sensor": "Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_sources tests.sofa.test_delivery_blob_helper_guard`; then perform a semantic mutation such as deleting the `run_criteria` call from check-build or the `records=` forwarding in verify-done. The behavioral suite must fail, and a harmless local-variable rename must remain green.",
+        "suggested_change": "Extract focused behavior tests that call `Delivery._advance`/`Delivery.accept` or the relevant helpers with temporary state and git fixtures. Assert stored `criterion_records`, forwarded `records`, correct/park versus verify-quality routing, acceptance refusal state, and retrieved blob contents. Keep at most a small public-interface guard, not source-substring or literal-count assertions.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_records.py",
+          "tests/sofa/test_delivery_records_guards.py",
+          "tests/sofa/test_delivery_accept_receipts.py",
+          "tests/sofa/test_delivery_sources.py",
+          "tests/sofa/test_delivery_blob_helper_guard.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_records.py:CheckBuildRecords / AcceptWiring; tests/sofa/test_delivery_records_guards.py; tests/sofa/test_delivery_accept_receipts.py; tests/sofa/test_delivery_sources.py; tests/sofa/test_delivery_blob_helper_guard.py",
+        "expected": "Behavioral tests should fail when a required call is removed, moved behind an unsatisfied guard, or made ineffective at runtime, while passing on harmless renames or formatting changes.",
+        "observed": "The tests pin method text and literal counts rather than proving that check-build stores head-bound criterion records, verify-done forwards them, acceptance reaches the intended refusal/accept decision, or source bodies are read from the pinned revisions.",
+        "command": "Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_sources tests.sofa.test_delivery_blob_helper_guard`; then perform a semantic mutation such as deleting the `run_criteria` call from check-build or the `records=` forwarding in verify-done. The behavioral suite must fail, and a harmless local-variable rename must remain green.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Several delivery safety guards inspect `inspect.getsource(...)` or count string literals instead of exercising the workflow and asserting durable state, return values, or refusals. These guards are brittle to harmless refactoring and can pass when the checked text appears in an unreachable or ineffective branch. The important invariants should be verified by driving the relevant transition or helper with a temporary repository, state, and ledger and asserting the observable side effects."
+      }
+    }
+  },
+  "master_sha256": "cbf3bdb6236e0ed999ef8eb7ae9ea0174fa89b4999a4d63dc425a46d7e1d4f5e"
+}
