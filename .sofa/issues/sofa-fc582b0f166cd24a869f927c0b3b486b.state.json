@@ -1,19 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-fc582b0f166cd24a869f927c0b3b486b",
-  "rev": 21,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 25,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8e849c8d3bb884e23675f22e",
+    "expires": 1798169794.3974066
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-fc582b0f166cd24a869f927c0b3b486b",
-    "sofa:q-operations",
-    "sofa:step-pending",
     "sofa:deferred:operations-planning.classify:1",
-    "sofa:next-define-done"
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-24T00:57:22Z",
+  "updated": "2026-12-25T02:36:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,69 +43,90 @@
         "value": "Any Worker.git spawn failure, including NUL-argv ValueError, becomes Refused naming the command, exception class and message. No traceback-only diagnosis."
       },
       "pool": "chufu",
-      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
       "done_criteria": [
         {
-          "artifact": "src/sofa/implement.py:662-669",
-          "check": "tests/sofa/test_worker_git_null_byte.py: patch sofa.implement.subprocess.run side_effect=ValueError('embedded null byte'); call Worker.git('/repo','status','msg\\0x')",
-          "expected": "Refused raised; str names 'status' and 'embedded null byte'; no ValueError escapes",
+          "artifact": "src/sofa/implement.py Worker.git; runner sensor WorkerGitNullByteGuard.test_embedded_null_byte_surfaces_as_refused",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_null_byte.WorkerGitNullByteGuard.test_embedded_null_byte_surfaces_as_refused",
+          "expected": "Exit 0 after fix. Original reproduction sensor retained. Refused names status and embedded null byte; ValueError never escapes. Runner reported pre-fix RED; candidate check unpinned.",
           "id": "C1",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_worker_git_null_byte.py",
-          "check": "table over ValueError, FileNotFoundError, PermissionError, subprocess.TimeoutExpired, RuntimeError with subprocess.run patched",
-          "expected": "each raises Refused naming args[0] and the exception class; one guard table, not one case per class",
+          "artifact": "tests/sofa/test_worker_git_guard.py WorkerGitGuardTests.test_spawn_exception_table (planned); src/sofa/implement.py Worker.git",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_spawn_exception_table",
+          "expected": "Exit 0. Planned table covers ValueError, FileNotFoundError, PermissionError, TimeoutExpired, RuntimeError. Each becomes Refused naming args[0], exception class, text[:200]; no raw exception escapes.",
           "id": "C2",
           "kind": "executable"
         },
         {
-          "artifact": "src/sofa/implement.py:662-669",
-          "check": "mock sofa.implement.subprocess.run; Worker.git('/repo','commit','-m','a\\0b')",
-          "expected": "Refused naming the NUL-bearing arg; run.assert_not_called()",
+          "artifact": "tests/sofa/test_worker_git_guard.py WorkerGitGuardTests.test_nul_argv_refused_before_spawn (planned); src/sofa/implement.py Worker.git",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nul_argv_refused_before_spawn",
+          "expected": "Exit 0. Planned commit-argument case refuses NUL before spawning. Message names command and offending argument; subprocess.run mock asserts no call.",
           "id": "C3",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_worker_git_guard.py",
-          "check": "python -m unittest tests.sofa.test_worker_git_guard tests.sofa.test_worker_git_null_byte",
-          "expected": "both green; zero-arg and rc!=0 refusal text unchanged",
+          "artifact": "tests/sofa/test_worker_git_guard.py WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
+          "expected": "Exit 0 before and after. Existing regression guard pins exact argv, success stdout, nonzero-exit command, exit code and stderr excerpt.",
           "id": "C4",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_implement.py::GitNoArgsTests.test_zero_arg_git_is_refused",
-          "check": "Test declares a Worker (repo/state in a temp dir, FakeStore) and calls `Worker.git(tempdir)` with zero command args inside `assertRaises(Refused)`; it also patches `sofa.implement.subprocess.run` and asserts the mock was never called.",
-          "expected": "`Refused` is raised, `IndexError` is not, and no git subprocess is spawned.",
+          "artifact": "tests/sofa/test_worker_git_guard.py WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess",
+          "expected": "Exit 0 before and after. Zero arguments raise Refused, never IndexError; subprocess.run remains uncalled. Existing sensor reused, not duplicated.",
           "id": "a7785d90-c1-early-refusal",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_implement.py::GitNoArgsTests.test_zero_arg_refusal_names_cwd",
-          "check": "Same zero-arg call; assert the `Refused` message contains the cwd string and the words \"no command\", and does not contain \"tuple index\".",
-          "expected": "Refusal text names the cwd and states git received no command, so a caller's `except Refused` report stays actionable.",
+          "artifact": "tests/sofa/test_implement.py GitNoArgsTests.test_zero_arg_refusal_names_cwd (planned)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.GitNoArgsTests.test_zero_arg_refusal_names_cwd",
+          "expected": "Exit 0 after fix. Planned grouped-task sensor requires cwd and no command in Refused text; tuple index text stays absent.",
           "id": "a7785d90-c2-message-facts",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_implement.py::GitNoArgsTests.test_refusal_names_command_and_exit",
-          "check": "Call `Worker.git(tempdir, \"rev-parse\", \"no-such-ref\")` in a temp dir and `assertRaisesRegex(Refused, \"git\")`; assert the message still carries the exit code and a stderr excerpt.",
-          "expected": "Non-zero exit with arguments keeps its existing `Refused` shape and message facts.",
+          "artifact": "tests/sofa/test_implement.py GitNoArgsTests.test_refusal_names_command_and_exit (planned); src/sofa/implement.py Worker.git",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.GitNoArgsTests.test_refusal_names_command_and_exit",
+          "expected": "Exit 0 before and after. Planned real-git sensor keeps command, nonzero exit code and stderr excerpt in Refused message.",
           "id": "a7785d90-c3-present-args-unchanged",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_implement.py",
-          "check": "Construct Worker with PATH lacking git and call worker().git(repo, \"rev-parse\", \"HEAD\"); assert Refused is raised with reason naming spawn failure and the git binary, not an OSError, not an empty-argv refusal.",
-          "expected": "Refused raised; str(exc) contains 'git: spawn' and the argv[0] command and 'ENOENT' or 'missing binary'; no OSError escapes.",
+          "artifact": "tests/sofa/test_implement.py WorkerGitSpawnTests.test_missing_git_binary_is_refused (planned); src/sofa/implement.py Worker.git",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.WorkerGitSpawnTests.test_missing_git_binary_is_refused",
+          "expected": "Exit 0 after fix. Planned missing-binary sensor requires Refused containing git: spawn, args[0], FileNotFoundError and ENOENT or missing binary; OSError never escapes.",
           "id": "a7785d90-810c5966-c1",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_implement.py",
-          "check": "Construct Worker with PATH lacking git and call worker().test_inventory(tmp_tree); assert the wide OSError catch is reached as a Refused, and the returned sentinel is [] plus a log record naming spawn.",
-          "expected": "test_inventory returns []; log callable received a record whose event names git spawn failure and the reason; no traceback raised.",
+          "artifact": "tests/sofa/test_implement.py TestInventoryTests.test_spawn_failure_returns_sentinel_and_logs_class (planned); src/sofa/implement.py Worker.test_inventory",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests.test_spawn_failure_returns_sentinel_and_logs_class",
+          "expected": "Exit 0 after fix. Planned injected-spawn-failure sensor returns empty list and logs test_inventory, spawn and exception class; no traceback escapes. Inventory spawns Python, not git.",
           "id": "a7785d90-810c5966-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa.commands.lint; pyproject.toml tool.ruff.lint",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0; configured E4, E9 and F rules pass; zero new ruff diagnostics on candidate revision.",
+          "id": "BUILD-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa.commands.types; pyproject.toml tool.mypy",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0; all configured source packages pass; zero new mypy diagnostics on candidate revision.",
+          "id": "BUILD-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa.commands.unit-tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0; full unfiltered suite passes with zero failures and no new diagnostic. No absolute suite count required.",
+          "id": "BUILD-unit",
           "kind": "executable"
         }
       ],
@@ -117,7 +140,7 @@
         "src/sofa/implement.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "define-done",
+      "next_step": "worktree",
       "released_by": "f7f1259bfc544347b6cb15557c6c429a",
       "approval_required": false,
       "source": {
@@ -151,9 +174,10 @@
       "step_runs": [
         "cb8e7422ad11460eabef755fef36f0fb",
         "7245120f5f694e3dbfc43330f0417012",
-        "3444936deaf145978804adae2de41350"
+        "3444936deaf145978804adae2de41350",
+        "4c4e38a3967e4ee6b052fb27d88f31bd"
       ],
-      "last_step_run": "3a969322eea547cf8e21a824110d8c54",
+      "last_step_run": "db70dfbf759f481fa7de6e06fa09ccee",
       "grouped_tasks": [
         {
           "id": "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
@@ -273,7 +297,8 @@
         "run": "c12cb934d71b4f2f95bc6044db7b8c52"
       },
       "research_carry": "- `sed -n '580,700p' src/sofa/implement.py; echo '---'; sed -n '760,810p' src/sofa/implement.py; echo '--- tests guard'; sed -n '1,240p' tests/sofa/test_worker_git_guard.py; echo '--- null test'; if [ -f tests/sofa/test_worker_git_null_byte.py ]; then sed -n '1,260p' tests/sofa/test_worker_git_null_byte.py; else echo MISSING; fi; echo '--- errors'; sed -n '1,80p' src/diwan/__init__.py; echo '--- git log'; git log --oneline -8` -> request = None try: while True: request = self.ledger.begin_request(run, route, bound, cap) self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound) receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap) self.ledger.settle(request, receipt, actual, tin, tout) need(isinstance(choices, list) and len(choices) == 1, \"provider did not return\n- `grep -n \"def git\" -A 16 src/sofa/implement.py; echo '---'; ls tests/sofa | grep -i git; echo '---'; grep -rn \"except Refused\" src/sofa/implement.py | wc -l; grep -rn \"except Refused\" src/sofa/promote.py | wc -l; echo '--- run repro'; PYTHONPATH=src python - <<'PY'\nfrom unittest import mock\nfrom sofa.implement import Worker\ntry:\n    Worker.git(None, '/repo', 'status', 'msg\\0x')\n    print('NO ERROR')\nexcept Exception as e:\n    print(type(e).__name__, repr(str(e)))\nwith mock.patch(\"sofa.implement.subprocess.run\", side_effect=ValueError(\"embedded null byte\")):\n    try:\n        Worker.git(None, '/repo', 'status', 'msg\\0x')\n    except Exception as e:\n        print('mocked:', type(e).__name__, repr(str(e)))\nPY\necho '--- history'; git log --oneline -5 -- src/sofa/implement.py; git log -S \"no command given\" --oneline -- src/sofa/implement.py` -> 662: def git(self, cwd, *args): 663- if not args: 664- raise Refused(\"git: no command given\") 665- p = subprocess.run([\"git\", \"-c\", \"core.hooksPath=/dev/null\", \"-c\", \"commit.gpgSign=false\", 666- \"-C\", str(cwd), *args], capture_output=True, text=True, errors=\"replace\") 667- if p.returncode: 668- raise Refused(\"git %s exited %s: %s\" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200])) 66\n- `sed -n '775,805p' src/sofa/implement.py; echo '--- real NUL'; PYTHONPATH=src python - <<'PY'\nimport subprocess\ntry:\n    subprocess.run([\"git\",\"-C\",\"/tmp\",\"status\",\"msg\\0x\"])\nexcept Exception as e:\n    print(type(e).__name__, repr(str(e)))\nPY\necho '--- callers git('; grep -n \"self\\.git(\\|worker\\.git(\\|\\.git(\" src/sofa/implement.py | wc -l; grep -rn \"\\.git(\" src/sofa/*.py | grep -v \"def git\" | wc -l\necho '--- test counts'; ls tests/sofa | head -50; grep -c \"def test_\" tests/sofa/test_worker_git_guard.py\necho '--- memory'; true` -> updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits, allow_ambiguous=allow_ambiguous) for path in {safe_path(e[\"path\"]) for e in edits}: fp = tree / path fp.parent.mkdir(parents=True, exist_ok=True) fp.write_text(updated[path], encoding=\"utf-8\") def commit(self, tree, subject, body=None, *, amend=False): self.git(tree, \"add\", \"-A\") args = [tree, \"-c\", \"user.name=Sofa\"\n- `ls src/sofa/errors.py 2>&1; grep -rn \"from diwan import\\|Refused\" tests/sofa/test_worker_git_guard.py | head; grep -n \"class Worker\" -A 10 src/sofa/implement.py | head -20; grep -n \"def __init__\" -A 5 src/sofa/implement.py | head -12` -> ls: cannot access 'src/sofa/errors.py': No such file or directory 4:Worker.git raises Refused; it is not touched here. These cases pin the boundaries promised 11:from diwan import Refused 21: # Criterion C1: zero-arg Worker.git raises Refused with no subprocess spawned. The 24: with self.assertRaises(Refused): 39: with self.assertRaises(Refused) as refused: 378:class Worker: 379- \"\"\"One task's imp",
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "design": "Extend existing done_criteria; risk stays low.\nChecks become literal commands.\nArtifacts gain symbols; build gates added.\n\nDesign:\n- Refuse empty argv before spawning.\n- Refusal names cwd and command absence.\n- Scan final argv for NUL.\n- Refusal names command and offending argument.\n- Wrap only subprocess.run with Exception catch.\n- Refused names spawn, args[0], class, errno, text[:200].\n- Log inventory spawn failures before sentinel.\n\nRejected alternatives:\n- Enumerated catches miss future exception classes.\n- ValueError-only catch leaves other failures raw.\n- Joining argv changes pinned refusal text.\n- Version probe adds one spawn per Worker.\n- Caller catches duplicate boundary policy.\n- Inventory Refused escape breaks sentinel contract.\n\nBoundaries:\n- Exact git argv remains unchanged.\n- Nonzero-exit message remains unchanged.\n- Success stdout stripping remains unchanged.\n- No timeout or public API change.\n- Inventory keeps documented empty-list sentinel.\n- Protected tests remain unedited.\n\nRisk low: one file, local rollback.\nExisting guards pin argv and exits.\nPreimplementation acceptance switch remains false.\nReproduction sensor remains required.\n\nTask binding: C1-C4 cover Worker.git.\nZero-arg criteria cover sofa-f1b3f24a98e3c7d6b677b85ca7785d90.\nSpawn and inventory criteria cover sofa-aef01ca09f79768c78096fe5810c5966.\nBuild criteria bind every task and end-state.\nPlan-tasks binding remains pending.\n\nCoverage: source, tests, config read.\nExisting guards unrun this pass.\nPlanned sensors absent at base.\nRunner reproduction module unavailable here.\nUnchecked criteria: none.\nAsk a Human: none.\nNo revision pins: full head shas unavailable."
     }
   },
   "acceptance_criteria": "tests/sofa/test_worker_git_null_byte.py: patch sofa.implement.subprocess.run side_effect=ValueError('embedded null byte'); call Worker.git('/repo','status','msg\\0x') -> Refused raised; str names 'status' and 'embedded null byte'; no ValueError escapes\ntable over ValueError, FileNotFoundError, PermissionError, subprocess.TimeoutExpired, RuntimeError with subprocess.run patched -> each raises Refused naming args[0] and the exception class; one guard table, not one case per class\nmock sofa.implement.subprocess.run; Worker.git('/repo','commit','-m','a\\0b') -> Refused naming the NUL-bearing arg; run.assert_not_called()\npython -m unittest tests.sofa.test_worker_git_guard tests.sofa.test_worker_git_null_byte -> both green; zero-arg and rc!=0 refusal text unchanged",
