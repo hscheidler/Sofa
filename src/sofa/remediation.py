@@ -100,7 +100,8 @@ def triage_parked(store, repo, *, limit=5, now=None):
         reason = str(m.get("park_reason") or "")
         lower = reason.lower()
         rem = m.setdefault("remediation", {})
-        if reason.startswith("referee:") or "unprotected" in lower or not isinstance(impl, dict):
+        if (reason.startswith("referee:") or reason.startswith("process review requested")
+                or "unprotected" in lower or not isinstance(impl, dict)):
             continue
         if not impl.get("branch"):
             continue
