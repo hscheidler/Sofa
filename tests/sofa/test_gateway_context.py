@@ -37,7 +37,7 @@ class LedgerStub:
         self.iterations = iterations
         self.requests = []
         self.settled = []
-        self.not_sent = []
+        self.not_sent_ids = []
         self.paused = []
 
     def get(self, run):
@@ -55,7 +55,7 @@ class LedgerStub:
         self.settled.append(request)
 
     def not_sent(self, request):
-        self.not_sent.append(request)
+        self.not_sent_ids.append(request)
 
     def pause(self, reason):
         self.paused.append(reason)
@@ -169,7 +169,7 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(1, len(gateway.calls))
         self.assertEqual(1, len(ledger.requests))
         self.assertEqual([], ledger.settled)
-        self.assertEqual([r["id"] for r in ledger.requests], ledger.not_sent)
+        self.assertEqual([r["id"] for r in ledger.requests], ledger.not_sent_ids)
         self.assertEqual(1, len(ledger.paused))
         self.assertIn("credentials", ledger.paused[0])
 
@@ -426,7 +426,7 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual("final answer", result[3]["content"])
         self.assertEqual(4, len(ledger.requests))
         self.assertEqual([r["id"] for r in ledger.requests], ledger.settled)
-        self.assertEqual([], ledger.not_sent)
+        self.assertEqual([], ledger.not_sent_ids)
         self.assertEqual([], ledger.paused)
 
     def test_a_settled_run_is_never_listed_as_repeated_waste(self):
@@ -545,7 +545,7 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(1, len(ledger.requests))
         self.assertLess(ledger.requests[0]["bound"], 10 ** 6)
         self.assertEqual([], ledger.settled)
-        self.assertEqual([], ledger.not_sent)
+        self.assertEqual([], ledger.not_sent_ids)
 
 
 class TokenEstimateSeamTests(unittest.TestCase):
