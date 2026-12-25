@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-a6defba3751fc87a05dadc63d0a2db62",
-  "rev": 361,
-  "status": "open",
-  "assignee": null,
+  "rev": 395,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "326de1e0ebcbdfa93c1b90e7",
-    "expires": 1798165128.9643357
+    "token": "277e9dcc41884414633fdbb1",
+    "expires": 1798182536.2566078
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-a6defba3751fc87a05dadc63d0a2db62",
     "sofa:deferred:implement.implement:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-25T01:39:18Z",
+  "updated": "2026-12-25T06:08:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,7 +74,7 @@
         "tests/sofa/test_review_delta_guards.py",
         "tests/sofa/test_review_delta_execution.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "1b606565653944a6b5534313ecca4f5e",
       "approval_required": true,
       "decisions": [
@@ -187,7 +187,7 @@
       "impl": {
         "base": "ec2a9981f8b119b2724e4c5cb03652306fec9635",
         "branch": "sofa/task-sofa-a6defba3751fc87a05dadc63d0a2db62",
-        "head": "737cb7d0e38ad70b2439110501dd6fc49fad35a4",
+        "head": "faacfc05c8c05fc01691a49d09da4049217cc025",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -390,26 +390,16 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
               "counts": null,
               "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": {
-                "total": 2878,
-                "passed": 2878
-              },
-              "failures": [],
-              "passed": true
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -446,7 +436,7 @@
           ],
           "passed": true
         },
-        "protection_head": "643ebadecbcd0701a99bdd73a9de9785c23ce440",
+        "protection_head": "d6390d54ec2230c523f426feb4fb0557da3897ef",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3327,43 +3317,71 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "737cb7d0e38ad70b2439110501dd6fc49fad35a4",
+        "test_inventory_revision": "d6390d54ec2230c523f426feb4fb0557da3897ef",
         "corrections": 5,
         "guards": [
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.C4Tests.test_c4_worker_context_calls_render_diff_not_bare_git_diff",
-            "wrong_change": "Worker.context uses bare self.git diff or drops context=DIFF_CONTEXT_LINES or limit=DIFF_CHAR_LIMIT.",
-            "evidence": "Registered in supplied inventory. Source pin present in supplied test file. Prior mutation proof passed at b3b8baf5. Current differential rerun pending after main merge."
+            "wrong_change": "Worker.context builds context diff with bare self.git diff, or drops context=DIFF_CONTEXT_LINES or limit=DIFF_CHAR_LIMIT.",
+            "evidence": "Registered at 737cb7d0. Head pins Worker.context source. Base bare builder contradicts pin. Prior weak proof needs rerun."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.C4Tests.test_c4_delivery_advance_calls_render_diff_not_bare_git_diff",
-            "wrong_change": "Delivery._advance uses bare git diff base..head instead of direct numbered render_diff call.",
-            "evidence": "Registered in supplied inventory. Source pin present in supplied test file. Prior mutation proof passed at b3b8baf5. Current differential rerun pending after main merge."
+            "wrong_change": "Delivery._advance uses bare base..head git diff, or the numbered window or char bound disappears.",
+            "evidence": "Registered at 737cb7d0. Head pins direct render call. Helper existence now asserted. No assertion removed."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.C4Tests.test_c4_promote_review_calls_render_diff_not_bare_git_diff",
-            "wrong_change": "Promoter.review uses bare self.git diff instead of numbered render_diff call.",
-            "evidence": "Registered in supplied inventory. Source pin present in supplied test file. Prior mutation proof passed at b3b8baf5. Current differential rerun pending after main merge."
+            "wrong_change": "Promoter.review builds review diff with bare self.git diff, or drops the numbered-window kwargs.",
+            "evidence": "Registered at 737cb7d0. Head pins Promoter.review source. Base bare builder contradicts pin. Prior weak proof needs rerun."
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_diff_render.py",
+            "case": "tests.sofa.test_diff_render.DiffFlowTests.test_worker_context_carries_the_rendered_diff",
+            "wrong_change": "Worker.context calls a renderer but never assigns its returned text to context[\"diff\"].",
+            "evidence": "Registered flow case. Marker reaches context at head. create=True avoids base patch error. Base value assertion fails."
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_diff_render.py",
+            "case": "tests.sofa.test_diff_render.DiffFlowTests.test_worker_context_degrades_to_empty_diff_and_logs",
+            "wrong_change": "Worker.context render failure crashes the turn, hides the empty diff, omits the log event, or drops diff_error.",
+            "evidence": "Registered flow case. Head asserts empty diff and typed diff_error. create=True repairs base mechanics. Log assertion stays."
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_diff_render.py",
+            "case": "tests.sofa.test_diff_render.DiffFlowTests.test_promote_review_carries_the_rendered_diff",
+            "wrong_change": "Promoter.review calls a renderer but never assigns its returned text to the review context diff.",
+            "evidence": "Registered flow case. Marker reaches review at head. create=True avoids base patch error. Base value assertion fails."
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_diff_render.py",
+            "case": "tests.sofa.test_diff_render.DiffFlowTests.test_promote_review_degrades_to_empty_diff_and_logs",
+            "wrong_change": "Promoter.review render failure aborts review, hides the empty diff, omits the log event, or drops diff_error.",
+            "evidence": "Registered flow case. Head asserts empty diff and typed diff_error. create=True repairs base mechanics. Log assertion stays."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_carries_the_rendered_diff",
-            "wrong_change": "Delivery._advance keeps render_diff call but drops or empties context diff assignment.",
-            "evidence": "Registered in supplied inventory. Flow case drives Delivery._advance with patched render_diff. Prior mutation proof passed at b3b8baf5. Current differential rerun pending after main merge."
+            "wrong_change": "Delivery._advance keeps the render call but drops or empties the context diff assignment.",
+            "evidence": "Registered flow case. Drive now patches missing base attribute cleanly. Marker assertion reaches context. Prior weak proof needs rerun."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_degrades_and_records_the_failure",
-            "wrong_change": "note_unrenderable stops recording bounded typed-error history entry.",
-            "evidence": "Registered in supplied inventory. Flow case asserts history note and error text. Prior mutation proof passed at b3b8baf5. Current differential rerun pending after main merge."
+            "wrong_change": "Delivery._advance render failure loses the empty diff, the bounded typed error, or the durable history note.",
+            "evidence": "Registered flow case. Head asserts note and previous slice. create=True repairs base mechanics. Error bound assertion stays."
           }
         ],
         "implement_head": "b0c633c7ff591baef782a9e840efb6e5156f58a6",
@@ -3791,10 +3809,10 @@
         "review_pending_key": "18feaa16481ee2326bc14b8832bde60903d917a6efc94d542cc33304adedb4d8",
         "review_posted_key": "18feaa16481ee2326bc14b8832bde60903d917a6efc94d542cc33304adedb4d8",
         "review_responses": {
-          "caller-diff-kwargs-unpinned": "Already at head: C4Tests.assert_numbered_window asserts context=DIFF_CONTEXT_LINES and limit=DIFF_CHAR_LIMIT in inspect.getsource of Worker.context, Delivery._advance, delivery.render_diff_or_empty and Promoter.review.",
-          "empty-diff-degrade-not-self-describing": "Already at head: Worker.context and Promoter.review set ctx[...]['diff_error']=type(exc).__name__+': '+str(exc)[:200]; delivery records history note. Verified by tests in tests/sofa/test_diff_render.py."
+          "6bb7058a89d1efb71ca8d1355cc898c59d34aacd49d123889951dc22bd0fc3aa": "Head pins context=DIFF_CONTEXT_LINES and limit=DIFF_CHAR_LIMIT in inspect.getsource for Worker.context, Delivery._advance, render_diff_or_empty (tests/sofa/test_diff_render.py C4Tests.assert_numbered_window) and Promoter.review.",
+          "bdd53de63ceb2ec0ab30bfdb819c81e9276bf8f392df06008ac4bca1dd503351": "Head threads typed failure beside empty diff: implement.py Worker.context ctx[\"diff_error\"], promote.py Promoter.review context[\"diff_error\"], delivery.py note_unrenderable history note; DiffFlowTests/DeliveryAdvanceFlowTests assert it."
         },
-        "referee_rounds": 8,
+        "referee_rounds": 14,
         "referee_history": [
           {
             "round": 1,
@@ -3881,29 +3899,79 @@
             "criteria_changed": false,
             "request": "process review requested: repeated referee question: Shared main breakage repeats after retry.\nRound six ordered origin/main merge.\nRound seven returns same question.\nFailures sit outside supplied task diff.\ntests/sofa/test_dashboard.py DashboardTests fails.\ntests/sofa/test_controller_concurrency.py WipPriorityDispatchTests fails.\ntests/sofa/test_report_protection.py provider tests fail.\nStrata guard misses '5.0e-8'.\nFull-suite and dashboard sensors cascade.\nPrior head b3b8baf5 was green: 1348/1348.\nProcess loop needs diagnosis, not another retry. Operator: escalate process review for repeated shared-main loops; stop task retries until runner supplies comparable base and head failure evidence.",
             "at": "2026-12-24T23:49:40Z"
+          },
+          {
+            "round": 9,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Shared-main loop repeats, not task regression.\nMypy flags src/sofa/dashboard.py:1070 `float` argument.\nSame diagnostic appears in previous_attempt_failed.\nTask diff excludes src/sofa/dashboard.py.\nLint passes; prior b3b8baf5 passed 1348/1348.\nRounds 4-9 cycle unrelated shared failures.",
+            "instruction": "Escalate the repeated shared-main loop for process review; stop task retries until verified fixed main and comparable base/head evidence are supplied.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T01:58:37Z"
+          },
+          {
+            "round": 10,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Same shared-main failure repeats.\nMypy flags src/sofa/dashboard.py:1070 float argument.\nPrevious_attempt_failed records identical diagnostic.\nTask diff excludes dashboard.py.\nRounds 4-9 already cycled.\nProcess loop needs diagnosis.",
+            "instruction": "Escalate rounds 4-10 for process review and keep the task parked until verified fixed main plus comparable base/head results arrive.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Shared-main loop repeats, not task regression.\nMypy flags src/sofa/dashboard.py:1070 `float` argument.\nSame diagnostic appears in previous_attempt_failed.\nTask diff excludes src/sofa/dashboard.py.\nLint passes; prior b3b8baf5 passed 1348/1348.\nRounds 4-9 cycle unrelated shared failures. Escalate the repeated shared-main loop for process review; stop task retries until verified fixed main and comparable base/head evidence are supplied.",
+            "at": "2026-12-25T02:00:17Z"
+          },
+          {
+            "round": 11,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Shared-main loop repeats, not task regression.\nMypy flags src/sofa/dashboard.py:1070 float argument.\nprevious_attempt_failed records identical diagnostic.\nSupplied diff excludes src/sofa/dashboard.py.\nRounds 4-10 already cycled shared failures.\nNo comparable base/head evidence supplied.",
+            "instruction": "Escalate rounds 4-11 for process review; keep sofa-a6defba3751fc87a05dadc63d0a2db62 parked until the runner supplies verified fixed-main and comparable base/head check-build results.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Same shared-main failure repeats.\nMypy flags src/sofa/dashboard.py:1070 float argument.\nPrevious_attempt_failed records identical diagnostic.\nTask diff excludes dashboard.py.\nRounds 4-9 already cycled.\nProcess loop needs diagnosis. Escalate rounds 4-10 for process review and keep the task parked until verified fixed main plus comparable base/head results arrive.",
+            "at": "2026-12-25T02:02:25Z"
+          },
+          {
+            "round": 12,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Same shared-main failure repeats.\nMypy flags src/sofa/dashboard.py:1070 float argument.\nprevious_attempt_failed records identical diagnostic.\nSupplied diff excludes dashboard.py.\nRounds 4-11 already cycled.\nOperator fix claim lacks base/head runs.",
+            "instruction": "Escalate rounds 4-12 for process-level diagnosis and repair of the repeated shared-main referee loop; keep sofa-a6defba3751fc87a05dadc63d0a2db62 parked meanwhile.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Shared-main loop repeats, not task regression.\nMypy flags src/sofa/dashboard.py:1070 float argument.\nprevious_attempt_failed records identical diagnostic.\nSupplied diff excludes src/sofa/dashboard.py.\nRounds 4-10 already cycled shared failures.\nNo comparable base/head evidence supplied. Escalate rounds 4-11 for process review; keep sofa-a6defba3751fc87a05dadc63d0a2db62 parked until the runner supplies verified fixed-main and comparable base/head check-build results.",
+            "at": "2026-12-25T02:05:52Z"
+          },
+          {
+            "round": 13,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Shared-main loop repeats, not task regression. Mypy flags src/sofa/dashboard.py:1070 float argument. previous_attempt_failed records identical diagnostic. Supplied diff excludes src/sofa/dashboard.py. Rounds 4-12 already cycled. Round 13 returns same question. No comparable base/head evidence supplied.",
+            "instruction": "Escalate rounds 4-13 for process-level repair; keep sofa-a6defba3751fc87a05dadc63d0a2db62 parked until verified fixed-main and comparable base/head check-build results arrive.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Same shared-main failure repeats.\nMypy flags src/sofa/dashboard.py:1070 float argument.\nprevious_attempt_failed records identical diagnostic.\nSupplied diff excludes dashboard.py.\nRounds 4-11 already cycled.\nOperator fix claim lacks base/head runs. Escalate rounds 4-12 for process-level diagnosis and repair of the repeated shared-main referee loop; keep sofa-a6defba3751fc87a05dadc63d0a2db62 parked meanwhile.",
+            "at": "2026-12-25T02:08:47Z"
+          },
+          {
+            "round": 14,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Shared breakage blocks check-build.\nMypy flags src/sofa/dashboard.py:1070 float(Any | None).\nTask diff excludes dashboard.py.\nPrevious failure matches exactly.\nProcess review now reported complete.\nOperator reports current main fixed.",
+            "instruction": "Merge origin/main; keep rework/guards; rerun check-build/protect-tests.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Shared-main loop repeats, not task regression. Mypy flags src/sofa/dashboard.py:1070 float argument. previous_attempt_failed records identical diagnostic. Supplied diff excludes src/sofa/dashboard.py. Rounds 4-12 already cycled. Round 13 returns same question. No comparable base/head evidence supplied. Escalate rounds 4-13 for process-level repair; keep sofa-a6defba3751fc87a05dadc63d0a2db62 parked until verified fixed-main and comparable base/head check-build results arrive.",
+            "at": "2026-12-25T02:13:12Z"
           }
         ],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "C4",
-              "path": "src/sofa/implement.py",
-              "excerpt": "diff = render_diff(tree, self.diff_base(tree, base, head), head,"
-            },
-            {
-              "id": "C4",
-              "path": "src/sofa/delivery.py",
-              "excerpt": "diff = render_diff(tree, d[\"base\"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)"
-            },
-            {
-              "id": "C4",
-              "path": "src/sofa/promote.py",
-              "excerpt": "diff = render_diff(tree, self.diff_base(tree, base, head), head,"
-            },
-            {
-              "id": "C4",
-              "path": "tests/sofa/test_diff_render.py",
-              "excerpt": "self.assertIn(\"context=DIFF_CONTEXT_LINES\", source)"
+              "evidence": "Head satisfies C4. src/sofa/implement.py Worker.context: render_diff(tree, self.diff_base(tree, base, head), head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT); bare self.git(tree, \"diff\", gone; degrade sets ctx[\"diff_error\"]. src/sofa/delivery.py Delivery._advance: render_diff(tree, d[\"base\"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT) and helper render_diff_or_empty carries same kwargs; note_unrenderable records history note \"diff unrenderable\"; bare git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head) gone. src/sofa/promote.py Promoter.review: same guarded render_diff call with both kwargs; bare self.git(tree, \"diff\", gone; context[\"diff_error\"] set. tests/sofa/test_diff_render.py C4Tests.test_c4_worker_context..., test_c4_delivery_advance..., test_c4_promote_review... assert render_diff plus both kwargs via assert_numbered_window and absence of bare builds; DiffFlowTests and DeliveryAdvanceFlowTests pin flow and degrade."
             }
           ]
         },
@@ -4097,6 +4165,13 @@
             "step": "implement",
             "head": "00c3a8b1bb9751702e23fea87e762f2c57451ff9",
             "at": "2026-12-18T07:39:50Z"
+          },
+          {
+            "path": "tests/sofa/test_diff_render.py",
+            "reason": "Repair guard mechanics from head evidence: create=True turns missing-at-base renderer patch errors into contract assertion failures; helper existence is asserted before source inspection. Every existing assertion stays.",
+            "step": "protect-tests",
+            "head": "737cb7d0e38ad70b2439110501dd6fc49fad35a4",
+            "at": "2026-12-25T01:44:44Z"
           }
         ],
         "polish": {
@@ -4199,23 +4274,8 @@
         "noop": [
           {
             "id": "C4",
-            "path": "src/sofa/implement.py",
-            "excerpt": "diff = render_diff(tree, self.diff_base(tree, base, head), head,"
-          },
-          {
-            "id": "C4",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "diff = render_diff(tree, d[\"base\"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)"
-          },
-          {
-            "id": "C4",
-            "path": "src/sofa/promote.py",
-            "excerpt": "diff = render_diff(tree, self.diff_base(tree, base, head), head,"
-          },
-          {
-            "id": "C4",
             "path": "tests/sofa/test_diff_render.py",
-            "excerpt": "self.assertIn(\"context=DIFF_CONTEXT_LINES\", source)"
+            "excerpt": "        self.assertIn(\"render_diff\", source)\n        self.assertIn(\"context=DIFF_CONTEXT_LINES\", source)\n        self.assertIn(\"limit=DIFF_CHAR_LIMIT\", source)"
           }
         ],
         "referee_questions": [
@@ -4224,20 +4284,26 @@
           "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/triggers.py:649: error: need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\") [var-annotated] | src/sofa/triggers.py:701: error: need type annotation for \"entries\" (hint: \"entries: list[<type>] = ...\") [var-annotated]",
           "correction_limit | implement | correction limit 4 reached: check-build failed: unit-tests: error: test_project_models_validates_daily_requests (tests.sofa.test_runner.accountingtests.test_project_models_validates_daily_requests) | valueerror: openrouter models must be distinct aliases from the installed gateway catalog | fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command",
           "correction_limit | implement | correction limit 4 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : ============================================================ | fail: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.strataheadr",
-          "correction_limit | protect-tests | process review requested: repeated referee question: shared main breakage repeats after retry. round six ordered origin/main merge. round seven returns same question. failures sit outside supplied task diff. tests/sofa/test_dashboard.py dashboardtests fails. tests/sofa/test_controller_concurrency.py wipprioritydispatchtests fails. tests/sofa/test_report_protection.py provider tests fail. strata guard misses '5.0e-8'. full-suite and dashboard sensors cascade. prior head b3b8baf5 was green: 1348/1348. process loop needs diagnosis, not another retry. operator: escalate process review for repeated shared-main loops; stop task retries until runner supplies comparable base and head failure evidence."
+          "correction_limit | protect-tests | process review requested: repeated referee question: shared main breakage repeats after retry. round six ordered origin/main merge. round seven returns same question. failures sit outside supplied task diff. tests/sofa/test_dashboard.py dashboardtests fails. tests/sofa/test_controller_concurrency.py wipprioritydispatchtests fails. tests/sofa/test_report_protection.py provider tests fail. strata guard misses '5.0e-8'. full-suite and dashboard sensors cascade. prior head b3b8baf5 was green: 1348/1348. process loop needs diagnosis, not another retry. operator: escalate process review for repeated shared-main loops; stop task retries until runner supplies comparable base and head failure evidence.",
+          "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "correction_limit | implement | process review requested: repeated referee question: shared-main loop repeats, not task regression. mypy flags src/sofa/dashboard.py:1070 `float` argument. same diagnostic appears in previous_attempt_failed. task diff excludes src/sofa/dashboard.py. lint passes; prior b3b8baf5 passed 1348/1348. rounds 4-9 cycle unrelated shared failures. escalate the repeated shared-main loop for process review; stop task retries until verified fixed main and comparable base/head evidence are supplied.",
+          "correction_limit | implement | process review requested: repeated referee question: same shared-main failure repeats. mypy flags src/sofa/dashboard.py:1070 float argument. previous_attempt_failed records identical diagnostic. task diff excludes dashboard.py. rounds 4-9 already cycled. process loop needs diagnosis. escalate rounds 4-10 for process review and keep the task parked until verified fixed main plus comparable base/head results arrive.",
+          "correction_limit | implement | process review requested: repeated referee question: shared-main loop repeats, not task regression. mypy flags src/sofa/dashboard.py:1070 float argument. previous_attempt_failed records identical diagnostic. supplied diff excludes src/sofa/dashboard.py. rounds 4-10 already cycled shared failures. no comparable base/head evidence supplied. escalate rounds 4-11 for process review; keep sofa-a6defba3751fc87a05dadc63d0a2db62 parked until the runner supplies verified fixed-main and comparable base/head check-build results.",
+          "correction_limit | implement | process review requested: repeated referee question: same shared-main failure repeats. mypy flags src/sofa/dashboard.py:1070 float argument. previous_attempt_failed records identical diagnostic. supplied diff excludes dashboard.py. rounds 4-11 already cycled. operator fix claim lacks base/head runs. escalate rounds 4-12 for process-level diagnosis and repair of the repeated shared-main referee loop; keep sofa-a6defba3751fc87a05dadc63d0a2db62 parked meanwhile.",
+          "correction_limit | implement | process review requested: repeated referee question: shared-main loop repeats, not task regression. mypy flags src/sofa/dashboard.py:1070 float argument. previous_attempt_failed records identical diagnostic. supplied diff excludes src/sofa/dashboard.py. rounds 4-12 already cycled. round 13 returns same question. no comparable base/head evidence supplied. escalate rounds 4-13 for process-level repair; keep sofa-a6defba3751fc87a05dadc63d0a2db62 parked until verified fixed-main and comparable base/head check-build results arrive."
         ],
         "process_review": {
           "task": "sofa-a6defba3751fc87a05dadc63d0a2db62",
           "title": "Route all three diff builds through render_diff",
-          "question": "correction_limit | implement | correction limit 4 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : ============================================================ | fail: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.strataheadr",
-          "reason": "Correction limit 4 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : ============================================================ | FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadr",
+          "question": "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "reason": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
           "resume": "implement",
           "issue": "sofa-2ralwmtrmhic74rd"
         },
-        "last_correction": "guard proof failed: C4 (tests.sofa.test_diff_render.C4Tests.test_c4_worker_context_calls_render_diff_not_bare_git_diff, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 4 more line(s)",
         "guard_repair_seen": [
           "d5ce37618362b9a4e44b2eb1265ab37d2efe2516ba2ce3cb06ce246af9b52951"
-        ]
+        ],
+        "last_correction": "check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
       },
       "step_carry": {
         "adversarial-review": {
@@ -4256,10 +4322,16 @@
           "referee",
           "check-build",
           "referee",
+          "check-build",
+          "referee",
+          "referee",
+          "referee",
+          "referee",
+          "referee",
           "check-build"
         ],
         "last": "check-build",
-        "stale_main_retry": "a29147848657c6d9fee6882ae89a09280e9b6657"
+        "stale_main_retry": "8024a12c0d6a48f332f38903cb33aa9b27dde282"
       },
       "decision": {
         "id": "sofa-h2dm662cs5tk2ae5",

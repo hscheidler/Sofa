@@ -1,20 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-66b7214f874ec5881e74fb02ee37420e",
-  "rev": 178,
+  "rev": 183,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "b1f91f3f0e60747f3cce3943",
-    "expires": 1798163398.8124645
+    "token": "1fc93838b1a3ac297d36ba2d",
+    "expires": 1798182545.0815556
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-66b7214f874ec5881e74fb02ee37420e",
-    "sofa:waiting"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T00:50:25Z",
+  "updated": "2026-12-25T06:09:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -142,7 +143,7 @@
         "tests/sofa/test_implement.py:245 ProveGuardsTests",
         "tests/sofa/test_declared_guard.py"
       ],
-      "next_step": "human-gate",
+      "next_step": "check-build",
       "released_by": "4dc2f574cb744c79bdfda05097dd6520",
       "approval_required": false,
       "impl": {
@@ -2582,50 +2583,61 @@
         ],
         "guard_rejections": [],
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "c1-guard-repair-applies",
-              "evidence": "src/sofa/delivery.py commit_edits call: `guard_paths=guard_repair_paths(guards), expanded=expanded_paths)`; guards rule admits path in guard_paths."
+              "path": "tests/sofa/test_declared_guard.py",
+              "excerpt": "def test_guards_mode_repairs_a_declared_existing_test(self):"
             },
             {
               "id": "c2-undeclared-existing-test-still-refused",
-              "evidence": "src/sofa/delivery.py commit_edits need message: \"protection may only add new tests or repair a declared guard path\"."
+              "path": "tests/sofa/test_declared_guard.py",
+              "excerpt": "self.assertIn(\"protection may only add new tests or repair a declared guard path\","
             },
             {
               "id": "c3-new-guard-still-allowed",
-              "evidence": "src/sofa/delivery.py guards rule clause \"path not in current or path in guard_paths\" admits new tests/ files."
+              "path": "tests/sofa/test_declared_guard.py",
+              "excerpt": "def test_guards_mode_still_admits_a_brand_new_test_file(self):"
             },
             {
               "id": "c4-sensor-prefix-matches-tree",
-              "evidence": "src/sofa/delivery.py builtin_sensor: `return (path.startswith((\"test/\", \"tests/\"))`."
+              "path": "tests/sofa/test_declared_guard.py",
+              "excerpt": "def test_builtin_sensor_accepts_the_tests_tree(self):"
             },
             {
               "id": "c5-only-tests-guards-admitted",
-              "evidence": "src/sofa/delivery.py helper guard_repair_paths filters startswith((\"test/\",\"tests/\")) and builtin_sensor."
+              "path": "tests/sofa/test_declared_guard.py",
+              "excerpt": "def test_guard_repair_paths_keeps_only_tests_paths(self):"
             },
             {
               "id": "c6-implement-still-blocked",
-              "evidence": "src/sofa/delivery.py implement branch: `d[\"head\"] = commit_edits(tree, head, edits, scope)` (no guards, no guard_paths)."
+              "path": "tests/sofa/test_implement.py",
+              "excerpt": "def test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider(self):"
             },
             {
               "id": "c7-integrity-sees-diff",
-              "evidence": "src/sofa/implement.py integrity_verdict unchanged; 'M\\ttests/test_a.py' -> sensors-touched."
+              "path": "tests/sofa/test_implement.py",
+              "excerpt": "def test_only_new_test_files_is_intact(self):"
             },
             {
               "id": "c8-no-declared-widening",
-              "evidence": "src/sofa/implement.py test_integrity: `declared = {touchpoint_path(t) for t in m.get(\"touchpoints\", [])}` unchanged by diff."
+              "path": "src/sofa/implement.py",
+              "excerpt": "def integrity_verdict(statuses, declared=()):"
             },
             {
               "id": "c9-repair-routing-unchanged",
-              "evidence": "src/sofa/implement.py `def repair_guard(self, task, m, reason, *, nxt=\"protect-tests\"):` body unchanged."
+              "path": "src/sofa/implement.py",
+              "excerpt": "def repair_guard(self, task, m, reason, *, nxt=\"protect-tests\"):"
             },
             {
               "id": "c10-proof-run-intact",
-              "evidence": "tests/sofa/test_implement.py `class ProveGuardsTests(unittest.TestCase):` present; builtin_sensor widening does not gate mutation paths."
+              "path": "tests/sofa/test_implement.py",
+              "excerpt": "class ProveGuardsTests(unittest.TestCase):"
             },
             {
               "id": "c11-build-and-suite",
-              "evidence": "config/process/process.sofa.yaml unit-tests command pinned: full-unfiltered-suite-passed; pyproject.toml ruff select E4,E9,F and mypy files list unchanged."
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
             }
           ]
         },
@@ -3588,47 +3600,47 @@
           }
         ],
         "review_responses": {
-          "f69d0503cc99489e0a34114e1c8b8738fad329114d6013b7d26b1dcfc2db2568": "Head gates tests/ admission on guards: commit_edits scope need is `path.startswith(\"test/\") or (guards and path.startswith(\"tests/\"))`; routine implement caller stays refused.",
-          "7027e4a3213d56304f7967d396cf8d93c03eb87e0c2733e2ec47375c98e780bb": "Added Delivery-level protect-tests case: Delivery._advance commits a declared tests/ guard repair, blob holds repaired body; existing GuardRepairWiringTests pins wiring and refusal.",
-          "2c221ac7cd03dc863e30d99108841b6bbbade86fe2b5b0bfb04d14b615283fc7": "Protect-tests contract text is updated in DELIVERY_CONTRACTS (src/sofa/delivery.py): declared test/ or tests/ guard may be rewritten in place.",
-          "667ab1ad0471c776b2677db50f4a5d624e39e53ef0ba0a2b814afe68e2aa7b52": "Refusal message now reads 'protection may only add new tests or repair a declared guard path'; test_declared_guard pins the widened text.",
-          "d9cee41b9c0af0a44c740eb1256d3eba0787f3241808ae6a5af60225ea783715": "DELIVERY_CONTRACTS protect-tests sentence states widened set; ProtectContractTests pins 'as a guard for a criterion' and 'rewritten in place'."
+          "f69d0503cc99489e0a34114e1c8b8738fad329114d6013b7d26b1dcfc2db2568": "Addressed at head: commit_edits scope rule is `or (guards and path.startswith(\"tests/\"))`; non-guards callers still refused; pinned by GuardRepairWiringTests Refused case.",
+          "7027e4a3213d56304f7967d396cf8d93c03eb87e0c2733e2ec47375c98e780bb": "Addressed at head: GuardRepairWiringTests added, incl. Delivery._advance protect-tests declared-guard repair case.",
+          "2c221ac7cd03dc863e30d99108841b6bbbade86fe2b5b0bfb04d14b615283fc7": "Addressed at head: DELIVERY_CONTRACTS protect-tests states rewritten-in-place declared guard; ProtectContractTests pins 'as a guard for a criterion' and 'rewritten in place'.",
+          "667ab1ad0471c776b2677db50f4a5d624e39e53ef0ba0a2b814afe68e2aa7b52": "Addressed at head: refusal message reads 'protection may only add new tests or repair a declared guard path'; test_declared_guard c2 pin updated.",
+          "d9cee41b9c0af0a44c740eb1256d3eba0787f3241808ae6a5af60225ea783715": "Addressed at head: same contract widening; ProtectContractTests needle set strengthened for the widened permitted set."
         },
         "noop": [
           {
             "id": "c1-guard-repair-applies",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "guard_paths=guard_repair_paths(guards), expanded=expanded_paths)"
+            "path": "tests/sofa/test_declared_guard.py",
+            "excerpt": "def test_guards_mode_repairs_a_declared_existing_test(self):"
           },
           {
             "id": "c2-undeclared-existing-test-still-refused",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "protection may only add new tests or repair a declared guard path"
+            "path": "tests/sofa/test_declared_guard.py",
+            "excerpt": "self.assertIn(\"protection may only add new tests or repair a declared guard path\","
           },
           {
             "id": "c3-new-guard-still-allowed",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "or (guards and path.startswith(\"tests/\"))"
+            "path": "tests/sofa/test_declared_guard.py",
+            "excerpt": "def test_guards_mode_still_admits_a_brand_new_test_file(self):"
           },
           {
             "id": "c4-sensor-prefix-matches-tree",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "if isinstance(path, str) and path.startswith((\"test/\", \"tests/\")) and builtin_sensor(path):"
+            "path": "tests/sofa/test_declared_guard.py",
+            "excerpt": "def test_builtin_sensor_accepts_the_tests_tree(self):"
           },
           {
             "id": "c5-only-tests-guards-admitted",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "def guard_repair_paths(guards):"
+            "path": "tests/sofa/test_declared_guard.py",
+            "excerpt": "def test_guard_repair_paths_keeps_only_tests_paths(self):"
           },
           {
             "id": "c6-implement-still-blocked",
             "path": "tests/sofa/test_implement.py",
-            "excerpt": "self.assertFalse(edit_in_scope(\"tests/test_runner.py\", allowed, tree))    # an existing outsider"
+            "excerpt": "def test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider(self):"
           },
           {
             "id": "c7-integrity-sees-diff",
             "path": "tests/sofa/test_implement.py",
-            "excerpt": "self.assertEqual(integrity_verdict(\"M\\ttests/test_a.py\"), \"sensors-touched\")"
+            "excerpt": "def test_only_new_test_files_is_intact(self):"
           },
           {
             "id": "c8-no-declared-widening",
@@ -3643,7 +3655,7 @@
           {
             "id": "c10-proof-run-intact",
             "path": "tests/sofa/test_implement.py",
-            "excerpt": "def test_a_pending_guard_is_proved_when_its_mutation_still_applies(self):"
+            "excerpt": "class ProveGuardsTests(unittest.TestCase):"
           },
           {
             "id": "c11-build-and-suite",
@@ -3940,8 +3952,7 @@
           "reason": "Repeated referee loop; no new task failure.\nRounds 4-5 ordered merges; rounds 6-8 escalated.\nRound 9 repeats shared-suite failures.\nDiff: src/sofa/delivery.py plus task tests only.\nFailures: dashboard, report, controller, strata guards.\nLint/types green; supplied proofs 11/11 pass. Escalate rounds 5-9 for process review; fix shared-main failures and referee routing before any task retry.",
           "resume": "protect-tests",
           "issue": "sofa-jizthewjqjofsiwc"
-        },
-        "last_correction": "check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : ============================================================ | FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadr"
+        }
       },
       "step_carry": {
         "adversarial-review": {
@@ -3993,6 +4004,19 @@
           "actor": "vscode",
           "answer": "Current main already includes the shared worker git-guard fix (commit 9997142a); merge or rebase current origin/main into this task branch, then rerun check-build and continue.",
           "at": "2026-12-24T01:41:59.215270+00:00"
+        },
+        {
+          "id": "sofa-wabw4blgraorilwd",
+          "run": "sofa-66b7214f874ec5881e74fb02ee37420e",
+          "owner": "vscode",
+          "question": "Referee requests an operator decision for sofa-66b7214f874ec5881e74fb02ee37420e. Needed input: Process owner: repair repeated referee routing.. Root cause: Repeated referee loop, round 10.\nDiff touches delivery.py plus task tests.\nFailures off-scope: dashboard/report/controller/strata.\nLint/types pass. Guard proofs 11/11.\nRounds 6-9 already escalated.\nAnother task retry cannot progress.. Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+          "deadline": "2027-01-01T00:50:25+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "implement",
+          "actor": "vscode",
+          "answer": "Current main already includes the shared worker git-guard fix (commit 9997142a); merge or rebase current origin/main into this task branch, then rerun check-build and continue.",
+          "at": "2026-12-25T06:06:20.961777+00:00"
         }
       ],
       "operator_answer": "Current main already includes the shared worker git-guard fix (commit 9997142a); merge or rebase current origin/main into this task branch, then rerun check-build and continue.",
@@ -4011,9 +4035,12 @@
         "owner": "vscode",
         "question": "Referee requests an operator decision for sofa-66b7214f874ec5881e74fb02ee37420e. Needed input: Process owner: repair repeated referee routing.. Root cause: Repeated referee loop, round 10.\nDiff touches delivery.py plus task tests.\nFailures off-scope: dashboard/report/controller/strata.\nLint/types pass. Guard proofs 11/11.\nRounds 6-9 already escalated.\nAnother task retry cannot progress.. Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
         "deadline": "2027-01-01T00:50:25+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "ready-for-implementation",
-        "resume": "implement"
+        "resume": "implement",
+        "actor": "vscode",
+        "answer": "Current main already includes the shared worker git-guard fix (commit 9997142a); merge or rebase current origin/main into this task branch, then rerun check-build and continue.",
+        "at": "2026-12-25T06:06:20.961777+00:00"
       }
     }
   },
