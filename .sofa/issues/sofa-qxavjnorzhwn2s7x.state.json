@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-qxavjnorzhwn2s7x",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T12:46:08Z",
+  "updated": "2026-12-25T22:38:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,7 +70,10 @@
       ],
       "last_step_run": "65a31b53943f4746a19c05d63c252ebe",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-dwrdhx73t3jtxvt4": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:review_result\nObserved: review_result's behavior depends on a function-local import from a higher-level module that itself imports review_result, and two modules encode the same finding-status selection rule.\nExpected: A shared pure finding/status module (or a single owner in model_values/review) exposing finding_status, severity normalization, and open-vs-addressed aggregation; delivery and promote import that module without a circular runtime edge.\nEvidence: promote.py imports `from .delivery import review_result` at module load; review_result imports `finding_status` from `.promote` mid-function and re-selects open items/findings by reading finding keys and grouping by status. The observation identifies this as feature envy: the open/addressed rule belongs to the promote module, but the aggregator reimplements the selection alongside its own severity ordering.\nSuggested change: Move finding status classification and open/addressed aggregation into a shared pure module and have review_result and promote consume it; remove the function-local promote import and duplicate selection logic.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a dependency/contract test that calls `review_result` without importing `sofa.promote`, and run `python -m unittest tests.sofa.test_delivery` plus the delivery conformance review scenarios.\nAffected paths: src/sofa/delivery.py, src/sofa/promote.py, tests/sofa/test_delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\ndelivery.review_result lazily imports finding_status from promote, while promote imports review_result from delivery, and review_result re-derives the open/addressed selection rule. The review aggregation contract therefore spans two modules and duplicates status logic owned elsewhere.\nFinding key: review-result-promote-circular-boundary"
+      }
     }
   },
   "master_sha256": "c3b27f282759285e5ba825d68a7e653bd081f8f721ecc40e686a97f2d045e253"

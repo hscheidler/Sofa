@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-5vfu6jvbn4bgwmdt",
-  "rev": 1,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "211297301e7c69bf546e520a",
+    "expires": 1798241172.3293638
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T07:48:59Z",
+  "updated": "2026-12-25T22:28:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -29,8 +36,19 @@
         "question": "correction_limit | implement | correction limit 4 reached: check-build failed: unit-tests: error: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.accountingtests.test_only_project_local_attempts_can_retire_without_a_receipt) | diwan.refused: cannot cancel: reservation has no recorded owner | fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite",
         "reason": "Correction limit 4 reached: check-build failed: unit-tests: ERROR: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.AccountingTests.test_only_project_local_attempts_can_retire_without_a_receipt) | diwan.Refused: cannot cancel: reservation has no recorded owner | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite",
         "resume": "implement"
-      }
+      },
+      "research_carry": "- `ls; git log --oneline -5; grep -rn \"test_only_project_local_attempts_can_retire_without_a_receipt\\|test_the_full_unfiltered_suite_command_stays_green\" --include=*.py . | head -20` -> LICENSE README.md config docs pyproject.toml requirements.txt src tests 8dda3291 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-7ccb150470a5fff5d0e847a5c2c044e3 635370de Add unclassified and kind filters to inputs table 9d3bb5c9 Save the live work-item store 4137c297 Add workflow execution timeframe filter 7eb7811f Save the live work-item store ./tests/sofa/test_runner.py:2039: def\n- `sed -n 1990,2090p tests/sofa/test_runner.py; echo ====; cat tests/sofa/test_closed_at_full_suite_sensor.py; echo ====; git branch -a; git rev-parse --verify --quiet origin/sofa/task-sofa-7ccb150470a5fff5d0e847a5c2c044e3` -> from sofa.controller import Controller, concurrency profile = {\"scheduling\": {\"concurrency\": {\"per_project\": 4}}} with (patch(\"sofa.project_config.load_workflow\", return_value=({}, {\"profile\": \"mvp\"}, {})), patch(\"sofa.profile.load_profile\", return_value=(profile, {}))): # delivery workers plus the dedicated classifier worker (default 1) self.assertEqual(concurrency(Path(\"/project\")), 5) with (pat\n- `grep -rn \"retire_local_attempt\\|claim_actor\\|reservation has no recorded owner\\|PROJECT_ACTOR\\|correction limit\\|correction_limit\" src tests | head -100` -> src/sofa/runner.py:52:from diwan import HardLimit, PROJECT_ACTOR, Refused, encode, identity, zero_rate src/sofa/runner.py:915: args = (row[\"item\"], run, pin.get(\"claim_actor\", \"sofa-\" + run), row[\"trace\"], pin, json.loads(row[\"output\"])) src/sofa/runner.py:1365: **({\"claim_actor\": owned[1]} if owned else {}), src/sofa/runner.py:1376:def _admit(ledger, gateway, candidates, actor=PROJECT_ACTOR): src\n- `sed -n 35,150p src/diwan/__init__.py; echo ====; sed -n 520,600p src/diwan/__init__.py; echo ====; git log --oneline --graph -12; echo ====; git branch -r` -> return int(amount) def identity(route): return {key: route[key] for key in (\"provider\", \"model\", \"version\", \"options\")} INDEPENDENT = {\"define-done\", \"protect-tests\", \"verify-done\", \"verify-quality\", \"adversarial-review\"} PROJECT_ACTOR = \"sofa-project-controller\" MODEL_UNAVAILABLE = \"model unavailable before inference: \" OWNER_KEY = \"_owner_actor\" _UNSET = object() def _valid_actor(value): if not \n- `git show --stat --oneline HEAD | head -20; git log --oneline origin/main..HEAD 2>/dev/null | head; git log --oneline --all -25 | tail -15; git show -s --format='%H %P' HEAD` -> fatal: unable to read d383229c9daca7a60490044c5f5bf5f018843474 8dda3291 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-7ccb150470a5fff5d0e847a5c2c044e3 b1f4c274 Define workflow success as forward progress and sort execution card 675709b0 Save the live work-item store 6aa53708 Save the live work-item store 96af4007 Save the live work-item store d03e5fb2 Save the live work-item store\n- `git diff 635370de HEAD --stat; echo ====; git diff 635370de HEAD -- tests/sofa/test_runner.py src/sofa/runner.py src/diwan/__init__.py | head -200` -> src/diwan/__init__.py | 136 ++++++++++++++++++++++++++++------ src/sofa/controller.py | 37 ++++++--- src/sofa/runner.py | 46 ++++++++---- tests/sofa/test_ledger_wedge_sweep.py | 14 ++++ 4 files changed, 185 insertions(+), 48 deletions(-) ==== diff --git a/src/diwan/__init__.py b/src/diwan/__init__.py index a6a5c0fa..b6784bf0 100644 --- a/src/diwan/__init__.py +++ b/src/diwan/__init__.py @@ -42,15 \n- `PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.test_only_project_local_attempts_can_retire_without_a_receipt 2>&1 | tail -30` -> E ====================================================================== ERROR: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.AccountingTests.test_only_project_local_attempts_can_retire_without_a_receipt) ---------------------------------------------------------------------- Traceback (most recent call last): File \"/source/tests/sofa/test_runner.py\", line 65",
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Process-review request targets process defect. Task sofa-7ccb150470a5fff5d0e847a5c2c044e3 reached correction limit 4. `src/sofa/promote.py::send_to_rework` emits `rework_limit` request with limit+reason. `src/sofa/implement.py::request_referee` repeats asks escalate via `escalate_process_review`; `escalate_process_review` dedupes process-review items by `process_review.task` (lines ~2767-2805). No evidence of prior fix covering exact repeated unit-test failures: reporter says same question retried four times. Relevant tests named by runner are in `tests/sofa/test_runner.py` and `tests/sofa/test_closed_at_full_suite_sensor.py`; earlier attempt showed unit test failure, so behavior is inconsistent with expected contract. Remaining unknown: exact corrective patch and whether correction counter increments under harness. Proposed scope lacks concrete code change but describes process artifact defect; route to assessment.",
+      "step_runs": [
+        "2cf565d4ebe347ccbeb32e90f885a58c"
+      ],
+      "last_step_run": "7d6a3e254c664961b342c1e31c1fbf1f",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "71d71cb02c4570bbb831759f538ee0e7702729e6cd7b9fafbf5154d4b0c820c0"
+  "master_sha256": "71d71cb02c4570bbb831759f538ee0e7702729e6cd7b9fafbf5154d4b0c820c0",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

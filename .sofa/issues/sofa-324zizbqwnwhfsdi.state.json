@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-324zizbqwnwhfsdi",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "509d4da34c207a2398ff2e9a",
+    "expires": 1798240490.6861055
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:56:32Z",
+  "updated": "2026-12-25T22:17:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "7e5ee8f5921122ce60c034d5d8ff2657c615b474675bc56d6cd5758fc33a0c34"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add an acceptance test with task metadata missing `done_criteria` and assert `Refused` is raised without persisting a repaired empty list. Run `python -m unittest tests.sofa.test_delivery_accept_receipts`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "`Delivery.accept` mutates task metadata with `m.setdefault(\"done_criteria\", [])` when the durable record lacks done criteria. Missing authorization data is silently converted to an empty criteria set rather than refusing. A corrupted or forged durable record can therefore weaken the merge gate by removing the listener criteria that verification is supposed to bind to. Treat missing or malformed `done_criteria` as a refusal and do not repair authorization state during acceptance."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Delivery.accept src/sofa/delivery.py:941 m.setdefault(\"done_criteria\", []) mutates in-memory task metadata to empty list. Comment claims missing criteria refused by candidate need, but criteria([]) (src/sofa/planning.py:555) over patched dict returns {}; empty defined with rows [] matches len 0, so check_verification sr/sofa/delivery.py:396 may return True if verification empty/false? verified requires bool(verification) so needs verification present; proofs set == set(criteria(...)) empty matches if proofs empty; candidate need can pass. Missing done_criteria is not refused, and mutation persists via caller m[\"metadata\"][\"sofa\"]=m then persist. No test covers missing done_criteria; tests/sofa/test_delivery_accept_receipts.py accept_log always supplies done_criteria. Item labels refactoring but behavior violates expected contract: missing/invalid authorization data should be controlled Refused. Defect.",
+      "step_runs": [
+        "ab35582762464bc188a4d872187760e2"
+      ],
+      "last_step_run": "54cdd49a6d6b4c94ad0e695b39943646",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "2df28a8579e9950286df8b9ccf3610fe5a8e6f4f47ca304cbce4383f0bf4187b"

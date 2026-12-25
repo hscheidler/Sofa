@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-bnmudiiy45kszg5x",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2a0f049fe67737cc534b2eb3",
+    "expires": 1798241595.596778
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T09:44:05Z",
+  "updated": "2026-12-25T22:34:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add a unit test in tests/sofa/test_delivery.py or promote tests with an old-signature helper and a changed _review_head, asserting Promoter refuses or uses only the explicitly supplied current head.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Promoter probes callables with inspect.signature for head/probes support and falls back to mutable self._review_head/self._review_probes in file_followup. If an older helper or subclass is used, or review calls interleave, guard/finding work can be attributed to a previous head or probe set, weakening revision binding."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter claims confirmed. src/sofa/promote.py:Promoter._accepts probes inspect.signature and returns False on uninspectable callables, falling back to legacy calls. Callers gate keyword pass-through: review calls _accepts(select,'head'), _accepts(scope,'head'), _accepts(observe,'head','probes'); record_observation calls _accepts(self.file_followup,'head','probes'); scope_by_base calls _accepts(probe,'head'). Fallback state reads remain: perspectives, file_followup (head and probes), probe_base read getattr(self,'_review_head'/'_review_probes',None). Review itself passes head/probes explicitly, so no interleave leak in review path; leak only via legacy-compat getattr. Tests pin compat: tests/sofa/test_promoter_review_turn_state.py test_accepts_requires_keyword_capability asserts old callables fall back; test_a_filing_without_a_measured_probe_states_unprobed and test_a_stale_audit_does_not_narrow_a_later_head in tests/sofa/test_promote.py and test_improvements.py rely on _review_head/_review_probes attributes. Proposed change is internal interface/protocol tightening with preserved behavior; removing fallbacks alters supported test-double compatibility, so assess as intentional interface refactor, not behavior defect. Check to run if pursued: unit test with legacy-signature helper and changed _review_head, asserting refusal. Not run here.",
+      "step_runs": [
+        "158734d2e5cc4d38a2280bdc63048960"
+      ],
+      "last_step_run": "10169ea1650748dc8c11c6514852282c",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d5327e3947276aaebd984d4f080578023074d3a8079df7429b050d6b45155e93"

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-flq6hpaulw7vofqv",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T12:39:45Z",
+  "updated": "2026-12-25T22:29:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,7 +71,10 @@
       ],
       "last_step_run": "3bb62e67b37540f78dbacdac7641ed36",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-qz7y6a66m4vcedpv": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.__init__ / Delivery.for_task\nObserved: Required collaborators can be absent without an immediate error, unknown or misspelled port names are silently accepted as None, and callers must know two shapes.\nExpected: One explicit ports type (for example a dataclass or protocol-backed object) that names mandatory and optional collaborators, validates required members at construction, and rejects unknown fields rather than deferring failure to invocation.\nEvidence: `Delivery.__init__(self, state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)` has 12 parameters excluding self. `for_task` resolves four port names with `getattr(..., None)` defaults, leaving omitted ports as None, while tests/sofa/test_delivery_construction_guard.py explicitly exercise both Mapping and object ports.\nSuggested change: Introduce a DeliveryPorts/ports dataclass with required fields and one factory path; keep __init__ private or accept the typed object, and fail fast on missing required collaborators.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: `python -m unittest tests.sofa.test_delivery_construction_guard`; add a test that omitting gateway/traces/transport/select_route raises immediately and that an unknown port name is rejected.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_construction_guard.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.__init__ takes a large collaborator list, while Delivery.for_task accepts ports as either a Mapping or an attribute object and resolves missing names to None. A caller can therefore construct a partially initialized Delivery whose collaborators fail only later, and there are two different ways to provide the same dependency set.\nFinding key: delivery-ports-contract"
+      }
     }
   },
   "master_sha256": "5f09c5154c6e0ef94294a9ae4447004e976fa7491958d0742273856087039808"

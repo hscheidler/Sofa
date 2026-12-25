@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-kl47ppxh663ocy4b",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T13:15:08Z",
+  "updated": "2026-12-25T22:37:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,7 +68,10 @@
       ],
       "last_step_run": "1c21443778d44bb8bac32801fe84bdde",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-f5pnw3i7ekuoohlq": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/promote.py:Promoter._accepts / Promoter.record_observation\nObserved: Callers/callees can satisfy an unstated set of signatures and capability combinations, compatibility is discovered at runtime, and mutable fallback attributes make stale head/probe state possible.\nExpected: Explicit protocols/dataclasses for review perspective selection, scope computation, observation storage, and follow-up filing, with one current signature and any compatibility adapter isolated at the boundary.\nEvidence: `_accepts(select, 'head')`, `_accepts(scope, 'head')`, and `_accepts(observe, 'head', 'probes')` inspect signatures and branch so a 'subclass or test double written against the historical two-argument or four-argument signature still runs'. `record_observation` branches on `hasattr(self.store, 'memory_put')` and `hasattr(self.store, 'memory_keys')`, falling back to `file_note`; `file_followup` also reads mutable `_review_head`/`_review_probes` state.\nSuggested change: Define explicit collaborator protocols and call them with the current signature; remove `inspect.signature`/`hasattr` dispatch from the core path and pass head/probes explicitly rather than via `_review_head`/`_review_probes`.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Add contract tests that instantiate Promoter with protocol implementations and assert missing required methods fail at construction; run `python -m unittest tests.sofa.delivery_conformance` for the existing workflow wiring.\nAffected paths: src/sofa/promote.py, tests/sofa/delivery_conformance.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nPromoter detects optional keywords by inspecting callee signatures and selects storage behavior by probing store attributes. The effective contract therefore depends on runtime arity and capability combinations, silently supporting historical signatures and mutable fallback state rather than a declared interface.\nFinding key: promoter-runtime-signature-probing"
+      }
     }
   },
   "master_sha256": "e4724402342aa740c8d25807a03ab5762602bf3cf3f61e01cc3c1b5cf50c433e"

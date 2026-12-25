@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-hyupub5afy2quzut",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "74ecec93e55abdd1ab867f44",
+    "expires": 1798241318.3559482
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T09:41:56Z",
+  "updated": "2026-12-25T22:29:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "469623a88ff5bf686fe5b357b3e32c321c2184e69b29e60cbc224c8c2c281bb5"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +64,15 @@
         "command": "Add/run a tests.sofa.test_delivery_blob_text_guard or test_delivery_sources case with a blob larger than SOURCE_CHAR_LIMIT and one containing invalid UTF-8; assert source_bodies returns bounded/missing body and does not raise.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "delivery.blob_text materializes a whole Git blob with subprocess.check_output and decodes it with a bare .decode(). source_bodies suppresses a body only after this materialization, so a contributor can commit a touched src/ file that is huge or invalid UTF-8 and make delivery's review-packet builder exhaust memory or raise instead of skipping the body."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at 4cba72c: src/sofa/delivery.py:166-168 blob_text calls subprocess.check_output(...).decode() with no errors policy or size cap. source_bodies (src/sofa/delivery.py:171-187) calls blob_text then keeps only len(body) <= limit, so oversized blob is fully materialized; docstring claims omission is the intended contract. Lines 332, 1073, 1109, 1179 also call blob_text directly (context[\"sources\"], edits, head_lines), so unguarded decode breaks those paths too. Existing tests tests/sofa/test_delivery_blob_helper_guard.py use only ASCII b\"hello\\n\"; tests/sofa/test_delivery_sources.py uses ASCII bodies; no invalid-UTF-8 or oversized case. Expected contract: bounded read, non-fatal decode, observable omission reason. Crash differs from intended skip semantics, so defect not refactoring. Not run: no new sensor test executed.",
+      "step_runs": [
+        "26b497fa4f3e47c9bf1b85b008db1614"
+      ],
+      "last_step_run": "b88b7f65331742ecbf956c8724fdaac2",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "38f54666e30c46129e197a397c0b2e51b5f9ad83c8538cd623c978d9fdd2c51e"

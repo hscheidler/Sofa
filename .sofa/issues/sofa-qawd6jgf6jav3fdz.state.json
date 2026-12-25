@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-qawd6jgf6jav3fdz",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "b581a8dcb8fdb41ec93eeb66",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T22:11:24Z",
+  "updated": "2026-12-25T22:13:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "76b8fa3cb04fb69364c5243f0fc5dd33ae7aef87a37658e9e53928dcdc22ffc6"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -64,7 +66,15 @@
         "command": "Add a test invoking `Delivery.model`/`run_checks` with no current operation and with a stale operation for a different task/head; assert explicit refusal rather than silent local or delegated execution. Run `python -m unittest tests.sofa.test_delivery`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "`Delivery.commit_edits`, `Delivery.model`, `prove_guards`, and the candidate check dispatch read `current_operation.get()` from ambient context. Which operation or check implementation runs, and under what authority, depends on a context variable not visible in the call signature. In background, fork, or recovery paths an unset or stale context can silently change check behavior or delegate to another operation. Bind the operation/principal to the task and assert it matches; fail closed when absent."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed ambient ContextVar use.\n- `src/sofa/recovery.py:25`: `current_operation = ContextVar(...)`.\n- `src/sofa/recovery.py:405` sets it only around `self.worker._advance(...)`; reset in finally.\n- `src/sofa/delivery.py:353-356` (`commit_edits`), `582-600` (`prove_guards`), `831-1055` (`model`, `_advance`) read `current_operation.get()` internally.\n- `src/sofa/candidate_checks.py:113-118` (`run_checks`) branches to `op.check` or `_run_checks` based on ambient op.\n- `_advance` guards active recovery event at `delivery.py:1024-1027`; no task/head/operation-kind validation in `run_checks`, `prove_guards`, `commit_edits`, `model`.\n- No principal/head binding in signatures.\n- No repro/refusal test for missing or stale context; existing `tests/sofa/test_recovery.py` and `test_delivery_pin_actor.py` only cover current behavior.\n- Security boundary concern is valid: context leakage/stale context can change delegated checks.\n- Requested change is explicit immutable operation context passed to `Delivery`/`run_checks`, validation, fail-closed mismatch.\n- This is an architectural/security hardening change, not just internal refactoring; behavior changes to reject absent/stale context.",
+      "step_runs": [
+        "69734e6444334ec7a3bbcb95e524ea3d"
+      ],
+      "last_step_run": "1faed765ddb14570864db19cf7935e65",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d372334723344a61a7aa982c5f5ce3081f1c43e8d841ffab290e134690def229"

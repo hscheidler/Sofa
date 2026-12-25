@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-66b7214f874ec5881e74fb02ee37420e",
-  "rev": 223,
-  "status": "open",
-  "assignee": null,
+  "rev": 230,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "365081c809c63f8c51f7427b",
-    "expires": 1798240245.31025
+    "token": "951e5bfcd625189b7ea63a69",
+    "expires": 1798241559.0632353
   },
   "priority": 0,
   "labels": [
@@ -17,7 +17,7 @@
     "sofa:deferred:implement.check-build:3",
     "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T22:11:33Z",
+  "updated": "2026-12-25T22:32:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -365,7 +365,7 @@
           "test_guards_mode_still_admits_a_brand_new_test_file",
           "test_guards_mode_still_refuses_an_undeclared_existing_test"
         ],
-        "protection_head": "bfc3eea8494f32e042194dace1ddda18eb093500",
+        "protection_head": "8a75fb34d67b46d87a46444f3765657a4b13333c",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3281,7 +3281,85 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "8a75fb34d67b46d87a46444f3765657a4b13333c",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "c1-guard-repair-applies",
+            "path": "tests/sofa/test_declared_guard.py",
+            "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_repairs_a_declared_existing_test",
+            "wrong_change": "commit_edits refuses a declared existing tests/ guard repair",
+            "evidence": "Case commits repair; asserts repaired blob. Registered at head."
+          },
+          {
+            "criterion": "c2-undeclared-existing-test-still-refused",
+            "path": "tests/sofa/test_declared_guard.py",
+            "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_still_refuses_an_undeclared_existing_test",
+            "wrong_change": "guards mode admits an undeclared existing tests/ edit",
+            "evidence": "Case expects Refused; pins widened refusal text."
+          },
+          {
+            "criterion": "c3-new-guard-still-allowed",
+            "path": "tests/sofa/test_declared_guard.py",
+            "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_still_admits_a_brand_new_test_file",
+            "wrong_change": "guards mode rejects a brand-new tests/ file",
+            "evidence": "Case commits empty-old file; asserts NEW = 1."
+          },
+          {
+            "criterion": "c4-sensor-prefix-matches-tree",
+            "path": "tests/sofa/test_declared_guard.py",
+            "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_builtin_sensor_accepts_the_tests_tree",
+            "wrong_change": "builtin_sensor drops tests/ or accepts src/ as sensor",
+            "evidence": "Case asserts tests/ True; src/ False."
+          },
+          {
+            "criterion": "c5-only-tests-guards-admitted",
+            "path": "tests/sofa/test_declared_guard.py",
+            "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guard_repair_paths_keeps_only_tests_paths",
+            "wrong_change": "guard_repair_paths admits src/ or docs/ paths",
+            "evidence": "Case keeps only tests/a.py; rejects production paths."
+          },
+          {
+            "criterion": "c6-implement-still-blocked",
+            "path": "tests/sofa/test_implement.py",
+            "case": "tests.sofa.test_implement.StepTests.test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider",
+            "wrong_change": "edit_in_scope admits an existing outsider tests/ file",
+            "evidence": "Case asserts existing outsider False; new test True."
+          },
+          {
+            "criterion": "c7-integrity-sees-diff",
+            "path": "tests/sofa/test_implement.py",
+            "case": "tests.sofa.test_implement.IntegrityTests.test_only_new_test_files_is_intact",
+            "wrong_change": "integrity_verdict calls a modified existing sensor intact",
+            "evidence": "Case pins additions intact; modifications, deletions, renames touched."
+          },
+          {
+            "criterion": "c8-no-declared-widening",
+            "path": "tests/sofa/test_implement.py",
+            "case": "tests.sofa.test_implement.IntegrityTests.test_the_runner_diffs_the_implement_commit_against_the_protection_commit",
+            "wrong_change": "test_integrity widens declared exemptions and hides an edited sensor",
+            "evidence": "Case expects sensors-touched after existing sensor edit; no implement.py diff hunk."
+          },
+          {
+            "criterion": "c9-repair-routing-unchanged",
+            "path": "tests/sofa/test_reliability_redesign.py",
+            "case": "tests.sofa.test_reliability_redesign.GuardOnlyRoutingTests.test_guard_only_failures_do_not_consume_corrections_and_gate_when_stuck",
+            "wrong_change": "guard-only routing skips protect-tests or gates before repeated state",
+            "evidence": "Registered routing case; diff leaves repair_guard and open_guard_gate unchanged."
+          },
+          {
+            "criterion": "c10-proof-run-intact",
+            "path": "tests/sofa/test_implement.py",
+            "case": "tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies",
+            "wrong_change": "prove_guards drops or rejects an applicable pending-guard proof",
+            "evidence": "Case keeps applicable proof; separates stale rejection."
+          },
+          {
+            "criterion": "c11-build-and-suite",
+            "path": "tests/sofa/test_closed_at_full_suite_sensor.py",
+            "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
+            "wrong_change": "change breaks lint, mypy, or the unfiltered suite",
+            "evidence": "Supplied checks: ruff exit 0, mypy exit 0, unittest 2912/2912."
+          }
+        ],
         "implement_head": "b818c9bfd0bcb25376204c0f38133b02bae12598",
         "guard_proof_carry": {
           "head": "8a75fb34d67b46d87a46444f3765657a4b13333c",
@@ -3391,50 +3469,61 @@
         "guard_proofs": [],
         "guard_rejections": [],
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "c1-guard-repair-applies",
-              "evidence": "tests/sofa/test_declared_guard.py::DeclaredGuardPathTests.test_guards_mode_repairs_a_declared_existing_test asserts repaired blob; src/sofa/delivery.py::commit_edits accepts guard_paths."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "guard_paths=guard_repair_paths(guards), expanded=expanded_paths)"
             },
             {
               "id": "c2-undeclared-existing-test-still-refused",
-              "evidence": "tests/sofa/test_declared_guard.py::test_guards_mode_still_refuses_an_undeclared_existing_test expects Refused with widened message; src/sofa/delivery.py::commit_edits guards rule refuses undeclared existing path."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "\"protection may only add new tests or repair a declared guard path\""
             },
             {
               "id": "c3-new-guard-still-allowed",
-              "evidence": "tests/sofa/test_declared_guard.py::test_guards_mode_still_admits_a_brand_new_test_file; src/sofa/delivery.py::commit_edits path not in current branch."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "and (path not in current or path in guard_paths"
             },
             {
               "id": "c4-sensor-prefix-matches-tree",
-              "evidence": "tests/sofa/test_declared_guard.py::test_builtin_sensor_accepts_the_tests_tree; src/sofa/delivery.py::builtin_sensor uses startswith((\"test/\", \"tests/\"))."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "path.startswith((\"test/\", \"tests/\"))"
             },
             {
               "id": "c5-only-tests-guards-admitted",
-              "evidence": "tests/sofa/test_declared_guard.py::test_guard_repair_paths_keeps_only_tests_paths; src/sofa/delivery.py::guard_repair_paths filters tests/ and test/."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "def guard_repair_paths(guards):"
             },
             {
               "id": "c6-implement-still-blocked",
-              "evidence": "tests/sofa/test_implement.py::StepTests.test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider; src/sofa/delivery.py::commit_edits tests/ scope branch gated on guards."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "d[\"head\"] = commit_edits(tree, head, edits, scope)"
             },
             {
               "id": "c7-integrity-sees-diff",
-              "evidence": "tests/sofa/test_implement.py::IntegrityTests.test_only_new_test_files_is_intact; src/sofa/implement.py::integrity_verdict unchanged."
+              "path": "src/sofa/implement.py",
+              "excerpt": "if status and not status.startswith(\"A\") and not scope_patterns_match(path, declared):"
             },
             {
               "id": "c8-no-declared-widening",
-              "evidence": "No supplied diff hunk in src/sofa/implement.py::integrity_verdict or test_integrity declared handling."
+              "path": "src/sofa/implement.py",
+              "excerpt": "computed = self.test_integrity(tree, boundary, head, declared)"
             },
             {
               "id": "c9-repair-routing-unchanged",
-              "evidence": "No supplied diff hunk in src/sofa/implement.py::repair_guard or open_guard_gate."
+              "path": "src/sofa/implement.py",
+              "excerpt": "def repair_guard(self, task, m, reason, *, nxt=\"protect-tests\"):"
             },
             {
               "id": "c10-proof-run-intact",
-              "evidence": "tests/sofa/test_implement.py::ProveGuardsTests present; src/sofa/delivery.py::builtin_sensor still rejects src/ paths."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "d[\"proofs\"] = prove_guards(tree, head, guards, scope, baseline"
             },
             {
               "id": "c11-build-and-suite",
-              "evidence": "pyproject.toml [tool.ruff.lint] select and [tool.mypy] files unchanged; previous_verification records ruff, mypy and full unittest green at head 48b6ebb."
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
             }
           ]
         },
@@ -4401,43 +4490,43 @@
         "noop": [
           {
             "id": "c1-guard-repair-applies",
-            "path": "tests/sofa/test_declared_guard.py",
-            "excerpt": "def test_guards_mode_repairs_a_declared_existing_test(self):"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "guard_paths=guard_repair_paths(guards), expanded=expanded_paths)"
           },
           {
             "id": "c2-undeclared-existing-test-still-refused",
-            "path": "tests/sofa/test_declared_guard.py",
-            "excerpt": "self.assertIn(\"protection may only add new tests or repair a declared guard path\","
+            "path": "src/sofa/delivery.py",
+            "excerpt": "\"protection may only add new tests or repair a declared guard path\""
           },
           {
             "id": "c3-new-guard-still-allowed",
-            "path": "tests/sofa/test_declared_guard.py",
-            "excerpt": "def test_guards_mode_still_admits_a_brand_new_test_file(self):"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "and (path not in current or path in guard_paths"
           },
           {
             "id": "c4-sensor-prefix-matches-tree",
-            "path": "tests/sofa/test_declared_guard.py",
-            "excerpt": "def test_builtin_sensor_accepts_the_tests_tree(self):"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "path.startswith((\"test/\", \"tests/\"))"
           },
           {
             "id": "c5-only-tests-guards-admitted",
-            "path": "tests/sofa/test_declared_guard.py",
-            "excerpt": "def test_guard_repair_paths_keeps_only_tests_paths(self):"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "def guard_repair_paths(guards):"
           },
           {
             "id": "c6-implement-still-blocked",
-            "path": "tests/sofa/test_implement.py",
-            "excerpt": "def test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider(self):"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "d[\"head\"] = commit_edits(tree, head, edits, scope)"
           },
           {
             "id": "c7-integrity-sees-diff",
-            "path": "tests/sofa/test_implement.py",
-            "excerpt": "def test_only_new_test_files_is_intact(self):"
+            "path": "src/sofa/implement.py",
+            "excerpt": "if status and not status.startswith(\"A\") and not scope_patterns_match(path, declared):"
           },
           {
             "id": "c8-no-declared-widening",
             "path": "src/sofa/implement.py",
-            "excerpt": "def integrity_verdict(statuses, declared=()):"
+            "excerpt": "computed = self.test_integrity(tree, boundary, head, declared)"
           },
           {
             "id": "c9-repair-routing-unchanged",
@@ -4446,8 +4535,8 @@
           },
           {
             "id": "c10-proof-run-intact",
-            "path": "tests/sofa/test_implement.py",
-            "excerpt": "class ProveGuardsTests(unittest.TestCase):"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "d[\"proofs\"] = prove_guards(tree, head, guards, scope, baseline"
           },
           {
             "id": "c11-build-and-suite",
@@ -4769,7 +4858,6 @@
           "resume": "protect-tests",
           "issue": "sofa-jizthewjqjofsiwc"
         },
-        "last_correction": "criterion passed without an executed check: c1-guard-repair-applies | c1-guard-repair-applies not-run: no shell command to run: check is empty or prose, a human must confirm it; c10-proof-run-intact not-run: no shell command to run: check is empty or prose, a human must confirm it; c11-build-and-suite not-run: no shell command to run: check is empty or prose, a human must confirm it; c2-undeclared-existing-test-still-refused not-run: no shell command to run: check is empty or prose, a human must confirm it; c3-new-guard-still-allowed not-run: no shell command to run: check is empty or prose, a human must confirm it; c4-sensor-prefix-matches-tree not-run: no shel | verify-done failed",
         "criteria_amendments": [
           {
             "round": 12,
@@ -4778,12 +4866,95 @@
             "at": "2026-12-25T22:10:45Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Malformed criterion bindings block verification.\nNine executable criteria carry prose checks.\nSeveral artifacts name wrong test file.\nRunner records not-run; no shell command.\nCode evidence stays green.\nLint, mypy, 2912 tests pass.\nEleven mutation proofs pass.\nNew failure; no source defect shown.",
-          "instruction": "Resume implement with the current diff unchanged; rerun verify-done using the amended executable criteria, then check-build.",
-          "decision": "retry",
-          "paths": []
-        }
+        "criterion_records": {
+          "head": "8a75fb34d67b46d87a46444f3765657a4b13333c",
+          "records": {
+            "c1-guard-repair-applies": {
+              "id": "c1-guard-repair-applies",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_repairs_a_declared_existing_test",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.061s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c2-undeclared-existing-test-still-refused": {
+              "id": "c2-undeclared-existing-test-still-refused",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_still_refuses_an_undeclared_existing_test",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.049s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c3-new-guard-still-allowed": {
+              "id": "c3-new-guard-still-allowed",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_still_admits_a_brand_new_test_file",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.064s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c4-sensor-prefix-matches-tree": {
+              "id": "c4-sensor-prefix-matches-tree",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_builtin_sensor_accepts_the_tests_tree",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.037s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c5-only-tests-guards-admitted": {
+              "id": "c5-only-tests-guards-admitted",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guard_repair_paths_keeps_only_tests_paths",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.033s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c6-implement-still-blocked": {
+              "id": "c6-implement-still-blocked",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.StepTests.test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c7-integrity-sees-diff": {
+              "id": "c7-integrity-sees-diff",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.IntegrityTests.test_only_new_test_files_is_intact",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c10-proof-run-intact": {
+              "id": "c10-proof-run-intact",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.112s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c11-build-and-suite": {
+              "id": "c11-build-and-suite",
+              "command": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "All checks passed!\nsrc/sofa/checks.py:164: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/failure.py:302: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:324: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:325: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:337: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:379: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:380: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:608: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/gateway.py:127: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:120: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:126: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:134: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:188: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:314: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:449: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:460: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1154: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1543: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:414: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:415: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:416: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:417: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:440: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:441: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:451: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:474: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:480: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:644: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:755: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:45: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:987: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_planner.py:504: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1997: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:198: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:319: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1784: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1792: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1795: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 72 source files\n...................install: gateway present: /fast/tmppgfp0une/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp9a474_p3/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp9a474_p3/prefix/lib/sofa/venvs/gateway/bin/litellm\n..................install: gateway probe failed (Command 'import litellm.proxy.proxy_server' timed out after 60 seconds); repairing\ninstall: installing the LiteLLM gateway (needs network): /fast/tmpfxnva_ax/lib/sofa/venvs/gateway\ninstall: installed the LiteLLM gateway: /fast/tmpfxnva_ax/lib/sofa/venvs/gateway/bin/litellm\n.install: gateway probe failed (Command 'import litellm.proxy.proxy_server' timed out after 60 seconds); repairing\ninstall: installing the LiteLLM gateway (needs network): /fast/tmpcaadj15q/lib/sofa/venvs/gateway\ninstall: installed the LiteLLM gateway: /fast/tmpcaadj15q/lib/sofa/venvs/gateway/bin/litellm\ninstall: gateway probe failed (probe denied); remove /fast/tmp_tljlgkj/lib/sofa/venvs/gateway and reinstall with --gateway\n.install: installing the LiteLLM gateway (needs network): /fast/tmpp9kpkbej/lib/sofa/venvs/gateway\ninstall: installed the LiteLLM gateway: /fast/tmpp9kpkbej/lib/sofa/venvs/gateway/bin/litellm\n.install: gateway present: /fast/tmpogcqy5s0/lib/sofa/venvs/gateway/bin/litellm\n...install: creating the LiteLLM gateway venv: /fast/tmpwsdi_mi1/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpwsdi_mi1/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.....corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n....................................................................corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n.....................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n................................................................................................................................................................................................{\"time\":\"2026-12-25T22:18:51.965339+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T22:18:51.965472+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-9s39jix7/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-25T22:18:51.965795+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T22:18:51.965913+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-9s39jix7/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-25T22:18:51.966285+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T22:18:51.966467+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-9s39jix7/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n...........................fatal: cannot change to '/tmp/sofa-test': No such file or directory\n........fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n..................error: Could not access 'head'\n.error: Could not access 'head'\n.error: Could not access 'head'\n.error: Could not access 'head'\n.error: Could not access 'head'\n..............error: Could not access 'base'\nadversarial-review.carry_discarded reason=no_entry key=305b4af6089b35792d13fed3b0d297a5f9e299b2a12b796450cb91a835017517\n................................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x700400ce1990>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................fatal: cannot change to '/tree': No such file or directory\n........................................................................................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7003ffffd4e0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7003ff3222f0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7003ff3223e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7003ff3224d0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n..............................................................{\"time\":\"2026-12-25T22:19:12.411409+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-25T22:19:12.413068+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpiunzpzjp/.sofa/project.json\"}\n.............................................adversarial-review.carry_discarded reason=no_entry key=14819f4917490e22d9a129cf511f9f72118abd232d1461e3a542d753a20e98d0\n.adversarial-review.carry_discarded reason=no_entry key=14819f4917490e22d9a129cf511f9f72118abd232d1461e3a542d753a20e98d0\n.....................................................................................................................................................................................................fatal: ambiguous argument 'BASE0': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n.fatal: ambiguous argument 'BASE0': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n.......................................error: Could not access 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\nadversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.............fatal: bad object aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfatal: bad object aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n.fatal: bad object aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n................................................................................................................................................................{\"time\":\"2026-12-25T22:19:20.538189+00:00\",\"event\":\"controller.started\",\"pid\":7602,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-25T22:19:20.538789+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-ksuo8cm9/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T22:19:20.541061+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-squ1e9ye/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-25T22:19:20.541391+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-ksuo8cm9/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T22:19:20.541969+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-ksuo8cm9/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T22:19:20.542111+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-guard-state-squ1e9ye/sofa/projects/a718d067cd4465d66f21d520457159f159419027db01851bfff99f912a86d1a9/operator.json'\"}\n{\"time\":\"2026-12-25T22:19:20.542558+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-25T22:19:20.689888+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-ksuo8cm9/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T22:19:20.691969+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-25T22:19:20.892730+00:00\",\"event\":\"controller.stopped\",\"pid\":7602,\"error\":null}\n",
+              "truncated": true,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "70753fb34af3a39f1d4bcbca7979af4d33605a7c65caae895bf542728d061513"
+        ]
       },
       "step_carry": {
         "adversarial-review": {

@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ylufrocrrnglgyn6",
-  "rev": 9,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "afd79ebfcb196b33a0290a79",
-    "expires": 1798240274.4636624
-  },
+  "rev": 12,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T22:11:14Z",
-  "closed": null,
+  "updated": "2026-12-25T22:13:06Z",
+  "closed": {
+    "at": "2026-12-25T22:13:06Z",
+    "reason": "Duplicate of sofa-rozy3j763tfflz6q: src/sofa/delivery.py:check_verification signature has both positional `records` and keyword-only `executions`; docstring states legacy positional caller gets False instead of raised refusal; `legacy = not isinstance(defined, dict)` skips kind checks. Original sofa-rozy3j763tfflz6q reports the same dual strict/legacy modes at same location and same fix."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -75,13 +72,37 @@
       "disposition": "assessed",
       "evidence": "src/sofa/delivery.py:check_verification takes both positional `records` and keyword-only `executions`.\nDocstring states positional `records` keeps legacy contradiction-only check; `legacy = not isinstance(defined, dict)` skips kind checks.\nStrict path (`strict = not legacy and required is not None`) raises Refused on missing executed-zero record; positional path returns False.\nTests/sofa/test_delivery.py:test_failed_criterion_or_prediction_cannot_stand_in_for_review asserts False for set-shaped defined with one id vs refusal for two ids, pinning legacy set path.\ntests/sofa/test_delivery_verify_parser_guard.py and tests/sofa/test_delivery_verify_single_parse_guard.py call 3-argument positional form.\ntests/sofa/test_criterion_execution.py and tests/sofa/test_criterion_execution_polish.py pin strict `executions=` refusal behavior.\nInternal callers pass both channels: src/sofa/delivery.py line ~960/1226 and src/sofa/implement.py line ~3219 use `records=records, executions=executions`.\nTyped dict contract exists via `defined.get(\"kind\") == \"executable\"`; set shape cannot express kind, so two rules are genuinely different.\nSingle strict semantics requires migrating legacy callers (delivery.py, implement.py) and re-pinning tests.\nNo behavior change intended; internal contract cleanup => refactoring.\nNot run: `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records`; read only.",
       "step_runs": [
-        "2d4612a8c43942ba86653c18c3e29690"
+        "2d4612a8c43942ba86653c18c3e29690",
+        "c245baa71e574174af2ac92a2df782f1"
       ],
-      "last_step_run": "04926254ce2f40f5b127566bb497cee1",
+      "last_step_run": "63cdac3d5c73454bafb15cedfeb71280",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/sofa/delivery.py:check_verification signature has both positional `records` and keyword-only `executions`; docstring states legacy positional caller gets False instead of raised refusal; `legacy = not isinstance(defined, dict)` skips kind checks. Original sofa-rozy3j763tfflz6q reports the same dual strict/legacy modes at same location and same fix.",
+        "compared": [
+          "sofa-2ln7tm4xzulwjbac",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-c2syapaalam3r53s",
+          "sofa-fedxpvyuixty3egd",
+          "sofa-hjzx7d7q2k3tsmzb",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-rkhlujsq6gyncqg6",
+          "sofa-rozy3j763tfflz6q",
+          "sofa-s3fwfcmflubwy36d",
+          "sofa-srj52g3amkfpcjiw",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-tkz252yeykbckwbp",
+          "sofa-tlxosw734fa44zgq",
+          "sofa-viuqyfopam5v54gj",
+          "sofa-w265q7fscfe5fghi"
+        ]
+      },
+      "duplicate_of": "sofa-rozy3j763tfflz6q"
     }
   },
-  "master_sha256": "54f1d622f7584b1e96dd0eb74da1a2c0dcc18418002a4b05eca234d2596a3594",
+  "master_sha256": "5483b3d0647af2cf2beaa03d0662f7443039ae1a7f5174167db35db8e726ffa0",
   "notes": "Re-observed by quality daily review (review-readability) at revision 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nWork class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/delivery.py:check_verification\nObserved: The same verification result can be strict or lenient depending on the caller's argument shape, and the docstring spends space reconciling compatibility behavior.\nExpected: One explicit verification contract with one execution-record parameter and one failure policy.\nEvidence: Signature is `check_verification(output, defined, records=None, *, executions=None)`. Observation records `legacy = not isinstance(defined, dict)` skipping kind checks, and docstring notes an older positional caller sees a contradiction as False instead of a raised refusal. The function contains several isinstance/ternary branches and a nested `all(...)` comprehension.\nSuggested change: Choose one typed execution-record argument and one strict/lenient policy, migrate all callers and tests, and delete the positional/keyword compatibility branch and `legacy` detection.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_verify_one_reader_guard tests.sofa.test_delivery_records`; inspect that check_verification has one execution-record parameter and no legacy-shape branch.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\ncheck_verification accepts two representations of executed records (positional `records` and keyword-only `executions`) with different failure semantics, plus a set-shaped fallback for `defined`. New and old callers therefore get different strictness from the same verdict.\nFinding key: check-verification-one-contract"
 }
