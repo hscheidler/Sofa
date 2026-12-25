@@ -20,7 +20,7 @@ from sofa import project_config, report
 # operator's local qwen host), so it maps to `openrouter` like the others.
 EXPECTED_PROVIDERS = {
     'deepseek/deepseek-v4.1-flash-1214': 'openrouter',
-    'subquadratic/subq-savant-1.5': 'openrouter',
+    'mistralai/mistral-5-flash': 'openrouter',
 }
 
 # Unreadable catalog: the duplicate top-level key makes profile.load_yaml raise,
@@ -104,7 +104,7 @@ class UpstreamProviderTests(unittest.TestCase):
 class ProviderRewriteTests(unittest.TestCase):
     ROWS = [
         ('{"provider":"recorded-gw","model":"deepseek/deepseek-v4.1-flash-1214"}', 1, 2, 4.0),
-        ('{"provider":"recorded-gw","model":"subquadratic/subq-savant-1.5"}', 1, 1, 2.0),
+        ('{"provider":"recorded-gw","model":"mistralai/mistral-5-flash"}', 1, 1, 2.0),
         ('{"provider":"recorded-gw","model":"totally/unknown-model"}', 0, 0, 1.0),
     ]
 
@@ -122,7 +122,7 @@ class ProviderRewriteTests(unittest.TestCase):
         cost = self._build()['ledger']['cost']
         by_model = {row['model']: row['provider'] for row in cost}
         # A canonical installed route's recorded provider is rewritten to `openrouter`...
-        self.assertEqual(by_model['subquadratic/subq-savant-1.5'], 'openrouter')
+        self.assertEqual(by_model['mistralai/mistral-5-flash'], 'openrouter')
         # ...whereas an alias the catalogue does not know keeps whatever the run recorded.
         self.assertEqual(by_model['totally/unknown-model'], 'recorded-gw')
 
