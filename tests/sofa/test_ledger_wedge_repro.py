@@ -61,11 +61,13 @@ class DeadDeliveryLedgerWedgeRepro(unittest.TestCase):
                 c.classifier_max = 1
                 c.unavailable = {}
                 c.budget_blocked = False
+                events = []
 
                 with (
                     patch.object(controller, 'ledger_path', return_value=path),
                     patch.object(controller, '_store', lambda repo: OpenStore()),
-                    patch.object(controller, 'activity', lambda event, **fields: None),
+                    patch.object(controller, 'activity',
+                                 lambda event, **fields: events.append((event, fields))),
                     patch.object(controller.Controller, 'provider_budget', lambda self: None),
                     patch.object(controller.Controller, 'reconcile_budget', lambda self, remaining: None),
                     patch.object(controller.Controller, 'maybe_reconcile_cursors', lambda self: None),
@@ -80,6 +82,15 @@ class DeadDeliveryLedgerWedgeRepro(unittest.TestCase):
                 self.assertEqual(usage[0]['id'], request)
                 self.assertEqual(usage[0]['state'], 'interrupted')
                 self.assertIsNone(ledger.paused_reason())
+                entries = [entry for event, fields in events
+                           if event in ('ledger.blocked', 'ledger.supervision')
+                           for entry in fields.get('runs', [])
+                           if entry.get('run') == run]
+                self.assertEqual(len(entries), 1)
+                entry = entries[0]
+                self.assertEqual((entry['item'], entry['step'], entry['worker']),
+                                 ('sofa-dead', 'implement', 'gone'))
+                self.assertGreaterEqual(entry['pending_age_s'], 0)
             finally:
                 ledger.close()
 
