@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-0fced4a365ac18ce6fa64552274fa5eb",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-0fced4a365ac18ce6fa64552274fa5eb",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-25T12:01:08Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "c520025c3d6e41cbae19d3519a86b95f",
+      "parent": "sofa-ulnzxvv5kuexxxbd",
+      "base": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Read src/sofa/delivery.py:parse_verification, check_verification, criterion_failures, review_result, SEVERITY; src/sofa/implement.py:contradicted_records, Worker.verification_failures, Worker.verification_unverifiable; src/sofa/promote.py:SEVERITY, finding_status, severity_rank. Grep shows finding_status callers in promote.py, delivery.py, runner.py; parse_verification callers all inside delivery.py. Checked guard tests exist and pass: `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_verify_one_reader_guard tests.sofa.test_delivery_verify_single_parse_guard` -> OK (3 tests). Rejected alternative: severity=major (needs repeated defects or blocked changes traced to component) \u2014 none found in item or code. Rejected cost=s (three modules plus new policy module exceed 3 touchpoints). Rejected cost=m (crosses three components). Rejected priority=low \u2014 duplication spans shared verdict/finding policy consumed by runner, promote, delivery, implement; refactoring default normal. Not-worth-it not applied: drift/lockstep-edit risk is evidenced across shared policy. Running full tests.sofa.test_delivery and test_promote not executed (time); guard subset confirms current behavior pinning.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "once",
+        "measurement": "quality-review daily review-component-design, component delivery; heatmap score 0.07, coverage 0.7539, revision 4cba72c01d72487de21a3fdb58eae37ba5e64285; numeric threshold that fired: unknown (not recorded in item). Verification-row duplication partially already consolidated by parse_verification; remainder is finding-policy duplication and implement row re-traversal.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert single commit restores prior module layout; no on-disk format change; persisted finding records unchanged; consumers delivery, promote, runner import finding_status (keep re-export in promote to avoid breaking runner.py:874 and tests); recovery evidence: passing guard tests test_delivery_verify_*; residual effects: none beyond reverted code.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local_reasoning: medium. parse_verification docstring owns row shape (src/sofa/delivery.py:365) but implement.Worker.verification_failures/verification_unverifiable and contradicted_records re-traverse raw out['criteria'] (src/sofa/implement.py:1066,3393,3410). review_result imports finding_status mid-function (src/sofa/delivery.py:703); SEVERITY tuple duplicated (src/sofa/delivery.py:613, src/sofa/promote.py:86). reader must hold four modules.\n\nlater_work: moderate. Verdict/row/severity changes need lockstep edits in delivery, implement, promote. Module top import promote->delivery (src/sofa/promote.py:23) plus mid-function import delivery->promote is an import-cycle workaround.\n\nproject_share: broad. parse_verification consumed by check_verification, criterion_failures, verification_unverifiable; finding_status consumed by promote.py:632,993, delivery.py:706, runner.py:874; no open item count available.\n\nconfusion_cost: moderate. Two SEVERITY tuples already differ in handling: promote.severity_rank uses canonical_enum(SEVERITIES) workaround (src/sofa/promote.py:89). Row shape re-derived in implement can drift.\n\nspread: low-moderate. Three modules already carry copies; suggested module would consolidate. New consumers likely copy either side.\n\nfix_risk: moderate. Behavior-preserving move across 3 modules; tests exist (test_delivery_verify_parser_guard, test_delivery_verify_one_reader_guard, test_delivery_verify_single_parse_guard, test_review_finding_identity, test_promote finding_status cases) but no visible test names implement.verification_failures/contradicted_records."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery` and add a cross-consumer table test (`tests/sofa/test_delivery_policy_owner_guard.py`) asserting that check, failure listing, unverifiable, and implement paths agree on the same verdict rows.",
+          "expected": "One domain module or small set of value objects owns verification rows, verdict/status vocabularies, and finding open/addressed classification; delivery, implement, and promote consume that owner instead of re-deriving rules. (observed: Multiple consumers encode the same verification and finding invariants independently, and consumers cross module boundaries or duplicate aggregation logic to obtain a status decision.)",
+          "artifact": "Run"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ulnzxvv5kuexxxbd",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "referee",
+      "released_by": "c520025c3d6e41cbae19d3519a86b95f",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for consolidate duplicated verification and finding-policy rules across delivery, implement, and promote? rollback: git revert single commit restores prior module layout; no on-disk format change; persisted finding records unchanged; consumers delivery, promote, runner import finding_status (keep re-export in promote to avoid breaking runner.py:874 and tests); recovery evidence: passing guard tests test_delivery_verify_*; residual effects: none beyond reverted code."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Consolidate duplicated verification and finding-policy rules across delivery, implement, and promote? Rollback: git revert single commit restores prior module layout; no on-disk format change; persisted finding records unchanged; consumers delivery, promote, runner import finding_status (keep re-export in promote to avoid breaking runner.py:874 and tests); recovery evidence: passing guard tests test_delivery_verify_*; residual effects: none beyond reverted code.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery` and add a cross-consumer table test (`tests/sofa/test_delivery_policy_owner_guard.py`) asserting that check, failure listing, unverifiable, and implement paths agree on the same verdict rows. -> One domain module or small set of value objects owns verification rows, verdict/status vocabularies, and finding open/addressed classification; delivery, implement, and promote consume that owner instead of re-deriving rules. (observed: Multiple consumers encode the same verification and finding invariants independently, and consumers cross module boundaries or duplicate aggregation logic to obtain a status decision.)",
+  "master_sha256": "0841ffaaf9d577faee621e9e54195da8a4111d6b52394b99e1bdbb40391fb2ff"
+}
