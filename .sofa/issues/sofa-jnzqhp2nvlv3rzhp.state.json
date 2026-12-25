@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "sofa-jnzqhp2nvlv3rzhp",
+  "rev": 11,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-25T11:58:09Z",
+  "closed": {
+    "at": "2026-12-25T09:44:15Z",
+    "reason": "Duplicate of sofa-e5huz4kg524c7awg: tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge reads the bundle JSON through Path(\"fixture.json\").read_text() and creates a temp dir with dir argument \"/var/tmp\"; all four test classes repeat this read (CompiledDelivery, DeliveryGatePersonContract, MergeApprovalRouting, ReviewResumeAfterKill). Same test writes delivery-evidence.json into caller CWD with no assertion; ReviewResumeAfterKill writes review-evidence.json likewise. One 200+ line test spans claim, checks, review, rework, merge, idempotency. Candidate sofa-e5huz4kg524c7awg covers same component (delivery), same test and same file, same root problem: monolithic scenario, duplicated fixture setup, unasserted evidence artifacts. One refactor fixes both."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "d6398201019962b616f85412f4cebba5abd90a042a1b763203f6906df6355482"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+        "finding_key": "conformance-cwd-monolith"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+        "finding_key": "conformance-cwd-monolith",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Running from a different CWD fails before exercising delivery, running from the repository root leaves evidence artifacts in the checkout, and one failure does not identify which of many behaviors regressed.",
+        "expected": "Tests should copy or generate fixtures inside a per-test temp directory, keep all outputs contained, avoid repository-relative external files, and split independent behaviors into focused cases.",
+        "evidence": "The test reads bundles = json.loads(Path(\"fixture.json\").read_text()), creates TemporaryDirectory(dir=\"/var/tmp\"), and later writes delivery-evidence.json and review-evidence.json; the smell record notes a single 200+ line test with over 40 assertions and no assertions on the evidence writes. It also relies on git, cmake, fork/SIGSTOP timing.",
+        "sensor": "Run the conformance test from a temporary working directory containing no fixture.json; it should still pass using an in-test generated/copied fixture. After a run on the repo root, git status should show no evidence files.",
+        "suggested_change": "Move fixture construction into test helpers under TemporaryDirectory, write evidence under the temp tree, and split claim/checks/review/rework/merge/limit behaviors into separate test cases sharing a setup helper.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+        "expected": "Tests should copy or generate fixtures inside a per-test temp directory, keep all outputs contained, avoid repository-relative external files, and split independent behaviors into focused cases.",
+        "observed": "Running from a different CWD fails before exercising delivery, running from the repository root leaves evidence artifacts in the checkout, and one failure does not identify which of many behaviors regressed.",
+        "command": "Run the conformance test from a temporary working directory containing no fixture.json; it should still pass using an in-test generated/copied fixture. After a run on the repo root, git status should show no evidence files.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "The main compiled delivery scenario depends on CWD fixture.json, writes evidence files into the caller's CWD, uses /var/tmp and a 200-line single scenario with many assertions. It is environment-sensitive, pollutes the checkout, and makes failures hard to localize."
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/delivery_conformance.py reads Path(\"fixture.json\") in all four CompiledDelivery tests (lines 78, 331, 403, 475); fixture.json is not tracked (git ls-files empty, file absent at repo root). TemporaryDirectory(dir=\"/var/tmp\") used in each test. test_real_claim_checks_review_rework_and_idempotent_merge writes Path(\"delivery-evidence.json\") into caller CWD (line 274); review test writes Path(\"review-evidence.json\") (line 572). Single 250-line test with many assertions spans claim/checks/review/rework/merge. No assertion on evidence writes. Tests depend on git, cmake, fork/SIGSTOP. This is test-internal structure change without behavior change: refactoring. Not run; observed by source inspection.",
+      "step_runs": [
+        "e7f2f4d484ac4c8caf44701dbcbebcad",
+        "96cd91c011784a6c9643c4fa56e7dd13"
+      ],
+      "last_step_run": "762374110fd14673a915d69371d091cc",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge reads the bundle JSON through Path(\"fixture.json\").read_text() and creates a temp dir with dir argument \"/var/tmp\"; all four test classes repeat this read (CompiledDelivery, DeliveryGatePersonContract, MergeApprovalRouting, ReviewResumeAfterKill). Same test writes delivery-evidence.json into caller CWD with no assertion; ReviewResumeAfterKill writes review-evidence.json likewise. One 200+ line test spans claim, checks, review, rework, merge, idempotency. Candidate sofa-e5huz4kg524c7awg covers same component (delivery), same test and same file, same root problem: monolithic scenario, duplicated fixture setup, unasserted evidence artifacts. One refactor fixes both.",
+        "compared": [
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-4xwfg5nurwsqs43i",
+          "sofa-be02de774e1eb8c563663c1b73808af0",
+          "sofa-e5huz4kg524c7awg",
+          "sofa-h5t6ggiqqvxgsp5y",
+          "sofa-ikafbts2mro42n7d",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-obyog44ymxppydsg",
+          "sofa-qmqlydq2oeobtfku",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-voc5btisxq2fp2p4",
+          "sofa-x3rjoij2qfwkhj3z",
+          "sofa-zpejvxdobgwkb3o5",
+          "sofa-zpxatlnpx6n57rel"
+        ]
+      },
+      "duplicate_of": "sofa-jeaoljkzikwy2jba"
+    }
+  },
+  "master_sha256": "62e35e2ca45b7f8ba063ca75187945e51cf8f5ea220eb43a4923d22dffe50a58"
+}

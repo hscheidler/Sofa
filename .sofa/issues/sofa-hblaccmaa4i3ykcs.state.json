@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "sofa-hblaccmaa4i3ykcs",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-25T10:12:15Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "b927f5939613f2e4529174f8683054cd0a115d5052be33c0671aa6820f12479d"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.accept",
+        "finding_key": "delivery-accept-mutates-missing-criteria"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.accept",
+        "finding_key": "delivery-accept-mutates-missing-criteria",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Acceptance mutates a durable candidate while reading it and handles only one missing field specially; different corrupt records produce either silent empty criteria or an unclassified KeyError.",
+        "expected": "Acceptance is read-only until its final commit, validates all required candidate fields through one schema/validator, and refuses missing or malformed fields with a clear Refused error without changing the task.",
+        "evidence": "Recorded observation: accept indexes d['review'], d['verification'], d['protected'], d['baseline'], and d['criterion_records'] directly, and rewrites a missing key with m.setdefault('done_criteria', []); the guard comment says a durable record 'lost its done criteria' and a bare KeyError must not escape.",
+        "sensor": "python -m unittest tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_accept_receipts; add a case with done_criteria removed that asserts Refused and asserts the task metadata is unchanged.",
+        "suggested_change": "Extract a candidate-state validator that checks required delivery fields and returns a typed or explicitly refused result. Remove setdefault from accept; if legacy repair is needed, implement it as a dedicated migration that persists atomically before acceptance.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_accept_replay.py",
+          "tests/sofa/test_delivery_accept_receipts.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.accept",
+        "expected": "Acceptance is read-only until its final commit, validates all required candidate fields through one schema/validator, and refuses missing or malformed fields with a clear Refused error without changing the task.",
+        "observed": "Acceptance mutates a durable candidate while reading it and handles only one missing field specially; different corrupt records produce either silent empty criteria or an unclassified KeyError.",
+        "command": "python -m unittest tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_accept_receipts; add a case with done_criteria removed that asserts Refused and asserts the task metadata is unchanged.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Delivery.accept reads deep fields from the durable delivery record and silently repairs one missing invariant by assigning m['done_criteria'] = [] via setdefault. A candidate that lost its done criteria can therefore be processed as having zero criteria, while other missing fields still raise bare KeyError. Acceptance should validate the candidate state up front and refuse corrupt or old-shaped records explicitly; any migration should be a separate, explicit state transition."
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/delivery.py:Delivery.accept calls m.setdefault('done_criteria', []) at line 941, mutating durable task metadata while reading it; the adjacent comment at lines 938-940 says a record that lost done criteria must be refused, not silently repaired. accept also deep-indexes d['review'], d['verification'], d['protected'], d['baseline'], and d['criterion_records'] directly (lines 944, 965-979, 984), so missing/malformed fields raise bare KeyError rather than the Refused used by surrounding guards (e.g. line 987 check_evidence). Behavior therefore differs from the stated contract: corrupt records can be treated as zero criteria or crash unclassified. tests/sofa/test_delivery_accept_replay.py and tests/sofa/test_delivery_accept_receipts.py contain no case for removed done_criteria or corrupt candidate fields (grep found only valid done_criteria fixtures). Tests were not run; the missing-done_criteria assertion remains the deciding check.",
+      "step_runs": [
+        "e4cb7610be95435aa05ed417051c3ff8"
+      ],
+      "last_step_run": "2544b543aa6945c8a192de6862542db7",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "936735a564a132fc8ae824a17aeac27f6d5162b4313765ca0e8f29ef4040f84c"
+}

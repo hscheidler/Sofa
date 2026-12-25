@@ -1474,8 +1474,7 @@ class Worker:
         forbid_destructive_git(args)
 
     def git(self, cwd, *args):
-        if not args:
-            raise Refused("git: no command given")
+        need(args, "git: no subcommand given")
         # The force-push guard is a staticmethod and reads no instance state, so it is reached through the
         # class: a call that exercises git's argv/refusal logic without a fully built Worker (self None)
         # then gets the refusal it asked for instead of an AttributeError naming the wrong defect.
@@ -2890,9 +2889,11 @@ class Worker:
                 resume = (req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee"
                           else "implement")
                 combined = (root_cause + " " + instruction).lower()
-                process_terms = ("process review", "process escalation", "repeated loop", "repeated shared",
-                                 "repeated shared-main", "shared repository breakage", "shared-main",
-                                 "shared main", "no progress", "repeated shared-breakage")
+                process_terms = ("process review", "process escalation", "process owner", "process loop",
+                                 "process-level", "repeated loop", "repeated shared", "repeated shared-main",
+                                 "shared repository breakage", "shared-main", "shared main", "shared test",
+                                 "referee routing", "referee-dispatch", "workflow loop", "automation",
+                                 "no progress", "repeated shared-breakage")
                 if any(term in combined for term in process_terms):
                     self.log("implement.referee_process_review", issue=task.get("id"),
                              reason=root_cause[:300])

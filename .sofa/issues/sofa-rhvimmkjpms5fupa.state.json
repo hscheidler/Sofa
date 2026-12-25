@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-rhvimmkjpms5fupa",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "74bbc37ad483cdb0577264ca",
+    "expires": 1798202578.1625383
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-25T11:44:20Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "6de86515a92bdf6d1d559aa4808c936a9adaec92f66794c6b174faea5412868c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.model / Delivery.commit_edits / Delivery.prove_guards",
+        "finding_key": "explicit-recovery-context"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.model / Delivery.commit_edits / Delivery.prove_guards",
+        "finding_key": "explicit-recovery-context",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Public delivery behavior changes with hidden ambient context that is absent from parameters and constructor collaborators.",
+        "expected": "Operation context is explicit\u2014either a method argument or an injected collaborator at the recovery boundary\u2014with a documented no-operation default when absent.",
+        "evidence": "The recorded implementation reads `op = current_operation.get()` in `commit_edits`, `model`, and `prove_guards`. `tests/sofa/test_delivery_pin_actor.py` patches `sofa.recovery.current_operation` before calling `instance.model(...)` and then asserts the admission shape.",
+        "sensor": "Add a test calling the delivery path with an explicit operation context and with none, assert both documented behaviors, remove the `mock.patch(\"sofa.recovery.current_operation\")` dependency from `tests/sofa/test_delivery_pin_actor.py`, and run `python -m unittest tests.sofa.test_delivery_pin_actor`.",
+        "suggested_change": "Introduce an explicit operation context parameter or injected provider; have the recovery driver supply it and make delivery methods document or reject calls when no context is present rather than consulting a global.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_pin_actor.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.model / Delivery.commit_edits / Delivery.prove_guards",
+        "expected": "Operation context is explicit\u2014either a method argument or an injected collaborator at the recovery boundary\u2014with a documented no-operation default when absent.",
+        "observed": "Public delivery behavior changes with hidden ambient context that is absent from parameters and constructor collaborators.",
+        "command": "Add a test calling the delivery path with an explicit operation context and with none, assert both documented behaviors, remove the `mock.patch(\"sofa.recovery.current_operation\")` dependency from `tests/sofa/test_delivery_pin_actor.py`, and run `python -m unittest tests.sofa.test_delivery_pin_actor`.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Delivery methods branch on the ambient `current_operation` context variable from `sofa.recovery`. Callers outside the recovery driver, or nested operations, cannot see from the API that results depend on ambient state, and tests must patch the global to make behavior deterministic."
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observations confirmed by source inspection. src/sofa/delivery.py commit_edits reads op = current_operation.get() (line ~353), model reads op at ~582, prove_guards at ~831, _advance at ~1020. src/sofa/recovery.py defines current_operation = ContextVar('sofa_recovery_event', default=None) (~line 25) and sets Operation at ~405, resets at ~436. src/sofa/candidate_checks.py:114 also reads the global. Existing behavior when op absent is a de facto default: commit_edits skips op.edit, model stores recovery_event None and calls gateway.health, prove_guards uses uuid suffix and git worktree add, _advance rejects when an active recovery event exists. tests/sofa/test_delivery_pin_actor.py:71 patches sofa.recovery.current_operation with a Mock whose get() returns None, so test only passes because code calls .get() on the patched object. Delivery.__init__ (~725) and Delivery.for_task (~740) take no operation parameter or provider. Suggested change is internal structure preserving behavior, matching refactoring. Test run not performed: sensor python -m unittest tests.sofa.test_delivery_pin_actor remains unverified.",
+      "step_runs": [
+        "00394c085fcc40dda00a0a3256c92f02"
+      ],
+      "last_step_run": "47c296033ff7432dae21d03783e60491",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "f3a28bcbb8f6ac999f29cb4fbf0336ca0660038fd93af47fbbd58b0149d31713"
+}
