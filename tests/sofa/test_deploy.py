@@ -1693,7 +1693,7 @@ def _drive_launch_recovery(repo, record, marker, events, legs=None):
             Path(repo), {}, Path(repo) / ".sofa" / "project.json", None, None,
             lambda msg: None)
     finally:
-        for patcher in patchers:
+        for patcher in reversed(patchers):
             patcher.stop()
 
 
