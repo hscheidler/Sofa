@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-pkrzbf2qm65qw2sp",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T12:36:15Z",
+  "updated": "2026-12-25T13:04:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,7 +70,10 @@
       ],
       "last_step_run": "6a60c8285ca1429c84e061696c4311fa",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-l4hgje6tnqhud5yp": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:blob_text / source_bodies\nObserved: Resource-limit omission and decode failure are represented silently or as an exception rather than as explicit per-path evidence status.\nExpected: Each requested path has an explicit result: a bounded text body or an omission reason such as missing, binary, too-large, or decode-error. Limits are reported to the caller so review evidence cannot be incomplete unnoticed.\nEvidence: Recorded observation: blob_text decodes subprocess output with a bare .decode(); source_bodies skips bodies over SOURCE_CHAR_LIMIT and skips non-text modes, with a missing key as the only signal. Decode failure is not guarded and propagates from the review-packet path.\nSuggested change: Decode with an explicit encoding and errors policy, and return structured source entries or a parallel omitted map carrying reason and size. Update the review packet to report omitted bodies rather than treating every missing key as absent.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_delivery_sources; add cases for a blob over SOURCE_CHAR_LIMIT, a binary/non-UTF-8 blob, and an absent path, asserting distinct explicit outcomes and no uncaught decode exception.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_sources.py, tests/sofa/test_delivery_blob_text_guard.py, tests/sofa/test_delivery_blob_helper_guard.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nsource_bodies silently drops bodies over SOURCE_CHAR_LIMIT and non-text entries, and blob_text uses a bare decode, so a non-UTF-8 changed file can abort the review packet while an oversized file simply disappears. Callers cannot distinguish a large file, a binary file, an absent path, or a decode failure, which makes the review evidence incomplete without an explicit resource-limit signal.\nFinding key: delivery-source-bodies-silent-omission"
+      }
     }
   },
   "master_sha256": "dc62a66c75b4025477e247d9018176972e7fb76c78be87db3b944b1562abe432"
