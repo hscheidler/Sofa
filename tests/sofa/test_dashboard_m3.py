@@ -920,7 +920,7 @@ class AgentTests(unittest.TestCase):
 class FeedbackUiTests(unittest.TestCase):
     def test_filters_are_enumeration_dropdowns(self):
         html = dashboard._html(_snapshot(), "inputs", csrf_token="tok").decode("utf-8")
-        for name in ("queue", "step", "type", "priority"):
+        for name in ("kind", "work_class", "queue", "step", "type", "priority"):
             self.assertIn(f'<select name="{name}">', html)
             self.assertNotIn(f'<input name="{name}"', html)
         self.assertNotIn('<select name="status">', html)
@@ -945,6 +945,38 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertNotIn("Closed input", html)
         self.assertNotIn("Active item", html)
         self.assertNotIn('name="status"', html)
+
+    def test_inputs_filters_unclassified_work_and_issue_kind(self):
+        items = [
+            {"id": "issue-1", "title": "Unclassified source issue", "status": "open",
+             "type": "defect", "kind": "issue", "work_class": "unclassified", "priority": "2",
+             "queue": "default", "step": "dedupe", "waiting": False, "waiting_count": 0},
+            {"id": "task-1", "title": "Classified generated task", "status": "open",
+             "type": "task", "kind": "task", "work_class": "defect", "priority": "2",
+             "queue": "ready", "step": "protect-tests", "waiting": False, "waiting_count": 0},
+        ]
+        classified = dashboard._html(_snapshot(items=items), "inputs",
+                                     {"work_class": ["unclassified"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn("Unclassified source issue", classified)
+        self.assertNotIn("Classified generated task", classified)
+        issues_only = dashboard._html(_snapshot(items=items), "inputs",
+                                      {"kind": ["issue"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn("Unclassified source issue", issues_only)
+        self.assertNotIn("Classified generated task", issues_only)
+        self.assertIn('<option value="unclassified" selected>unclassified</option>', classified)
+        self.assertIn('<option value="issue" selected>issue</option>', issues_only)
+        derived = dashboard._item_rows([
+            {"id": "issue-2", "title": "Source", "status": "open", "type": "defect",
+             "priority": 2, "labels": [], "metadata": {"sofa": {"source": {"path": "x"}}}},
+            {"id": "task-2", "title": "Child", "status": "open", "type": "task",
+             "priority": 2, "labels": [], "metadata": {"sofa": {"parent": "issue-2",
+                                                                "work_class": "enhancement"}}},
+        ])
+        by_id = {row["id"]: row for row in derived}
+        self.assertEqual((by_id["issue-2"]["kind"], by_id["issue-2"]["work_class"]),
+                         ("issue", "unclassified"))
+        self.assertEqual((by_id["task-2"]["kind"], by_id["task-2"]["work_class"]),
+                         ("task", "enhancement"))
 
     def test_top_bar_status_is_on_all_tabs_and_assistant_branding(self):
         server, thread = _start_server(_snapshot(controller="controller stopped"))
