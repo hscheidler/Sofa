@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-tkhz432ppy3yyx6o",
-  "rev": 1,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6702bc0b28b0666cca2b8c69",
+    "expires": 1798207025.7499938
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:44:41Z",
+  "updated": "2026-12-25T12:57:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,8 +66,18 @@
         "command": "Run `python -m unittest tests.sofa.test_delivery.ReviewResultSeverityMerge tests.sofa.test_delivery.CauseRestatement`; add a unit test at the owning module for open/addressed aggregation and remove the function-local promote import from review_result.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "review_result imports finding status logic from promote mid-function, reads finding dictionaries to classify open versus addressed items, and re-derives the aggregation and severity ordering that promote/model_values should own."
-      }
+      },
+      "research_carry": "- `grep -n \"def review_result\\|finding_status\\|open_items\\|sev_rank\" -r src/sofa/delivery.py src/sofa/promote.py src/sofa/model_values.py | head -80` -> src/sofa/delivery.py:620:def sev_rank(severity): src/sofa/delivery.py:628: and max(sev_rank(f[\"severity\"]) for f in findings.values()) src/sofa/delivery.py:629: > max(sev_rank(f[\"severity\"]) for f in previous)) src/sofa/delivery.py:664:def review_result(reports, perspectives, *, clean_lgtm=True): src/sofa/delivery.py:703: from .promote import finding_status src/sofa/delivery.py:706: open_items = [\n- `grep -n \"def review_result\" src/sofa/delivery.py; grep -n \"def finding_status\\|finding_status\" src/sofa/promote.py | head -30` -> 664:def review_result(reports, perspectives, *, clean_lgtm=True): 117:def finding_status(finding): 632: open_findings = {k: f for k, f in in_scope.items() if finding_status(f) == \"open\"} 993: open_severities = {f.get(\"severity\", \"unknown\") for f in in_scope.values() if finding_status(f) == \"open\"}\n- `sed -n '610,760p' src/sofa/delivery.py` -> return proofs SEVERITY = (\"trivial\", \"minor\", \"major\", \"critical\", \"unknown\") # \"unknown\" must stay in SEVERITY for validation, but it is a missing rating, not a severity. The # worse-findings gate ranks known levels only, so an unrated re-review finding can never outrank a rated # previous one and force the adversarial-review human gate (defect sofa-dde4e475). SEVERITY_RANK = {name: rank for rank\n- `sed -n '100,140p' src/sofa/promote.py; grep -n \"finding_status\\|open\\|addressed\" src/sofa/model_values.py | head -40` -> FINDING_STATUS = (\"open\", \"addressed\", \"follow-up\") # A reviewer that fixed, closed or filed a finding says so in `owner`; read that when `status` is absent, so an # older-style finding is still classified rather than counted as open. _ADDRESSED_MARKERS = (\"no further action\", \"not merge-blocking\", \"not merge blocking\", \"applied\", \"closed\", \"already\", \"resolved\", \"addressed\", \"filed as\", \"follow-u\n- `grep -n \"class ReviewResultSeverityMerge\\|class CauseRestatement\" tests/sofa/test_delivery.py; grep -n \"review_result\" tests/sofa/test_delivery.py | head -20; grep -n \"FINDING_STATUS\" src/sofa/model_values.py | head` -> 345:class ReviewResultSeverityMerge(unittest.TestCase): 385:class CauseRestatement(unittest.TestCase): 11:from sofa.delivery import (DELIVERY_CONTRACTS, Delivery, check_verification, review_result, sev_rank, 56: review_result({}, [\"review-behavior\"]) 58: review_result({\"review-behavior\": {\"probability\": 1.0}}, [\"review-behavior\"]) 348: review_result folds reports with the same attribution/location",
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/delivery.py::review_result: function-local `from .promote import finding_status`; direct per-finding status reads; `open_items`/pool selection; `sev_rank` ordering. Verified src/sofa/promote.py::finding_status owns vocabulary validation via `FINDING_STATUS` and markers. Reporter's readability concern matches code. Pure internal ownership change; behavior contract unchanged. Existing closure tests at tests/sofa/test_delivery.py::ReviewResultSeverityMerge and CauseRestatement; tests not run. Suggested owning module unspecified; code fact, not human scope question.",
+      "step_runs": [
+        "8c0474de8e924e0589b53867faa56376"
+      ],
+      "last_step_run": "eeef5256cc9541678a8334b9e0c11113",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "33e8f10f7e42e05e7ee833d49e94e1d1ec46f03f2f5cc87760c83d2bad0329ad"
+  "master_sha256": "33e8f10f7e42e05e7ee833d49e94e1d1ec46f03f2f5cc87760c83d2bad0329ad",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
 }
