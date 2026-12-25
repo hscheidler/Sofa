@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-vm7vezfmoigc5hgq",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T22:01:51Z",
+  "updated": "2026-12-25T23:07:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +69,10 @@
       ],
       "last_step_run": "993d529c7653472e9a1178d61d7a0b2e",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-7lfbojym6qgdn6vz": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_accept_receipts.py:CandidateNeedBinding.test_candidate_need_binds_the_stored_verification_to_this_head; ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused\nObserved: Any earlier fixture error or shape mismatch makes the refusal test pass, so removing or weakening the head-binding or receipt-equality refusal could remain green.\nExpected: The test should fail on an unrelated exception and pass only when the specific refusal condition is detected, ideally verifying `Refused` and the documented message or refusal key.\nEvidence: The tests use `with self.assertRaises(Exception): accept_log(verification_head=\"c\" * 40)` and `with self.assertRaises(Exception):` for the receipt mismatch case, with no exception type or message assertion; `accept_log` builds `Delivery` via `object.__new__(Delivery)` and hard-coded state paths while stubbing multiple delivery collaborators.\nSuggested change: Use `with self.assertRaises(Refused) as caught:` and assert the specific invariant substring or error code. Build the delivery through the documented `Delivery.for_task` seam or a minimal supported fixture so unrelated construction errors are not accepted as the refusal.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_accept_receipts` after temporarily disabling the head-binding or receipt-equality check; the tests must fail because no `Refused` with the expected message is raised. Also break a fixture field and confirm the test reports a fixture error rather than passing.\nAffected paths: tests/sofa/test_delivery_accept_receipts.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nThe receipt guards assert only that some `Exception` escapes. Because the fixtures construct `Delivery` with `object.__new__` and hand-built collaborators, incidental `KeyError` or `AttributeError` failures can satisfy the test even if the intended refusal logic is removed. These tests should assert the expected refusal type and invariant message or state.\nFinding key: delivery-receipt-tests-broad-exception"
+      }
     }
   },
   "master_sha256": "216dc20a493eea133ce9d2cf7ab532ce26975c7b645ad9f556eb8af9cee48882"

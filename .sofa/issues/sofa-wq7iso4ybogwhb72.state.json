@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-wq7iso4ybogwhb72",
-  "rev": 4,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "53ac5f4d03822f7436a40ffd",
+    "expires": 1798244156.604904
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T13:07:06Z",
+  "updated": "2026-12-25T23:18:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,11 +66,91 @@
       "disposition": "assessed",
       "evidence": "src/sofa/delivery.py:804 Delivery.model spans ~65 body lines: replay SQL lookups, prior-home/session resume logic, ledger.admit, health check, prompt build, bridge/transport, exception cancel, and publish sequencing in one body nested up to four levels. Same file reads ambient state via current_operation.get() at commit_edits (path:353), prove_guards (path:582), Delivery.model (path:831), and _advance (path:1020), so suggested explicit injection extends beyond model. No behavior change is requested; only decomposition and explicit parameters, matching refactoring. Existing tests: tests/sofa/test_delivery_pin_actor.py patches sofa.recovery.current_operation around instance.model and asserts admitted pin fields; tests/sofa/test_delivery_construction_guard.py exercises Delivery.for_task and correct. No test run performed this step. Item intent is clear and code facts are verifiable from source, so no human scope question remains.",
       "step_runs": [
-        "1bf79cbacd154770acd5237abbdd2b7a"
+        "1bf79cbacd154770acd5237abbdd2b7a",
+        "4bdc0cfc9e9e49e69931b55ac481d5f5",
+        "6d13d62940b84b3e9d807da9e23e179c"
       ],
-      "last_step_run": "ecac2800b7924ea187cf9c78f5bd96fe",
+      "last_step_run": "49d50b02f00a4cc8b6a302b02ff465b1",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool (8 candidates, 1 open near-match). Closest is sofa-qawd6jgf6jav3fdz (Pass operation/principal explicitly instead of ambient current_operation context), same sites (delivery.py:353 commit_edits, :582 prove_guards, :831 model, plus candidate_checks.py:114). Rejected as duplicate: that item is security-access-control, component-level, about explicit principal/head binding and refusing missing/mismatched context; its fix is validation/refusal in run_checks and Delivery. This item is review-readability, file-level: linearize Delivery.model's 65-line body (replay SQL at :820, prior-home resume :828, ledger.admit at :841, health at :846, bridge at :855, exception cancel at :861, publish at :868) into named phase helpers. Different review perspective, different required fix, though overlapping symbol; related not duplicate. Other candidates touch other methods/files (Promoter.review, Delivery._advance, Delivery.accept, Ledger.admit, leader cancel atomicity sofa-cbomak2jsqnegu2z, blob helper, pin key): none is the same root problem. No candidate asks to decompose Delivery.model's phases.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-7bvibje77jv6thcl",
+          "sofa-aiqxujfpmzkzm4lp",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-defwd7yivxpn2ec5",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-huqdtnz42juiy3mn",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-qawd6jgf6jav3fdz",
+          "sofa-rsm32j7sgf747nt3",
+          "sofa-sxucf3t7nzhhye6o",
+          "sofa-xdfhxyflstwn54sk",
+          "sofa-ygfqglkpshd2fla6",
+          "sofa-yvqmyl24sovhoeb6"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery.model",
+          "sensor": "Run `python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_construction_guard`; after refactoring inspect that `Delivery.model` is a short pipeline and that `current_operation.get()` is confined to the boundary adapter.",
+          "expected": "A short orchestration method over named phases with explicit operation input, so each phase's inputs and side effects are visible at call sites.",
+          "observed": "A reader must trace deeply nested control flow and hidden context state to know when a run is admitted, cancelled, published or retried.",
+          "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+          "scenario": "Delivery.model is a ~70-line method with nested bridge/transaction/exception branches that combines replay resolution, SQL lookups, route/session selection, health checking, prompt assembly, transport, failure classification and publication. It also reads ambient `current_operation.get()`, as do commit_edits and prove_guards. This makes side-effect ordering and cleanup hard to follow."
+        }
+      },
+      "assessment": {
+        "basis": "Work class refactoring; customer value indirect. Measured threshold: none. Item came from daily quality-review readability finding delivery-model-phases; no statistic threshold fired. Supplied runner evidence: value_threshold median cost USD 0.020541, median 17 requests, 5 runs over 1612 items; window 2592000s. Confirmed in code: Delivery.model at src/sofa/delivery.py:804 spans ~70 body lines. Nests ledger.transaction, two SQL replay lookups, prior-home/session resume, admit with recovery_event, op.provider_health vs gateway.health branch, prompt build, bridge transport, complete, exception check `op and any(q[\"state\"] == \"settled\" ...)` then cancel, publish. Ambient reads confirmed at delivery.py:353, :582, :831, :1020 and src/sofa/candidate_checks.py:114. Explicit operation injection is broader than model alone: also commit_edits and prove_guards and _advance call sites. That raises touchpoint count and risk. Behavior preserved: no public API change required; signature additions with defaults or internal helpers only, but passing op explicitly changes internal helper signatures. Tests: ran tests.sofa.test_delivery_pin_actor (1 test OK); tests.sofa.test_delivery_construction_guard errored 3 tests due sqlite disk I/O in isolated sandbox (environment, not item). Read tests/sofa/test_recovery.py (settled turn without usable output must refuse re-dispatch; uses current_operation.set) and tests/sofa/test_review_resume_guards.py (settled perspective reused without transport). No coverage measurement for model's exception/cancel and publish paths. History: 71 commits on delivery.py in recent window. Rejected alternative: narrower fix of only linearizing model without explicit op injection, because evidence shows same ambient pattern in 5 call sites and readability benefit larger when operation enters at boundary. Rejected marking not-worth-it: component is high-churn delivery loop; readability gain on orchestration path likely worth cost. Cost band l because several helpers across one file plus touchpoint edits to commit_edits and prove_guards and _advance; tests may need updates for explicit op. Priority normal: indirect value real, not urgent blocker, effort medium-high. Reversibility readily-reversible: pure code edit in one module, git revert restores prior state; no persisted data or wire format. No caller-visible behavior change expected.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of delivery.py helper split and explicit-op parameter changes. Affects src/sofa/delivery.py and src/sofa/candidate_checks.py only. No persisted data, ledger rows or wire format changed; behavior preserved. Recovery evidence: unit tests for pin actor, receipt settlement and resume can rerun after revert. Residual: none expected beyond in-flight worktree branches rebased onto old signatures.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: Delivery.model spans ~70 body lines (src/sofa/delivery.py:804-871). Nests ledger.transaction, try/except, ledger.get(run), op and any(usage). Phases: replay SQL, prior-home resume, admit, health, prompt, bridge, transport, complete, cancel, publish. Reader must hold all in mind.\nCheaper later work: one file delivery.py. Five call sites read ambient current_operation: commit_edits (delivery.py:353), prove_guards (:582), Delivery.model (:831), Delivery._advance (:1020), candidate_checks.py:114. Explicit operation param shortens tracing per later edit. No measured change/defect density available.\nDevelopment weight: delivery.py is 1339 lines. 71 commits in last 30 days. 48 delivery/recovery test commits same window. All delivery steps route through Delivery.model (delivery.py:1079). Component score 0.07 provisional (heatmap).\nConfusion cost: moderate. Exception path raises Refused when metered turn lacks durable result (tests/sofa/test_recovery.py: test_settled_turn_without_usable_output_cannot_be_dispatched_again). Subtle ledger state ordering (reserved/publishing/done) easily misread. No defects filed against this method found in dedupe pool search.\nSpread: low to moderate. Same ambient-read pattern already at 5 sites across 2 files. Unnamed helpers risk copying.\nFix risk: moderate. Behavior-preserving decomposition of ledger/transport sequencing. Existing tests pin pin-digest input and admission actor (tests/sofa/test_delivery_pin_actor.py), settled reuse (tests/sofa/test_review_resume_guards.py: SettledPerspectiveReuse), and failed-turn refusal (tests/sofa/test_recovery.py: test_settled_turn_without_usable_output_cannot_be_dispatched_again). No tests pin bridge cancellation or publish sequencing directly."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A short orchestration method over named phases with explicit operation input, so each phase's inputs and side effects are visible at call sites.\",\"location\":\"src/sofa/delivery.py:Delivery.model\",\"observed\":\"A reader must trace deeply nested control flow and hidden context state to know when a run is admitted, cancelled, published or retried.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"Delivery.model is a ~70-line method with nested bridge/transaction/exception branches that combines replay resolution, SQL lookups, route/session selection, health checking, prompt assembly, transport, failure classification and publication. It also reads ambient `current_operation.get()`, as do commit_edits and prove_guards. This makes side-effect ordering and cleanup hard to follow.\",\"sensor\":\"Run `python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_construction_guard`; after refactoring inspect that `Delivery.model` is a short pipeline and that `current_operation.get()` is confined to the boundary adapter.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Run `python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_construction_guard`; after refactoring inspect that `Delivery.model` is a short pipeline and that `current_operation.get()` is confined to the boundary adapter.",
+          "expected": "A short orchestration method over named phases with explicit operation input, so each phase's inputs and side effects are visible at call sites. (observed: A reader must trace deeply nested control flow and hidden context state to know when a run is admitted, cancelled, published or retried.)",
+          "artifact": "Run"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Linearize Delivery.model and inject the current operation explicitly",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/delivery.py:Delivery.model\nObserved: A reader must trace deeply nested control flow and hidden context state to know when a run is admitted, cancelled, published or retried.\nExpected: A short orchestration method over named phases with explicit operation input, so each phase's inputs and side effects are visible at call sites.\nEvidence: The method spans roughly 70 body lines and nests `with bridge(...)`, `try/except`, `if ledger.get(run)`, and `if op and any(...)` to about four levels; observation records replay lookup, two SQL queries, home/session selection, DNS-free health check, prompt assembly, bridge transport, exception handling and publication sequencing in one body. `current_operation.get()` is read as ambient state inside model, commit_edits and prove_guards.\nSuggested change: Extract named helpers such as replay lookup, admission/pin build, model invocation, failure classification and publication; pass the current operation explicitly instead of reading `current_operation` inside the methods.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_construction_guard`; after refactoring inspect that `Delivery.model` is a short pipeline and that `current_operation.get()` is confined to the boundary adapter.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.model is a ~70-line method with nested bridge/transaction/exception branches that combines replay resolution, SQL lookups, route/session selection, health checking, prompt assembly, transport, failure classification and publication. It also reads ambient `current_operation.get()`, as do commit_edits and prove_guards. This makes side-effect ordering and cleanup hard to follow.\nFinding key: delivery-model-phases\n\nPinned intake evidence: {\"expected\":\"A short orchestration method over named phases with explicit operation input, so each phase's inputs and side effects are visible at call sites.\",\"location\":\"src/sofa/delivery.py:Delivery.model\",\"observed\":\"A reader must trace deeply nested control flow and hidden context state to know when a run is admitted, cancelled, published or retried.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"Delivery.model is a ~70-line method with nested bridge/transaction/exception branches that combines replay resolution, SQL lookups, route/session selection, health checking, prompt assembly, transport, failure classification and publication. It also reads ambient `current_operation.get()`, as do commit_edits and prove_guards. This makes side-effect ordering and cleanup hard to follow.\",\"sensor\":\"Run `python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_construction_guard`; after refactoring inspect that `Delivery.model` is a short pipeline and that `current_operation.get()` is confined to the boundary adapter.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-73f3c82a6da7d68950c200c9f76c491d"
+      ]
     }
   },
   "master_sha256": "4b70189a0d499628eff2ee73b5689816b1be9bee02fda6876f1361bb1c5f948a"

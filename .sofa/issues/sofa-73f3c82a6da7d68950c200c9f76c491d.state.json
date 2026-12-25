@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "sofa-73f3c82a6da7d68950c200c9f76c491d",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "04d53bf60a94763868b6302e",
+    "expires": 1798245368.3106794
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-73f3c82a6da7d68950c200c9f76c491d",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-25T23:36:08Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "49d50b02f00a4cc8b6a302b02ff465b1",
+      "parent": "sofa-wq7iso4ybogwhb72",
+      "base": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Work class refactoring; customer value indirect. Measured threshold: none. Item came from daily quality-review readability finding delivery-model-phases; no statistic threshold fired. Supplied runner evidence: value_threshold median cost USD 0.020541, median 17 requests, 5 runs over 1612 items; window 2592000s. Confirmed in code: Delivery.model at src/sofa/delivery.py:804 spans ~70 body lines. Nests ledger.transaction, two SQL replay lookups, prior-home/session resume, admit with recovery_event, op.provider_health vs gateway.health branch, prompt build, bridge transport, complete, exception check `op and any(q[\"state\"] == \"settled\" ...)` then cancel, publish. Ambient reads confirmed at delivery.py:353, :582, :831, :1020 and src/sofa/candidate_checks.py:114. Explicit operation injection is broader than model alone: also commit_edits and prove_guards and _advance call sites. That raises touchpoint count and risk. Behavior preserved: no public API change required; signature additions with defaults or internal helpers only, but passing op explicitly changes internal helper signatures. Tests: ran tests.sofa.test_delivery_pin_actor (1 test OK); tests.sofa.test_delivery_construction_guard errored 3 tests due sqlite disk I/O in isolated sandbox (environment, not item). Read tests/sofa/test_recovery.py (settled turn without usable output must refuse re-dispatch; uses current_operation.set) and tests/sofa/test_review_resume_guards.py (settled perspective reused without transport). No coverage measurement for model's exception/cancel and publish paths. History: 71 commits on delivery.py in recent window. Rejected alternative: narrower fix of only linearizing model without explicit op injection, because evidence shows same ambient pattern in 5 call sites and readability benefit larger when operation enters at boundary. Rejected marking not-worth-it: component is high-churn delivery loop; readability gain on orchestration path likely worth cost. Cost band l because several helpers across one file plus touchpoint edits to commit_edits and prove_guards and _advance; tests may need updates for explicit op. Priority normal: indirect value real, not urgent blocker, effort medium-high. Reversibility readily-reversible: pure code edit in one module, git revert restores prior state; no persisted data or wire format. No caller-visible behavior change expected.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of delivery.py helper split and explicit-op parameter changes. Affects src/sofa/delivery.py and src/sofa/candidate_checks.py only. No persisted data, ledger rows or wire format changed; behavior preserved. Recovery evidence: unit tests for pin actor, receipt settlement and resume can rerun after revert. Residual: none expected beyond in-flight worktree branches rebased onto old signatures.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: Delivery.model spans ~70 body lines (src/sofa/delivery.py:804-871). Nests ledger.transaction, try/except, ledger.get(run), op and any(usage). Phases: replay SQL, prior-home resume, admit, health, prompt, bridge, transport, complete, cancel, publish. Reader must hold all in mind.\nCheaper later work: one file delivery.py. Five call sites read ambient current_operation: commit_edits (delivery.py:353), prove_guards (:582), Delivery.model (:831), Delivery._advance (:1020), candidate_checks.py:114. Explicit operation param shortens tracing per later edit. No measured change/defect density available.\nDevelopment weight: delivery.py is 1339 lines. 71 commits in last 30 days. 48 delivery/recovery test commits same window. All delivery steps route through Delivery.model (delivery.py:1079). Component score 0.07 provisional (heatmap).\nConfusion cost: moderate. Exception path raises Refused when metered turn lacks durable result (tests/sofa/test_recovery.py: test_settled_turn_without_usable_output_cannot_be_dispatched_again). Subtle ledger state ordering (reserved/publishing/done) easily misread. No defects filed against this method found in dedupe pool search.\nSpread: low to moderate. Same ambient-read pattern already at 5 sites across 2 files. Unnamed helpers risk copying.\nFix risk: moderate. Behavior-preserving decomposition of ledger/transport sequencing. Existing tests pin pin-digest input and admission actor (tests/sofa/test_delivery_pin_actor.py), settled reuse (tests/sofa/test_review_resume_guards.py: SettledPerspectiveReuse), and failed-turn refusal (tests/sofa/test_recovery.py: test_settled_turn_without_usable_output_cannot_be_dispatched_again). No tests pin bridge cancellation or publish sequencing directly."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Run `python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_construction_guard`; after refactoring inspect that `Delivery.model` is a short pipeline and that `current_operation.get()` is confined to the boundary adapter.",
+          "expected": "A short orchestration method over named phases with explicit operation input, so each phase's inputs and side effects are visible at call sites. (observed: A reader must trace deeply nested control flow and hidden context state to know when a run is admitted, cancelled, published or retried.)",
+          "artifact": "Run"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-wq7iso4ybogwhb72",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "49d50b02f00a4cc8b6a302b02ff465b1",
+      "approval_required": false,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for linearize delivery.model and inject the current operation explicitly? rollback: action: git revert of delivery.py helper split and explicit-op parameter changes. affects src/sofa/delivery.py and src/sofa/candidate_checks.py only. no persisted data, ledger rows or wire format changed; behavior preserved. recovery evidence: unit tests for pin actor, receipt settlement and resume can rerun after revert. residual: none expected beyond in-flight worktree branches rebased onto old signatures."
+        ],
+        "base": "edc021698579fa1fdba9e57656d96f7698e7f103",
+        "branch": "sofa/task-sofa-73f3c82a6da7d68950c200c9f76c491d",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-73f3c82a6da7d68950c200c9f76c491d",
+        "head": "edc021698579fa1fdba9e57656d96f7698e7f103",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "risk_approval",
+            "decision": "allow_exception",
+            "root_cause": "Release gate, not loop failure. Five ambient reads and thin bridge coverage justify high risk. Git revert restores signatures; c1 pins actor and construction behavior.",
+            "instruction": "Proceed in worktree; extract named phases, inject operation explicitly, preserve behavior, and run c1 plus recovery and resume tests.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Approve high risk for Linearize Delivery.model and inject the current operation explicitly? Rollback: Action: git revert of delivery.py helper split and explicit-op parameter changes. Affects src/sofa/delivery.py and src/sofa/candidate_checks.py only. No persisted data, ledger rows or wire format changed; behavior preserved. Recovery evidence: unit tests for pin actor, receipt settlement and resume can rerun after revert. Residual: none expected beyond in-flight worktree branches rebased onto old signatures.",
+            "at": "2026-12-25T23:22:46Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Release gate, not loop failure. Five ambient reads and thin bridge coverage justify high risk. Git revert restores signatures; c1 pins actor and construction behavior.",
+          "instruction": "Proceed in worktree; extract named phases, inject operation explicitly, preserve behavior, and run c1 plus recovery and resume tests.",
+          "decision": "allow_exception",
+          "paths": []
+        }
+      },
+      "risk_approval": {
+        "decision": "allow_exception",
+        "root_cause": "Release gate, not loop failure. Five ambient reads and thin bridge coverage justify high risk. Git revert restores signatures; c1 pins actor and construction behavior.",
+        "instruction": "Proceed in worktree; extract named phases, inject operation explicitly, preserve behavior, and run c1 plus recovery and resume tests.",
+        "risk": "high",
+        "at": "2026-12-25T23:22:46Z"
+      }
+    }
+  },
+  "acceptance_criteria": "Run `python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_construction_guard`; after refactoring inspect that `Delivery.model` is a short pipeline and that `current_operation.get()` is confined to the boundary adapter. -> A short orchestration method over named phases with explicit operation input, so each phase's inputs and side effects are visible at call sites. (observed: A reader must trace deeply nested control flow and hidden context state to know when a run is admitted, cancelled, published or retried.)",
+  "master_sha256": "94638a6ebf6cc257ad73ac7c63fa45d837ddfd5e625e88bb8c700a79ab8e3e69"
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-bvlpdcr64rvxwlrh",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T22:01:46Z",
+  "updated": "2026-12-25T23:19:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +69,10 @@
       ],
       "last_step_run": "3401847509d54fb5913cd08e1cde6903",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-sxucf3t7nzhhye6o": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/delivery.py:Delivery.accept\nObserved: Readers must mentally evaluate the whole conjunction and earlier side effects to understand why a candidate is accepted or refused.\nExpected: Named validation steps with distinct refusal messages or structured failures, called from a short acceptance pipeline.\nEvidence: Observation records a single `need(...)` containing seven conjunction clauses: `base != head`, proofs present, proof criteria matching, review verdict LGTM, review head, verification head, criterion-records head, verified criteria and all file blobs matching. The method also performs defaults, verification and evidence checks before final persistence.\nSuggested change: Extract checks such as `_require_candidate_head`, `_require_review_lgtm`, `_require_verification_binding`, `_require_proofs` and `_require_evidence`; have accept call them in order and return specific refusal messages instead of one compound `need`.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay`; add focused tests asserting which precondition is reported when each guard fails.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.accept combines done_criteria defaulting, head/blob retrieval, execution-record resolution, a try/except around check_verification, one large acceptance guard, review aggregation, receipt rebinding, evidence verification and persist/promote handling. The key decision is a single opaque conjunction, so a refusal does not say which invariant failed.\nFinding key: delivery-accept-preconditions"
+      }
     }
   },
   "master_sha256": "f8d31613d3d4ab90633e2f069f9d118b31ad79d64972e1cba0dbc9e86bf83d8b"
