@@ -558,7 +558,15 @@ class GatewayClientInterfaceGuardTests(unittest.TestCase):
     """Criterion c1: keep the real client interface visible to _completion tests."""
 
     def test_completion_timeout_and_tools_reach_the_real_litellm_client(self):
+        import inspect
+
         from sofa.gateway import LiteLLM
+
+        try:
+            inspect.signature(LiteLLM.infer).bind(
+                None, None, None, None, None, timeout=1, tools=[])
+        except TypeError as exc:
+            self.fail(f"LiteLLM.infer rejects completion options: {exc}")
 
         route = {"provider": "strata", "context_tokens": 10 ** 9,
                  "input_usd_per_token": 1.0, "output_usd_per_token": 1.0}
