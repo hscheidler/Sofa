@@ -123,6 +123,9 @@ class UsageMetavarTests(unittest.TestCase):
         parser = project.build_parser()
         tokens = _metavar_tokens(parser)
         self.assertEqual(set(tokens), set(_public_registrations(parser)))
+        self.assertIn("list", tokens)
+        self.assertIn("reconcile-prs", tokens)
+        self.assertIn("quality", tokens)
         self.assertNotIn("_controller", tokens)
         self.assertNotIn("_plan", tokens)
 
@@ -145,6 +148,9 @@ class UsageMetavarTests(unittest.TestCase):
             parser = project.build_parser()
         self.assertIn("probe-dummy", _public_registrations(parser))
         self.assertIn("probe-dummy", _metavar_tokens(parser))
+        self.assertIn("list", _metavar_tokens(parser))
+        self.assertIn("reconcile-prs", _metavar_tokens(parser))
+        self.assertIn("quality", _metavar_tokens(parser))
 
 
 if __name__ == "__main__":
