@@ -27,6 +27,7 @@ from urllib.error import HTTPError
 
 from . import forge
 from .delivery import check_verification, execution_gaps, run_criteria
+from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .git_guard import forbid_destructive_git
 from .gateway import NotDispatched, answer_problem, local_json, take_reported_cost, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
@@ -1474,8 +1475,7 @@ class Worker:
         forbid_destructive_git(args)
 
     def git(self, cwd, *args):
-        if not args:
-            raise Refused("git: no command given")
+        need(args, "git: no subcommand given")
         # The force-push guard is a staticmethod and reads no instance state, so it is reached through the
         # class: a call that exercises git's argv/refusal logic without a fully built Worker (self None)
         # then gets the refusal it asked for instead of an AttributeError naming the wrong defect.
@@ -2360,10 +2360,27 @@ class Worker:
         head = self.git(tree, "rev-parse", "HEAD")
         # Diff against the merged upstream tip when the branch integrated main, not the old base: diffing
         # base..head would include every main commit since the task branched.
+        diff_error = ""
+        try:
+            diff = render_diff(tree, self.diff_base(tree, base, head), head,
+                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+        except Exception as exc:
+            # A stub git fixture, an all-zero base or a lost worktree link cannot be rendered. The turn must
+            # still run: base and head name the range, and an empty diff reads as missing evidence instead of
+            # crashing the step (Promote.review guards the same call for the same reason). The typed failure also
+            # travels inside the packet beside the empty diff, so a consumer can tell a failed render from a range
+            # that carries no changes without reading the step log out of band.
+            log = getattr(self, "log", None)
+            if log:
+                log("implement.diff_unrenderable", issue=task.get("id"), error=str(exc)[:200])
+            diff = ""
+            diff_error = (type(exc).__name__ + ": " + str(exc))[:200]
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
                    scope_expansions=impl.get("scope_expansions", []),
-                   base=base, head=head, diff=self.git(tree, "diff", self.diff_base(tree, base, head), head))
+                   base=base, head=head, diff=diff)
+        if diff_error:
+            ctx["diff_error"] = diff_error
         if m.get("operator_answer"):
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.

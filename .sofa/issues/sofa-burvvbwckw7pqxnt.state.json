@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-burvvbwckw7pqxnt",
-  "rev": 1,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:25:15Z",
+  "updated": "2026-12-25T12:03:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,8 +61,17 @@
         "command": "`python -m unittest tests.sofa.test_delivery_pin_actor`; add a unit test that calls the same Delivery method with different current_operation values and asserts the explicitly passed operation controls behavior.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "commit_edits, Delivery.model, and prove_guards read `current_operation.get()` and change behavior based on hidden context rather than their arguments. The same explicit inputs can behave differently depending on an ambient context variable, and consumers/tests must patch recovery state to control Delivery."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Same inputs can yield different behavior based on ContextVar ambient state.\nObserved: src/sofa/delivery.py commit_edits reads current_operation.get(), records op.edit() and returns that rev conditionally.\nObserved: prove_guards derives suffix from op.id and reuses op.prepare_tree(), changing scratch workspace behavior.\nObserved: Delivery.model sets recovery_event=op.id and calls op.provider_health() conditionally.\nObserved: Delivery._advance also reads current_operation.get(), not named in the item.\nObserved: tests/sofa/test_delivery_pin_actor.py patches sofa.recovery.current_operation with mock returning None to control Delivery.model.\nObserved: src/sofa/recovery.py sets/resets current_operation around worker._advance, so ambient state is a deliberate recovery mechanism across calls.\nRejected defect: no conflicting expected contract stated; intent is internal structure change.\nSuggested change alters public signatures and test doubles; no behavior change intended.\nSignal: ambient state couples delivery to recovery; moving to explicit port/argument is a coherent refactoring.\nRecorded: delegation must preserve recovery behavior and all four reads.\nUnknown: whether callers outside delivery rely on this ambient coupling.\nCheck not run; only source read.\nRouting: refactoring, assessed; no scope question for human.",
+      "step_runs": [
+        "19d18477147a4a32b03f1e3570d43cce"
+      ],
+      "last_step_run": "c94a561381c74468a88b4ac31660bc3f",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "9863dca2824e0efd72b7f8adf3f946e3c1a6333d1b3f9c4e2f0461858f8e4ae3"
+  "master_sha256": "9863dca2824e0efd72b7f8adf3f946e3c1a6333d1b3f9c4e2f0461858f8e4ae3",
+  "notes": "Re-observed by quality daily review (review-security-memory-concurrency) at revision 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nWork class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component delivery \u00b7 class level\nLocation: src/sofa/delivery.py:commit_edits / Delivery.model / prove_guards\nObserved: Operation and checker selection are ambient; no parameter or protocol defines what runs.\nExpected: Inject the operation/checker as an explicit argument or typed context passed through the call chain, define the check(tree, revision, phase, options) protocol, and refuse missing context.\nEvidence: Recorded evidence shows module-global current_operation read in commit_edits, model, and prove_guards (op = current_operation.get()), and candidate_checks.run_checks function-local importing current_operation then calling op.check(tree, revision, phase, options) with no declared protocol. tests/sofa/test_delivery_pin_actor.py patches sofa.recovery.current_operation to drive Delivery.model.\nSuggested change: Thread an explicit operation/checker dependency through Delivery and run_checks, declare the checker protocol, and reject absent context instead of silently changing behavior.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run a concurrency/unit test that executes two delivery/check paths with different operation contexts and one with no context, asserting no cross-talk and explicit refusal; the pin test already demonstrates the patch seam.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery paths read current_operation.get() from recovery to decide check/edit behavior, and candidate_checks.run_checks dispatches to an untyped op.check obtained from that ambient context. Validation therefore depends on hidden context rather than arguments; a worker thread or replay path without the context can run as None or against a different operation.\nFinding key: delivery-ambient-current-operation"
 }

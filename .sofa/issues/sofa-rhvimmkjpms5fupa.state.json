@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-rhvimmkjpms5fupa",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:30:55Z",
+  "updated": "2026-12-25T12:43:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +61,15 @@
         "command": "Add a test calling the delivery path with an explicit operation context and with none, assert both documented behaviors, remove the `mock.patch(\"sofa.recovery.current_operation\")` dependency from `tests/sofa/test_delivery_pin_actor.py`, and run `python -m unittest tests.sofa.test_delivery_pin_actor`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Delivery methods branch on the ambient `current_operation` context variable from `sofa.recovery`. Callers outside the recovery driver, or nested operations, cannot see from the API that results depend on ambient state, and tests must patch the global to make behavior deterministic."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observations confirmed by source inspection. src/sofa/delivery.py commit_edits reads op = current_operation.get() (line ~353), model reads op at ~582, prove_guards at ~831, _advance at ~1020. src/sofa/recovery.py defines current_operation = ContextVar('sofa_recovery_event', default=None) (~line 25) and sets Operation at ~405, resets at ~436. src/sofa/candidate_checks.py:114 also reads the global. Existing behavior when op absent is a de facto default: commit_edits skips op.edit, model stores recovery_event None and calls gateway.health, prove_guards uses uuid suffix and git worktree add, _advance rejects when an active recovery event exists. tests/sofa/test_delivery_pin_actor.py:71 patches sofa.recovery.current_operation with a Mock whose get() returns None, so test only passes because code calls .get() on the patched object. Delivery.__init__ (~725) and Delivery.for_task (~740) take no operation parameter or provider. Suggested change is internal structure preserving behavior, matching refactoring. Test run not performed: sensor python -m unittest tests.sofa.test_delivery_pin_actor remains unverified.",
+      "step_runs": [
+        "00394c085fcc40dda00a0a3256c92f02"
+      ],
+      "last_step_run": "47c296033ff7432dae21d03783e60491",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "f3a28bcbb8f6ac999f29cb4fbf0336ca0660038fd93af47fbbd58b0149d31713"

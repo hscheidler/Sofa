@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-dwrdhx73t3jtxvt4",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:26:48Z",
+  "updated": "2026-12-25T12:08:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +62,15 @@
         "command": "Add a dependency/contract test that calls `review_result` without importing `sofa.promote`, and run `python -m unittest tests.sofa.test_delivery` plus the delivery conformance review scenarios.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "delivery.review_result lazily imports finding_status from promote, while promote imports review_result from delivery, and review_result re-derives the open/addressed selection rule. The review aggregation contract therefore spans two modules and duplicates status logic owned elsewhere."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Component review asks for behavior-preserving restructuring; work_class refactoring confirmed.\nsrc/sofa/promote.py imports `from .delivery import review_result` at module load.\nsrc/sofa/delivery.py:review_result imports `finding_status` from .promote mid-function (around line 703 in checked file).\nCircular runtime edge is real; function-local import is the workaround.\nDuplicate selection: review_result builds `open_items = [f for f in items if finding_status(f) == \"open\"]`, while promote.py:632 and promote.py:993 filter `in_scope` with `finding_status(f) == \"open\"`.\nfinding_status itself lives in promote.py around line 117; no existing shared pure module was checked further.\nsev_rank is imported in tests/sofa/test_delivery.py from sofa.delivery, so severity ordering already lives in delivery.\nNo dependency/contract test calling review_result without importing sofa.promote was found in the tests/sofa/test_delivery.py outline inspected.\nBehavior change none; no product-scope question; model can decide module placement. Router sees clear refactoring intent and concrete duplication evidence.",
+      "step_runs": [
+        "9e2da9ae946c492d96812993c35fe5c6"
+      ],
+      "last_step_run": "07c86414b4f44fdb9eae5a124509146d",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "2e576eed80b52ac54c5eec653533e057316d9ee75ecce30ffd1d239233542afd"

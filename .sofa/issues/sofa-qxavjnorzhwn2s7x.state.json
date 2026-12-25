@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-qxavjnorzhwn2s7x",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:31:46Z",
+  "updated": "2026-12-25T12:46:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +62,15 @@
         "command": "Add a test feeding the same finding set to `review_result` and Promoter aggregation and asserting identical open/addressed classification; verify `review_result` no longer imports `.promote`; run `python -m unittest tests.sofa.test_delivery`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "`delivery.review_result` imports `promote.finding_status` mid-function and re-derives open/addressed selection, while `promote` imports `review_result` at module load. Consumers can see different open-finding classification depending on which path aggregates, and API ownership is split across delivery and promote."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter's observation confirmed in checkout HEAD 4cba72c0.\nsrc/sofa/delivery.py review_result has mid-function `from .promote import finding_status` and selects `open_items`/`pool` then `sev_rank`.\nsrc/sofa/promote.py line 23 has top-level `from .delivery import review_result`; cycle exists but is masked because delivery import is lazy.\n`finding_status` defined in src/sofa/promote.py; policy constants _ADDRESSED_MARKERS/_RESOLVED_FORMS live there too.\nSame status policy re-applied at src/sofa/promote.py `open_findings` and `open_severities`, plus lazy import in src/sofa/runner.py.\nNeutral module candidate exists: src/sofa/review.py already owns `finding_signature` and is imported by delivery.\nDuplicate finding_status constants: promote.py FINDING_STATUS and model_values.py FINDING_STATUSES.\ntests/sofa/test_delivery.py classes CauseRestatement and ReviewRoundSignatureContract restate same cause-restatement scenarios.\nTests for finding_status live in tests/sofa/test_promote.py and tests/sofa/test_review_finding_identity.py, not delivery.\nBehavior under both aggregation paths appears intended to match, so request is structural, not a demonstrated wrong-output contract.\nUnknown: no tests executed; no callers outside grepped src/tests checked.",
+      "step_runs": [
+        "aed2d0037f384b26bb3e64ad203b7a71"
+      ],
+      "last_step_run": "65a31b53943f4746a19c05d63c252ebe",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c3b27f282759285e5ba825d68a7e653bd081f8f721ecc40e686a97f2d045e253"
