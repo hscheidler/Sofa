@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-tkz252yeykbckwbp",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-25T06:36:33Z",
+  "updated": "2026-12-25T09:16:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,6 +59,9 @@
         "command": "Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_accept_replay` after temporarily removing the `records` parameter from `check_verification` or removing the candidate-checks accessor; both suites must fail with a clear contract error.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Two delivery regression tests decide at runtime whether the promised contract exists and then either assert the old behavior or skip the strongest check. This means the tests can stay green on the exact regression they are meant to prevent. The tests should unconditionally require the new API/behavior so a missing contract is a hard failure rather than a silently tolerated alternate path."
+      },
+      "duplicate_sources": {
+        "sofa-etvga73qdz7vzhx3": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract\nObserved: Pass/fail depends on an undeclared internal shape of another module, and the regression assertion can be skipped or trip on a comment/docstring rather than on whether accept parses candidate artifacts.\nExpected: The test should directly exercise acceptance with candidate check reports and assert the observable result, independent of module introspection or source wording.\nEvidence: _candidate_checks_has_new_contract enumerates dir(candidate_checks), subtracts a hard-coded base name set, and returns True for any extra module-local callable/type. The caller then checks whether delivery.py source contains forbidden artifact names such as unit-inventory.xml and manifest.json.\nSuggested change: Replace reflection and source-string assertions with a direct behavioral test that builds candidate check evidence through the public candidate_checks API, runs Delivery.accept, and asserts deterministic acceptance/refusal and stored evidence.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Rename an unrelated helper in candidate_checks (keeping public behavior) and run test_identical_acceptance_replay_is_deterministic_and_keeps_one_record; it should remain green. Remove the observable artifact-parsing guard and the behavioral test should fail.\nAffected paths: tests/sofa/test_delivery_accept_replay.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nThe replay test introspects candidate_checks internals to decide whether the new contract exists, then conditionally asserts against delivery.py source text. If the contract is absent or renamed, the strongest assertion silently does not run; if it runs, it is still a source-text proxy rather than behavior.\nFinding key: candidate-contract-reflection-skip"
       }
     }
   },
