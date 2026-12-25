@@ -96,13 +96,25 @@ class ProbeFailureContainmentGuard(unittest.TestCase):
             return install_gateway(prefix)
 
     def test_probe_timeout_and_oserror_do_not_escape_install_gateway(self):
+        prefix = self._prefix_with_probe_target()
+        target = prefix / "lib" / "sofa" / "venvs" / "gateway"
         expired = subprocess.TimeoutExpired("import litellm.proxy.proxy_server", 60)
-        self.assertIsNone(
-            self._install_gateway_with_probe_raising(expired),
+        pip_success = mock.Mock(returncode=0)
+        with mock.patch.object(subprocess, "run",
+                               side_effect=[expired, pip_success]) as run:
+            try:
+                result = install_gateway(prefix)
+            except subprocess.TimeoutExpired as exc:
+                self.fail(f"probe timeout escaped install_gateway: {exc}")
+        self.assertEqual(
+            result, target,
             "a timed-out probe must fall through to the pip repair, not raise")
+        self.assertEqual(run.call_count, 2,
+                         "a timed-out probe must reach the pip repair")
+        self.assertIn("pip", run.call_args_list[1].args[0])
         self.assertIsNone(
             self._install_gateway_with_probe_raising(PermissionError("probe denied")),
-            "an OSError from the probe must fall through to the pip repair, not raise")
+            "an OSError from the probe must return None, not raise")
 
 
 class PipRepairCallGuard(unittest.TestCase):
