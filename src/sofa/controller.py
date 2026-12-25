@@ -1201,6 +1201,7 @@ class Controller:
         self.store_at = 0
         self.remediate_at = 0
         self.last_blocker = None
+        self.supervision_runs: tuple[str, ...] | None = None
         self.awake_at = 0
         # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
         # step with the recorded next_step again, so also reconcile on a slow timer during the run.
@@ -1705,16 +1706,63 @@ class Controller:
             ledger = Ledger(ledger_path(self.repo))
             if ledger.clear_reconciled_pause():
                 activity("ledger.recovered", reason="reconciled unreconciled-request pause cleared")
-            if ledger.paused_reason() == "unreconciled provider request":
-                self.reconcile_orphaned_reservations(ledger)
             paused = ledger.paused_reason()
+            liveness = self.reservation_liveness(ledger) if paused else []
+            if paused == "unreconciled provider request":
+                self.reconcile_orphaned_reservations(ledger)
+                paused = ledger.paused_reason()
         except sqlite3.Error:
             return True  # an unreadable ledger is surfaced by health; do not wedge on it here
+        self.report_reservation_supervision(liveness)
         if paused != self.last_blocker:
             self.last_blocker = paused
             if paused:
-                activity("ledger.blocked", reason=paused, provider=provider_for(None, self.repo))
+                if liveness:
+                    activity("ledger.blocked", reason=paused,
+                             provider=provider_for(None, self.repo), runs=liveness)
+                else:
+                    activity("ledger.blocked", reason=paused, provider=provider_for(None, self.repo))
         return not paused
+
+    def reservation_liveness(self, ledger):
+        """Reserved runs with a pending request, annotated live or gone from the worker map."""
+        read = getattr(ledger, "reserved_liveness", None)
+        rows = read() if callable(read) else ledger.unsettled_reservations()
+        workers = getattr(self, "workers", {}) or {}
+        entries = []
+        for run in rows:
+            pin = run.get("pin")
+            if isinstance(pin, str):
+                try:
+                    pin = json.loads(pin)
+                except (TypeError, ValueError):
+                    pin = {}
+            if not isinstance(pin, dict):
+                pin = {}
+            run_id = run.get("id")
+            item = run.get("item") if run.get("item") is not None else pin.get("item")
+            step = run.get("step") or pin.get("step") or ""
+            member, family = pin.get("item"), pin.get("family")
+            live = (run_id in workers or item in workers
+                    or (isinstance(member, str) and member in workers)
+                    or (isinstance(family, str) and family in workers))
+            age = run.get("pending_age_s", 0)
+            if isinstance(age, bool) or not isinstance(age, (int, float)) or age < 0:
+                age = 0
+            entries.append({"run": run_id, "item": item, "step": step,
+                            "worker": "live" if live else "gone",
+                            "pending_age_s": age})
+        return entries
+
+    def report_reservation_supervision(self, entries):
+        """Emit one supervision report whenever the set of worker-gone reservations changes."""
+        gone = [entry for entry in entries if entry["worker"] == "gone"]
+        signature = tuple(sorted(str(entry["run"]) for entry in gone))
+        if signature == getattr(self, "supervision_runs", None):
+            return
+        self.supervision_runs = signature
+        if gone:
+            activity("ledger.supervision", runs=gone)
 
     def reconcile_orphaned_reservations(self, ledger):
         """Retire a reserved run whose request is unsettled and whose worker is gone.

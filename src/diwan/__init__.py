@@ -363,10 +363,20 @@ class Ledger:
             elapsed = p["reset_at"] is not None and time.time() >= p["reset_at"]
             if not elapsed and not (isinstance(operator, str) and operator.strip()):
                 raise Refused("waiting for authorized operator or provider reset")
-            if db.execute("SELECT 1 FROM requests WHERE state='pending'").fetchone():
-                raise Refused("unreconciled request")
-            if db.execute("SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone():
-                raise Refused("reconcile active reservation before resuming")
+            pending = db.execute(
+                "SELECT requests.run, runs.state FROM requests JOIN runs ON runs.id=requests.run "
+                "WHERE requests.state='pending' ORDER BY requests.rowid LIMIT 1").fetchone()
+            if pending:
+                raise Refused(
+                    f"unreconciled pending request on run {pending['run']} "
+                    f"(state {pending['state']})")
+            active = db.execute(
+                "SELECT id,state FROM runs WHERE state NOT IN ('done','failed','cancelled') "
+                "ORDER BY rowid LIMIT 1").fetchone()
+            if active:
+                raise Refused(
+                    f"active run {active['id']} (state {active['state']}) "
+                    "must be reconciled before resuming")
             db.execute("UPDATE pool SET paused=NULL,reset_at=NULL,period=period+?", (int(elapsed or new_period),))
             self.event(db, "resume", operator or "provider reset")
 
@@ -566,13 +576,26 @@ class Ledger:
                     raise Refused("request exceeds step reservation")
             worst = (max_input * units(route["input_usd_per_token"]) +
                      max_output * units(route["output_usd_per_token"]))
+            refusal = ""
             if (max_input + max_output + tokens > r["tokens"] or worst + spent > r["ceiling"]
                     or max_output > route["max_output_tokens"]):
-                raise Refused("request exceeds step reservation or model cap")
-            request = uuid.uuid4().hex
-            db.execute("INSERT INTO requests(id,run,route,max_input,max_output,state) "
-                       "VALUES(?,?,?,?,?,'pending')", (request, run, encode(route), max_input, max_output))
-            return request
+                refusal = (
+                    "request exceeds step reservation or model cap: "
+                    f"tokens_used={tokens}, tokens_reserve={r['tokens']}, "
+                    f"max_input={max_input}, max_output={max_output}, "
+                    f"worst={worst}, ceiling={r['ceiling']}"
+                )
+                self.event(db, "request-refused", encode({
+                    "run": run, "step": r["step"], "max_input": max_input,
+                    "max_output": max_output, "tokens_used": tokens,
+                    "tokens_reserve": r["tokens"], "worst": worst, "ceiling": r["ceiling"],
+                }))
+            else:
+                request = uuid.uuid4().hex
+                db.execute("INSERT INTO requests(id,run,route,max_input,max_output,state) "
+                           "VALUES(?,?,?,?,?,'pending')", (request, run, encode(route), max_input, max_output))
+                return request
+        raise Refused(refusal)
 
     def not_sent(self, request):
         """Only on definitive pre-inference refusal, never on timeout or ambiguous HTTP failure."""
@@ -715,6 +738,23 @@ class Ledger:
         returns is what lets the controller tell a live worker from a dead one.
         """
         return self.reserved_with_pending()
+
+    def reserved_liveness(self):
+        """Reserved runs with a pending request: step and pending-request age for supervision.
+
+        The age is measured from the run's creation timestamp because requests carry no timestamp of
+        their own; it answers how long the reservation has waited without settlement.
+        """
+        with self.transaction() as db:
+            rows = db.execute(
+                "SELECT runs.id, runs.item, runs.step, runs.pin, "
+                "MAX(0, CAST(strftime('%s','now') AS INTEGER) - "
+                "COALESCE(CAST(strftime('%s', runs.timestamp) AS INTEGER), "
+                "CAST(strftime('%s','now') AS INTEGER))) AS pending_age_s "
+                "FROM runs WHERE runs.state='reserved' AND EXISTS ("
+                "SELECT 1 FROM requests WHERE requests.run=runs.id AND requests.state='pending') "
+                "ORDER BY runs.rowid").fetchall()
+        return [dict(row) for row in rows]
 
     def prior_runs(self, item, step, run):
         """Prior attempts of one item/step that ended in a model or provider failure, newest first.
