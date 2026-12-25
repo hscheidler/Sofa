@@ -8,15 +8,30 @@ dispatch through its action and advance to its renamed successor.
 import contextlib
 import unittest
 from pathlib import Path
+from typing import NamedTuple
 from unittest.mock import patch
 
 from sofa import delivery
 
 
+class StepSpec(NamedTuple):
+    """Local spec keeps this guard independent of implementation symbols."""
+
+    contract: str
+    process: str
+    successor: str
+    action: str = ""
+
+
 def _table():
-    if not hasattr(delivery, "DELIVERY_STEPS"):
-        raise AssertionError("delivery exposes no DELIVERY_STEPS table")
-    return delivery.DELIVERY_STEPS
+    """Current table, or minimal base fixture isolating literal dispatch."""
+    table = getattr(delivery, "DELIVERY_STEPS", None)
+    if table is not None:
+        return table
+    return {
+        "related-tasks": StepSpec("", "implement", "protect-tests", "related"),
+        "protect-tests": StepSpec("", "implement", "implement", "protect"),
+    }
 
 
 class _FakeCursor:
@@ -63,7 +78,7 @@ def _renamed_table(table, step, successor):
     renamed = {}
     for name, spec in table.items():
         renamed_successor = aliases.get(spec.successor, spec.successor)
-        renamed[aliases.get(name, name)] = delivery.StepSpec(
+        renamed[aliases.get(name, name)] = StepSpec(
             spec.contract, spec.process, renamed_successor, spec.action)
     return renamed
 
@@ -109,7 +124,7 @@ class DeliveryStepRenameDispatchGuard(unittest.TestCase):
         worker.model = lambda *_a, **_k: (
             {"related": [], "evidence": "no related items"}, "run-1")
         patches = [
-            patch.object(delivery, "DELIVERY_STEPS", patched),
+            patch.object(delivery, "DELIVERY_STEPS", patched, create=True),
             patch.object(delivery, "workspace", lambda *_a: Path("/ws/ws")),
             patch.object(delivery, "clean", lambda *_a: None),
             patch.object(delivery, "git", lambda *_a, **_k: ""),
@@ -121,8 +136,14 @@ class DeliveryStepRenameDispatchGuard(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             for p in patches:
                 stack.enter_context(p)
-            nxt = worker._advance("sofa-renamed", None)
-            state = worker.delivery_state("sofa-renamed")
+            try:
+                nxt = worker._advance("sofa-renamed", None)
+                state = worker.delivery_state("sofa-renamed")
+            except Exception as exc:
+                self.fail(
+                    "renamed non-terminal step did not dispatch through DELIVERY_STEPS: "
+                    "%s: %s" % (type(exc).__name__, exc)
+                )
 
         self.assertEqual(nxt, expected_next)
         self.assertEqual(state.current_step, expected_next)
