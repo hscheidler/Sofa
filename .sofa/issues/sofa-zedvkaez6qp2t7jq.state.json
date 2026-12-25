@@ -1,22 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-zedvkaez6qp2t7jq",
-  "rev": 27,
+  "rev": 30,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "fff58c8aa851b89170d4e101",
-    "expires": 1798155460.7503493
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-plan-tasks",
     "sofa:deferred:enhancement.plan-tasks:3"
   ],
-  "updated": "2026-12-24T22:40:04Z",
+  "updated": "2026-12-24T23:44:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -76,11 +70,12 @@
         "aec3f6e57315469fa051ebb631d9229a",
         "a4418ea1dc694fe588719f40776aee4d",
         "0bf9813fc41a4d539ac62e776bf21935",
-        "e33c82ed20cd481d9ca4d1451600d021"
+        "e33c82ed20cd481d9ca4d1451600d021",
+        "654e07788de7452ca23a60f72357a511"
       ],
-      "last_step_run": "f76722af252b4135890570eec603e72d",
+      "last_step_run": "7d604051d1924ae1ae2c7bc1793f1b8c",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "plan-tasks",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Item asks write-time pin JSON shape validation plus centralized state predicates. Candidate sofa-fnbefjmdixdsz6c2 covers only state-literal vocabulary. Candidate sofa-wo3xfopd7qfnaazg is bounded parsing of attacker-influenced ledger data (length/type bounds, typed pin, decoder reuse), also matching decode sites; differs from the item's `json_extract(pin,'$.classifier_slot')` SQL safety concern. Source at src/diwan/__init__.py:CONCURRENCY_INDEXES shows `json_extract(pin,'$.classifier_slot')` in unique index statements, `Ledger.admit` inserts pin via parameterized `encode(pin)`, and repeated `state NOT IN ('done','failed','cancelled')` literals. No single candidate is same root problem and same fix scope; linking it as duplicate would orphan either the json_extract index safety work or the state vocabulary refactor.",
@@ -164,7 +159,45 @@
           "kind": "executable"
         }
       ],
-      "research_carry": "- `git grep -n \"CONCURRENCY_INDEXES\\|json_extract(pin\\|state NOT IN\\|encode(pin)\\|def admit\\|def resume\" -- src/diwan/__init__.py | head -40; git grep -n \"classifier_slot\\|invalid pin\\|NOT IN ('done\" -- tests | head -20` -> src/diwan/__init__.py:75:CONCURRENCY_INDEXES = ( src/diwan/__init__.py:76: \"CREATE UNIQUE INDEX IF NOT EXISTS active_item ON runs(item) WHERE state NOT IN ('done','failed','cancelled')\", src/diwan/__init__.py:77: \"CREATE UNIQUE INDEX IF NOT EXISTS active_model ON runs(json_extract(pin,'$.classifier_slot')) \" src/diwan/__init__.py:78: \"WHERE state NOT IN ('done','failed','cancelled') AND json_extra"
+      "research_carry": "- `git grep -n \"CONCURRENCY_INDEXES\\|json_extract(pin\\|state NOT IN\\|encode(pin)\\|def admit\\|def resume\" -- src/diwan/__init__.py | head -40; git grep -n \"classifier_slot\\|invalid pin\\|NOT IN ('done\" -- tests | head -20` -> src/diwan/__init__.py:75:CONCURRENCY_INDEXES = ( src/diwan/__init__.py:76: \"CREATE UNIQUE INDEX IF NOT EXISTS active_item ON runs(item) WHERE state NOT IN ('done','failed','cancelled')\", src/diwan/__init__.py:77: \"CREATE UNIQUE INDEX IF NOT EXISTS active_model ON runs(json_extract(pin,'$.classifier_slot')) \" src/diwan/__init__.py:78: \"WHERE state NOT IN ('done','failed','cancelled') AND json_extra",
+      "plan": [
+        {
+          "criteria": [
+            "duplicate-link",
+            "pin-sensor-merged",
+            "state-half-crossref"
+          ],
+          "depends_on": [],
+          "description": "Mark sofa-zedvkaez6qp2t7jq duplicate of sofa-wo3xfopd7qfnaazg. Add duplicate link and constraint note. Cross-reference state half to sofa-fnbefjmdixdsz6c2. No source edit.",
+          "key": "dedupe-record",
+          "title": "Record duplicate verdict and merged constraints",
+          "touchpoints": [
+            ".sofa/issues/sofa-zedvkaez6qp2t7jq.state.json",
+            "sofa-wo3xfopd7qfnaazg",
+            "sofa-fnbefjmdixdsz6c2"
+          ]
+        },
+        {
+          "criteria": [
+            "project-checks"
+          ],
+          "depends_on": [
+            "dedupe-record"
+          ],
+          "description": "Run ruff, mypy and full unfiltered unittest suite. No new diagnostic. No failures.",
+          "key": "project-checks",
+          "title": "Run full project checks",
+          "touchpoints": [
+            "config/process/process.sofa.yaml",
+            "src/diwan/__init__.py",
+            "tests/"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0ceb77887550ba1cb77e13609228b30e",
+        "sofa-a60e2586a9abb73d14da5d34225f8e25"
+      ]
     }
   },
   "master_sha256": "9865b794e10d0df1e01a764de2a3e50ac4e2f8f725a4524ca37dd8a311ba8a99",

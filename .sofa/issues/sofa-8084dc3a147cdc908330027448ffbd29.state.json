@@ -1,18 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-8084dc3a147cdc908330027448ffbd29",
-  "rev": 15,
+  "rev": 19,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-8084dc3a147cdc908330027448ffbd29",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-define-done"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
   ],
-  "updated": "2026-12-23T21:26:20Z",
+  "updated": "2026-12-24T23:44:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,55 +40,76 @@
         "value": "`sofa status` and launch diagnostics expose existing reconcile drift and a numeric needs-inspection hold count, closing a diagnostic gap without adding new store data."
       },
       "pool": "chufu",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_controller_tick.py",
-          "check": "health check on a temp repo with one mangled state (rev null)",
-          "expected": "health reports an ottoman problem string containing the issue id, and health is not `ok: true`",
-          "id": "sofa-diag-3-c1",
-          "kind": "executable"
-        },
-        {
-          "artifact": "tests/sofa/test_controller_tick.py",
-          "check": "two records labelled sofa:needs-inspection, run the health check",
-          "expected": "a numeric held count equals 2 alongside the existing id list",
-          "id": "sofa-diag-3-c2",
-          "kind": "executable"
-        },
-        {
-          "artifact": "tests/ottoman/test_store.py",
-          "check": "tmpdir store; create a,b; overwrite both state files via _state_path(iid) with b'{'; call reconcile() without try/except",
-          "expected": "no raise; returns list of two strings; each starts 'unreadable state: ' and contains a.state.json / b.state.json name",
+          "artifact": "tests/ottoman/test_store.py TrackerTests.test_reconcile_names_all_unreadable_states; src/ottoman/store.py Tracker.reconcile",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_reconcile_names_all_unreadable_states",
+          "expected": "Exit 0; no exception; two problems start `unreadable state: ` and name each corresponding state filename.",
           "id": "158b06c9-c1",
           "kind": "executable"
         },
         {
-          "artifact": "tests/ottoman/test_store.py",
-          "check": "one corrupt pair plus one clean pair; call reconcile()",
-          "expected": "exactly one problem, naming corrupt id or file; clean id absent; scan reached both masters",
+          "artifact": "tests/ottoman/test_store.py TrackerTests.test_reconcile_continues_past_unreadable_state; src/ottoman/store.py Tracker.reconcile",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_reconcile_continues_past_unreadable_state",
+          "expected": "Exit 0; exactly one problem names corrupt iid/file; clean iid absent; scan reaches both masters.",
           "id": "158b06c9-c2",
           "kind": "executable"
         },
         {
-          "artifact": "tests/ottoman/test_store.py",
-          "check": "create issue, rewrite its .state.json with `rev: null`, call `Tracker.reconcile()`",
-          "expected": "one problem string contains the issue id and `rev`",
+          "artifact": "tests/ottoman/test_store.py TrackerTests.test_reconcile_rejects_invalid_rev; src/ottoman/store.py Tracker.reconcile",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_reconcile_rejects_invalid_rev",
+          "expected": "Exit 0; one problem contains iid and `rev`; master/state bytes unchanged.",
           "id": "158b06c9-6864404b-sofa-diag-1-c1",
           "kind": "executable"
         },
         {
-          "artifact": "tests/ottoman/test_store.py",
-          "check": "rewrite .state.json with `status: \"banana\"`, call `Tracker.reconcile()`",
-          "expected": "one problem string contains the issue id and `status`",
+          "artifact": "tests/ottoman/test_store.py TrackerTests.test_reconcile_rejects_invalid_status; src/ottoman/store.py Tracker.reconcile",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_reconcile_rejects_invalid_status",
+          "expected": "Exit 0; one problem contains iid and `status`; master/state bytes unchanged.",
           "id": "158b06c9-6864404b-sofa-diag-1-c2",
           "kind": "executable"
         },
         {
-          "artifact": "tests/ottoman/test_store.py",
-          "check": "untouched state (`rev: 1`, status open) then `Tracker.reconcile()` and `Tracker.get()`",
-          "expected": "empty problem list; rev stays 1; existing test_reconcile_returns_a_list_of_strings still passes",
+          "artifact": "tests/ottoman/test_store.py TrackerTests.test_reconcile_accepts_valid_state; tests/ottoman/test_store.py test_reconcile_returns_a_list_of_strings",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_reconcile_accepts_valid_state",
+          "expected": "Exit 0; empty problems; rev remains 1; Tracker.get succeeds. Full-suite criterion preserves existing reconcile guards.",
           "id": "158b06c9-6864404b-sofa-diag-1-c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_tick.py ControllerDiagnosticsTests.test_health_surfaces_reconcile_problems; src/sofa/controller.py diagnostics health[\"ottoman\"]",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_tick.ControllerDiagnosticsTests.test_health_surfaces_reconcile_problems",
+          "expected": "Exit 0; diagnostics returns ottoman ok false; problems contains string naming mangled issue iid.",
+          "id": "sofa-diag-3-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_tick.py ControllerDiagnosticsTests.test_health_counts_held_records; src/sofa/controller.py diagnostics health[\"interrupted_or_failed\"]",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_tick.ControllerDiagnosticsTests.test_health_counts_held_records",
+          "expected": "Exit 0; diagnostics reports numeric held_count 2; existing issues list contains same two ids.",
+          "id": "sofa-diag-3-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_tick.py ControllerDiagnosticsTests.test_clean_health_preserves_existing_contract; src/sofa/controller.py diagnostics",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_tick.ControllerDiagnosticsTests.test_clean_health_preserves_existing_contract",
+          "expected": "Exit 0 before and after; clean ottoman/queue health stays ok; existing held-id behavior unchanged.",
+          "id": "sofa-diag-3-c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py diagnostics; work-item change description Measurement section",
+          "check": "Inspect change Measurement section and timing evidence.",
+          "expected": "Issue count and before/after reconcile or status timings recorded; cadence stated. Excessive cost routes to Ask a Human.",
+          "id": "sofa-diag-3-c4",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa.commands; pyproject.toml [tool.ruff] and [tool.mypy]",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0; full unfiltered suite zero failures; no new ruff or mypy diagnostic.",
+          "id": "sofa-diag-3-project-checks",
           "kind": "executable"
         }
       ],
@@ -105,9 +125,9 @@
         "src/sofa/controller.py",
         "tests/sofa/test_controller_tick.py"
       ],
-      "next_step": "define-done",
+      "next_step": "referee",
       "released_by": "e7084464963f4384b2dd9e5182d0fba2",
-      "approval_required": false,
+      "approval_required": true,
       "source": {
         "path": "internal",
         "revision": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8",
@@ -145,9 +165,10 @@
       "step_runs": [
         "da93adea08be4e09bfb48a20e7cf0e21",
         "2f0b0d6250734172b24fdd612eba1176",
-        "38ed06b619ba477895214ef7ecafc261"
+        "38ed06b619ba477895214ef7ecafc261",
+        "345a6f0ce4ba423d91426f7fbbf29cb1"
       ],
-      "last_step_run": "75343d2c1b0e49c79e17c6623168497c",
+      "last_step_run": "3874240f12254d388437083a920bbd8a",
       "grouped_tasks": [
         {
           "id": "sofa-a711a17a8b864acef71f13f0158b06c9",
@@ -274,7 +295,20 @@
         ],
         "run": "f1e9a4eeb5c041fcb9528746f2078fc8"
       },
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "design": "Risk high; cost M. Pre-implementation acceptance tests required.\n- Store: guard Tracker.reconcile state parsing. Append `unreadable state: <filename>`; continue scanning.\n- Store: validate positive-int `rev`; validate `status` against OPEN/IN_PROGRESS/CLOSED. Name iid and field. Remain read-only.\n- Controller: call Store.tracker.reconcile() inside diagnostics' ottoman block. Publish `health[\"ottoman\"][\"problems\"]`; set `ok` false and name problems in `error`.\n- Controller: add `held_count = len(held)` beside existing `interrupted_or_failed.issues`. Preserve id list. Empty-held shape unchanged.\n- Rejected launch-only reconcile: status exposure primary; overhead unmeasured. Record timings; excessive cost needs operator cadence decision.\n- Rejected new _adopt/_park_state: both absent at 19d2e8b. Grouped scope explicitly reconcile-only.\n- Original sensor `tests/sofa/test_tasklist_adopt_invalid.py` absent. Do not duplicate stale imported-event/parking assertions. Its rev/status intent remains in criteria below.\n- Boundaries: no store writes; no on-disk format change. `_records` parse stays out of scope. Master-read guard sofa-67bcbbcb and duplicate-park sofa-3655ea8c stay separate.\n- Guards: clean reconcile; existing missing-state/list-of-strings tests; controller tick tests; clean diagnostics behavior.\n- Binding: store criteria belong to grouped reconcile work; controller criteria to diagnostics work; cost/build to end-state. Plan ids pending. No named requirement lacks a criterion.\n- Acceptance cases named below are absent and unrun. Existing targeted guards ran; one unrelated Errno 27 occurred. See handover.",
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for surface reconcile drift and the needs-inspection count in controller health? rollback: : remove the added `tracker.reconcile()` call and new health fields; status and launch return to current shape. no stored data, on-disk format, or migration involved. - src/ottoman/store.py reconcile() is read-only and leaves master/state files untouched, so rollback needs no data repair. - existing tests are extended only; no consumer migration."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Surface reconcile drift and the needs-inspection count in controller health? Rollback: : Remove the added `Tracker.reconcile()` call and new health fields; status and launch return to current shape. No stored data, on-disk format, or migration involved. - src/ottoman/store.py reconcile() is read-only and leaves master/state files untouched, so rollback needs no data repair. - Existing tests are extended only; no consumer migration.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
     }
   },
   "acceptance_criteria": "health check on a temp repo with one mangled state (rev null) -> health reports an ottoman problem string containing the issue id, and health is not `ok: true`\ntwo records labelled sofa:needs-inspection, run the health check -> a numeric held count equals 2 alongside the existing id list",
