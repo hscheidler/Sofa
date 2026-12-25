@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-cd2dpxepi2szua23",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8459f9ac23e9c95722bb1f8e",
+    "expires": 1798206127.2296257
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:44:01Z",
+  "updated": "2026-12-25T12:42:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,19 @@
         "command": "Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_blob_helper_guard tests.sofa.test_delivery_accept_replay`; inspect tests so they do not branch on `inspect.signature` or assert source-string counts.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Several delivery guards inspect source text or choose assertions based on runtime signature detection. They can pass while the promised behavior is absent and can fail on harmless renames or comments."
-      }
+      },
+      "duplicate_sources": {
+        "sofa-24ia2wso7oft4lbj": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS; tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract; tests/sofa/test_delivery_blob_helper_guard.py:test_blob_text_is_the_single_cat_file_recipe\nObserved: A test can pass when the required contract is absent, and a source/comment change can fail a test with no behavioral regression.\nExpected: Each guard should fail unconditionally when its public behavior regresses: use real temporary repositories or explicit fakes and assert observable outcomes. Keep any implementation-layout guard separate and clearly secondary.\nEvidence: `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` gates four VerifyRecords cases, with an `else` branch asserting the pre-change behavior. `_candidate_checks_has_new_contract()` discovers module callables by name and conditionally runs the strongest part of the replay test. `test_blob_text_is_the_single_cat_file_recipe` asserts `source.count('\"cat-file\"') == 1`. Other guards assert regexes over `inspect.getsource(Delivery._advance)` rather than driving behavior.\nSuggested change: Delete runtime feature-detection branches and source-text assertions; express each contract through public API calls and observable results, using shared fakes or small repositories only where needed.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_blob_helper_guard`; then remove or mutate the corresponding public contract and verify the named test fails without relying on signature detection or source-text matching.\nAffected paths: tests/sofa/test_delivery_records.py, tests/sofa/test_delivery_accept_replay.py, tests/sofa/test_delivery_blob_helper_guard.py, tests/sofa/test_delivery_records_guards.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nSeveral delivery guards either conditionally assert the old behavior when a contract is missing or assert on implementation source text. This can leave regressions green or make harmless refactors fail. The tests are supposed to pin safety contracts but currently depend on runtime signature introspection, module-local callable discovery, and literal/source-string counts.\nFinding key: delivery-conditional-source-tests",
+        "sofa-mx3awpeqpiccyd2n": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records.py:VerifyRecords\nObserved: If check_verification stops accepting or honoring records, these tests pass by switching to the pre-change assertion instead of failing.\nExpected: Regression tests should assert the tightened contract unconditionally; missing API support should be an immediate failure.\nEvidence: ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters. Four cases branch on it; test_pass_contradicted_by_nonzero_exit asserts assertTrue(check_verification(out, {\"c1\"})) in the else branch, i.e. it expects the contradicted pass to be accepted when records are unavailable.\nSuggested change: Delete ACCEPTS_RECORDS feature detection and all else branches; make every VerifyRecords case call the current records contract and assert the strict result.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run tests/sofa/test_delivery_records.py:VerifyRecords after removing records handling from check_verification; it should fail, but currently falls into the old-behavior branch.\nAffected paths: tests/sofa/test_delivery_records.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nVerifyRecords gates its assertions on runtime signature inspection and, when records support is absent, asserts the old behavior the tests are supposed to replace. The suite therefore stays green on the exact regression it names.\nFinding key: records-conditional-tests"
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter cites source-coupled guards. Verified via inspect_source. tests/sofa/test_delivery_records.py:23 defines ACCEPTS_RECORDS from inspect.signature(check_verification); lines 346-372 branch on it. Same file uses inspect.getsource(Delivery._advance) at 44/73, Delivery.accept at 558, Worker methods at 148/161/719. tests/sofa/test_delivery_blob_helper_guard.py:12-14 asserts source.count('\"cat-file\"') == 1. tests/sofa/test_delivery_accept_replay.py:69 defines _candidate_checks_has_new_contract; line 171 conditionally runs the strongest assertion. These are test-quality changes preserving intended behavior, so refactoring. Not run; suite outcome unknown.",
+      "step_runs": [
+        "d9824e69d98e47d381ce0e3d4cb494c4"
+      ],
+      "last_step_run": "9f93cf6eb4004e2eab02811a9337eaae",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "5c28c770b80c09e412a7965fef67fe8d896635184d0fec245b2e09c51ba833e0"

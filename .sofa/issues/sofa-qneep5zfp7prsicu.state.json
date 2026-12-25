@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-qneep5zfp7prsicu",
-  "rev": 3,
+  "rev": 5,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "864dc23ecdcb6259fedc6ca8",
-    "expires": 1798194916.6502492
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:q-internal-issues",
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T09:37:17Z",
+  "updated": "2026-12-25T12:58:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +69,10 @@
       ],
       "last_step_run": "78470a2f9af948f882e6c17801a3df24",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-lam3l2jm4bqy6bul": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.correct\nObserved: Correction invalidates fields through duplicated key lists and mutates the supplied task dict before durable persistence succeeds.\nExpected: One named constant or transition helper defines the invalidated fields; the next delivery state is built independently, persisted, and only then exposed, so a correction cannot leave stale evidence or a partially updated in-memory record.\nEvidence: Recorded observation: correct performs d['history'].append, d.update, and d.pop over a six-key list ('verification','prediction','review','precheck','merge_check','approval_gate'), while a parallel six-key list is duplicated in the retained snapshot.\nSuggested change: Define one INVALIDATED_AFTER_CORRECTION tuple and use it for both the history snapshot and removal. Build a corrected copy of the delivery metadata, call persist, and replace the caller-visible state only after persistence succeeds.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_delivery.CorrectionBranches; add a test asserting all six invalidated keys are absent after correct(), the history snapshot is complete, and an exception from persist leaves the original task unchanged.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.correct mutates the caller's nested task metadata in place and enumerates the fields to invalidate twice: once in the retained history snapshot and again in the removal loop. The two lists can drift, leaving stale verification/review/precheck/merge evidence after a correction, and a persistence failure leaves the caller holding a partially corrected in-memory task.\nFinding key: delivery-correct-duplicate-invalidation"
+      }
     }
   },
   "master_sha256": "7d62c90075ab992d0d3b23b4bc563a5ef7a6dbc5ec290572a228ebb072615f9f"

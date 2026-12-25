@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-tkz252yeykbckwbp",
-  "rev": 2,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T09:16:47Z",
+  "updated": "2026-12-25T12:56:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +21,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "90777562ff8b4d349ea6166de7d0ce62b85efcb355992a8babd9f9e7b133d616"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -62,7 +64,15 @@
       },
       "duplicate_sources": {
         "sofa-etvga73qdz7vzhx3": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract\nObserved: Pass/fail depends on an undeclared internal shape of another module, and the regression assertion can be skipped or trip on a comment/docstring rather than on whether accept parses candidate artifacts.\nExpected: The test should directly exercise acceptance with candidate check reports and assert the observable result, independent of module introspection or source wording.\nEvidence: _candidate_checks_has_new_contract enumerates dir(candidate_checks), subtracts a hard-coded base name set, and returns True for any extra module-local callable/type. The caller then checks whether delivery.py source contains forbidden artifact names such as unit-inventory.xml and manifest.json.\nSuggested change: Replace reflection and source-string assertions with a direct behavioral test that builds candidate check evidence through the public candidate_checks API, runs Delivery.accept, and asserts deterministic acceptance/refusal and stored evidence.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Rename an unrelated helper in candidate_checks (keeping public behavior) and run test_identical_acceptance_replay_is_deterministic_and_keeps_one_record; it should remain green. Remove the observable artifact-parsing guard and the behavioral test should fail.\nAffected paths: tests/sofa/test_delivery_accept_replay.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nThe replay test introspects candidate_checks internals to decide whether the new contract exists, then conditionally asserts against delivery.py source text. If the contract is absent or renamed, the strongest assertion silently does not run; if it runs, it is still a source-text proxy rather than behavior.\nFinding key: candidate-contract-reflection-skip"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified tests/sofa/test_delivery_records.py: ACCEPTS_RECORDS inspects signature at module load; VerifyRecords branches: absent records asserts pre-change True/False behavior instead of required API. tests/sofa/test_delivery_accept_replay.py: _candidate_checks_has_new_contract inspects dir(candidate_checks) minus hard-coded names; source-text artifact assertions guarded so skip when absent. Current source src/sofa/delivery.py: check_verification(output, defined, records=None, *, executions=None) still accepts records. src/sofa/candidate_checks.py has added symbols (TestInventory, CheckEvidence, ProofEvidence, inventory_evidence, check_evidence, proof_evidence) so guard currently true. No test run performed; not run. Repo evidence contradicts refactoring label: test contract weakness produces false green on regression, so defect.",
+      "step_runs": [
+        "5d88b40ba0934e46955e49541dcca504"
+      ],
+      "last_step_run": "fcc956f167ef4475a6b7b766b1b8fe8a",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "f8f7de73acb2d3b92589ad1931e646eba22965b5304783ec788efdace3191d83"
