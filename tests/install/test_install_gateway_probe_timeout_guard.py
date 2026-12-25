@@ -92,18 +92,20 @@ class ProbeFailureContainmentGuard(unittest.TestCase):
 
     def _install_gateway_with_probe_raising(self, error):
         prefix = self._prefix_with_probe_target()
+        module = _load_install_module()
         with mock.patch.object(subprocess, "run", side_effect=error):
-            return install_gateway(prefix)
+            return module.install_gateway(prefix)
 
     def test_probe_timeout_and_oserror_do_not_escape_install_gateway(self):
         prefix = self._prefix_with_probe_target()
         target = prefix / "lib" / "sofa" / "venvs" / "gateway"
         expired = subprocess.TimeoutExpired("import litellm.proxy.proxy_server", 60)
         pip_success = mock.Mock(returncode=0)
+        module = _load_install_module()
         with mock.patch.object(subprocess, "run",
                                side_effect=[expired, pip_success]) as run:
             try:
-                result = install_gateway(prefix)
+                result = module.install_gateway(prefix)
             except subprocess.TimeoutExpired as exc:
                 self.fail(f"probe timeout escaped install_gateway: {exc}")
         self.assertEqual(
