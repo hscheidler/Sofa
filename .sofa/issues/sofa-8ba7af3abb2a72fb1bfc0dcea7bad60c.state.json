@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-8ba7af3abb2a72fb1bfc0dcea7bad60c",
-  "rev": 85,
+  "rev": 94,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -12,9 +12,9 @@
     "sofa:deferred:implement.implement:1",
     "sofa:retry:implement.check-build:1",
     "sofa:deferred:implement.check-build:8",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-24T02:27:31Z",
+  "updated": "2026-12-25T07:06:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,14 +74,14 @@
         "src/sofa/runner.py:143-210",
         "tests/sofa/test_runner.py:1585-1800"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "bf64a2400a534b50aed84f38f71e3c58",
       "approval_required": false,
       "impl": {
         "base": "b264df9c74e879d8f85a9e8d64dacb87f0b7bd0e",
         "branch": "sofa/task-sofa-8ba7af3abb2a72fb1bfc0dcea7bad60c",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-8ba7af3abb2a72fb1bfc0dcea7bad60c",
-        "head": "325154d41a619d6915bfdb2c35aff81f3d8898b1",
+        "head": "c33fb87e625e344e8306e2945f8960decb2519c4",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -265,26 +265,17 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1052: error: Incompatible types in assignment (expression has type \"dict[str, Any] | None\", variable has type \"dict[str, Any]\")  [assignment]",
+                "src/sofa/dashboard.py:1162: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
               "counts": null,
               "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": {
-                "total": 1409,
-                "passed": 1409
-              },
-              "failures": [],
-              "passed": true
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -325,7 +316,7 @@
         "pending_guard_cases": [
           "test_check_commands_match_the_profile"
         ],
-        "protection_head": "214e80a8505226fdc4ca77308c052313cf8b7328",
+        "protection_head": "325154d41a619d6915bfdb2c35aff81f3d8898b1",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1738,8 +1729,23 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
         "test_inventory_revision": "325154d41a619d6915bfdb2c35aff81f3d8898b1",
-        "corrections": 2,
-        "guards": [],
+        "corrections": 3,
+        "guards": [
+          {
+            "criterion": "C3",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.ProjectBriefInResearchPrompt.test_check_commands_match_the_profile",
+            "wrong_change": "bundle_for_step omits check_commands, substitutes a stale hand-copied plan, or returns skill_path outside versions with the wrong skill suffix.",
+            "evidence": "Existing C3 acceptance case in supplied inventory. Asserts resolve_check_plan equality, lint/types/unit-tests names, skill_path suffix and versions membership. Referee reports both mutation guard proofs pass at head 325154d4. No duplicate added."
+          },
+          {
+            "criterion": "C9",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.ScopeCheckVocabularyGuard.test_dedupe_and_classify_keep_their_vocabulary",
+            "wrong_change": "bundle_for_step drops dedupe's vocabulary exemption or sweeps classify/classify-indirect into the empty-vocabulary branch.",
+            "evidence": "Existing registered C9 case. Companion ScopeCheckVocabularyGuard cases pin scope-check prompt and schema. Referee reports C9 command exit 0, 5 tests OK, and guard proof pass at head 325154d4."
+          }
+        ],
         "implement_head": "325154d41a619d6915bfdb2c35aff81f3d8898b1",
         "referee_rounds": 2,
         "acknowledgement": {
@@ -1873,7 +1879,6 @@
             }
           }
         },
-        "last_correction": "criterion C3 has no executed guard proof | criterion C9 has no executed guard proof",
         "criteria_amendments": [
           {
             "round": 2,
@@ -1882,12 +1887,6 @@
             "at": "2026-12-24T01:26:15Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Malformed C3 criterion binding: check text is prose (\"unittest: compare bundle brief lines against sofa.profile.resolve_check_plan(load_profile('sofa'))\"), so verify-done reports C3 not-run (\"no shell command to run: check is empty or prose\"). Code is fine: runner checks lint/types/unit-tests exit 0, 1409/1409 unit tests pass, C9 command exits 0 (5 tests OK), and both mutation guard proofs pass at head 325154d4. The named test tests/sofa/test_runner.py::ProjectBriefInResearchPrompt.test_check_commands_match_the_profile already asserts equality with resolve_check_plan(p) and the lint/types/unit-tests names. No implementation defect and no scope exception needed.",
-          "instruction": "Record the amended criteria array and rerun verify-done so C3 runs the executable command `PYTHONPATH=src python -m unittest tests.sofa.test_runner.ProjectBriefInResearchPrompt.test_check_commands_match_the_profile -v`; do not change src/sofa/runner.py or tests/sofa/test_runner.py.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "325154d41a619d6915bfdb2c35aff81f3d8898b1",
           "records": {
@@ -1913,6 +1912,35 @@
         },
         "guard_repair_seen": [
           "577b8e6658c113250309338f5a1cbdbae269a84d9cf09fd4845ffce2b75c46d4"
+        ],
+        "merge_conflict_history": [
+          {
+            "round": 1,
+            "head": "325154d41a619d6915bfdb2c35aff81f3d8898b1",
+            "theirs": "b1f4c2749efaa5104bb06bcaeeb937d5098c5abd",
+            "paths": [
+              "src/sofa/runner.py"
+            ],
+            "outcome": "resolved",
+            "reason": "Edited src/sofa/runner.py bundle_for_step: moved resolve_check_plan import to safe line, kept check_commands/skill_path keys, matched main policy fields so merge keeps both intents.",
+            "edits": [
+              {
+                "path": "src/sofa/runner.py",
+                "old": "    from .operator import duration\n    from .profile import load_yaml, resolve_check_plan\n    from .planning import CONTRACTS, PLANNING_PROCESSES\n    from .delivery import DELIVERY_CONTRACTS",
+                "new": "    from .operator import duration\n    from .profile import load_yaml\n    from .planning import CONTRACTS, PLANNING_PROCESSES\n    from .delivery import DELIVERY_CONTRACTS"
+              },
+              {
+                "path": "src/sofa/runner.py",
+                "old": "    src = p.get(\"source\") or {}\n    return {\"step\": step, \"next\": next_step, \"queue\": proc[\"in\"], \"process\": proc[\"name\"],",
+                "new": "    src = p.get(\"source\") or {}\n    from .profile import resolve_check_plan\n    return {\"step\": step, \"next\": next_step, \"queue\": proc[\"in\"], \"process\": proc[\"name\"],"
+              },
+              {
+                "path": "src/sofa/runner.py",
+                "old": "                       \"entry_steps\": {q[\"in\"]: q[\"graph\"].split(\" -> \")[0] for q in p[\"processes\"]\n                                       if q[\"name\"] in PLANNING_PROCESSES},\n                       \"owner\": gate_owner, \"gate_seconds\": dura",
+                "new": "                       \"entry_steps\": {q[\"in\"]: q[\"graph\"].split(\" -> \")[0] for q in p[\"processes\"]\n                                       if q[\"name\"] in PLANNING_PROCESSES\n                                       and isinstance(q.get(\"in\"),"
+              }
+            ]
+          }
         ]
       }
     }
