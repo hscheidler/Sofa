@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-48bbed28ca1e871349b128b47b8cb7bb",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-48bbed28ca1e871349b128b47b8cb7bb",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-25T13:25:03Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "bfc41cb5b2ea41a5954657d1ae57594e",
+      "parent": "sofa-qneep5zfp7prsicu",
+      "base": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Item: sofa-qneep5zfp7prsicu, finding key correct-duplicate-key-cleanup, work_class refactoring, daily review-data-durability, class level. Location: `src/sofa/delivery.py` `Delivery.correct` (line 869).\nVerified code: retained snapshot comprehension at line 874 enumerates the same six keys ('verification','prediction','review','precheck','merge_check','approval_gate') as the pop loop at line 904. The method appends to `d['history']`, enriches `d['history'][-1]`, calls `d.update(round=n, route=...)`, and pops from `d` before the single `persist(...)` around line 918. Exceeded-cap branch persists after history mutation. `_advance` calls `self.correct(task, step, reason)` at several sites (lines ~1189, 1245, 1260, 1315, 1326). Consumer reads: `d.get('verification')` line 951, `d.get('approval_gate')` line 991, `d.get('review')` line 1037; `_advance` writes/reads precheck, verification, prediction, review, merge_check, approval_gate. `src/sofa/planning.py` top-level persist (line 1029) passes `metadata=item['metadata']` to store update, so the mutation is caller-visible before persistence completes.\nDensity and history evidence: no defect density, change density, test kill rate, duplicated-block count, dependency/cycle count, or runtime stale-key occurrence measured. Git blame region is from initial delivery commit; no observed correction-related defect count in available history.\nTests: `tests/sofa/test_delivery.py` CorrectionBranches contains tests for round/route/history/receipt/cap/ledger bypass. Only `test_accepted_correction_records_durable_history_and_receipt` populates `verification`; no test populates all six round keys and no failing-persist test. DeliveryCorrectionPolicy tests use mocked `persist`. Check: `python -m unittest tests.sofa.test_delivery.CorrectionBranches` yielded 2 usable passes and 2 errors from `sqlite3.OperationalError: disk I/O error` in sandbox temp ledger creation; no code failure proven by run, no failing-persist reproduction executed. This weak coverage supports change_risk high: thin coverage of changed behavior.\nThreshold and measurement report: quality review heatmap gives component score 0.07 (status provisional, coverage 0.7539), heatmap revision 4cba72c01d72487de21a3fdb58eae37ba5e64285 dated 2026-12-24T22:53:15Z; no threshold that fired is stated in item data. Runner value_threshold: basis ledger-median-completed-item, median_cost_usd 0.021063, median_requests 17.0, median_runs 5.0, sample_items 1596, window_seconds 2592000. Assessed benefit (less duplicated round-key drift, smaller later-change surface) judged above this measured overhead floor; not-worth-it rejected. Priority low: optional local cleanup, but current maintenance need exists because several open delivery refactoring items name this component/method; backlog rejected for lack of current need and normal rejected absent blocked workflow. Scope: count touchpoints from code: `src/sofa/delivery.py` `Delivery.correct` plus tests `tests/sofa/test_delivery.py` CorrectionBranches; one component delivery, tests extended not rewritten, no public API change; cost_band m. Rejected full return-new-record contract: would touch callers and alter caller-visible in-memory contract; chosen scope is internal single tuple plus atomic local next-state build and one persist, preserving successful caller-visible state. Boundary check: no public API, wire/disk format, or intended caller-visible behavior change in chosen scope; if plan adopts return-new-record API change, that is enhancement path and runner should reroute.\nRelationships: came from daily quality review finding correct-duplicate-key-cleanup, duplicate source sofa-lam3l2jm4bqy6bul, heatmap revision above; would resolve duplicated round-key declaration and stale-attestation exposure risk. Candidate overlap only: sofa-7fzbvqlzplcj63lz broad in-place metadata commit boundary across multiple delivery sites (dedupe says distinct because fixing broad boundary does not remove duplicated declaration and fixing this helper does not cover other sites); sofa-j6zxo2bet7hwtr4b correction cap ledger reconciliation; sofa-c2syapaalam3r53s verify-done stored-head check; sofa-pkrwpljkvhy2r5u3 delivery state accessor; sofa-odrflvzxpu6y3ddk facet split. These name delivery code but are not confirmed blockers. No confirmed blocking item.\nCoverage: read `src/sofa/delivery.py` `Delivery.correct`, adjacent `_advance`/`accept` reads, `src/sofa/planning.py` remain, `tests/sofa/test_delivery.py` CorrectionBranches and DeliveryCorrectionPolicy, search_issues pool results, memory notes architecture and component-delivery. Could not access runtime ledger/database, actual defect/change history, or execute SQLite-backed tests in this sandbox.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: revert production `src/sofa/delivery.py` change and matching `tests/sofa/test_delivery.py` change; redeploy; no schema migration or data import required.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "Indirect development value only; no single score and no threshold treatment. Severity match: trivial indirect criteria \u2014 isolated mechanical/readability cleanup with no observed downstream effect; lists are currently identical and no stale-key read or repeated defect was observed. Higher indirect levels absent: no repeated defects or blocked changes traced to component (major), no recurring extra work observed outside this method (minor)."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Extend tests.sofa.test_delivery.CorrectionBranches to populate all round-scoped keys, invoke Delivery.correct, and assert that the new round lacks every stale key while history records them; add a failing-persist case asserting no partially cleaned state is exposed.",
+          "expected": "A single declared set of round-scoped fields drives both snapshotting and removal; the next-round dict is produced atomically, stale attestations are provably absent, and persistence is a single explicit step. (observed: Round cleanup is encoded twice and mutates a caller-visible dict in place, so the durable state after rework depends on two lists staying synchronized and on when the caller persists it.)",
+          "artifact": "Extend"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-qneep5zfp7prsicu",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "referee",
+      "released_by": "bfc41cb5b2ea41a5954657d1ae57594e",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for make delivery.correct clear round evidence through one validated mutation? rollback: action: revert production `src/sofa/delivery.py` change and matching `tests/sofa/test_delivery.py` change; redeploy; no schema migration or data import required."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Make Delivery.correct clear round evidence through one validated mutation? Rollback: Action: revert production `src/sofa/delivery.py` change and matching `tests/sofa/test_delivery.py` change; redeploy; no schema migration or data import required.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "Extend tests.sofa.test_delivery.CorrectionBranches to populate all round-scoped keys, invoke Delivery.correct, and assert that the new round lacks every stale key while history records them; add a failing-persist case asserting no partially cleaned state is exposed. -> A single declared set of round-scoped fields drives both snapshotting and removal; the next-round dict is produced atomically, stale attestations are provably absent, and persistence is a single explicit step. (observed: Round cleanup is encoded twice and mutates a caller-visible dict in place, so the durable state after rework depends on two lists staying synchronized and on when the caller persists it.)",
+  "master_sha256": "f2988228715f4b75b6b6e987cf1b2731e2eb35331e2acb0cedf09ad1873dfa20"
+}
