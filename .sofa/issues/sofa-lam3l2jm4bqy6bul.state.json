@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-lam3l2jm4bqy6bul",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:15:52Z",
+  "updated": "2026-12-25T10:19:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +61,15 @@
         "command": "python -m unittest tests.sofa.test_delivery.CorrectionBranches; add a test asserting all six invalidated keys are absent after correct(), the history snapshot is complete, and an exception from persist leaves the original task unchanged.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Delivery.correct mutates the caller's nested task metadata in place and enumerates the fields to invalidate twice: once in the retained history snapshot and again in the removal loop. The two lists can drift, leaving stale verification/review/precheck/merge evidence after a correction, and a persistence failure leaves the caller holding a partially corrected in-memory task."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/delivery.py:Delivery.correct lines 869-910: retained snapshot enumerates ('verification','prediction','review','precheck','merge_check','approval_gate'); removal loop repeats same six-key tuple at line 904. Mutates d['history'].append, d.update(round/route), d.pop, m['next_step'], then calls persist, so persist exception leaves in-memory task mutated. Both lists currently identical; drift is latent risk, not observed failure. Verified tests/sofa/test_delivery.py:CorrectionBranches lines 129-209 covers continue, accepted correction, cap validation, durable history; no persist-failure atomicity test found. Request is structural dedupe plus copy-before-persist transition; no proof of current wrong output on success path, so refactoring rather than defect. Change alters failure-path visibility, but matches stated expected transition contract. Not run: CorrectionBranches unittest.",
+      "step_runs": [
+        "3e07ce0e28814c14b2aeed0aff916125"
+      ],
+      "last_step_run": "c05abfd2675549559d1b2f07f6050d0a",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "11aee2ac0edc866abc98f0cb4a3e33af25dd35e91f9cafff97f7ca38742ab1fb"

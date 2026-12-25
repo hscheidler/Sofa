@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-3eba9514107a469c7a367435bcaf6714",
-  "rev": 163,
+  "rev": 176,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3ba7f4998324112431e2b3fd",
-    "expires": 1798187084.3747454
+    "token": "1813c3f469713be655afac9f",
+    "expires": 1798197149.5082033
   },
   "priority": 1,
   "labels": [
@@ -15,7 +15,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T07:24:44Z",
+  "updated": "2026-12-25T10:12:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -104,7 +104,8 @@
         "tests/sofa/test_controller.py",
         "tests/sofa/test_decision_pair_audit_guard.py",
         "tests/sofa/test_report.py",
-        "tests/sofa/test_decision_pair_reconcile.py"
+        "tests/sofa/test_decision_pair_reconcile.py",
+        "tests/sofa/test_decision_pair_diagnostics_guard.py"
       ],
       "next_step": "check-build",
       "released_by": "67a53537767e470aabd1fb34451d4f9c",
@@ -208,7 +209,7 @@
         "base": "2543ba53ae813d572f3af70dfc86630b8f9e53b6",
         "branch": "sofa/task-sofa-3eba9514107a469c7a367435bcaf6714",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-3eba9514107a469c7a367435bcaf6714",
-        "head": "75784c1a318b6a9e04f4e27bf6c93aa91e94e0fe",
+        "head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-06534ee9a10e7ab589d000c4981b3b9f",
@@ -376,54 +377,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
-                "AssertionError: 1 != 0 : ============================================================",
-                "FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim)",
-                "AssertionError: '5.0e-8' not found in \"# Operator-owned LiteLLM deployment. Run on the same host as Strata.\\nmodel_list:\\n  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).\\n  - model_name: mistralai/mistral-5-flash\\n    litellm_params:\\n      model: openrouter/mistralai/mistral-5-flash\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.\\n      # The routing cap below is configured headroom above the declared rate.\\n      input_cost_per_token: 8.4e-8\\n      output_cost_per_token: 2.4e-7\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          # The cheaper mistral/contributor endpoint is rejected by this account's\\n          # OpenRouter privacy policy; order the zero-data-retention endpoint and\\n          # leave enough price headroom for its $0.105/$0.30 list.\\n          order: [mistral/zdr]\\n          allow_fallbacks: false\\n          max_price: {prompt: 0.12, completion: 0.33}\\n    model_info:\\n      id: openrouter-mistralai-mistral-5-flash\\n\\n  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
-                "FAILED (failures=6, skipped=1)",
-                "FAIL: test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving (tests.sofa.test_controller_concurrency.WipPriorityDispatchTests.test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving)",
-                "AssertionError: 'item-pr' not found in {'item-protect': Worker(info={'step': 'implement.protect-tests', 'issue': 'item-protect', 'started_at': 1798179179.0561755, 'step_log': '/fast/tmpgz_3xy04/planner.jsonl', 'model': 'subquadratic/subq-savant-1.5', 'mechanism': 'model'}, deadline=462712.169855642, retries=[], process=<MagicMock name='Popen()' id='127275204454992'>)}",
-                "FAIL: test_html_escapes_untrusted_text (tests.sofa.test_dashboard.DashboardTests.test_html_escapes_untrusted_text)",
-                "AssertionError: '&lt;script&gt;title&lt;/script&gt;' not found in '<!DOCTYPE html>\\n<html lang=\"en\">\\n<head>\\n<meta charset=\"utf-8\">\\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\\n<meta name=\"csrf-token\" content=\"m4AP8o8MYO-Bo1AKXDmE4Exso2BFEezaz9nfXveyuNA\">\\n<title>Sofa dashboard: chufu</title>\\n<link rel=\"stylesheet\" href=\"/assets/dashboard.css\">\\n</head>\\n<body data-tab=\"status\">\\n<header class=\"app-header\">\\n<div class=\"brand\"><div class=\"brand-mark\">S</div><div><h1>Sofa dashboard: chufu</h1><div class=\"brand-sub\">Lights-out software factory \u00b7 operator console</div></div></div>\\n<nav aria-label=\"Dashboard tabs\" style=\"flex:1 1 460px\">\\n<ul class=\"tabs\">\\n<li><a href=\"/\" aria-current=\"page\">System Status</a></li>\\n<li><a href=\"/inputs\">Inputs</a></li>\\n<li><a href=\"/in-progress\">In Progress</a></li>\\n<li><a href=\"/completed\">Completed Work</a></li>\\n<li><a href=\"/inbox\">Inbox</a></li>\\n<li><a href=\"/experiments\">Experiments</a></li>\\n<li><a href=\"/settings\">Settings</a></li>\\n</ul>\\n</nav>\\n<div class=\"header-tools\">\\n<span class=\"status-chip stopped\">controller status unavailable</span>\\n</div>\\n</header>\\n<div class=\"layout\">\\n<main>\\n<section class=\"metrics-grid\">\\n<div class=\"metric-card \"><div class=\"metric-label\">Components</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">no health data</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Work items</div><div class=\"metric-value\">1</div><div class=\"metric-sub\">all statuses in the store</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">In progress</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 waiting for input</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Runs done</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 failed all time</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Ledger spend</div><div class=\"metric-value\">$0.00</div><div class=\"metric-sub\">metered requests</div></div>\\n<div class=\"metric-card warn\"><div class=\"metric-label\">Remaining budget</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">provider budget not read yet</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Open alarms</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 silenced</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Open PRs</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">no open pull requests</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Throughput</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">done runs per active day</div></div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Controller controls</h2><div class=\"card-sub\">Lifecycle actions for the local controller. Reason is optional.</div></div></div><div class=\"controller-layout\">\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Start / Stop</h3><div class=\"card-sub\">Start launches a stopped controller; Stop drains it gracefully; this dashboard stays running.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"m4AP8o8MYO-Bo1AKXDmE4Exso2BFEezaz9nfXveyuNA\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\">\\n<button type=\"submit\" class=\"primary\" name=\"action\" value=\"start\">Start</button>\\n</div>\\n</form>\\n</div></div>\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Update</h3><div class=\"card-sub\">Drains the controller, deploys the latest build, restarts this dashboard, then starts the controller.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"m4AP8o8MYO-Bo1AKXDmE4Exso2BFEezaz9nfXveyuNA\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\"><button type=\"submit\" class=\"primary\" name=\"action\" value=\"update\">Update</button><button type=\"submit\" class=\"ghost\" name=\"action\" value=\"restart-dashboard\">Restart dashboard</button></div>\\n</form>\\n</div></div></div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Active steps</h2><div class=\"card-sub\">What is running right now: title, type and step.</div></div></div>\\n<div class=\"empty-state\">No active steps right now.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Recent runs</h2><div class=\"card-sub\">Newest ledger runs with titles instead of internal ids.</div></div></div>\\n<div class=\"empty-state\">No recent run rows recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Alarms</h2><div class=\"card-sub\">Severity, occurrence and silence state from alarm work items.</div></div><span class=\"badge good\">0 open</span></div>\\n<div class=\"empty-state\">No alarm records in the store.</div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Health</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Ledger Summary</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Pull Requests</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Items by Queue</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Item by next step</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n</main>\\n<div class=\"sidebar-column\">\\n<aside id=\"agent-panel\" class=\"agent-panel\" aria-label=\"Sofa Assistant sidebar\">\\n<div class=\"agent-head\"><div class=\"brand-mark\">AI</div><div><h2>Sofa Assistant</h2><div class=\"card-sub\">OpenCode sidebar bridge</div></div><span class=\"agent-status\" id=\"agent-status\"></span><button id=\"agent-reset\" type=\"button\" class=\"small ghost agent-reset\" title=\"Clear this conversation and start a fresh OpenCode session\">New session</button></div>\\n<div id=\"agent-context\" class=\"agent-context\">Syncing page context\u2026</div>\\n<div id=\"agent-messages\" class=\"agent-messages\"><div class=\"agent-empty\">Ask about the current page, findings, budgets or next steps. Sofa Assistant has full project access; control proposals need your confirmation.</div></div>\\n<div id=\"agent-working\" class=\"agent-working\" role=\"status\" aria-live=\"polite\" hidden><span class=\"spinner\" aria-hidden=\"true\"></span><span>Working on your prompt\u2026</span></div>\\n<form id=\"agent-form\" class=\"agent-form\"><textarea id=\"agent-input\" rows=\"2\" placeholder=\"Ask Sofa Assistant\u2026\" aria-describedby=\"agent-working\"></textarea><button id=\"agent-send\" type=\"submit\" class=\"primary agent-send\">Send</button></form>\\n</aside>\\n<section id=\"new-issue-card\" class=\"card new-issue-card\" aria-labelledby=\"new-issue-title\">\\n<div class=\"card-head\"><div><h2 id=\"new-issue-title\">New issue</h2><div class=\"card-sub\">File a trusted internal issue for intake. Duplicate wording attaches to the existing issue.</div></div></div>\\n<form id=\"new-issue-form\" class=\"new-issue-form\" data-new-issue-form method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"m4AP8o8MYO-Bo1AKXDmE4Exso2BFEezaz9nfXveyuNA\">\\n<input type=\"hidden\" name=\"action\" value=\"create-issue\">\\n<label><span class=\"field-label\">Title</span><input id=\"new-issue-title-input\" name=\"title\" maxlength=\"255\" required autocomplete=\"off\" placeholder=\"Short issue title\"></label>\\n<label><span class=\"field-label\">Description</span><textarea id=\"new-issue-description\" name=\"description\" rows=\"4\" required placeholder=\"What needs to change, and why?\"></textarea></label>\\n<div class=\"new-issue-actions\"><span class=\"new-issue-status\" data-new-issue-status role=\"status\" aria-live=\"polite\"></span><button id=\"new-issue-send\" type=\"submit\" class=\"primary\">Create issue</button></div>\\n</form></section>\\n</div>\\n</div>\\n<dialog id=\"item-popup\" class=\"item-popup\" aria-labelledby=\"item-popup-title\">\\n<div class=\"item-popup-head\"><div><div class=\"card-sub\" data-item-summary></div><h2 id=\"item-popup-title\" data-item-title>Item details</h2></div><button type=\"button\" class=\"item-popup-close\" data-item-close aria-label=\"Close item details\">\u00d7</button></div>\\n<div class=\"item-popup-body\">\\n<div class=\"item-popup-status\" data-item-status role=\"status\" aria-live=\"polite\"></div>\\n<div class=\"item-popup-grid\" data-item-fields></div>\\n<section><h3>Description</h3><pre data-item-description></pre></section>\\n<section><h3>Previous-step comments</h3><ul data-item-notes></ul></section>\\n<section class=\"item-popup-guidance\"><h3>Guidance and controls</h3>\\n<ul data-item-guidance></ul>\\n<form data-item-guidance-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"guidance\"><input type=\"hidden\" name=\"token\" value=\"m4AP8o8MYO-Bo1AKXDmE4Exso2BFEezaz9nfXveyuNA\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Comment or instruction for the next step boundary<textarea name=\"text\" rows=\"3\" required placeholder=\"Add guidance for this item\"></textarea></label><div class=\"item-popup-actions\"><button type=\"submit\" class=\"primary\">Add guidance</button><button type=\"button\" data-item-reopen>Reopen</button></div></form>\\n<form data-item-priority-form class=\"item-popup-inline\" method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"set-priority\"><input type=\"hidden\" name=\"token\" value=\"m4AP8o8MYO-Bo1AKXDmE4Exso2BFEezaz9nfXveyuNA\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Priority <select name=\"priority\"><option value=\"0\">0-urgent</option><option value=\"1\">1-high</option><option value=\"2\">2-normal</option><option value=\"3\">3-low</option><option value=\"4\">4-backlog</option></select></label><button type=\"submit\">Update priority</button></form>\\n<details class=\"item-popup-retro\"><summary>Request retrospective</summary><form data-item-retro-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"retrospective\"><input type=\"hidden\" name=\"token\" value=\"m4AP8o8MYO-Bo1AKXDmE4Exso2BFEezaz9nfXveyuNA\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Retrospective request <input name=\"reason\" required></label><label>Human retrospective <input name=\"human\"></label><button type=\"submit\">Request retrospective</button></form></details>\\n</section>\\n<section><h3>Linked items</h3><ul data-item-links></ul></section>\\n<section><h3>History</h3><div data-item-history></div></section>\\n<section><h3>Metadata</h3><pre data-item-metadata></pre></section>\\n</div></dialog>\\n<script src=\"/assets/chart.umd.min.js\"></script>\\n<script src=\"/assets/dashboard.js\"></script>\\n</body>\\n</html>\\n'",
-                "FAIL: test_the_touched_sensor_module_still_collects_and_passes (tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes)",
-                "AssertionError: False is not true : tests/sofa/test_dashboard.py must stay green",
-                "FAIL: test_build_keeps_recorded_provider_for_unknown_alias (tests.sofa.test_report_protection.ProviderRewriteTests.test_build_keeps_recorded_provider_for_unknown_alias)",
-                "AssertionError: 'recorded-gw' != 'openrouter'",
-                "FAIL: test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog (tests.sofa.test_report_protection.UpstreamProviderTests.test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog)",
-                "AssertionError: {'mistralai/mistral-5-flash': 'openrouter',[46 chars]ter'} != {'deepseek/deepseek-v4.1-flash-1214': 'open[49 chars]ter'}",
-                "FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim)",
-                "AssertionError: '5.0e-8' not found in \"# Operator-owned LiteLLM deployment. Run on the same host as Strata.\\nmodel_list:\\n  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).\\n  - model_name: mistralai/mistral-5-flash\\n    litellm_params:\\n      model: openrouter/mistralai/mistral-5-flash\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.\\n      # The routing cap below is configured headroom above the declared rate.\\n      input_cost_per_token: 8.4e-8\\n      output_cost_per_token: 2.4e-7\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          # The cheaper mistral/contributor endpoint is rejected by this account's\\n          # OpenRouter privacy policy; order the zero-data-retention endpoint and\\n          # leave enough price headroom for its $0.105/$0.30 list.\\n          order: [mistral/zdr]\\n          allow_fallbacks: false\\n          max_price: {prompt: 0.12, completion: 0.33}\\n    model_info:\\n      id: openrouter-mistralai-mistral-5-flash\\n\\n  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
-                "FAILED (failures=7)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
-                "total": 2878,
-                "passed": 2872,
-                "failed": 6
+                "total": 2897,
+                "passed": 2897
               },
-              "failures": [
-                "test_the_full_unfiltered_suite_command_stays_green",
-                "test_strata_comment_keeps_rate_below_cap_with_no_equality_claim",
-                "test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving",
-                "test_html_escapes_untrusted_text",
-                "test_the_touched_sensor_module_still_collects_and_passes",
-                "test_build_keeps_recorded_provider_for_unknown_alias",
-                "test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog",
-                "test_strata_comment_keeps_rate_below_cap_with_no_equality_claim"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -607,6 +571,20 @@
             "step": "implement",
             "head": "5e2e5861e8307a3083742b5c511caa71ec92c267",
             "at": "2026-12-24T02:20:56Z"
+          },
+          {
+            "path": "tests/sofa/test_recovery.py",
+            "reason": "Repair weak differential guards. Move controller import behind base-failing audit assertions so reverted cases reach their own contract checks. No assertion weakened or deleted.",
+            "step": "protect-tests",
+            "head": "5850230749138bb0d795848737d7acb5f83fbc34",
+            "at": "2026-12-25T08:40:35Z"
+          },
+          {
+            "path": "tests/sofa/test_decision_pair_diagnostics_guard.py",
+            "reason": "Repair weak differential guards outside declared touchpoints. Remove module-level controller import and import locally only in the boot-reconcile case. No assertion weakened or deleted.",
+            "step": "protect-tests",
+            "head": "5850230749138bb0d795848737d7acb5f83fbc34",
+            "at": "2026-12-25T08:40:35Z"
           }
         ],
         "guard_failure": "unit-tests: ERROR: test_closed_waiter_with_waiting_decision_is_repaired_at_boot (tests.sofa.test_decision_pair_reconcile.StaleDecisionPairBootTest.test_closed_waiter_with_waiting_decision_is_repaired_at_boot) | AttributeError: module 'sofa.controller' has no attribute 'reconcile_decisions'. Did you mean: 'reconcile_cursors'? | ERROR: test_conforming_human_gate_pair_reports_no_issue_and_stays_untou",
@@ -614,7 +592,9 @@
           "6f23be43e1490bd4cf4ba8f46695dee7e1c591df75954912ad6c31b20b5cb718",
           "73b919cbd7cfd01f24737720ba9ec85b549360db18ae8adbe289c16a03aa250f",
           "efb6af875c9b41ab66dcd2cd2e6e6d26dc3cb9ef377bd0125f6bc67c09035c1b",
-          "c2fd331eb94266311610505acb2a86d54b04056c3432c9700f17dbd985a23d09"
+          "c2fd331eb94266311610505acb2a86d54b04056c3432c9700f17dbd985a23d09",
+          "40dbb310fac6729d79fc76b2dac893f32ded42f290becd7e21a23be217f1a8c7",
+          "73733cef81dec2af9cf99ee7af2f460cd1cc2501df4e47c06c9e0815b8f64d9d"
         ],
         "referee_rounds": 10,
         "referee_questions": [
@@ -759,7 +739,7 @@
           }
         ],
         "corrections": 5,
-        "protection_head": "75784c1a318b6a9e04f4e27bf6c93aa91e94e0fe",
+        "protection_head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1016,6 +996,17 @@
           "tests.sofa.test_check_post_kill_drain.PostKillDrainDocstringGuard.test_docstring_states_the_bounded_drain_and_its_residual_limit",
           "tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_pre_timeout_output_is_reported_once_with_post_timeout_drain_and_marker",
           "tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124",
+          "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_nonzero_returncode_surfaces_as_refused_naming_the_failed_step",
+          "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_probe_timeout_surfaces_as_refused_naming_the_failed_step",
+          "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_spawn_oserror_surfaces_as_refused_naming_the_failed_step",
+          "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_the_boundary_refusal_machinery_stays_untouched",
+          "tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxDocstringContract.test_docstring_records_the_failure_contract",
+          "tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxFailureBehavior.test_nonzero_returncode_raises_refused_naming_the_failed_step",
+          "tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxFailureBehavior.test_nonzero_returncode_without_stderr_names_returncode",
+          "tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxFailureBehavior.test_probe_timeout_raises_refused_naming_the_failed_step",
+          "tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxFailureBehavior.test_spawn_oserror_raises_refused_naming_the_failed_step",
+          "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_check_sandbox_gains_no_temporary_directory_scope",
+          "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_recorded_contract_stays_inside_the_full_unfiltered_suite",
           "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_group_that_already_exited_is_not_an_error",
           "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_non_timeout_exception_still_kills_the_group",
           "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_timeout_still_kills_the_group_and_re_raises",
@@ -1342,6 +1333,7 @@
           "tests.sofa.test_dashboard_m2.OperatorNoteTests.test_worker_context_carries_operator_notes",
           "tests.sofa.test_dashboard_m3.AgentTests.test_agent_accepts_long_prompt_and_refuses_over_the_utf8_byte_limit",
           "tests.sofa.test_dashboard_m3.AgentTests.test_agent_busy_status_is_emitted_and_second_prompt_is_refused",
+          "tests.sofa.test_dashboard_m3.AgentTests.test_agent_conversation_persists_across_dashboard_restart",
           "tests.sofa.test_dashboard_m3.AgentTests.test_agent_http_routes_and_sse_stream",
           "tests.sofa.test_dashboard_m3.AgentTests.test_agent_sidebar_has_working_indicator_and_busy_send_button",
           "tests.sofa.test_dashboard_m3.AgentTests.test_assistant_usage_is_recorded_in_the_ledger_provider_spend",
@@ -1377,7 +1369,9 @@
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_controls_css_splits_horizontally_and_reason_stays_one_line",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_in_progress_drops_status_queue_and_shows_model",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_in_progress_renders_canonical_models",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_in_progress_shows_workflow_execution_card",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_inputs_step_is_actual_next_step_and_charts_are_one_week_series",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_item_popup_lists_child_tasks_including_closed_ones",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_item_popup_payload_includes_details_links_history_and_comments",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_priority_labels_are_consistent_and_numerically_sortable",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_provider_spend_relabels_billing_provider_and_keeps_historical_models_separate",
@@ -1386,11 +1380,15 @@
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_settings_lists_model_pools_and_assistant_pool",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_settings_shows_git_remote_and_model_pool_costs",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_sort_controls_show_current_order_and_list_defaults_to_execution_order",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_store_item_detail_finds_children_not_named_as_outgoing_links",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_update_installer_fallback_and_draining_status_report",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_workflow_activity_aggregates_ledger_runs_by_step_and_model",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_workflow_activity_timeframe_selects_window_rows",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_completed_work_shows_closing_reason_and_parent_task_progress",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_control_route_supports_start_and_update_without_pause_resume_ui",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_filters_are_enumeration_dropdowns",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_inbox_card_summarises_situation_problem_question_and_recommendation",
+          "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_inputs_filters_unclassified_work_and_issue_kind",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_inputs_only_show_open_items_without_status_filter",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_inputs_waiting_column_counts_blocked_dependents",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_referee_history_populates_inbox_recommendation",
@@ -3633,6 +3631,7 @@
           "tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_subprocess_error_becomes_refused",
           "tests.sofa.test_worker_git_suite_load_guard.SuiteLoadGuard.test_the_full_test_tree_collects_without_load_errors",
           "tests.sofa.test_worker_git_suite_load_guard.SuiteLoadGuard.test_the_worker_git_sensor_collects",
+          "tests.sofa.test_worker_git_zero_args_guard.WorkerGitZeroArgsGuard.test_zero_args_raise_refused_without_spawning_git",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_an_adopted_unrecorded_fresh_tree_is_not_quarantined",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head",
@@ -3640,78 +3639,98 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "75784c1a318b6a9e04f4e27bf6c93aa91e94e0fe",
+        "test_inventory_revision": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_recovery.py",
             "case": "tests.sofa.test_recovery.DecisionPairRecoveryTest.test_stale_pair_is_named_and_reconciled_at_boot",
-            "wrong_change": "Recovery.inspect omits waiter, decision, gate, states or next_step, or launch reconcile leaves the stale pair active without activity.",
-            "evidence": "Head case asserts six audit fields and boot repair. Base diff lacks those fields and reconcile_decisions. Registered at head; differential proof pending."
+            "wrong_change": "Recovery.inspect omits stale-pair fields, or reconcile_decisions drops repair results and waiter/gate activity.",
+            "evidence": "Registered head case. Mutation returns zero repairs. Case asserts one repair.",
+            "mutation": {
+              "path": "src/sofa/controller.py",
+              "old": "    from .decisions import tick\n    repaired = tick(store)\n    for entry in repaired:",
+              "new": "    from .decisions import tick\n    repaired = tick(store)[:0]\n    for entry in repaired:"
+            }
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_decision_pair_diagnostics_guard.py",
             "case": "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_c2_conforming_pair_is_clean_and_disagreement_is_named",
-            "wrong_change": "Recovery.inspect flags a conforming human-gate pair, or reports disagreement without pair ids and states.",
-            "evidence": "Head case first requires inspect() == []. It then induces disagreement and requires named fields. Base generic text fails later assertions."
+            "wrong_change": "Recovery.inspect flags a conforming human-gate pair or omits disagreement ids and states.",
+            "evidence": "Registered head case. Mutation forces issue reporting. Case asserts clean pair first.",
+            "mutation": {
+              "path": "src/sofa/recovery.py",
+              "old": "                        decision[\"id\"], \"blocks\") not in edges(store, iid) or stale_wait:",
+              "new": "                        decision[\"id\"], \"blocks\") not in edges(store, iid) or stale_wait or True:"
+            }
           },
           {
             "criterion": "f3543e18-c1",
             "path": "tests/sofa/test_recovery.py",
             "case": "tests.sofa.test_recovery.DecisionPairRecoveryTest.test_closing_gated_waiter_supersedes_pair",
-            "wrong_change": "Store.close leaves the decision waiting, sofa:waiting present, the gate open, or emits no activity naming waiter and gate.",
-            "evidence": "Head case asserts label removal, terminal state, closed gate and waiter/gate activity. Base diff adds no activity call. Registered case replaces weak audit proof."
+            "wrong_change": "Store.close leaves sofa:waiting, decision waiting or gate open, or emits no pair activity.",
+            "evidence": "Registered head case. Mutation skips unwind. Case asserts label absent first.",
+            "mutation": {
+              "path": "src/sofa/storage.py",
+              "old": "        from .decisions import supersede_decision\n        supersede_decision(self, item, reason=reason)\n        return _shape(self.tracker.close(item, reason))",
+              "new": "        return _shape(self.tracker.close(item, reason))"
+            }
           },
           {
             "criterion": "f3543e18-c2",
             "path": "tests/sofa/test_decision_pair_diagnostics_guard.py",
             "case": "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_f3543e18_c2_tick_repairs_advanced_waiter_and_audit_names_ids",
-            "wrong_change": "decisions.tick leaves an advanced waiter waiting, keeps its gate open, or omits repair activity and audit pair fields.",
-            "evidence": "Head case drives next_step=define-done through tick. It asserts superseded state, closed gate, dropped label, activity and named audit fields. Base diff lacks activity."
+            "wrong_change": "decisions.tick skips an advanced waiter, leaving decision waiting, gate open and label present.",
+            "evidence": "Registered head case. Mutation disables past-gate repair. Case asserts repair list first.",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "        elif past_gate:",
+              "new": "        elif False and past_gate:"
+            }
           },
           {
             "criterion": "build-suite",
             "path": "tests/sofa/test_closed_at_full_suite_sensor.py",
             "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
-            "wrong_change": "The configured full unfiltered suite stays red, or discovery is narrowed so a failing case escapes collection.",
-            "evidence": "Existing sensor subprocess-runs exact discovery command and asserts exit 0. Supplied prior differential proof passed. No mutation declared."
+            "wrong_change": "Configured full unfiltered suite stays red, or discovery narrows so a failing case escapes collection.",
+            "evidence": "Supplied differential proof passed. Sensor runs exact discovery. No edit needed."
           }
         ],
         "implement_head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
         "guard_proofs": [
           {
             "criterion": "c1",
-            "case": "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_disagreeing_decision_pair_is_reported_with_existing_message",
+            "case": "tests.sofa.test_recovery.DecisionPairRecoveryTest.test_stale_pair_is_named_and_reconciled_at_boot",
             "path": null,
-            "head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
+            "head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
             "proof": "weak",
             "method": "differential",
             "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           },
           {
             "criterion": "c2",
-            "case": "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_conforming_pair_is_clean_and_disagreement_names_all_ids",
+            "case": "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_c2_conforming_pair_is_clean_and_disagreement_is_named",
             "path": null,
-            "head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
+            "head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
             "proof": "weak",
             "method": "differential",
             "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           },
           {
             "criterion": "f3543e18-c1",
-            "case": "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_closing_gated_waiter_unwinds_pair_and_stale_pair_names_ids",
+            "case": "tests.sofa.test_recovery.DecisionPairRecoveryTest.test_closing_gated_waiter_supersedes_pair",
             "path": null,
-            "head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
+            "head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
             "proof": "weak",
             "method": "differential",
             "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           },
           {
             "criterion": "f3543e18-c2",
-            "case": "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_tick_repairs_waiter_that_left_human_gate_and_stale_pair_names_ids",
+            "case": "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_f3543e18_c2_tick_repairs_advanced_waiter_and_audit_names_ids",
             "path": null,
-            "head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
+            "head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
             "proof": "weak",
             "method": "differential",
             "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
@@ -3720,10 +3739,10 @@
             "criterion": "build-suite",
             "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
             "path": null,
-            "head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
+            "head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
             "proof": "pass",
             "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 5e2e5861e830"
+            "detail": "the guard case failed with the implementation reverted to 6a54fd5e386b"
           }
         ],
         "guard_rejections": [],
@@ -3739,13 +3758,13 @@
           "noop": [
             {
               "id": "c1",
-              "path": "src/sofa/recovery.py",
-              "excerpt": "issues.append([iid, \"decision and native gate disagree: waiter=\" + iid"
+              "path": "tests/sofa/test_recovery.py",
+              "excerpt": "def test_stale_pair_is_named_and_reconciled_at_boot(self):"
             },
             {
               "id": "c2",
-              "path": "src/sofa/controller.py",
-              "excerpt": "def reconcile_decisions(repo, env=None, steps=None):"
+              "path": "src/sofa/recovery.py",
+              "excerpt": "stale_wait = (decision.get(\"state\") == \"waiting\""
             },
             {
               "id": "f3543e18-c1",
@@ -3754,8 +3773,8 @@
             },
             {
               "id": "f3543e18-c2",
-              "path": "tests/sofa/test_decisions.py",
-              "excerpt": "def test_tick_repairs_a_waiter_that_left_human_gate(self):"
+              "path": "src/sofa/decisions.py",
+              "excerpt": "results.append(_repaired(store, item, d[\"id\"], \"waiter left human-gate\", now))"
             },
             {
               "id": "build-suite",
@@ -3765,13 +3784,13 @@
           ]
         },
         "criterion_records": {
-          "head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
+          "head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
           "records": {
             "c1": {
               "id": "c1",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_recovery",
               "exit": 0,
-              "output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.058s\n\nOK\n",
+              "output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.079s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3780,7 +3799,7 @@
               "id": "c2",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_recovery tests.sofa.test_controller",
               "exit": 0,
-              "output": ".........\n----------------------------------------------------------------------\nRan 9 tests in 0.579s\n\nOK\n",
+              "output": ".........\n----------------------------------------------------------------------\nRan 9 tests in 0.066s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3789,7 +3808,7 @@
               "id": "f3543e18-c1",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_recovery",
               "exit": 0,
-              "output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.062s\n\nOK\n",
+              "output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.061s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3798,7 +3817,7 @@
               "id": "f3543e18-c2",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions",
               "exit": 0,
-              "output": "{\"time\":\"2026-12-24T02:26:03.232514+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-g6f3j2xetumwsgxi\",\"gate\":\"sofa-waffzyb6h4xadpzf\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-g6f3j2xetumwsgxi gate=sofa-waffzyb6h4xadpzf: waiter left human-gate\"}\n......................................{\"time\":\"2026-12-24T02:26:03.897880+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-hzfoh2coi6pn73md\",\"gate\":\"sofa-tc34mag5mxtq7b2t\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-24T02:26:03.920162+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-4t3it2hm5zyikd7z\",\"gate\":\"sofa-4k3javolnxgimhay\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-4t3it2hm5zyikd7z gate=sofa-4k3javolnxgimhay: waiter left human-gate\"}\n.{\"time\":\"2026-12-24T02:26:03.947262+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-gsd2obhlc7mtiggh\",\"gate\":\"sofa-zqiybx7t75qz6pni\",\"state\":\"superseded\",\"reason\":\"waiter left human-gate\"}\n....{\"time\":\"2026-12-24T02:26:03.989326+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-3drl7xvagkrck624\",\"gate\":\"sofa-ivjcwd6u4g7bvxtj\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-24T02:26:04.000776+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-3drl7xvagkrck624\",\"gate\":\"sofa-ivjcwd6u4g7bvxtj\",\"state\":\"approved\",\"reason\":\"go\"}\n.{\"time\":\"2026-12-24T02:26:04.014170+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-3c4swxgqvxnvdmmc\",\"gate\":\"sofa-lx4po5p6vjucqbj6\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-3c4swxgqvxnvdmmc gate=sofa-lx4po5p6vjucqbj6: waiter left human-gate\"}\n.{\"time\":\"2026-12-24T02:26:04.028332+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-jequt574ubm6lkwm\",\"gate\":\"sofa-ewzdph5n2iqqoa5m\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-24T02:26:04.037921+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-jequt574ubm6lkwm\",\"gate\":\"sofa-ewzdph5n2iqqoa5m\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-jequt574ubm6lkwm gate=sofa-ewzdph5n2iqqoa5m: waiter closed\"}\n.{\"time\":\"2026-12-24T02:26:04.049343+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-54sv2olfsueoxdra\",\"gate\":\"sofa-2w5mv6j2trbgthyb\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-24T02:26:04.057032+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-54sv2olfsueoxdra\",\"gate\":\"sofa-2w5mv6j2trbgthyb\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-54sv2olfsueoxdra gate=sofa-2w5mv6j2trbgthyb: waiter closed\"}\n.{\"time\":\"2026-12-24T02:26:04.076593+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-uofwtvppp7nfy4v6\",\"gate\":\"sofa-kfftecqrwaifarfp\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-uofwtvppp7nfy4v6 gate=sofa-kfftecqrwaifarfp: waiter left human-gate\"}\n.{\"time\":\"2026-12-24T02:26:04.089997+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-yvs2bhalnbgv35om\",\"gate\":\"sofa-vccvoftzttzqkymv\",\"state\":\"superseded\",\"reason\":\"decision record damaged\"}\n.{\"time\":\"2026-12-24T02:26:04.104300+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-3eazsi43bch4vd4o\",\"gate\":\"sofa-lz2skqaqz7wgffiu\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-3eazsi43bch4vd4o gate=sofa-lz2skqaqz7wgffiu: waiter left human-gate\"}\n..{\"time\":\"2026-12-24T02:26:04.142238+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-5ecasat7jy6rhzae\",\"gate\":\"sofa-i4ojf3daeqnnj2le\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-5ecasat7jy6rhzae gate=sofa-i4ojf3daeqnnj2le: waiter left human-gate\"}\n.{\"time\":\"2026-12-24T02:26:04.159081+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-hoh4j6ikerv7qsyy\",\"gate\":\"sofa-alz42zv25mk3pjx6\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-hoh4j6ikerv7qsyy gate=sofa-alz42zv25mk3pjx6: waiter left human-gate\"}\n.\n----------------------------------------------------------------------\nRan 53 tests in 0.948s\n\nOK\n",
+              "output": "{\"time\":\"2026-12-25T09:10:46.499306+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-3pa3otk5xfh4nany\",\"gate\":\"sofa-fpcg7o4te75zliqe\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-3pa3otk5xfh4nany gate=sofa-fpcg7o4te75zliqe: waiter left human-gate\"}\n......................................{\"time\":\"2026-12-25T09:10:47.124376+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-yg4nihyxt6v3vdxl\",\"gate\":\"sofa-l6uuoirb6clm5ohq\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-25T09:10:47.148397+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-yfcr2ht2a6acnlzs\",\"gate\":\"sofa-l3glq4c46vo2ygjl\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-yfcr2ht2a6acnlzs gate=sofa-l3glq4c46vo2ygjl: waiter left human-gate\"}\n.{\"time\":\"2026-12-25T09:10:47.175189+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-5exdnix4gnzn3ewy\",\"gate\":\"sofa-iqzagkoxbqiqoeqo\",\"state\":\"superseded\",\"reason\":\"waiter left human-gate\"}\n....{\"time\":\"2026-12-25T09:10:47.220791+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-4u5eechpailtphdt\",\"gate\":\"sofa-vhejrbhxhe62pdb4\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-25T09:10:47.229851+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-4u5eechpailtphdt\",\"gate\":\"sofa-vhejrbhxhe62pdb4\",\"state\":\"approved\",\"reason\":\"go\"}\n.{\"time\":\"2026-12-25T09:10:47.243413+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-wt3ae22unyzlnkq4\",\"gate\":\"sofa-6g3x7fa5mknyj7h5\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-wt3ae22unyzlnkq4 gate=sofa-6g3x7fa5mknyj7h5: waiter left human-gate\"}\n.{\"time\":\"2026-12-25T09:10:47.254353+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-c5amh2bdpomurnx6\",\"gate\":\"sofa-vbqe6hwvu4ym7olh\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-25T09:10:47.262550+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-c5amh2bdpomurnx6\",\"gate\":\"sofa-vbqe6hwvu4ym7olh\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-c5amh2bdpomurnx6 gate=sofa-vbqe6hwvu4ym7olh: waiter closed\"}\n.{\"time\":\"2026-12-25T09:10:47.271735+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-me7fqqdgnaafa2uo\",\"gate\":\"sofa-4s7ys7gdp5ubpdeq\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-25T09:10:47.279347+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-me7fqqdgnaafa2uo\",\"gate\":\"sofa-4s7ys7gdp5ubpdeq\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-me7fqqdgnaafa2uo gate=sofa-4s7ys7gdp5ubpdeq: waiter closed\"}\n.{\"time\":\"2026-12-25T09:10:47.299664+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-lihi73lwqkqesihm\",\"gate\":\"sofa-7yrmji5mwplcp6k3\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-lihi73lwqkqesihm gate=sofa-7yrmji5mwplcp6k3: waiter left human-gate\"}\n.{\"time\":\"2026-12-25T09:10:47.317857+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-cez3ub72rqry55z6\",\"gate\":\"sofa-ommtxl7ovc6jyi54\",\"state\":\"superseded\",\"reason\":\"decision record damaged\"}\n.{\"time\":\"2026-12-25T09:10:47.333136+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-bqqy2w2wvtlcszf2\",\"gate\":\"sofa-xjor6kosb3p6cyle\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-bqqy2w2wvtlcszf2 gate=sofa-xjor6kosb3p6cyle: waiter left human-gate\"}\n..{\"time\":\"2026-12-25T09:10:47.363847+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-jrak5yawrj6kaelm\",\"gate\":\"sofa-bfivepji7zfrejdf\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-jrak5yawrj6kaelm gate=sofa-bfivepji7zfrejdf: waiter left human-gate\"}\n.{\"time\":\"2026-12-25T09:10:47.376146+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-4p6pbaygovxtch7m\",\"gate\":\"sofa-emqeebns3xxpv2cy\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-4p6pbaygovxtch7m gate=sofa-emqeebns3xxpv2cy: waiter left human-gate\"}\n.\n----------------------------------------------------------------------\nRan 53 tests in 0.895s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3814,30 +3833,30 @@
           }
         },
         "guard_proof_carry": {
-          "head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
-          "digest": "57ca01b8870bd93825d99a39905f33b5ed767951d7b663b5d17a20b744dcc2f1",
+          "head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
+          "digest": "3d908f8e09b9770b01005ee11a877d0808cd023c78a8983133d572e89ad3d2fd",
           "proofs": [
             {
               "criterion": "build-suite",
               "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
               "path": null,
-              "head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
+              "head": "1b08a85e4f82e15265065d7ef49eeaece1f94801",
               "proof": "pass",
               "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 5e2e5861e830"
+              "detail": "the guard case failed with the implementation reverted to 6a54fd5e386b"
             }
           ]
         },
         "noop": [
           {
             "id": "c1",
-            "path": "src/sofa/recovery.py",
-            "excerpt": "issues.append([iid, \"decision and native gate disagree: waiter=\" + iid"
+            "path": "tests/sofa/test_recovery.py",
+            "excerpt": "def test_stale_pair_is_named_and_reconciled_at_boot(self):"
           },
           {
             "id": "c2",
-            "path": "src/sofa/controller.py",
-            "excerpt": "def reconcile_decisions(repo, env=None, steps=None):"
+            "path": "src/sofa/recovery.py",
+            "excerpt": "stale_wait = (decision.get(\"state\") == \"waiting\""
           },
           {
             "id": "f3543e18-c1",
@@ -3846,8 +3865,8 @@
           },
           {
             "id": "f3543e18-c2",
-            "path": "tests/sofa/test_decisions.py",
-            "excerpt": "def test_tick_repairs_a_waiter_that_left_human_gate(self):"
+            "path": "src/sofa/decisions.py",
+            "excerpt": "results.append(_repaired(store, item, d[\"id\"], \"waiter left human-gate\", now))"
           },
           {
             "id": "build-suite",
