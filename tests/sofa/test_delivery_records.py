@@ -52,7 +52,7 @@ class CheckBuildRecords(unittest.TestCase):
         block = _advance_branch(source, "check-build", "verify-done")
         self.assertIn("from .checks import run_criteria", block,
                       "check-build must run the executable done criteria; a criterion nobody ran is never a pass")
-        self.assertRegex(block, r"rows = run_criteria\(tree, executable, timeout=",
+        self.assertRegex(block, r"rows = run_criteria\(tree, executable,\s*timeout=",
                          "the executable criteria must run at the revision check-build verified")
         self.assertRegex(block, r'criterion_records"\] = \{"head": head, "records": ',
                          "each record must be bound to the head that ran it, so verify-done can cross-check")

@@ -205,6 +205,7 @@ class DeliveryStepRenameDispatchGuard(unittest.TestCase):
             patch.object(delivery, "git", lambda *_a, **_k: ""),
             patch.object(delivery, "files_at", lambda *_a: {}),
             patch.object(delivery, "criteria", lambda rows: {r["id"]: r for r in rows}),
+            patch.object(delivery, "seq", lambda value, *_args, **_kwargs: value),
             patch.object(delivery, "inventory", lambda _report: set()),
             patch.object(delivery, "inventory_evidence",
                          lambda _report: SimpleNamespace(cases=[], names=set())),
