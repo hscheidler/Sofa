@@ -470,7 +470,7 @@ def check_sandbox():
                       f"{exc.strerror or exc}") from exc
     if p.returncode:
         raise Refused("offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, "
-                      f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
+                      f"and unprivileged namespaces: {(p.stderr or '').strip() or p.returncode}")
 
 
 def research_carry(path, *, limit=6000, per_output=400):

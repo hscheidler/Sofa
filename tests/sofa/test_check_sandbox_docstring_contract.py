@@ -61,6 +61,12 @@ class CheckSandboxFailureBehavior(unittest.TestCase):
         self.assertIn("offline shell check failed", message)
         self.assertIn("probe boom", message)
 
+    def test_nonzero_returncode_without_stderr_names_returncode(self):
+        probe = subprocess.CompletedProcess(args=["/bin/true"], returncode=1, stderr=None)
+        message = self._run(return_value=probe)
+        self.assertIn("offline shell check failed", message)
+        self.assertIn("1", message)
+
 
 if __name__ == "__main__":
     unittest.main()
