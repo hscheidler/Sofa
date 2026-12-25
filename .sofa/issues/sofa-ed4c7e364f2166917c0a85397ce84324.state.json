@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "sofa-ed4c7e364f2166917c0a85397ce84324",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-ed4c7e364f2166917c0a85397ce84324",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-24T23:51:25Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5cf610e623b542df863eab00ba59bf6f",
+      "parent": "sofa-ook3rydx3kxtfjdd",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "tests/sofa/test_report_corrupt_ledger.py asserts exact sqlite3.DatabaseError type and message twice. src/diwan/__init__.py defines only Refused, HardLimit, CorrectionLimit. reporter's message-text diagnosis stale: src/sofa/report.py uses no corruption text, dashboard gates on OperationalError plus no such table. Work class enhancement: adds named API and new header validation behavior, not refactoring. Evidence static read, tests not run.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the source and test changes. Restoring prior files: diwan exception/helpers, sofa reader wrapping, dashboard catch branch, and old corrupt-ledger tests. No persistent format change. Existing ledgers unaffected.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Encoded header contract plus typed corruption error in ledger. Enables dashboard text independent of SQLite builds. No current data loss."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/report.py:_ledger; src/sofa/report.py:recent_runs; src/sofa/dashboard.py:_ledger_data; tests/sofa/test_report_corrupt_ledger.py:CORRUPT_BYTES",
+          "check": "PYTHONPATH=src python - <<'PY'\nimport tempfile\nfrom pathlib import Path\nfrom unittest import mock\nfrom diwan import CorruptLedger\nfrom sofa import dashboard, report\nwith tempfile.TemporaryDirectory() as tmp:\n    root = Path(tmp)\n    for name, data in ((\"corrupt\", b\"SQLite format 3\\x00\" + b\"\\xff\" * 84), (\"short\", b\"not sqlite\")):\n        path = root / (name + \".db\")\n        path.write_bytes(data)\n        before = path.read_bytes()\n        for call in (lambda p=path: report._ledger(p), lambda p=path: report.recent_runs(p, 5)):\n            try:\n                call()\n            except CorruptLedger as exc:\n                assert str(exc)\n            else:\n                raise AssertionError(\"reader swallowed corruption\")\n        assert path.read_bytes() == before\n        with mock.patch.object(dashboard, \"_missing_schema_error\", return_value=True):\n            result = dashboard._ledger_data(path)\n        assert result.get(\"error\"), result\n        assert \"file is not a database\" not in str(result[\"error\"])\n        rendered = dashboard.render({\"ledger_error\": result[\"error\"]})\n        assert \"ledger unreadable\" in rendered\n        assert \"spend:\" not in rendered\n        assert path.read_bytes() == before\nPY",
+          "expected": "Exit 0 after implementation. Zero failures. Red before: named type absent. Original CORRUPT_BYTES sensor retained.",
+          "id": "C2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ook3rydx3kxtfjdd",
+          "parent-child"
+        ],
+        [
+          "sofa-9fbfc21db18c78c4ca8838de7bd6159b",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/dashboard.py:_ledger_data"
+      ],
+      "next_step": "referee",
+      "released_by": "5cf610e623b542df863eab00ba59bf6f",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for branch dashboard on corruptledger type? rollback: revert the source and test changes. restoring prior files: diwan exception/helpers, sofa reader wrapping, dashboard catch branch, and old corrupt-ledger tests. no persistent format change. existing ledgers unaffected."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Branch dashboard on CorruptLedger type? Rollback: Revert the source and test changes. Restoring prior files: diwan exception/helpers, sofa reader wrapping, dashboard catch branch, and old corrupt-ledger tests. No persistent format change. Existing ledgers unaffected.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python - <<'PY'\nimport tempfile\nfrom pathlib import Path\nfrom unittest import mock\nfrom diwan import CorruptLedger\nfrom sofa import dashboard, report\nwith tempfile.TemporaryDirectory() as tmp:\n    root = Path(tmp)\n    for name, data in ((\"corrupt\", b\"SQLite format 3\\x00\" + b\"\\xff\" * 84), (\"short\", b\"not sqlite\")):\n        path = root / (name + \".db\")\n        path.write_bytes(data)\n        before = path.read_bytes()\n        for call in (lambda p=path: report._ledger(p), lambda p=path: report.recent_runs(p, 5)):\n            try:\n                call()\n            except CorruptLedger as exc:\n                assert str(exc)\n            else:\n                raise AssertionError(\"reader swallowed corruption\")\n        assert path.read_bytes() == before\n        with mock.patch.object(dashboard, \"_missing_schema_error\", return_value=True):\n            result = dashboard._ledger_data(path)\n        assert result.get(\"error\"), result\n        assert \"file is not a database\" not in str(result[\"error\"])\n        rendered = dashboard.render({\"ledger_error\": result[\"error\"]})\n        assert \"ledger unreadable\" in rendered\n        assert \"spend:\" not in rendered\n        assert path.read_bytes() == before\nPY -> Exit 0 after implementation. Zero failures. Red before: named type absent. Original CORRUPT_BYTES sensor retained.",
+  "master_sha256": "515c584bc98770b5a153e39504b1d79e8963f309ef9bbaf906bb82ae90cc3c9d"
+}
