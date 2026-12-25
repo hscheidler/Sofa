@@ -479,6 +479,9 @@
     document.querySelectorAll("form.filters select, form.filters input").forEach((el) => {
       el.addEventListener("change", () => window.setTimeout(syncContext, 100));
     });
+    document.querySelectorAll("form.workflow-filter select").forEach((el) => {
+      el.addEventListener("change", () => el.form.submit());
+    });
   }
 
   function currentTimezone() {

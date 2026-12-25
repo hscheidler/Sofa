@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-5302ce481191346d67609225d34305b5",
-  "rev": 39,
+  "rev": 46,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,10 +9,10 @@
   "labels": [
     "sofa:task-sofa-5302ce481191346d67609225d34305b5",
     "sofa:deferred:operations-planning.define-done:5",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-24T23:47:30Z",
+  "updated": "2026-12-25T06:30:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -126,7 +126,7 @@
         "src/sofa/implement.py",
         "tests/sofa/test_checks.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "a3965c92a04b479f90808c327bc0a719",
       "approval_required": false,
       "source": {
@@ -312,10 +312,10 @@
       "research_carry": "- `sed -n '1,220p' src/sofa/checks.py; printf '\\n-- check tests --\\n'; grep -nE '^class |^    def test_' tests/sofa/test_checks.py; printf '\\n-- project commands --\\n'; sed -n '321,375p' config/process/process.sofa.yaml` -> \"\"\"Revision-bound project checks: run the profile's `project_checks.<project>.commands` in a candidate worktree and judge the result \u2014 the evidence the local merge metric needs. Chufu's Catch2 path stays in candidate_checks; this runs any project's declared commands (for Sofa: ruff, mypy, the unittest suite) and reads their output. It never executes a command from a work item or a model. \"\"\" impor\n- `grep -nE 'def test_inventory|def pending_guard|def apply_model_step|last_check|inventory_placeholder|loader_failure' src/sofa/implement.py; printf '\\n-- inventory body --\\n'; sed -n '748,795p' src/sofa/implement.py; printf '\\n-- pending body --\\n'; sed -n '1170,1215p' src/sofa/implement.py; sed -n '1270,1325p' src/sofa/implement.py` -> 756: def test_inventory(self, tree): 941: ctx[\"checks\"], ctx[\"guards\"] = impl.get(\"last_check\"), impl.get(\"guards\", []) 966: impl[\"last_check\"] = report 970: # check-build runs overwrite last_check, so it would otherwise be lost. 991: impl[\"last_check\"] = report 1028: def apply_model_step(self, task, m, step, out, tree): 1054: impl[\"last_check\"] = report 1189: def pending_guard(guard, inventory): \n- `printf '%s\\n' '-- implement test symbols --'; grep -nE '^class (TestInventoryTests|GuardPendingTests)|^    def test_' tests/sofa/test_implement.py; printf '%s\\n' '-- inventory tests --'; grep -nA100 -B3 'class TestInventoryTests' tests/sofa/test_implement.py; printf '%s\\n' '-- pending tests --'; sed -n '90,165p' tests/sofa/test_implement.py` -> -- implement test symbols -- 40: def test_safe_path_rejects_traversal_and_absolute(self): 46: def test_apply_edits_creates_and_replaces_exactly_once(self): 53: def test_apply_edits_applies_several_edits_to_one_file_in_order(self): 59: def test_apply_edits_rejects_ambiguous_overwrite_and_secret(self): 70: def test_a_mutation_may_replace_every_occurrence(self): 80: def test_apply_edits_treats_a_re_d\n- `printf '%s\\n' '-- integrity --'; sed -n '1,240p' tests/sofa/test_suite_integrity.py; printf '%s\\n' '-- required paths --'; for f in tests/sofa/test_module_import_sensor.py tests/sofa/test_inventory_collection_env_repro.py config/tests/excluded-modules.yaml; do if test -e \"$f\"; then echo \"present $f\"; else echo \"absent $f\"; fi; done; printf '%s\\n' '-- revision --'; git rev-parse HEAD` -> -- integrity -- \"\"\"Guard the configured unit-test discovery itself. The gate runs ``PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'``. Two wrong changes stay green under that command: a test module whose file name escapes the pattern silently drops out of the suite, and a collected module whose tests only a pytest-style runner would pick up collects zero cases. Sandbox help\n- `read_memory` -> \n- `search_issues` -> \n- `grep -nB10 -A16 'test_inventory(' src/sofa/implement.py; printf '\\n-- protect-tests branch --\\n'; sed -n '1028,1135p' src/sofa/implement.py; printf '\\n-- context --\\n'; sed -n '900,1005p' src/sofa/implement.py` -> 746- try: 747- self.git(self.repo, \"worktree\", \"remove\", \"--force\", str(scratch)) 748- except Refused: 749- pass 750- 751- def proof_failures(self, proofs): 752- parts = [\"%s (%s, %s): %s\" % (p.get(\"criterion\"), p.get(\"case\"), p.get(\"path\"), p.get(\"detail\")) 753- for p in proofs if p.get(\"proof\") in (\"fail\", \"weak\")] 754- return \"guard proof failed: \" + \" | \".join(parts) if parts else \"guard proof\n- `sed -n '275,305p' tests/sofa/test_implement.py; sed -n '600,628p' tests/sofa/test_implement.py; printf '\\n-- check test tail --\\n'; sed -n '1,115p' tests/sofa/test_checks.py` -> self.assertEqual(w.normalize_touchpoint(\"tests/test_profile.py:44-51 (read-only, protected)\"), \"tests/test_profile.py\") self.assertEqual(w.normalize_touchpoint(\"tests/ (26 files, read-only)\"), \"tests\") def test_known_case_accepts_the_forms_a_model_uses(self): inventory = [\"tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing\"] w = worker() for form in (\"test_ins\n- `read_memory` -> \n- `python - <<'PY'\nimport inspect, unittest.loader\nprint(inspect.getsource(unittest.loader._FailedTest))\nPY` -> class _FailedTest(case.TestCase): _testMethodName = None def __init__(self, method_name, exception): self._exception = exception super(_FailedTest, self).__init__(method_name) def __getattr__(self, name): if name != self._testMethodName: return super(_FailedTest, self).__getattr__(name) def testFailure(): raise self._exception return testFailure",
       "design": "Decision: repo-backed sanctions plus inventory evidence.\n- Add work-item-named sanction YAML as new file; absent at base. Fields: module, reason, owner, review_date. Empty list sanctions none.\n- Rejected hardcoded tuple in src/sofa/implement.py: YAML stays reviewable and diffable.\n- Add exclusion judgement beside src/sofa/checks.py::run. Missing or incomplete entries fail naming module. Malformed YAML names file.\n- Extend src/sofa/implement.py::Worker.test_inventory. Capture placeholder module and _FailedTest._exception in existing discovery subprocess.\n- Keep list return compatible. Keep raw placeholders for pending_guard; never treat as real cases. Rejected placeholder removal: StepTests.test_pending_guard_tolerates_a_module_that_does_not_collect_yet requires them.\n- Persist impl.inventory_loader_failures through Worker.apply_model_step. Next context names module plus cause.\n- Current collection prepends tree/src and preserves caller PYTHONPATH. Add env reproduction sensor; change only if red. Rejected unnecessary env rewrite.\n- Compare placeholders against impl.last_check failures and diagnostics. No matching executed failure: log implement.inventory_placeholder with module ids and collection command. Include diagnostic in next context. Matching failure stays silent. No new refusal.\n- Boundaries: no CLI, public API, wire, or b-tree change. checks.run report shape and configured commands stay. Genuine new-module guards stay tolerated. Protected tests stay implementer-read-only.\n- Existing pins: TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders and StepTests.test_pending_guard_tolerates_a_module_that_does_not_collect_yet.\n- Done_criteria update: literal checks, existing-base-path artifacts, added regression, reproduction, and build criteria.\n- Risk medium, cost m: several files, one component, surrounding tests, local revert. Rejected recorded low/s: grouped scope exceeds both. Basis: src/sofa/checks.py, src/sofa/implement.py, tests/sofa/test_checks.py, tests/sofa/test_implement.py.\n- acceptance_tests_pre_implementation=false. No tests written here. protect-tests owns planned sensors.\n- Base state: sanction YAML, import sensor, and env-repro module absent. Runner reproduction not-reproduced; earlier sensor command import-errored. Planned checks absent, not red.\n- Regression state: targeted existing-guard command exited 0 with OK. SyntaxWarning observed at tests/sofa/test_dashboard_sensor_retarget_guard.py:22-24. Full gate not run.\n- Build gate: build-and-full-suite criterion. Ruff, mypy, full unfiltered unittest. No sanitizer configured. Every task requires exit zero and no new diagnostic.\n- Binding pending plan-tasks: B1/reproduction to sofa-5302ce481191346d67609225d34305b5; 21f4dd6e criteria to sofa-16d8480ed5d117eb5ebd629d21f4dd6e; 5870cc85-c1 to sofa-c0f147a68b84a3866057aa785870cc85; 4704464a criteria to sofa-fe9c663a9aa2c3c63ff05ac24704464a; guards/build to end-state.\n- No unchecked criterion. No unbound grouped task. No revision pins; run_criteria uses candidate tree.\n- Coverage: cited source, tests, config, memory, and dedupe pool read. Missing: full gate and planned sensors.\n- Ask a Human: none.\n- Separate finding to file: SyntaxWarning at tests/sofa/test_dashboard_sensor_retarget_guard.py:22-24. No matching pool issue found.",
       "impl": {
-        "base": "b736883ce22fd3c9300c0dd441930c25208377fd",
+        "base": "6aa53708019f066d967af73e0dae056d8c8de8bd",
         "branch": "sofa/task-sofa-5302ce481191346d67609225d34305b5",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-5302ce481191346d67609225d34305b5",
-        "head": "b736883ce22fd3c9300c0dd441930c25208377fd",
+        "head": "6aa53708019f066d967af73e0dae056d8c8de8bd",
         "candidate_ids": [
           "sofa-00ff5297c495e86580c62cbbe1b04e08",
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
@@ -617,7 +617,65 @@
           "sofa-taacsu5w444lndkw",
           "sofa-tkhutgyfeck3etgu"
         ],
-        "related": []
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
+              "counts": null,
+              "failures": [],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
+              "counts": null,
+              "failures": [],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "remediation": {
+        "actions": [
+          "protect-tests",
+          "check-build"
+        ],
+        "last": "check-build",
+        "stale_main_retry": "8024a12c0d6a48f332f38903cb33aa9b27dde282"
       }
     }
   },
