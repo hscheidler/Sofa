@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "sofa-da43lq3ngjykvrkh",
+  "rev": 4,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3f5cd95f50e30a72044f504b",
+    "expires": 1798184912.97685
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-25T06:48:32Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "6c5a7ad24ba4b3acc39fac1a8135ea58b3383c2421df5e09fc170add30284129"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:CheckBuildRecords",
+        "finding_key": "source-text-guards"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:CheckBuildRecords",
+        "finding_key": "source-text-guards",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "The tests pin private implementation text and can pass without executing check-build, verify-done, accept, or blob retrieval; harmless extraction or reordered imports breaks them, while a broken runtime path may not.",
+        "expected": "Regression guards should run the transition or helper against a temporary repository/ledger and assert observable state, refusals, records, and review packet contents.",
+        "evidence": "CheckBuildRecords and VerifyDoneWiring inspect Delivery._advance and assert source substrings such as 'from .checks import run_criteria', regexes over call text, and source index ordering. test_delivery_records_guards.py duplicates these source sensors; test_delivery_sources.py asserts a source line in Delivery._advance; test_delivery_blob_helper_guard.py asserts source.count('\"cat-file\"') == 1.",
+        "sensor": "Extract the check-build criterion-run into a helper or add an equivalent comment containing the expected strings; behavior is unchanged, so the guards should remain green. Then delete the actual run_criteria call and confirm a behavioral test fails.",
+        "suggested_change": "Replace source-string assertions with end-to-end transition tests using temp git repos/ledgers and assertions on stored criterion_records, gate outcomes, review packet payloads, and blob text; keep only public API checks in guards.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_records.py",
+          "tests/sofa/test_delivery_records_guards.py",
+          "tests/sofa/test_delivery_blob_helper_guard.py",
+          "tests/sofa/test_delivery_sources.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_records.py:CheckBuildRecords",
+        "expected": "Regression guards should run the transition or helper against a temporary repository/ledger and assert observable state, refusals, records, and review packet contents.",
+        "observed": "The tests pin private implementation text and can pass without executing check-build, verify-done, accept, or blob retrieval; harmless extraction or reordered imports breaks them, while a broken runtime path may not.",
+        "command": "Extract the check-build criterion-run into a helper or add an equivalent comment containing the expected strings; behavior is unchanged, so the guards should remain green. Then delete the actual run_criteria call and confirm a behavioral test fails.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Several delivery guard suites inspect method source and assert exact strings, ordering, and literal counts instead of driving the behavior. They are brittle to harmless refactoring and can be satisfied by comments or dead code while missing incorrect runtime behavior."
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter claims confirmed in source. tests/sofa/test_delivery_records.py:CheckBuildRecords and VerifyDoneWiring use inspect.getsource(Delivery._advance) with assertIn/assertRegex on literals like 'from .checks import run_criteria', 'rows = run_criteria(tree, executable, timeout=' and index ordering; further getsource sensors at Worker.advance, Worker.apply_model_step, Delivery.accept and Worker.model_turn. tests/sofa/test_delivery_records_guards.py pins the same Delivery._advance branch text via _ADVANCE = inspect.getsource(Delivery._advance). tests/sofa/test_delivery_blob_helper_guard.py asserts source.count('\"cat-file\"') == 1. tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies asserts a source line in Delivery._advance, though its other three cases already drive files_at/source_bodies against a temp git repo. Behavior tests do partly exist: AdvanceConformance in test_delivery_records.py drives real check-build and verify-done branches with stubbed checks and asserts stored criterion_records, head binding, park metadata and corrective routing, and blob_helper_guard mocks subprocess for blob_text and source_bodies. Work is test-only restructuring preserving asserted contracts, so refactoring. No missing code fact or scope choice; item is actionable as filed. Not run: test suite execution and the reporter's mutation check were not performed here.",
+      "step_runs": [
+        "64131ad4ae7c4c6693e56bea79a33dbe"
+      ],
+      "last_step_run": "cd6a8b717e2c4e5a977c6cbb54faecf5",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "ee2b94adaf810e510e5a3c0e0edcefd304870635a0ba84a0137777bb81d4a1d2"
+}
