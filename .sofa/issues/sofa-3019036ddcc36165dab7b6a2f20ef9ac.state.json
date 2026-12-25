@@ -1,23 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
-  "rev": 90,
+  "rev": 108,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d02739fcdc383a9a3af7f7fe",
-    "expires": 1798169682.6358602
+    "token": "40b18a1538b66661cd67550e",
+    "expires": 1798172875.290485
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-3019036ddcc36165dab7b6a2f20ef9ac",
     "sofa:planning-rerun:operations-planning.define-done:1",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:5",
-    "sofa:next-check-build"
+    "sofa:waiting"
   ],
-  "updated": "2026-12-25T02:35:02Z",
+  "updated": "2026-12-25T03:28:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -131,7 +130,7 @@
         "tests/sofa/test_report.py",
         "tests/sofa/test_report_digest.py"
       ],
-      "next_step": "check-build",
+      "next_step": "human-gate",
       "released_by": "8c34bc17f3da42659ae3190aded47a29",
       "approval_required": false,
       "source": {
@@ -247,7 +246,7 @@
         "base": "9d86eb205672688b5db48efb70bf7ec2f68e619e",
         "branch": "sofa/task-sofa-3019036ddcc36165dab7b6a2f20ef9ac",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-3019036ddcc36165dab7b6a2f20ef9ac",
-        "head": "50df5039118587b3f2e30880d313126dbd27d942",
+        "head": "663284ee9ec696e279d945719b20de9475b488df",
         "candidate_ids": [
           "sofa-00ff5297c495e86580c62cbbe1b04e08",
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
@@ -495,59 +494,12 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": null,
-              "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 1,
               "diagnostics": [
-                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
-                "AssertionError: 1 != 0 : ============================================================",
-                "FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim)",
-                "AssertionError: '5.0e-8' not found in \"# Operator-owned LiteLLM deployment. Run on the same host as Strata.\\nmodel_list:\\n  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).\\n  - model_name: mistralai/mistral-5-flash\\n    litellm_params:\\n      model: openrouter/mistralai/mistral-5-flash\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.\\n      # The routing cap below is configured headroom above the declared rate.\\n      input_cost_per_token: 8.4e-8\\n      output_cost_per_token: 2.4e-7\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          # The cheaper mistral/contributor endpoint is rejected by this account's\\n          # OpenRouter privacy policy; order the zero-data-retention endpoint and\\n          # leave enough price headroom for its $0.105/$0.30 list.\\n          order: [mistral/zdr]\\n          allow_fallbacks: false\\n          max_price: {prompt: 0.12, completion: 0.33}\\n    model_info:\\n      id: openrouter-mistralai-mistral-5-flash\\n\\n  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
-                "FAILED (failures=6, skipped=1)",
-                "FAIL: test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving (tests.sofa.test_controller_concurrency.WipPriorityDispatchTests.test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving)",
-                "AssertionError: 'item-pr' not found in {'item-protect': Worker(info={'step': 'implement.protect-tests', 'issue': 'item-protect', 'started_at': 1798160863.8737307, 'step_log': '/fast/tmp2kmy152m/planner.jsonl', 'model': 'subquadratic/subq-savant-1.5', 'mechanism': 'model'}, deadline=444396.987413898, retries=[], process=<MagicMock name='Popen()' id='130008367933360'>)}",
-                "FAIL: test_html_escapes_untrusted_text (tests.sofa.test_dashboard.DashboardTests.test_html_escapes_untrusted_text)",
-                "AssertionError: '&lt;script&gt;title&lt;/script&gt;' not found in '<!DOCTYPE html>\\n<html lang=\"en\">\\n<head>\\n<meta charset=\"utf-8\">\\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\\n<meta name=\"csrf-token\" content=\"UY5ns5Psdjs06d5iDoVM419ZwFPSFpBy3nf7mQZ5_XE\">\\n<title>Sofa dashboard: chufu</title>\\n<link rel=\"stylesheet\" href=\"/assets/dashboard.css\">\\n</head>\\n<body data-tab=\"status\">\\n<header class=\"app-header\">\\n<div class=\"brand\"><div class=\"brand-mark\">S</div><div><h1>Sofa dashboard: chufu</h1><div class=\"brand-sub\">Lights-out software factory \u00b7 operator console</div></div></div>\\n<nav aria-label=\"Dashboard tabs\" style=\"flex:1 1 460px\">\\n<ul class=\"tabs\">\\n<li><a href=\"/\" aria-current=\"page\">System Status</a></li>\\n<li><a href=\"/inputs\">Inputs</a></li>\\n<li><a href=\"/in-progress\">In Progress</a></li>\\n<li><a href=\"/completed\">Completed Work</a></li>\\n<li><a href=\"/inbox\">Inbox</a></li>\\n<li><a href=\"/experiments\">Experiments</a></li>\\n<li><a href=\"/settings\">Settings</a></li>\\n</ul>\\n</nav>\\n<div class=\"header-tools\">\\n<span class=\"status-chip stopped\">controller status unavailable</span>\\n</div>\\n</header>\\n<div class=\"layout\">\\n<main>\\n<section class=\"metrics-grid\">\\n<div class=\"metric-card \"><div class=\"metric-label\">Components</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">no health data</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Work items</div><div class=\"metric-value\">1</div><div class=\"metric-sub\">all statuses in the store</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">In progress</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 waiting for input</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Runs done</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 failed all time</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Ledger spend</div><div class=\"metric-value\">$0.00</div><div class=\"metric-sub\">metered requests</div></div>\\n<div class=\"metric-card warn\"><div class=\"metric-label\">Remaining budget</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">provider budget not read yet</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Open alarms</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 silenced</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Open PRs</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">no open pull requests</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Throughput</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">done runs per active day</div></div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Controller controls</h2><div class=\"card-sub\">Lifecycle actions for the local controller. Reason is optional.</div></div></div><div class=\"controller-layout\">\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Start / Stop</h3><div class=\"card-sub\">Start launches a stopped controller; Stop drains it gracefully; this dashboard stays running.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"UY5ns5Psdjs06d5iDoVM419ZwFPSFpBy3nf7mQZ5_XE\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\">\\n<button type=\"submit\" class=\"primary\" name=\"action\" value=\"start\">Start</button>\\n</div>\\n</form>\\n</div></div>\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Update</h3><div class=\"card-sub\">Drains the controller, deploys the latest build, restarts this dashboard, then starts the controller.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"UY5ns5Psdjs06d5iDoVM419ZwFPSFpBy3nf7mQZ5_XE\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\"><button type=\"submit\" class=\"primary\" name=\"action\" value=\"update\">Update</button><button type=\"submit\" class=\"ghost\" name=\"action\" value=\"restart-dashboard\">Restart dashboard</button></div>\\n</form>\\n</div></div></div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Active steps</h2><div class=\"card-sub\">What is running right now: title, type and step.</div></div></div>\\n<div class=\"empty-state\">No active steps right now.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Recent runs</h2><div class=\"card-sub\">Newest ledger runs with titles instead of internal ids.</div></div></div>\\n<div class=\"empty-state\">No recent run rows recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Alarms</h2><div class=\"card-sub\">Severity, occurrence and silence state from alarm work items.</div></div><span class=\"badge good\">0 open</span></div>\\n<div class=\"empty-state\">No alarm records in the store.</div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Health</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Ledger Summary</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Pull Requests</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Items by Queue</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Item by next step</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n</main>\\n<div class=\"sidebar-column\">\\n<aside id=\"agent-panel\" class=\"agent-panel\" aria-label=\"Sofa Assistant sidebar\">\\n<div class=\"agent-head\"><div class=\"brand-mark\">AI</div><div><h2>Sofa Assistant</h2><div class=\"card-sub\">OpenCode sidebar bridge</div></div><span class=\"agent-status\" id=\"agent-status\"></span><button id=\"agent-reset\" type=\"button\" class=\"small ghost agent-reset\" title=\"Clear this conversation and start a fresh OpenCode session\">New session</button></div>\\n<div id=\"agent-context\" class=\"agent-context\">Syncing page context\u2026</div>\\n<div id=\"agent-messages\" class=\"agent-messages\"><div class=\"agent-empty\">Ask about the current page, findings, budgets or next steps. Sofa Assistant has full project access; control proposals need your confirmation.</div></div>\\n<div id=\"agent-working\" class=\"agent-working\" role=\"status\" aria-live=\"polite\" hidden><span class=\"spinner\" aria-hidden=\"true\"></span><span>Working on your prompt\u2026</span></div>\\n<form id=\"agent-form\" class=\"agent-form\"><textarea id=\"agent-input\" rows=\"2\" placeholder=\"Ask Sofa Assistant\u2026\" aria-describedby=\"agent-working\"></textarea><button id=\"agent-send\" type=\"submit\" class=\"primary agent-send\">Send</button></form>\\n</aside>\\n<section id=\"new-issue-card\" class=\"card new-issue-card\" aria-labelledby=\"new-issue-title\">\\n<div class=\"card-head\"><div><h2 id=\"new-issue-title\">New issue</h2><div class=\"card-sub\">File a trusted internal issue for intake. Duplicate wording attaches to the existing issue.</div></div></div>\\n<form id=\"new-issue-form\" class=\"new-issue-form\" data-new-issue-form method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"UY5ns5Psdjs06d5iDoVM419ZwFPSFpBy3nf7mQZ5_XE\">\\n<input type=\"hidden\" name=\"action\" value=\"create-issue\">\\n<label><span class=\"field-label\">Title</span><input id=\"new-issue-title-input\" name=\"title\" maxlength=\"255\" required autocomplete=\"off\" placeholder=\"Short issue title\"></label>\\n<label><span class=\"field-label\">Description</span><textarea id=\"new-issue-description\" name=\"description\" rows=\"4\" required placeholder=\"What needs to change, and why?\"></textarea></label>\\n<div class=\"new-issue-actions\"><span class=\"new-issue-status\" data-new-issue-status role=\"status\" aria-live=\"polite\"></span><button id=\"new-issue-send\" type=\"submit\" class=\"primary\">Create issue</button></div>\\n</form></section>\\n</div>\\n</div>\\n<dialog id=\"item-popup\" class=\"item-popup\" aria-labelledby=\"item-popup-title\">\\n<div class=\"item-popup-head\"><div><div class=\"card-sub\" data-item-summary></div><h2 id=\"item-popup-title\" data-item-title>Item details</h2></div><button type=\"button\" class=\"item-popup-close\" data-item-close aria-label=\"Close item details\">\u00d7</button></div>\\n<div class=\"item-popup-body\">\\n<div class=\"item-popup-status\" data-item-status role=\"status\" aria-live=\"polite\"></div>\\n<div class=\"item-popup-grid\" data-item-fields></div>\\n<section><h3>Description</h3><pre data-item-description></pre></section>\\n<section><h3>Previous-step comments</h3><ul data-item-notes></ul></section>\\n<section class=\"item-popup-guidance\"><h3>Guidance and controls</h3>\\n<ul data-item-guidance></ul>\\n<form data-item-guidance-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"guidance\"><input type=\"hidden\" name=\"token\" value=\"UY5ns5Psdjs06d5iDoVM419ZwFPSFpBy3nf7mQZ5_XE\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Comment or instruction for the next step boundary<textarea name=\"text\" rows=\"3\" required placeholder=\"Add guidance for this item\"></textarea></label><div class=\"item-popup-actions\"><button type=\"submit\" class=\"primary\">Add guidance</button><button type=\"button\" data-item-reopen>Reopen</button></div></form>\\n<form data-item-priority-form class=\"item-popup-inline\" method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"set-priority\"><input type=\"hidden\" name=\"token\" value=\"UY5ns5Psdjs06d5iDoVM419ZwFPSFpBy3nf7mQZ5_XE\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Priority <select name=\"priority\"><option value=\"0\">0-urgent</option><option value=\"1\">1-high</option><option value=\"2\">2-normal</option><option value=\"3\">3-low</option><option value=\"4\">4-backlog</option></select></label><button type=\"submit\">Update priority</button></form>\\n<details class=\"item-popup-retro\"><summary>Request retrospective</summary><form data-item-retro-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"retrospective\"><input type=\"hidden\" name=\"token\" value=\"UY5ns5Psdjs06d5iDoVM419ZwFPSFpBy3nf7mQZ5_XE\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Retrospective request <input name=\"reason\" required></label><label>Human retrospective <input name=\"human\"></label><button type=\"submit\">Request retrospective</button></form></details>\\n</section>\\n<section><h3>Linked items</h3><ul data-item-links></ul></section>\\n<section><h3>History</h3><div data-item-history></div></section>\\n<section><h3>Metadata</h3><pre data-item-metadata></pre></section>\\n</div></dialog>\\n<script src=\"/assets/chart.umd.min.js\"></script>\\n<script src=\"/assets/dashboard.js\"></script>\\n</body>\\n</html>\\n'",
-                "FAIL: test_the_touched_sensor_module_still_collects_and_passes (tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes)",
-                "AssertionError: False is not true : tests/sofa/test_dashboard.py must stay green",
-                "FAIL: test_build_keeps_recorded_provider_for_unknown_alias (tests.sofa.test_report_protection.ProviderRewriteTests.test_build_keeps_recorded_provider_for_unknown_alias)",
-                "AssertionError: 'recorded-gw' != 'openrouter'",
-                "FAIL: test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog (tests.sofa.test_report_protection.UpstreamProviderTests.test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog)",
-                "AssertionError: {'mistralai/mistral-5-flash': 'openrouter',[46 chars]ter'} != {'deepseek/deepseek-v4.1-flash-1214': 'open[49 chars]ter'}",
-                "FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim)",
-                "AssertionError: '5.0e-8' not found in \"# Operator-owned LiteLLM deployment. Run on the same host as Strata.\\nmodel_list:\\n  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).\\n  - model_name: mistralai/mistral-5-flash\\n    litellm_params:\\n      model: openrouter/mistralai/mistral-5-flash\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.\\n      # The routing cap below is configured headroom above the declared rate.\\n      input_cost_per_token: 8.4e-8\\n      output_cost_per_token: 2.4e-7\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          # The cheaper mistral/contributor endpoint is rejected by this account's\\n          # OpenRouter privacy policy; order the zero-data-retention endpoint and\\n          # leave enough price headroom for its $0.105/$0.30 list.\\n          order: [mistral/zdr]\\n          allow_fallbacks: false\\n          max_price: {prompt: 0.12, completion: 0.33}\\n    model_info:\\n      id: openrouter-mistralai-mistral-5-flash\\n\\n  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
-                "FAILED (failures=7)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
               ],
-              "counts": {
-                "total": 2872,
-                "passed": 2866,
-                "failed": 6
-              },
-              "failures": [
-                "test_the_full_unfiltered_suite_command_stays_green",
-                "test_strata_comment_keeps_rate_below_cap_with_no_equality_claim",
-                "test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving",
-                "test_html_escapes_untrusted_text",
-                "test_the_touched_sensor_module_still_collects_and_passes",
-                "test_build_keeps_recorded_provider_for_unknown_alias",
-                "test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog",
-                "test_strata_comment_keeps_rate_below_cap_with_no_equality_claim"
-              ],
+              "counts": null,
+              "failures": [],
               "passed": false
             }
           ],
@@ -3322,7 +3274,7 @@
             {
               "id": "C3",
               "path": "src/sofa/report.py",
-              "excerpt": "missing.append(item_id)"
+              "excerpt": "if not isinstance(recorded, str) or not recorded:\n            missing.append(item_id)\n            continue"
             },
             {
               "id": "C4",
@@ -3337,17 +3289,17 @@
             {
               "id": "C6",
               "path": "src/sofa/report.py",
-              "excerpt": "if r[\"status\"] != \"closed\" and _meta(r).get(\"next_step\") == \"reproduce\"),"
+              "excerpt": "reproduce=sum(1 for r in entries\n                      if r[\"status\"] != \"closed\" and _meta(r).get(\"next_step\") == \"reproduce\"),"
             },
             {
               "id": "C7",
               "path": "src/sofa/report.py",
-              "excerpt": "reproduce=sum(1 for r in entries"
+              "excerpt": "reproduce=sum(1 for r in entries\n                      if r[\"status\"] != \"closed\" and _meta(r).get(\"next_step\") == \"reproduce\"),"
             },
             {
               "id": "C8",
-              "path": "tests/sofa/test_report.py",
-              "excerpt": "def test_render_structures_queues_and_cost(self):"
+              "path": "src/sofa/report.py",
+              "excerpt": "audit = data.get(\"source_audit\")\n    if audit:"
             },
             {
               "id": "C9",
@@ -3357,11 +3309,11 @@
             {
               "id": "C10",
               "path": "config/process/process.sofa.yaml",
-              "excerpt": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'"
+              "excerpt": "{ name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
             }
           ]
         },
-        "corrections": 2,
+        "corrections": 4,
         "implement_head": "f686c6644b05135e4a6b9d0282d36ee00ead7099",
         "noop": [
           {
@@ -3377,7 +3329,7 @@
           {
             "id": "C3",
             "path": "src/sofa/report.py",
-            "excerpt": "missing.append(item_id)"
+            "excerpt": "if not isinstance(recorded, str) or not recorded:\n            missing.append(item_id)\n            continue"
           },
           {
             "id": "C4",
@@ -3392,17 +3344,17 @@
           {
             "id": "C6",
             "path": "src/sofa/report.py",
-            "excerpt": "if r[\"status\"] != \"closed\" and _meta(r).get(\"next_step\") == \"reproduce\"),"
+            "excerpt": "reproduce=sum(1 for r in entries\n                      if r[\"status\"] != \"closed\" and _meta(r).get(\"next_step\") == \"reproduce\"),"
           },
           {
             "id": "C7",
             "path": "src/sofa/report.py",
-            "excerpt": "reproduce=sum(1 for r in entries"
+            "excerpt": "reproduce=sum(1 for r in entries\n                      if r[\"status\"] != \"closed\" and _meta(r).get(\"next_step\") == \"reproduce\"),"
           },
           {
             "id": "C8",
-            "path": "tests/sofa/test_report.py",
-            "excerpt": "def test_render_structures_queues_and_cost(self):"
+            "path": "src/sofa/report.py",
+            "excerpt": "audit = data.get(\"source_audit\")\n    if audit:"
           },
           {
             "id": "C9",
@@ -3412,12 +3364,16 @@
           {
             "id": "C10",
             "path": "config/process/process.sofa.yaml",
-            "excerpt": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'"
+            "excerpt": "{ name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
           }
         ],
-        "referee_rounds": 1,
+        "referee_rounds": 5,
         "referee_questions": [
-          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : ============================================================ | fail: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.strataheadr"
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : ============================================================ | fail: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.strataheadr",
+          "correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "correction_limit | implement | process review requested: repeated referee question: repeated unrelated gate failure exhausts corrections. diff touches only src/sofa/report.py and tests/sofa/test_report_digest.py. mypy flags src/sofa/dashboard.py:1070 float(any | none). round 1 retry requested rebase after unrelated suite failures. same correction-limit request returned; process review required. escalate referee rounds 1-2 for process review; do not retry implementation or edit unrelated src/sofa/dashboard.py.",
+          "correction_limit | implement | process review requested: repeated referee question: repeated process loop, not digest failure. diff touches src/sofa/report.py and tests/sofa/test_report_digest.py. mypy flags unrelated src/sofa/dashboard.py:1070. same request followed retry, park. escalate rounds 1-3 for process review; stop implementation retries.",
+          "correction_limit | implement | process review requested: repeated referee question: repeated referee loop persists. rounds 2-3 already parked. diff touches report.py and test_report_digest.py only. mypy flags unrelated dashboard.py:1070. no digest failure appears. escalate referee rounds 1-4 for process review; stop task retries and diagnose runner redispatch after park."
         ],
         "referee_history": [
           {
@@ -3430,13 +3386,84 @@
             "criteria_changed": false,
             "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : ============================================================ | FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadr",
             "at": "2026-12-25T02:07:22Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Repeated unrelated gate failure exhausts corrections.\nDiff touches only src/sofa/report.py and tests/sofa/test_report_digest.py.\nMypy flags src/sofa/dashboard.py:1070 float(Any | None).\nRound 1 retry requested rebase after unrelated suite failures.\nSame correction-limit request returned; process review required.",
+            "instruction": "Escalate referee rounds 1-2 for process review; do not retry implementation or edit unrelated src/sofa/dashboard.py.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T03:20:06Z"
+          },
+          {
+            "round": 3,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Repeated process loop, not digest failure.\nDiff touches src/sofa/report.py and tests/sofa/test_report_digest.py.\nMypy flags unrelated src/sofa/dashboard.py:1070.\nSame request followed retry, park.",
+            "instruction": "Escalate rounds 1-3 for process review; stop implementation retries.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Repeated unrelated gate failure exhausts corrections.\nDiff touches only src/sofa/report.py and tests/sofa/test_report_digest.py.\nMypy flags src/sofa/dashboard.py:1070 float(Any | None).\nRound 1 retry requested rebase after unrelated suite failures.\nSame correction-limit request returned; process review required. Escalate referee rounds 1-2 for process review; do not retry implementation or edit unrelated src/sofa/dashboard.py.",
+            "at": "2026-12-25T03:22:03Z"
+          },
+          {
+            "round": 4,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Repeated referee loop persists.\nRounds 2-3 already parked.\nDiff touches report.py and test_report_digest.py only.\nMypy flags unrelated dashboard.py:1070.\nNo digest failure appears.",
+            "instruction": "Escalate referee rounds 1-4 for process review; stop task retries and diagnose runner redispatch after park.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Repeated process loop, not digest failure.\nDiff touches src/sofa/report.py and tests/sofa/test_report_digest.py.\nMypy flags unrelated src/sofa/dashboard.py:1070.\nSame request followed retry, park. Escalate rounds 1-3 for process review; stop implementation retries.",
+            "at": "2026-12-25T03:24:23Z"
+          },
+          {
+            "round": 5,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Process loop persists, not digest failure.\nRounds 2-4 parked same question.\nDiff touches report.py and test_report_digest.py only.\nMypy flags unrelated dashboard.py:1070.",
+            "instruction": "Operator: diagnose runner redispatch after park and review rounds 1-5; stop task retries and keep dashboard.py out of this task.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Repeated referee loop persists.\nRounds 2-3 already parked.\nDiff touches report.py and test_report_digest.py only.\nMypy flags unrelated dashboard.py:1070.\nNo digest failure appears. Escalate referee rounds 1-4 for process review; stop task retries and diagnose runner redispatch after park.",
+            "at": "2026-12-25T03:27:55Z"
           }
-        ]
+        ],
+        "last_correction": "check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+        "process_review": {
+          "task": "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "title": "Audit trusted-record digests and report mismatches from the store",
+          "question": "referee park: Escalate referee rounds 1-4 for process review; stop task retries and diagnose runner redispatch after park.",
+          "reason": "Repeated referee loop persists.\nRounds 2-3 already parked.\nDiff touches report.py and test_report_digest.py only.\nMypy flags unrelated dashboard.py:1070.\nNo digest failure appears. Escalate referee rounds 1-4 for process review; stop task retries and diagnose runner redispatch after park.",
+          "resume": "implement",
+          "issue": "sofa-qaw6s3wrakhkqnxd"
+        }
       },
-      "research_carry": "9987ac1a9832088b3124c.jsonl D .sofa/history/sofa-0143e3f9f68f46400d2d224407bc513d.jsonl D .sofa/history/sofa-02815a20f7f50746edc9dda2824c89b4.jsonl D .sofa/history/sofa-038ca2edf6e0761bc7a9e0aec4f56f67.jsonl D .sofa/history/sofa-03d8a9239d56a643548496c189f1d5ec.jsonl D .sofa/history/sofa-05f337264b7a661446e1d8c668\n- `printf '%s\\n' '--- digest tests ---'; sed -n '1,280p' tests/sofa/test_report_digest.py; printf '%s\\n' '--- reproduce closed tests ---'; sed -n '1,260p' tests/sofa/test_report_reproduce_closed.py; printf '%s\\n' '--- report test build calls ---'; grep -nE 'build\\(|reproduce|source_audit|render\\(' tests/sofa/test_report.py | head -100` -> --- digest tests --- sed: can't read tests/sofa/test_report_digest.py: No such file or directory --- reproduce closed tests --- sed: can't read tests/sofa/test_report_reproduce_closed.py: No such file or directory --- report test build calls --- 14: self.assertEqual(outcome({\"close_reason\": \"Not reproduced: no scenario\"}), \"not-reproducible\") 62: data = report.build(Store(), Path(tmp) / \"ledger.db\n- `read_issue` -> \n- `read_memory` -> \n- `printf '%s\\n' '--- revisions ---'; git rev-parse HEAD; git rev-parse --verify --quiet origin/sofa/task-sofa-3019036ddcc36165dab7b6a2f20ef9ac || printf '%s\\n' 'task branch ref absent'; printf '%s\\n' '--- report build/render ---'; grep -nE '^(def |class )|source_audit|reproduce=|TRUSTED RECORD|store\\.list|issues =' src/sofa/report.py; sed -n '1,360p' src/sofa/report.py; printf '%s\\n' '--- storage ---'; grep -nE '^class Store|^    def (issue|list|_shape)|description|entry_sha256' src/sofa/storage.py; printf '%s\\n' '--- project routing ---'; grep -nE 'report_module|dashboard_module|controller\\.lifecycle|args\\.command|add_parser\\(\"(report|status|dashboard)' src/sofa/project.py` -> --- revisions --- 61d8ccfac1180209d84c67dfd50bc4585ad02240 task branch ref absent --- report build/render --- 24:def _meta(issue): 28:def _labels(issue): 46:def failure_class(error): 50:def _reason(error): 54:def _close_reason(issue): 72:def outcome(issue): 87:def _active_log(log_dir): 98:def _failures(log_dir): 120:def _read_only(path): 130:def _ledger(path): 144:def queue_groups(issues): 162:def\n- `printf '%s\\n' '--- test files ---'; ls tests/sofa/test_report*.py; printf '%s\\n' '--- test_report.py ---'; sed -n '1,180p' tests/sofa/test_report.py; printf '%s\\n' '--- protected/report guards ---'; grep -nE 'build\\(|render\\(|key|set\\(|report|reproduce' tests/sofa/test_report_protection.py tests/sofa/test_report_regression_guard.py tests/sofa/test_report_render_parity.py tests/sofa/test_report_render_normalization.py | head -180; printf '%s\\n' '--- reproduction sensor presence ---'; git ls-files tests/sofa/test_alarm_trusted_record_idiom.py tests/sofa/test_report_digest.py tests/sofa/test_report_reproduce_closed.py; printf '%s\\n' '--- check config ---'; grep -nA12 -B3 '\\[tool.ruff\\]\\|\\[tool.mypy\\]' pyproject.toml; grep -R -n 'python -m unittest discover\\|python -m ruff\\|python -m mypy' README.md docs/design .sofa 2>/dev/null | head -60` -> --- test files --- tests/sofa/test_report.py tests/sofa/test_report_protection.py tests/sofa/test_report_regression_guard.py tests/sofa/test_report_render_normalization.py tests/sofa/test_report_render_parity.py --- test_report.py --- \"\"\"The read-only status report: output classification, failure class and queue-structured rendering.\"\"\" import json import tempfile import unittest from pathlib impo\n- `search_issues` -> \n- `read_memory` -> \n- `read_memory` -> \n- `for rev in 9d86eb205672688b5db48efb70bf7ec2f68e619e 9828e4919b3d843d27207944abec3eb33ea706d9 2663395b5317b76a91c3c12429be1312af9d9c62; do printf '\\n--- %s ---\\n' \"$rev\"; git cat-file -t \"$rev\" 2>&1; done; printf '%s\\n' '--- storage shape ---'; sed -n '1,150p' src/sofa/storage.py; printf '%s\\n' '--- project report dispatch ---'; grep -n -A18 -B12 'report_module.build\\|report_module.render\\|args.command == \"report\"\\|\"report\"' src/sofa/project.py | head -180; printf '%s\\n' '--- render rest ---'; sed -n '293,390p' src/sofa/report.py` -> --- 9d86eb205672688b5db48efb70bf7ec2f68e619e --- fatal: git cat-file: could not get object info --- 9828e4919b3d843d27207944abec3eb33ea706d9 --- fatal: git cat-file: could not get object info --- 2663395b5317b76a91c3c12429be1312af9d9c62 --- fatal: git cat-file: could not get object info --- storage shape --- \"\"\"The sofa store seam. The sofa layer talks to ``ottoman.Tracker`` through this adapter, \n- `printf '%s\\n' '--- configured checks ---'; grep -R -n -A20 -B5 'project_checks' config/process config/workflows 2>/dev/null | head -120; printf '%s\\n' '--- report CLI tests elsewhere ---'; grep -R -n 'sofa.project report\\|\"report\".*--json\\|report.*--json\\|report_module.build' tests/sofa | head -100; printf '%s\\n' '--- source digest contract ---'; grep -R -n 'entry_sha256' src/sofa tests/sofa/test_project_file.py tests/sofa/test_storage.py | head -140` -> --- configured checks --- config/process/process.mvp.yaml-105- cost: s, retry: { max: 3, delays: [1m, 5m] } } config/process/process.mvp.yaml-106- dedupe: { mechanism: model, role: route, skill: identify-duplicates, config/process/process.mvp.yaml-107- requires: [item, items-in-recent-window], recent_window: operator.recent_closed_window, config/process/process.mvp.yaml-108- cost: s, retry: { max:\n- `read_memory` -> \n- `search_issues` -> \n- `read_issue` -> \n- `read_issue` -> \n- `grep -n -A45 -B5 'project_checks:' config/process/process.sofa.yaml | tail -60; sed -n '250,345p' tests/sofa/test_dashboard.py; sed -n '55,100p' src/sofa/project.py; sed -n '450,490p' src/sofa/runner.py` -> 314-# `check-build` is the project's own build with every check enabled, run in the 315-# Linux container. Sofa is a Python project with no linter or CI configured in 316-# the repository yet, so this profile adds ruff and mypy alongside the unit 317-# suite. `candidate_checks` generalizes over these names; the Chufu commands stay 318-# in process.mvp.yaml. 319:project_checks: 320- sofa: 321- cont"
+      "research_carry": "9987ac1a9832088b3124c.jsonl D .sofa/history/sofa-0143e3f9f68f46400d2d224407bc513d.jsonl D .sofa/history/sofa-02815a20f7f50746edc9dda2824c89b4.jsonl D .sofa/history/sofa-038ca2edf6e0761bc7a9e0aec4f56f67.jsonl D .sofa/history/sofa-03d8a9239d56a643548496c189f1d5ec.jsonl D .sofa/history/sofa-05f337264b7a661446e1d8c668\n- `printf '%s\\n' '--- digest tests ---'; sed -n '1,280p' tests/sofa/test_report_digest.py; printf '%s\\n' '--- reproduce closed tests ---'; sed -n '1,260p' tests/sofa/test_report_reproduce_closed.py; printf '%s\\n' '--- report test build calls ---'; grep -nE 'build\\(|reproduce|source_audit|render\\(' tests/sofa/test_report.py | head -100` -> --- digest tests --- sed: can't read tests/sofa/test_report_digest.py: No such file or directory --- reproduce closed tests --- sed: can't read tests/sofa/test_report_reproduce_closed.py: No such file or directory --- report test build calls --- 14: self.assertEqual(outcome({\"close_reason\": \"Not reproduced: no scenario\"}), \"not-reproducible\") 62: data = report.build(Store(), Path(tmp) / \"ledger.db\n- `read_issue` -> \n- `read_memory` -> \n- `printf '%s\\n' '--- revisions ---'; git rev-parse HEAD; git rev-parse --verify --quiet origin/sofa/task-sofa-3019036ddcc36165dab7b6a2f20ef9ac || printf '%s\\n' 'task branch ref absent'; printf '%s\\n' '--- report build/render ---'; grep -nE '^(def |class )|source_audit|reproduce=|TRUSTED RECORD|store\\.list|issues =' src/sofa/report.py; sed -n '1,360p' src/sofa/report.py; printf '%s\\n' '--- storage ---'; grep -nE '^class Store|^    def (issue|list|_shape)|description|entry_sha256' src/sofa/storage.py; printf '%s\\n' '--- project routing ---'; grep -nE 'report_module|dashboard_module|controller\\.lifecycle|args\\.command|add_parser\\(\"(report|status|dashboard)' src/sofa/project.py` -> --- revisions --- 61d8ccfac1180209d84c67dfd50bc4585ad02240 task branch ref absent --- report build/render --- 24:def _meta(issue): 28:def _labels(issue): 46:def failure_class(error): 50:def _reason(error): 54:def _close_reason(issue): 72:def outcome(issue): 87:def _active_log(log_dir): 98:def _failures(log_dir): 120:def _read_only(path): 130:def _ledger(path): 144:def queue_groups(issues): 162:def\n- `printf '%s\\n' '--- test files ---'; ls tests/sofa/test_report*.py; printf '%s\\n' '--- test_report.py ---'; sed -n '1,180p' tests/sofa/test_report.py; printf '%s\\n' '--- protected/report guards ---'; grep -nE 'build\\(|render\\(|key|set\\(|report|reproduce' tests/sofa/test_report_protection.py tests/sofa/test_report_regression_guard.py tests/sofa/test_report_render_parity.py tests/sofa/test_report_render_normalization.py | head -180; printf '%s\\n' '--- reproduction sensor presence ---'; git ls-files tests/sofa/test_alarm_trusted_record_idiom.py tests/sofa/test_report_digest.py tests/sofa/test_report_reproduce_closed.py; printf '%s\\n' '--- check config ---'; grep -nA12 -B3 '\\[tool.ruff\\]\\|\\[tool.mypy\\]' pyproject.toml; grep -R -n 'python -m unittest discover\\|python -m ruff\\|python -m mypy' README.md docs/design .sofa 2>/dev/null | head -60` -> --- test files --- tests/sofa/test_report.py tests/sofa/test_report_protection.py tests/sofa/test_report_regression_guard.py tests/sofa/test_report_render_normalization.py tests/sofa/test_report_render_parity.py --- test_report.py --- \"\"\"The read-only status report: output classification, failure class and queue-structured rendering.\"\"\" import json import tempfile import unittest from pathlib impo\n- `search_issues` -> \n- `read_memory` -> \n- `read_memory` -> \n- `for rev in 9d86eb205672688b5db48efb70bf7ec2f68e619e 9828e4919b3d843d27207944abec3eb33ea706d9 2663395b5317b76a91c3c12429be1312af9d9c62; do printf '\\n--- %s ---\\n' \"$rev\"; git cat-file -t \"$rev\" 2>&1; done; printf '%s\\n' '--- storage shape ---'; sed -n '1,150p' src/sofa/storage.py; printf '%s\\n' '--- project report dispatch ---'; grep -n -A18 -B12 'report_module.build\\|report_module.render\\|args.command == \"report\"\\|\"report\"' src/sofa/project.py | head -180; printf '%s\\n' '--- render rest ---'; sed -n '293,390p' src/sofa/report.py` -> --- 9d86eb205672688b5db48efb70bf7ec2f68e619e --- fatal: git cat-file: could not get object info --- 9828e4919b3d843d27207944abec3eb33ea706d9 --- fatal: git cat-file: could not get object info --- 2663395b5317b76a91c3c12429be1312af9d9c62 --- fatal: git cat-file: could not get object info --- storage shape --- \"\"\"The sofa store seam. The sofa layer talks to ``ottoman.Tracker`` through this adapter, \n- `printf '%s\\n' '--- configured checks ---'; grep -R -n -A20 -B5 'project_checks' config/process config/workflows 2>/dev/null | head -120; printf '%s\\n' '--- report CLI tests elsewhere ---'; grep -R -n 'sofa.project report\\|\"report\".*--json\\|report.*--json\\|report_module.build' tests/sofa | head -100; printf '%s\\n' '--- source digest contract ---'; grep -R -n 'entry_sha256' src/sofa tests/sofa/test_project_file.py tests/sofa/test_storage.py | head -140` -> --- configured checks --- config/process/process.mvp.yaml-105- cost: s, retry: { max: 3, delays: [1m, 5m] } } config/process/process.mvp.yaml-106- dedupe: { mechanism: model, role: route, skill: identify-duplicates, config/process/process.mvp.yaml-107- requires: [item, items-in-recent-window], recent_window: operator.recent_closed_window, config/process/process.mvp.yaml-108- cost: s, retry: { max:\n- `read_memory` -> \n- `search_issues` -> \n- `read_issue` -> \n- `read_issue` -> \n- `grep -n -A45 -B5 'project_checks:' config/process/process.sofa.yaml | tail -60; sed -n '250,345p' tests/sofa/test_dashboard.py; sed -n '55,100p' src/sofa/project.py; sed -n '450,490p' src/sofa/runner.py` -> 314-# `check-build` is the project's own build with every check enabled, run in the 315-# Linux container. Sofa is a Python project with no linter or CI configured in 316-# the repository yet, so this profile adds ruff and mypy alongside the unit 317-# suite. `candidate_checks` generalizes over these names; the Chufu commands stay 318-# in process.mvp.yaml. 319:project_checks: 320- sofa: 321- cont",
+      "remediation": {
+        "actions": [
+          "referee",
+          "referee",
+          "referee"
+        ],
+        "last": "referee"
+      },
+      "decision": {
+        "id": "sofa-25ohogeotwzkj6do",
+        "run": "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+        "owner": "vscode",
+        "question": "Referee requests an operator decision for sofa-3019036ddcc36165dab7b6a2f20ef9ac. Needed input: Operator: diagnose runner redispatch after park and review rounds 1-5; stop task retries and keep dashboard.py out of this task.. Root cause: Process loop persists, not digest failure.\nRounds 2-4 parked same question.\nDiff touches report.py and test_report_digest.py only.\nMypy flags unrelated dashboard.py:1070.. Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+        "deadline": "2027-01-01T03:28:26+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "implement"
+      }
     }
   },
   "acceptance_criteria": "create trusted record, then overwrite metadata.sofa.source.entry_sha256 in its state file; build report data -> output lists the record id with recorded and recomputed digest\ncreate trusted record normally; build report data -> no mismatch entry; audit reports clean\ntrusted record with source lacking entry_sha256 -> output names the id as missing digest, no crash",
-  "master_sha256": "2e557cc903f96a4a8cb81653bdd5acd0e52201214abcfe33659f78759f863702",
+  "master_sha256": "aa8c7eb02b5b15b49d1b64fa3d1eccf3a75973c7cf715608ea13e8a7b7f2112a",
   "notes": "Sofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step implement.implement exited 1; attempt 2/3, queued for retry\nSofa step implement.implement exited 1; attempt 3/3, held for inspection\nPlanning paused: Refused: context threshold reached; deferred 1; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 2; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 3; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 4; no retry charged\nPlanning paused: Refused: context threshold reached; deferred 5; no retry charged\nPlanning paused: provider configuration: model unavailable before inference: gateway refused the request before inference: HTTP 404; deferred 6; no retry charged\nPlanning failure; released for a fresh attempt 1/3: Sofa step operations-planning.define-done exited 1; policy: rerun\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: src/sofa/report.py; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: src/sofa/report.py; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block (a JSON array of {id, path, excerpt} objects) alone, or the edits the criteria require. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block (a JSON array of {id, path, excerpt} objects) alone, or the edits the criteria require. Return the whole answer again.; deferred 5; no retry charged"
 }
