@@ -2894,6 +2894,25 @@ def _render_alarms_card(snapshot: Mapping[str, Any], query: Mapping[str, Any] | 
     return lines
 
 
+def _render_issue_preview(snapshot: Mapping[str, Any]) -> list[str]:
+    """Render a small escaped preview for static snapshots that carry direct issue rows."""
+    issues = snapshot.get("issues")
+    if not isinstance(issues, Sequence) or isinstance(issues, (str, bytes)) or not issues:
+        return []
+    lines = ['<section class="card"><div class="card-head"><div><h2>Work items</h2>'
+             '<div class="card-sub">Escaped work-item preview from the snapshot.</div></div></div>'
+             '<div class="table-scroll"><table><thead><tr><th>id</th><th>title</th>'
+             '<th>park reason</th><th>error</th></tr></thead><tbody>']
+    for issue in issues:
+        if not isinstance(issue, Mapping):
+            continue
+        lines.append("<tr>" + "".join(
+            f"<td>{_esc(str(issue.get(key) or ''))}</td>"
+            for key in ("id", "title", "park_reason", "error")) + "</tr>")
+    lines.append("</tbody></table></div></section>")
+    return lines
+
+
 def _render_status_page(snapshot: Mapping[str, Any], token: str,
                         query: Mapping[str, Any] | None = None) -> list[str]:
     sort, order = _sort_state(query, "title", "asc")
@@ -2915,6 +2934,7 @@ def _render_status_page(snapshot: Mapping[str, Any], token: str,
     lines.extend(_render_active_steps_card(snapshot, query, sort, order))
     lines.extend(_render_recent_card(snapshot, query, sort, order))
     lines.extend(_render_alarms_card(snapshot, query, sort, order))
+    lines.extend(_render_issue_preview(snapshot))
     lines.extend(_render_status_facts(snapshot))
     return lines
 
