@@ -24,11 +24,14 @@ VISITOR_HEADINGS = (
     "## Support",
 )
 
-OPERATOR_HEADINGS = (
+ABSENT_OPERATOR_HEADINGS = (
     "## Use it in Chufu",
     "## Where files live",
     "## Pool models for initial classification",
     "## Daily free budgets",
+)
+
+OPERATOR_HEADINGS = ABSENT_OPERATOR_HEADINGS + (
     "## Install from source",
 )
 
@@ -75,6 +78,12 @@ class RootReadmeVisitorContent(unittest.TestCase):
     def test_every_operator_heading_stays_below_the_visitor_block(self) -> None:
         headings = readme_heading_lines()
         last_visitor = max(heading_number(headings, heading) for heading in VISITOR_HEADINGS)
+        for heading in ABSENT_OPERATOR_HEADINGS:
+            self.assertEqual(
+                heading_number(headings, heading),
+                -1,
+                f"agent-facing section returned to the root README: {heading}",
+            )
         for heading in OPERATOR_HEADINGS:
             number = heading_number(headings, heading)
             if number == -1:
