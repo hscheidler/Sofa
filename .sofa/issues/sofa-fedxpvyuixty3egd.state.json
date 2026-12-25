@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-fedxpvyuixty3egd",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "de050598d244216c56489989",
+    "expires": 1798208373.000447
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:51:54Z",
+  "updated": "2026-12-25T13:21:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "6db5c407b93ea8490640ec2da901c1693ef5d352602f28fb5aca21bb3d8ae895"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add cases to `tests/sofa/test_delivery_verify_parser_guard.py` with a non-dict criterion row and set-shaped `defined`; assert refusal or failure under every call shape. Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "The merge verification gate has two input contracts with different enforcement levels: a strict keyword execution-record path and a lenient positional/legacy path, plus a set-shaped `defined` fallback that skips criterion kind checks. Malformed criterion rows are also skipped instead of refused. This makes the effective merge-gate validation depend on caller shape rather than on the untrusted model reply."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Found at revision 4cba72c01d72487de21a3fdb58eae37ba5e64285 via inspect_source. `parse_verification` (src/sofa/delivery.py:365-394) has `if not isinstance(row, dict): continue` (line 375), silently dropping malformed criterion rows, and `record_map = records if isinstance(records, dict) else {}` ignoring non-dict records. `check_verification` (line 396) computes `legacy = not isinstance(defined, dict)` (line 413) and `strict = not legacy and required is not None` (line 419), so a non-dict `defined` (e.g. a set) skips the criterion-kind executable-run check (lines 430-435); `run_criteria` also returns `{}` for non-dict `defined` (line 502-503). Production callers pass dicts from `criteria()` (src/sofa/planning.py:555) \u2014 implement.py:3219, delivery.py:960, delivery.py:1226 \u2014 but tests assert lenient set-shaped behavior: tests/sofa/test_delivery.py:52-54 (`check_verification(verdict, {\"a\"})` False; `{\"a\",\"b\"}` raises Refused) and tests/sofa/test_delivery_records.py VerifyRecords (lines 330-375). tests/sofa/test_delivery_verify_parser_guard.py covers only well-formed dict rows. Reporter observations confirmed as source facts; behavior of the gate on malformed rows not run by me. The expected contract (malformed rows refused, kinds always checked, executed-record contradictions enforced uniformly) is not met by current code.",
+      "step_runs": [
+        "245835a28adc454498e58965050f4c0f"
+      ],
+      "last_step_run": "1b42729716f34d34a1aa63c5b69f987d",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "84eda1e1586117277d88dceae7717f9cd5532fdc1b2270d2c7392cffff0da01f"

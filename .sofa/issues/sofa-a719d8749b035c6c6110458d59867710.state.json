@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-a719d8749b035c6c6110458d59867710",
-  "rev": 121,
+  "rev": 127,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1da757cd42dcba18d44743aa",
-    "expires": 1798207006.8958004
+    "token": "a0f3f824469564661f102f3c",
+    "expires": 1798208223.5494244
   },
   "priority": 1,
   "labels": [
@@ -15,7 +15,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-25T13:01:13Z",
+  "updated": "2026-12-25T13:21:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,7 +71,7 @@
         "base": "27f33194567192d0b7441db492ad278d39f45973",
         "branch": "sofa/task-sofa-a719d8749b035c6c6110458d59867710",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-a719d8749b035c6c6110458d59867710",
-        "head": "9e4c48887b094a532a2b348c18b854bea27ce219",
+        "head": "ec5cc1a39c943ae0b3d57e8ffa83951932a30020",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-06534ee9a10e7ab589d000c4981b3b9f",
@@ -333,7 +333,7 @@
           }
         ],
         "guard_failure": "unit-tests: ERROR: test_completion_timeout_reaches_a_strict_real_signature_fake (tests.sofa.test_gateway_context.GatewayClientInterfaceGuardTests.test_completion_timeout_reaches_a_strict_real_signature_fake) | diwan.Refused: classification needs at least one research request and one final answer request | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suit",
-        "protection_head": "9e4c48887b094a532a2b348c18b854bea27ce219",
+        "protection_head": "ec5cc1a39c943ae0b3d57e8ffa83951932a30020",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3242,14 +3242,19 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "9e4c48887b094a532a2b348c18b854bea27ce219",
+        "test_inventory_revision": "ec5cc1a39c943ae0b3d57e8ffa83951932a30020",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_gateway_client_interface_guard.py",
             "case": "tests.sofa.test_gateway_client_interface_guard.GatewayClientInterfaceContractTests.test_real_client_signature_and_strict_completion_call",
-            "wrong_change": "Reverted LiteLLM.infer rejects timeout/tools keywords; signature binding or _completion raises TypeError.",
-            "evidence": "Executable c1 runs one inventoried unittest. Base interface mismatch turns signature bind red. Head strict call returns final answer, records max_output 256, keeps 0 < timeout <= 600, settles req-0. Referee record says mutation proof passed. Supplied suite exit 0, 2906/2906. No duplicate added."
+            "wrong_change": "LiteLLM.infer drops timeout/tools keywords; completion options raise TypeError.",
+            "evidence": "Head signature binds timeout/tools. Base signature lacks both. Exact mutation restores base signature; bind fails before HTTP. Case inventoried at head ec5cc1a.",
+            "mutation": {
+              "path": "src/sofa/gateway.py",
+              "old": "    def infer(self, request, route, messages, max_output, *, timeout=None, tools=None):",
+              "new": "    def infer(self, request, route, messages, max_output):"
+            }
           }
         ],
         "corrections": 2,
@@ -3258,16 +3263,16 @@
           "noop": [
             {
               "id": "c1",
-              "path": "tests/sofa/test_gateway_context.py",
-              "excerpt": "    def test_completion_timeout_and_tools_reach_the_real_litellm_client(self):"
+              "path": "tests/sofa/test_gateway_client_interface_guard.py",
+              "excerpt": "    def test_real_client_signature_and_strict_completion_call(self):\n        try:\n            inspect.signature(LiteLLM.infer).bind(\n                None, None, None, None, None, timeout=1, tools=[])"
             }
           ]
         },
         "noop": [
           {
             "id": "c1",
-            "path": "tests/sofa/test_gateway_context.py",
-            "excerpt": "    def test_completion_timeout_and_tools_reach_the_real_litellm_client(self):"
+            "path": "tests/sofa/test_gateway_client_interface_guard.py",
+            "excerpt": "    def test_real_client_signature_and_strict_completion_call(self):\n        try:\n            inspect.signature(LiteLLM.infer).bind(\n                None, None, None, None, None, timeout=1, tools=[])"
           }
         ],
         "referee_rounds": 4,
@@ -3333,7 +3338,15 @@
           "resume": "implement",
           "issue": "sofa-tr7rfudzfkerkwm7"
         },
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_gateway_client_interface_guard.GatewayClientInterfaceContractTests.test_real_client_signature_and_strict_completion_call",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          }
+        ],
         "guard_rejections": [],
         "guard_proof_carry": {
           "head": "013aca0641ba29bd2502672bb79b4b9726f252c8",
@@ -3400,7 +3413,7 @@
           }
         ],
         "criterion_records": {
-          "head": "9e4c48887b094a532a2b348c18b854bea27ce219",
+          "head": "ec5cc1a39c943ae0b3d57e8ffa83951932a30020",
           "records": {
             "c1": {
               "id": "c1",
@@ -3414,7 +3427,8 @@
           }
         },
         "guard_repair_seen": [
-          "e3319542252490a591ca27e63e50d499ac338b80ecaa70af1a35222024301b04"
+          "e3319542252490a591ca27e63e50d499ac338b80ecaa70af1a35222024301b04",
+          "c609c7b3231fa096893636ff4e086e950ac2b7df5033475863c39d0787a61418"
         ]
       },
       "remediation": {

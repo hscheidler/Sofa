@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-pcns2lnihjjfnjir",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d5e5aa43ab1fe74467502ec5",
+    "expires": 1798207961.6724782
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:49:54Z",
+  "updated": "2026-12-25T13:13:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "Extend tests/sofa/test_delivery_blob_helper_guard.py to call source_bodies with several paths under mocked subprocess.check_output and assert one git invocation; benchmark review-prepare/source_bodies on a 100-file diff against the current per-file implementation.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "The review-packet path reads source at base and head through source_bodies, which calls blob_text for each path and blob_text starts a separate `git cat-file blob` subprocess per object. For a change touching K src files this is O(K) process spawns per revision (2K for base+head), plus each blob is materialized/decoded before the source length limit can discard it. This adds avoidable latency and memory pressure to review-prepare on broad diffs. Use one `git cat-file --batch` stream per revision (or batch-check sizes first and read only accepted blobs) and enforce SOURCE_CHAR_LIMIT before decoding oversized objects."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision: src/sofa/delivery.py source_bodies loops sorted(set(paths)), skips bad mode, calls blob_text(tree, entry[1]) per path, then checks len(body) <= limit; blob_text runs subprocess.check_output(_cat_file_argv(tree, 'blob', sha)).decode() with bare decode, so oversized blob materialized before cap check. Per-path subprocess count is real. tests/sofa/test_delivery_blob_helper_guard.py test_source_bodies_uses_the_shared_blob_text_helper mocks blob_text and asserts called once per path; test_blob_text_is_the_single_cat_file_recipe asserts one 'cat-file' literal in module and argv ['git','-C','tree','cat-file','blob',oid]. tests/sofa/test_delivery_sources.py pins source_bodies output and packet line 'context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)'. Requested change is internal batching with same result dict; no output contract change. No benchmark run; sensor extension is unverified test work.",
+      "step_runs": [
+        "fe1f27a4ce5b4a24a22472a2224485fd"
+      ],
+      "last_step_run": "ee7ca8ea9e7b4b99abc79e060ea48f0f",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "988111676373ddb0781d21b7af744a082f520dec4e27d28458bb38bfa610aca1"

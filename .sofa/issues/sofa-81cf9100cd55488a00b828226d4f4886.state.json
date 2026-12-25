@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-81cf9100cd55488a00b828226d4f4886",
-  "rev": 77,
+  "rev": 81,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4d12ad72cd63277ff6e0f13d",
-    "expires": 1798207475.0563855
+    "token": "fe20bbef93f3c864e52b9aa7",
+    "expires": 1798208205.6044447
   },
   "priority": 2,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.implement:3",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T13:04:35Z",
+  "updated": "2026-12-25T13:16:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -141,7 +141,7 @@
         "tests/sofa/test_dashboard_cli_guard_pins.py",
         "tests/sofa/test_project_help_listing_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "dfd9532db150413f941d83e41e71e3bb",
       "approval_required": false,
       "source": {
@@ -619,7 +619,7 @@
           ],
           "passed": true
         },
-        "protection_head": "a383fe574563564b26f0e09d0dc093d145011076",
+        "protection_head": "8c4ebf02879abaaa8b09bc638d23782c797f1a5d",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3516,43 +3516,78 @@
             "criterion": "C1",
             "path": "tests/sofa/test_project_usage_metavar.py",
             "case": "tests.sofa.test_project_usage_metavar.UsageMetavarTests.test_metavar_matches_public_registrations",
-            "wrong_change": "build_parser() keeps stale literal metavar, omitting public registrations or admitting internal names.",
-            "evidence": "Supplied unit-tests check: set mismatch. Case already registered; no duplicate needed."
+            "wrong_change": "build_parser() keeps a stale literal metavar, omitting public registrations or admitting internal names.",
+            "evidence": "Existing inventory case. Supplied differential proof passed at head 8c4ebf02879abaaa8b09bc638d23782c797f1a5d; case failed with implementation reverted to a383fe574563."
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_project_usage_metavar.py",
             "case": "tests.sofa.test_project_usage_metavar.UsageMetavarTests.test_fault_injection_updates_metavar",
             "wrong_change": "Metavar remains literal or derives before registrations finish, excluding newly added probe-dummy.",
-            "evidence": "Supplied check: probe-dummy absent from metavar. Fault-injection mechanics reached assertion."
+            "evidence": "Existing inventory case. Supplied differential proof passed; fault injection reached the metavar assertion and failed on reverted implementation."
           },
           {
             "criterion": "38e1a8ef-B1",
             "path": "tests/sofa/test_project_usage_metavar_internal.py",
             "case": "tests.sofa.test_project_usage_metavar_internal.ParserBuilderTests.test_builder_returns_independent_renderable_parsers",
-            "wrong_change": "build_parser() returns shared parsers, unrenderable parsers, stale metavar, or internal-name leakage.",
-            "evidence": "Supplied check: builder metavar set mismatch. Independence and rendering assertions remain present."
+            "wrong_change": "build_parser() returns shared or unrenderable parsers, stale metavar, or internal-name leakage.",
+            "evidence": "Existing inventory case. Supplied differential proof passed; independence, rendering, public-set and internal-exclusion assertions remain present."
           },
           {
             "criterion": "38e1a8ef-B2",
             "path": "tests/sofa/test_project_usage_metavar_internal.py",
             "case": "tests.sofa.test_project_usage_metavar_internal.ParserBuilderTests.test_main_help_matches_builder",
             "wrong_change": "main() help diverges from build_parser(), keeps stale names, or drops gateway wording.",
-            "evidence": "Supplied check: main/builder public-set mismatch. Wording and subprocess assertions remain present."
+            "evidence": "Existing inventory case. Supplied differential proof passed; builder, in-process main and subprocess help comparisons remain present."
           },
           {
             "criterion": "C3",
             "path": "tests/sofa/test_dashboard.py",
             "case": "tests.sofa.test_dashboard.DashboardCliTests.test_sofa_dashboard_cli_help_contract",
-            "wrong_change": "Parent usage omits public registrations, exposes internal names, or dashboard help loses read-only, --json, or [project].",
-            "evidence": "Supplied check: listed set differs from public_names. Dashboard contract assertions remain intact."
+            "wrong_change": "Parent usage omits public registrations, exposes internal names, or dashboard help loses read-only, --json or [project].",
+            "evidence": "Existing inventory case. Supplied differential proof passed; dashboard wording, subprocess and dispatch-adjacent assertions remain intact."
+          },
+          {
+            "criterion": "REG-guard-pins",
+            "path": "tests/sofa/test_dashboard_cli_guard_pins.py",
+            "case": "tests.sofa.test_dashboard_cli_guard_pins.DashboardCliGuardPins.test_the_dashboard_cli_sensor_set_is_intact",
+            "wrong_change": "DashboardCliTests or its derived-metavar, read-only and dispatch assertion needles are removed or weakened.",
+            "evidence": "Existing registered integrity pin. Supplied head NEEDLES contains all derived-metavar needles plus read-only and dispatch needles. Declared for runner proof; no executed proof was supplied for this criterion."
+          },
+          {
+            "criterion": "CLI-list",
+            "path": "tests/sofa/test_project_usage_metavar.py",
+            "case": "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_every_metavar_token_is_a_runnable_subcommand",
+            "wrong_change": "list parser or dispatch is broken so `sofa list --help` exits nonzero instead of rendering usage.",
+            "evidence": "Existing case runs every usage token with --help; head registrations include list. Criterion marks this external with no current task binding. Declared for runner proof; no duplicate case added."
+          },
+          {
+            "criterion": "REP-list-original",
+            "path": "tests/sofa/test_project_usage_metavar.py",
+            "case": "tests.sofa.test_project_usage_metavar.UsageMetavarListsSubcommands.test_usage_metavar_includes_list",
+            "wrong_change": "Usage metavar drops list while list remains a public runnable subcommand.",
+            "evidence": "Case exists in the current inventory and supplied head source. Historical revision 958e189bd325d9640a1e8f363a103aad1aa5f8f8 is absent here; criterion records no current task binding. Declared for runner proof."
+          },
+          {
+            "criterion": "BUILD-lint",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "The change introduces a ruff E4, E9 or F diagnostic.",
+            "evidence": "Existing registered case runs the repository pinned ruff check. Supplied base command `python -m ruff check .` exited 0 with no diagnostics. Declared for runner proof."
+          },
+          {
+            "criterion": "BUILD-types",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "The change introduces a mypy diagnostic in the configured source packages.",
+            "evidence": "Existing registered case runs the repository pinned mypy check. Supplied base command `python -m mypy src/sofa src/ottoman src/diwan` exited 0 with no diagnostics. Declared for runner proof."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_closed_at_full_suite_sensor.py",
             "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
             "wrong_change": "Implementation leaves any collected sensor red, making full unfiltered discovery exit nonzero.",
-            "evidence": "Supplied full-suite sensor red before implementation. Must pass after implementation."
+            "evidence": "Existing inventory case. Supplied differential proof passed; the case runs the exact configured unfiltered discovery command."
           }
         ],
         "implement_head": "0160244b938db15dfc30b46fa8f9b905534dda37",
@@ -3561,13 +3596,13 @@
           "noop": [
             {
               "id": "C1",
-              "path": "src/sofa/project.py",
-              "excerpt": "actions.metavar = \"{\" + \",\".join("
+              "path": "tests/sofa/test_project_usage_metavar.py",
+              "excerpt": "def test_metavar_matches_public_registrations(self):"
             },
             {
               "id": "C2",
               "path": "tests/sofa/test_project_usage_metavar.py",
-              "excerpt": "self.assertIn(\"probe-dummy\", _metavar_tokens(parser))"
+              "excerpt": "def test_fault_injection_updates_metavar(self):"
             },
             {
               "id": "38e1a8ef-B1",
@@ -3577,7 +3612,7 @@
             {
               "id": "38e1a8ef-B2",
               "path": "tests/sofa/test_project_usage_metavar_internal.py",
-              "excerpt": "self.assertEqual(rendered, expected)"
+              "excerpt": "def test_main_help_matches_builder(self):"
             },
             {
               "id": "C3",
@@ -3587,7 +3622,17 @@
             {
               "id": "REG-guard-pins",
               "path": "tests/sofa/test_dashboard_cli_guard_pins.py",
-              "excerpt": "def test_the_dashboard_cli_sensor_set_is_intact(self):"
+              "excerpt": "\"public_names = {\","
+            },
+            {
+              "id": "CLI-list",
+              "path": "src/sofa/project.py",
+              "excerpt": "listing = actions.add_parser(\"list\", help=\"list project issues\")"
+            },
+            {
+              "id": "REP-list-original",
+              "path": "tests/sofa/test_project_usage_metavar.py",
+              "excerpt": "def test_usage_metavar_includes_list(self):"
             },
             {
               "id": "BUILD-lint",
@@ -3601,31 +3646,21 @@
             },
             {
               "id": "C4",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
-            },
-            {
-              "id": "CLI-list",
-              "path": "src/sofa/project.py",
-              "excerpt": "listing = actions.add_parser(\"list\", help=\"list project issues\")"
-            },
-            {
-              "id": "REP-list-original",
-              "path": "tests/sofa/test_project_usage_metavar.py",
-              "excerpt": "def test_usage_metavar_includes_list(self):"
+              "path": "tests/sofa/test_closed_at_full_suite_sensor.py",
+              "excerpt": "def test_the_full_unfiltered_suite_command_stays_green(self):"
             }
           ]
         },
         "noop": [
           {
             "id": "C1",
-            "path": "src/sofa/project.py",
-            "excerpt": "actions.metavar = \"{\" + \",\".join("
+            "path": "tests/sofa/test_project_usage_metavar.py",
+            "excerpt": "def test_metavar_matches_public_registrations(self):"
           },
           {
             "id": "C2",
             "path": "tests/sofa/test_project_usage_metavar.py",
-            "excerpt": "self.assertIn(\"probe-dummy\", _metavar_tokens(parser))"
+            "excerpt": "def test_fault_injection_updates_metavar(self):"
           },
           {
             "id": "38e1a8ef-B1",
@@ -3635,7 +3670,7 @@
           {
             "id": "38e1a8ef-B2",
             "path": "tests/sofa/test_project_usage_metavar_internal.py",
-            "excerpt": "self.assertEqual(rendered, expected)"
+            "excerpt": "def test_main_help_matches_builder(self):"
           },
           {
             "id": "C3",
@@ -3645,7 +3680,17 @@
           {
             "id": "REG-guard-pins",
             "path": "tests/sofa/test_dashboard_cli_guard_pins.py",
-            "excerpt": "def test_the_dashboard_cli_sensor_set_is_intact(self):"
+            "excerpt": "\"public_names = {\","
+          },
+          {
+            "id": "CLI-list",
+            "path": "src/sofa/project.py",
+            "excerpt": "listing = actions.add_parser(\"list\", help=\"list project issues\")"
+          },
+          {
+            "id": "REP-list-original",
+            "path": "tests/sofa/test_project_usage_metavar.py",
+            "excerpt": "def test_usage_metavar_includes_list(self):"
           },
           {
             "id": "BUILD-lint",
@@ -3659,18 +3704,8 @@
           },
           {
             "id": "C4",
-            "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
-          },
-          {
-            "id": "CLI-list",
-            "path": "src/sofa/project.py",
-            "excerpt": "listing = actions.add_parser(\"list\", help=\"list project issues\")"
-          },
-          {
-            "id": "REP-list-original",
-            "path": "tests/sofa/test_project_usage_metavar.py",
-            "excerpt": "def test_usage_metavar_includes_list(self):"
+            "path": "tests/sofa/test_closed_at_full_suite_sensor.py",
+            "excerpt": "def test_the_full_unfiltered_suite_command_stays_green(self):"
           }
         ],
         "referee_rounds": 2,
@@ -3704,7 +3739,6 @@
             "at": "2026-12-25T08:57:36Z"
           }
         ],
-        "last_correction": "criterion REG-guard-pins has no executed guard proof | criterion CLI-list has no executed guard proof | criterion REP-list-original has no executed guard proof | criterion BUILD-lint has no executed guard proof | criterion BUILD-types has no executed guard proof",
         "process_review": {
           "task": "sofa-81cf9100cd55488a00b828226d4f4886",
           "title": "Pin usage metavar to registered subcommands, not a literal",

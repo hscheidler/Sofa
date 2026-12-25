@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-zpejvxdobgwkb3o5",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a5afae9a833db56d896a444f",
+    "expires": 1798208111.0304048
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:50:24Z",
+  "updated": "2026-12-25T13:16:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Run `time python -m unittest tests.sofa.delivery_conformance` and count git/cmake subprocess invocations before and after refactoring; assert the fixture build occurs once per class/module rather than once per test method.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "The delivery conformance suite repeatedly builds a fresh C++ CMake project and git repository pair for multiple classes and methods, then drives a 200+ line multi-stage scenario. Compilation, git setup, process forking, and polling are expensive test-setup work repeated for independent assertions; this increases CI wall time and makes the suite's performance sensitive to subprocess scheduling. Extract a shared read-only fixture factory (compile once, copy the built tree/repos per test) and split independent behaviors into smaller test cases."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter claim verified in tests/sofa/delivery_conformance.py (576 lines). Four classes each hold one test method (lines 77, 330, 402, 474). Each method rebuilds fixture setup: TemporaryDirectory, token, git init in issues/src, PROJECT writes, initialize(state, src, base), serving/Ledger/Delivery, then a repeated plan/advance prelude. CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge runs from line 77 to ~325, over 200 lines, with os.fork/SIGSTOP/SIGKILL helpers near lines 287-324. PROJECT c.sh/b.sh invoke real cmake configure/build of a C++ target (lines 25-28); git() in src/sofa/candidate_checks.py:25 spawns subprocess git. Change is internal test structure and performance with no product behavior change -> refactoring. Runtime/subprocess count not measured (did not run suite); item itself notes durations unavailable. Scope is clear from source; no owner decision needed.",
+      "step_runs": [
+        "f346b3bafffb4585b7449549a2981612"
+      ],
+      "last_step_run": "82473dabb7ea4d3fa3621cddeda669c5",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "3d09bcf5562f4fa2757b84bf906b9053c8c045672ed4216b3ec2cf3e736adef2"

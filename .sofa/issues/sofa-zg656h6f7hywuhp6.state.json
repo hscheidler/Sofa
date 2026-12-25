@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-zg656h6f7hywuhp6",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0603da526641965c67fe9477",
+    "expires": 1798208241.6320686
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:51:25Z",
+  "updated": "2026-12-25T13:18:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "acfef40d9982cd6a641fa6f9359311cfb15ae8dd21229119062b6f0412063cce"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -60,7 +66,15 @@
         "command": "Add tests to `tests/sofa/test_delivery_sources.py` and `tests/sofa/test_delivery_blob_text_guard.py` for invalid UTF-8, binary mode, and oversized blobs; run `python -m unittest tests.sofa.test_delivery_sources tests.sofa.test_delivery_blob_text_guard`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Review-packet source retrieval treats repository blobs as trusted UTF-8 and silently drops bodies it cannot include. A non-UTF-8 or adversarial blob can raise out of review-packet construction, while oversized/binary bodies appear only as missing keys, so a reviewer cannot distinguish a genuinely absent file from a skipped one."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/delivery.py:blob_text calls subprocess.check_output(...).decode() with no errors policy; UnicodeDecodeError escapes on non-UTF-8 blob. src/sofa/delivery.py:source_bodies catches no decode error, skips non-text modes and bodies over SOURCE_CHAR_LIMIT with bare continue, returning only dict keys. Callers also call blob_text bare: Delivery._advance sets context[\"sources\"] and baseline guarded sources (line ~1073, ~1109), head_lines (~1179); commit_edits (~332) also decodes. Docstring in source_bodies states skip-not-truncate design, so silent omission is intentional docstring behavior but lacks the explicit skip/truncation metadata expected. tests/sofa/test_delivery_blob_text_guard.py only mocks b\"hello\\n\"; tests/sofa/test_delivery_sources.py only uses UTF-8 strings. Crash on untrusted bytes differs from expected robust handling: defect, not refactoring.",
+      "step_runs": [
+        "eefaba69d4fb48ac90249b4d30bc4339"
+      ],
+      "last_step_run": "613a0e99f3354f43aa674a9b14e759b2",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "cb405adfbfc77ead8fcd0943fb13e8350d05c12ae12d91f8196863c295a02ee3"

@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-3eba9514107a469c7a367435bcaf6714",
-  "rev": 219,
-  "status": "open",
-  "assignee": null,
+  "rev": 224,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1d4d33eb045b787b584738bd",
-    "expires": 1798206838.3845801
+    "token": "b90bf20ec2bb071a8acba3f1",
+    "expires": 1798208342.8128362
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-3eba9514107a469c7a367435bcaf6714",
     "sofa:deferred:implement.implement:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T13:03:20Z",
+  "updated": "2026-12-25T13:19:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +80,7 @@
         "tests/sofa/test_decision_pair_reconcile.py",
         "tests/sofa/test_decision_pair_diagnostics_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "67a53537767e470aabd1fb34451d4f9c",
       "approval_required": false,
       "source": {
@@ -716,7 +716,7 @@
           }
         ],
         "corrections": 3,
-        "protection_head": "dee9794868489f0add0ef3ce93e6a268704ce823",
+        "protection_head": "6ae25bc29cb50003702cf81c25165e6a28a75a3d",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3644,8 +3644,13 @@
             "criterion": "build-suite",
             "path": "tests/sofa/test_controller.py",
             "case": "tests.sofa.test_controller.LaunchDecisionReconcileTest.test_launch_reconciles_stale_pair_before_diagnostics_and_records_it",
-            "wrong_change": "controller.launch drops or delays reconcile_decisions until after diagnostics/dispatch, leaving the stale pair waiting with its gate open and no named close reason, activity record or progress line.",
-            "evidence": "Registered isolated launch case. Drives controller.launch with next_step=define-done. Asserts superseded decision, closed gate, close_reason naming waiter and gate, decision.reconciled activity, progress output, and progress-before-diagnostics-before-dispatch ordering. src/sofa/controller.py::launch currently calls reconcile_decisions before diagnostics. Reverting the supplied implementation diff removes that wiring, so this case fails on launch repair assertions rather than an earlier unrelated close or audit assertion. Companion case test_launch_leaves_conforming_human_gate_pair_waiting pins the unchanged boundary. No duplicate added."
+            "wrong_change": "Launch skips or delays reconcile_decisions. Stale pair stays waiting. Gate stays open. Close reason lacks both ids. Activity and progress records disappear.",
+            "evidence": "Registered launch case. Drives real controller.launch. Head calls reconcile before diagnostics. No earlier close or audit assertion. Mutation disables only launch reconcile. Expected failure is superseded-state assertion. Conforming companion pins unchanged boundary.",
+            "mutation": {
+              "path": "src/sofa/controller.py",
+              "old": "repaired = reconcile_decisions(repo)",
+              "new": "repaired = 0"
+            }
           }
         ],
         "implement_head": "b8066613d32aed62317f479817602879da7242ca",
@@ -3676,11 +3681,10 @@
           }
         ],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "build-suite",
-              "path": "tests/sofa/test_controller.py",
-              "excerpt": "result = controller.launch(root, {}, root / \"profile.json\", None, None, note)"
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa defines lint/types/unit-tests commands; previous_verification build-suite executed exit 0 with ruff clean, mypy clean, 2906/2906 passed; tests/sofa/test_controller.py LaunchDecisionReconcileTest includes launch-seam cases."
             }
           ]
         },
@@ -4084,14 +4088,13 @@
           }
         },
         "review_responses": {
-          "5d72857d85ec262562e5f5a82af1b26355b722d5d538ac96fb41ae4dfcbf51bb": "Head tests/sofa/test_controller.py LaunchDecisionReconcileTest.launch_with drives controller.launch for stale and conforming pairs; asserts terminal decision, gate close_reason naming waiter and gate, activity record, progress ordering before diagnostics/dispatch.",
-          "10f19f5425f709ac03e728842e3f7505cd10264796d65472e8e6dd7b70ed2701": "Head executes launch seam in test_launch_reconciles_stale_pair_before_diagnostics_and_records_it and test_launch_leaves_conforming_human_gate_pair_waiting; src/sofa/controller.py::launch calls reconcile_decisions before diagnostics and dispatch."
+          "5d72857d85ec262562e5f5a82af1b26355b722d5d538ac96fb41ae4dfcbf51bb": "Head already drives launch seam: tests/sofa/test_controller.py::LaunchDecisionReconcileTest.launch_with with stale and conforming launch cases; asserts terminal state, gate close reason naming waiter and gate, decision.reconciled activity, progress before diagnostics before dispatch. Previous build-suite executed exit 0.",
+          "10f19f5425f709ac03e728842e3f7505cd10264796d65472e8e6dd7b70ed2701": "Head already executes launch path: controller.launch calls reconcile_decisions beside reconcile_cursors before diagnostics/dispatch; tests/sofa/test_controller.py::LaunchDecisionReconcileTest.test_launch_reconciles_stale_pair_before_diagnostics_and_records_it and conforming case invoke controller.launch. No wiring or test edit needed."
         },
         "guard_repair_seen": [
           "edb60bdee4b56c10ff5aa03d8082a1afe39a773814ae8938a88efdd4e6f425fb",
           "b5dc9f73314f7cba81f914f3ce3766b4185b4b4c28030717cf30eee811836b25"
-        ],
-        "last_correction": "guard proof failed: build-suite (tests.sofa.test_controller.LaunchDecisionReconcileTest.test_launch_reconciles_stale_pair_before_diagnostics_and_records_it, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+        ]
       },
       "remediation": {
         "actions": [
