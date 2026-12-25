@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-tlxosw734fa44zgq",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0ee99ed14dc7dfff1b4a01aa",
+    "expires": 1798239976.827888
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:54:28Z",
+  "updated": "2026-12-25T22:07:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "52037721e817ce0c3f20455e3ce449fe356edd5f8a04edba7b10d77c344abadd"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -61,7 +67,15 @@
         "command": "Extend `tests/sofa/test_delivery_verify_parser_guard.py` to call `check_verification` with a set-shaped `defined` and with positional versus keyword records for a contradicted pass; both must refuse. Also assert `implement.Worker.verification_failures` uses the same parser. Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "The merge authorization gate `check_verification` exposes both strict and lenient shapes for the same reply: keyword `executions` versus positional `records`, plus a set-shaped `defined` fallback that skips kind checks. An alternate caller therefore gets weaker contradiction/kind enforcement for the same verification reply. `implement.py` also has a parallel `Worker.verification_failures` implementation of the same record-shape rules. This creates two authorization policies that can diverge, allowing a contradicted or malformed verification reply to pass on the weaker path. Make one typed parser/gate and require all callers to use it."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observation confirmed in source. check_verification (src/sofa/delivery.py:396) has signature (output, defined, records=None, *, executions=None); lines 413-419 set `legacy = not isinstance(defined, dict)`, skip the executed-record strictness for positional records, and line 433 skips kind checks when defined is a set. Line 430 skips the id-membership check for non-dict defined. Docstring states positional records keep a contradiction as False instead of a raised refusal. implement.Worker.verification_failures (src/sofa/implement.py:3393) is a separate record-shape implementation, and implement.py:3231 uses it instead of the shared gate. Tests pin the lenient shapes: test_delivery.py:52-64 asserts set-shaped defined and contradiction-as-False; test_delivery_verify_parser_guard.py:79 asserts positional records outcomes. So outcome varies by call shape: weaker authorization enforcement for legacy callers, which is a defect against the expected fail-closed contract. Not run: tests and no execution of the guard.",
+      "step_runs": [
+        "d6eebca486844471bfc1b6d09ba2e274"
+      ],
+      "last_step_run": "278fe026240c4c9aacc15683a448c7b3",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "faf579024402c3eb514e51d0f0936116082109793b1fa0b2e25453cd838c1fba"

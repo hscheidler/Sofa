@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-hjzx7d7q2k3tsmzb",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3fefd03d7de1104d164b222e",
+    "expires": 1798240156.7466726
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:55:06Z",
+  "updated": "2026-12-25T22:10:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "3b0d2a363ae6aba29a93b7b2c9126dc96ff361a443b119b40302e4637b076a60"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add a `Promoter` test with a two-argument `select`/`scope` double and assert it is refused or adapted only by explicitly binding the current head; verify `Promoter.review` passes the same head to perspective selection, scope, and observation. Run `python -m unittest tests.sofa.test_delivery`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "`Promoter._accepts` dispatches review/scope/observation callbacks by inspecting arity, and the implementation explicitly keeps historical two- and four-argument callables running. Those older callables receive no current `head` or `probes`, so perspective selection, scope-by-base, or observation filing can run against stale revision state. `file_followup` also falls back to mutable `_review_head`/`_review_probes`. This is an authorization-at-point-of-use problem for the merge gate: a callback that never sees the current head can approve or scope against a different revision. Replace probing with a declared protocol or an adapter that explicitly binds and records the current head/probes."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/promote.py Promoter._accepts inspects signature and returns False when 'head'/'probes' absent; callers review (lines ~505, 609, 634), record_observation (~882), scope_by_base probe (~1067) then invoke legacy arity without head/probes, so authorization/scope context can be stale. perspectives (~290) and file_followup (~925,930) fall back to mutable _review_head/_review_probes; tests test_promoter_review_turn_state.py test_accepts_requires_keyword_capability and test_improvements.py test_a_stale_audit_does_not_narrow_a_later_head cement legacy fallback. Behavior contradicts stated contract: old callbacks receive no current head. Test run not performed.",
+      "step_runs": [
+        "988b257b6d444f218d0609301615703f"
+      ],
+      "last_step_run": "69bda8a1fbc0408e8db88005e599f7a1",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "3ad0e65c6517680fb2abd3c869a0163c0cbba9ee23f3c83e276cd09ca26b2ee3"
