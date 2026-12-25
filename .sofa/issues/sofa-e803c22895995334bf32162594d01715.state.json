@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-e803c22895995334bf32162594d01715",
-  "rev": 65,
+  "rev": 85,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "60f2500ffc320861641e3be3",
+    "expires": 1798180442.964179
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e803c22895995334bf32162594d01715",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:2",
-    "sofa:next-protect-tests"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-24T02:06:24Z",
+  "updated": "2026-12-25T05:34:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +68,7 @@
         "src/sofa/promote.py:118",
         "tests/sofa/test_inventory_freshness.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "parked",
       "released_by": "4a2178b1a2744741a74ed8d086be4e2f",
       "approval_required": true,
       "decision": {
@@ -101,7 +104,7 @@
         "base": "95b4ad5289973531650a06b44333dfb1f943003b",
         "branch": "sofa/task-sofa-e803c22895995334bf32162594d01715",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e803c22895995334bf32162594d01715",
-        "head": "a8bbb477ea65616035a40c4247c534dd9de2e6a0",
+        "head": "1c0d91833c8b7473ed7a10812af0a1c6c374c3ae",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -266,26 +269,16 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
               "counts": null,
               "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": {
-                "total": 1560,
-                "passed": 1560
-              },
-              "failures": [],
-              "passed": true
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -326,7 +319,7 @@
         "pending_guard_cases": [
           "test_review_context_answers_with_a_fresh_collection_without_placeholders"
         ],
-        "protection_head": "03d7e36f1e0e30f023165ce111fbd0f24b611fbc",
+        "protection_head": "a8bbb477ea65616035a40c4247c534dd9de2e6a0",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1890,17 +1883,43 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "a8bbb477ea65616035a40c4247c534dd9de2e6a0",
-        "corrections": 3,
-        "guards": [],
+        "corrections": 5,
+        "guards": [
+          {
+            "criterion": "c4",
+            "path": "tests/sofa/test_inventory_freshness.py",
+            "case": "tests.sofa.test_inventory_freshness.ReviewContextFreshInventoryTests.test_review_context_answers_with_a_fresh_collection_without_placeholders",
+            "wrong_change": "Promoter.review forwards cached impl['test_inventory'] rows, including stale ids and loader placeholders, instead of freshly collecting Worker.test_inventory(tree).",
+            "evidence": "Existing guard referenced; no duplicate added. Differential proof passed at head a8bbb477ea65616035a40c4247c534dd9de2e6a0 and with promote.py reverted to 03d7e36f1e0e. Executable check: PYTHONPATH=src python -m unittest -v tests.sofa.test_inventory_freshness.ReviewContextFreshInventoryTests.test_review_context_answers_with_a_fresh_collection_without_placeholders"
+          }
+        ],
         "implement_head": "a8bbb477ea65616035a40c4247c534dd9de2e6a0",
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "acknowledgement": {
           "noop": [
             {
               "id": "c4",
               "path": "src/sofa/promote.py",
-              "excerpt": "inventory = self.test_inventory(tree) or impl.get(\"test_inventory\", [])",
-              "line": 311
+              "excerpt": "inventory = self.test_inventory(tree) or impl.get(\"test_inventory\", [])\n        context = dict(task=task[\"id\"], title=task[\"title\"], description=task[\"description\"],",
+              "line": 536
+            },
+            {
+              "id": "c4",
+              "path": "src/sofa/promote.py",
+              "excerpt": "guard_proofs=impl.get(\"guard_proofs\", []), test_inventory=inventory,",
+              "line": 550
+            },
+            {
+              "id": "c4",
+              "path": "tests/sofa/test_inventory_freshness.py",
+              "excerpt": "test_review_context_answers_with_a_fresh_collection_without_placeholders(self):",
+              "line": 165
+            },
+            {
+              "id": "c4",
+              "path": "tests/sofa/test_inventory_freshness.py",
+              "excerpt": "worker.context[\"test_inventory\"], fresh,\n            \"review must answer with the freshly collected inventory for the same tree, \"",
+              "line": 208
             }
           ]
         },
@@ -1908,8 +1927,26 @@
           {
             "id": "c4",
             "path": "src/sofa/promote.py",
-            "excerpt": "inventory = self.test_inventory(tree) or impl.get(\"test_inventory\", [])",
-            "line": 311
+            "excerpt": "inventory = self.test_inventory(tree) or impl.get(\"test_inventory\", [])\n        context = dict(task=task[\"id\"], title=task[\"title\"], description=task[\"description\"],",
+            "line": 536
+          },
+          {
+            "id": "c4",
+            "path": "src/sofa/promote.py",
+            "excerpt": "guard_proofs=impl.get(\"guard_proofs\", []), test_inventory=inventory,",
+            "line": 550
+          },
+          {
+            "id": "c4",
+            "path": "tests/sofa/test_inventory_freshness.py",
+            "excerpt": "test_review_context_answers_with_a_fresh_collection_without_placeholders(self):",
+            "line": 165
+          },
+          {
+            "id": "c4",
+            "path": "tests/sofa/test_inventory_freshness.py",
+            "excerpt": "worker.context[\"test_inventory\"], fresh,\n            \"review must answer with the freshly collected inventory for the same tree, \"",
+            "line": 208
           }
         ],
         "guard_proof_carry": {
@@ -1988,9 +2025,9 @@
             }
           }
         },
-        "last_correction": "criterion c4 has no executed guard proof",
         "referee_questions": [
-          "correction_limit | implement | correction limit 4 reached: criterion passed without an executed check: c4 | c4 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
+          "correction_limit | implement | correction limit 4 reached: criterion passed without an executed check: c4 | c4 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+          "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]"
         ],
         "criteria_amendments": [
           {
@@ -2011,14 +2048,19 @@
             "criteria_changed": true,
             "request": "Correction limit 4 reached: criterion passed without an executed check: c4 | c4 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
             "at": "2026-12-24T01:03:58Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Failure sits outside task diff. Mypy flags dashboard.py:1070 only. Diff touches promote.py and freshness tests. Earlier round recorded types exit 0. Likely stale or shared base.",
+            "instruction": "Rebase or merge current main and rerun lint, mypy, and full unittests without editing unrelated dashboard.py.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T05:28:11Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "criterion c4 check is prose, not shell command. verify-done execution record: c4 status not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it'. Implementation is otherwise green: runner checks lint exit 0, types exit 0, unit-tests 1560/1560 exit 0 at head a8bbb477ea65616035a40c4247c534dd9de2e6a0; guard_proofs differential pass for tests.sofa.test_inventory_freshness.ReviewContextFreshInventoryTests.test_review_context_answers_with_a_fresh_collection_without_placeholders with promote.py reverted to 03d7e36f1e0e. Diff at src/sofa/promote.py Promoter.review sets `inventory = self.test_inventory(tree) or impl.get(\"test_inventory\", [])` and passes `test_inventory=inventory`. Note: c4 artifact prose cites src/sofa/promote.py:118, but at head the `context = dict(` line is src/sofa/promote.py:311 (line hint stale, symbol present and changed in diff hunk @@ -304,6 +304,10 @@).",
-          "instruction": "Replace criterion c4's prose check with the executable unittest command for the named guard case and rerun the checks; no code change is needed because suite and guard proof already pass.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "a8bbb477ea65616035a40c4247c534dd9de2e6a0",
           "records": {
@@ -2035,8 +2077,18 @@
         },
         "guard_repair_seen": [
           "baebae425eaa57b4464e0bcc05a6aafe10637da66616016c267500035509fac8"
-        ]
-      }
+        ],
+        "last_correction": "check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+        "process_review": {
+          "task": "sofa-e803c22895995334bf32162594d01715",
+          "title": "Give reviewers a fresh inventory",
+          "question": "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "reason": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+          "resume": "implement",
+          "issue": "sofa-pzpicv5s2k5mo7yj"
+        }
+      },
+      "park_reason": "process review requested: repeated referee question: Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
     }
   },
   "acceptance_criteria": "test asserting the reviewer context built in src/sofa/promote.py:118 carries no placeholder rows and matches a fresh collection at the same tree -> red now: promote.py:118 forwards cached impl['test_inventory']; green after fresh collection",
