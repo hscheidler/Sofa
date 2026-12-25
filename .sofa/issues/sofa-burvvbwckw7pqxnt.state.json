@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-burvvbwckw7pqxnt",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-25T06:25:15Z",
+  "updated": "2026-12-25T09:43:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,5 +62,6 @@
       }
     }
   },
-  "master_sha256": "9863dca2824e0efd72b7f8adf3f946e3c1a6333d1b3f9c4e2f0461858f8e4ae3"
+  "master_sha256": "9863dca2824e0efd72b7f8adf3f946e3c1a6333d1b3f9c4e2f0461858f8e4ae3",
+  "notes": "Re-observed by quality daily review (review-security-memory-concurrency) at revision 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nWork class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component delivery \u00b7 class level\nLocation: src/sofa/delivery.py:commit_edits / Delivery.model / prove_guards\nObserved: Operation and checker selection are ambient; no parameter or protocol defines what runs.\nExpected: Inject the operation/checker as an explicit argument or typed context passed through the call chain, define the check(tree, revision, phase, options) protocol, and refuse missing context.\nEvidence: Recorded evidence shows module-global current_operation read in commit_edits, model, and prove_guards (op = current_operation.get()), and candidate_checks.run_checks function-local importing current_operation then calling op.check(tree, revision, phase, options) with no declared protocol. tests/sofa/test_delivery_pin_actor.py patches sofa.recovery.current_operation to drive Delivery.model.\nSuggested change: Thread an explicit operation/checker dependency through Delivery and run_checks, declare the checker protocol, and reject absent context instead of silently changing behavior.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run a concurrency/unit test that executes two delivery/check paths with different operation contexts and one with no context, asserting no cross-talk and explicit refusal; the pin test already demonstrates the patch seam.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery paths read current_operation.get() from recovery to decide check/edit behavior, and candidate_checks.run_checks dispatches to an untyped op.check obtained from that ambient context. Validation therefore depends on hidden context rather than arguments; a worker thread or replay path without the context can run as None or against a different operation.\nFinding key: delivery-ambient-current-operation"
 }
