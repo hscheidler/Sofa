@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-7ccb150470a5fff5d0e847a5c2c044e3",
-  "rev": 43,
+  "rev": 53,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4ff7ca8599adf115fe81b7b5",
-    "expires": 1798169674.24692
+    "token": "6ce7176c8578508597a0985d",
+    "expires": 1798172768.672862
   },
   "priority": 1,
   "labels": [
     "sofa:task-sofa-7ccb150470a5fff5d0e847a5c2c044e3",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-referee"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-25T02:34:41Z",
+  "updated": "2026-12-25T03:26:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +64,7 @@
         "src/sofa/runner.py",
         "tests/sofa/test_ledger_wedge_sweep.py"
       ],
-      "next_step": "referee",
+      "next_step": "parked",
       "released_by": "79e8ac2bed4c4d99aef3f5839ca48d9e",
       "approval_required": false,
       "impl": {
@@ -78,7 +77,7 @@
         "base": "292e4365196b81ead53100e1cca8e6a9328fd4fb",
         "branch": "sofa/task-sofa-7ccb150470a5fff5d0e847a5c2c044e3",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-7ccb150470a5fff5d0e847a5c2c044e3",
-        "head": "543e5927f94b22899211087910800c40efb865aa",
+        "head": "5ec1af4fe600eb19709a04965898e0550662ff61",
         "referee_history": [
           {
             "round": 1,
@@ -104,6 +103,17 @@
             "criteria_changed": false,
             "request": "Correction limit 4 reached: check-build failed: unit-tests: ERROR: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.AccountingTests.test_only_project_local_attempts_can_retire_without_a_receipt) | diwan.Refused: cannot cancel: reservation has no recorded owner | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite",
             "at": "2026-12-25T01:56:18Z"
+          },
+          {
+            "round": 3,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Only failure: `src/sofa/dashboard.py:1070` mypy `float(Any | None)`.\nSupplied diff never touches dashboard.\nRunner migration and c1 test now present.\nNo actor-related failure currently evidenced.",
+            "instruction": "Rebase onto current main, then rerun mypy and `tests.sofa.test_ledger_wedge_sweep`; treat any identical dashboard-only failure as shared breakage, not a c1 edit.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T03:18:59Z"
           }
         ],
         "candidate_ids": [
@@ -556,11 +566,13 @@
           }
         ],
         "last_correction": "check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
-        "referee_request": {
-          "kind": "correction_limit",
+        "process_review": {
+          "task": "sofa-7ccb150470a5fff5d0e847a5c2c044e3",
+          "title": "Actor/ownership is a plain string in the pin, so any caller can retire or release project-owned runs",
+          "question": "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
           "reason": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
           "resume": "implement",
-          "round": 3
+          "issue": "sofa-snfqjxk35ss3r4mo"
         }
       },
       "risk_approval": {
@@ -577,7 +589,8 @@
         ],
         "last": "check-build",
         "stale_main_retry": "2256d020c1a8391192d0be7904c133e3eb80a15b"
-      }
+      },
+      "park_reason": "process review requested: repeated referee question: Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
     }
   },
   "acceptance_criteria": "`python -m unittest tests.sofa.test_ledger_wedge_sweep` plus a new negative test: admit a run with a foreign `claim_actor`, then call `retire_local_attempt` from the controller path and assert it refuses without a receipt; `grep -n \"claim_actor\" src/diwan/__init__.py src/sofa/controller.py`. -> The actor that owns a reservation should come from the calling context (e.g. a parameter on `admit`/controller gate that the ledger validates), and retirement/takeover methods should reject when the recorded owner does not match the authenticated caller, failing closed when the field is missing or malformed. (observed: Authorization to retire, pause-clear, or admit is decided by a string a caller writes into its own submission record; nothing binds `claim_actor` to the caller of the ledger API, so a misbehaving or buggy caller can act as the project controller and retire another actor's in-flight reservation.)",
