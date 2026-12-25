@@ -17,10 +17,11 @@ missing digest in source_audit.missing (list of ids); render() names the
 record and both digests under TRUSTED RECORD DIGESTS. source_audit is
 emitted only when at least one trusted-source record exists, like the
 conditional pull_requests/self_deploy keys, so the build() top-level key-set
-pin in tests/sofa/test_dashboard.py stays green. Every case fails while
-build() has no source_audit pass, so the runner's differential proof
-(reverted base fails, head passes) holds. The implementing step may not edit
-this file.
+pin in tests/sofa/test_dashboard.py stays green. Each build guard first
+asserts the source_audit key, so a reverted implementation fails by
+assertion, not by a KeyError before the guard's own assertion. Render and
+CLI guards assert the caller-visible contract at head. The implementing
+step may not edit this file.
 """
 
 import hashlib
@@ -72,6 +73,7 @@ class TrustedDigestAuditTests(unittest.TestCase):
             store.create(title="Trusted", description=body, issue_type="chore",
                          metadata={"sofa": _trusted_sofa(body, "0" * 40)})
             data = report.build(store, Path(tmp) / "ledger.db", tmp, "digest")
+        self.assertIn("source_audit", data)
         self.assertEqual(data["source_audit"]["mismatches"], [])
         self.assertEqual(data["source_audit"]["missing"], [])
 
@@ -91,6 +93,7 @@ class TrustedDigestAuditTests(unittest.TestCase):
             stored = store.issue(saved["id"])
             self.assertNotEqual(wrong, _sha(stored["description"]))
             data = report.build(store, Path(tmp) / "ledger.db", tmp, "digest")
+        self.assertIn("source_audit", data)
         rows = [row for row in data["source_audit"]["mismatches"]
                 if row.get("id") == saved["id"]]
         self.assertEqual(len(rows), 1)
@@ -108,6 +111,7 @@ class TrustedDigestAuditTests(unittest.TestCase):
                                                     "revision": "0" * 40}}}}]
         with tempfile.TemporaryDirectory() as tmp:
             data = report.build(_StubStore(issues), Path(tmp) / "ledger.db", tmp, "digest")
+        self.assertIn("source_audit", data)
         self.assertIn("sofa-digest-missing", data["source_audit"]["missing"])
         self.assertEqual(data["source_audit"]["mismatches"], [])
 
@@ -123,6 +127,7 @@ class TrustedDigestRenderTests(unittest.TestCase):
                    "metadata": {"sofa": _trusted_sofa(body, "0" * 40, digest=wrong)}}]
         with tempfile.TemporaryDirectory() as tmp:
             data = report.build(_StubStore(issues), Path(tmp) / "ledger.db", tmp, "digest")
+        self.assertIn("source_audit", data)
         text = report.render(data)
         self.assertIn("TRUSTED RECORD DIGESTS", text)
         self.assertIn("sofa-digest-render", text)
@@ -164,6 +169,7 @@ class TrustedDigestCliTests(unittest.TestCase):
         self.assertIn(wrong, plain.stdout)
         self.assertIn(computed, plain.stdout)
         payload = json.loads(as_json.stdout)
+        self.assertIn("source_audit", payload)
         rows = [row for row in payload["source_audit"]["mismatches"]
                 if row.get("id") == saved["id"]]
         self.assertEqual(len(rows), 1)
