@@ -1,17 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-7ccb150470a5fff5d0e847a5c2c044e3",
-  "rev": 55,
+  "rev": 59,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 1,
   "labels": [
     "sofa:task-sofa-7ccb150470a5fff5d0e847a5c2c044e3",
-    "sofa:next-check-build",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-25T06:06:11Z",
+  "updated": "2026-12-25T08:45:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +60,7 @@
         "src/sofa/runner.py",
         "tests/sofa/test_ledger_wedge_sweep.py"
       ],
-      "next_step": "check-build",
+      "next_step": "parked",
       "released_by": "79e8ac2bed4c4d99aef3f5839ca48d9e",
       "approval_required": false,
       "impl": {
@@ -69,12 +68,13 @@
         "referee_questions": [
           "risk_approval | worktree | approve high risk for actor/ownership is a plain string in the pin, so any caller can retire or release project-owned runs? rollback: revert signature and checks; old callers unbound pin actor again. no data migration. consumers in src/sofa must revert together; coordinated rollback.",
           "correction_limit | implement | correction limit 4 reached: check-build failed: unit-tests: error: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.accountingtests.test_only_project_local_attempts_can_retire_without_a_receipt) | diwan.refused: cannot cancel: reservation has no recorded owner | fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite",
-          "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]"
+          "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "correction_limit | implement | process review requested: repeated referee question: correction limit 4 reached: check-build failed: unit-tests: error: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.accountingtests.test_only_project_local_attempts_can_retire_without_a_receipt) | diwan.refused: cannot cancel: reservation has no recorded owner | fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite"
         ],
         "base": "292e4365196b81ead53100e1cca8e6a9328fd4fb",
         "branch": "sofa/task-sofa-7ccb150470a5fff5d0e847a5c2c044e3",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-7ccb150470a5fff5d0e847a5c2c044e3",
-        "head": "5ec1af4fe600eb19709a04965898e0550662ff61",
+        "head": "8dda3291642ca425eab04dadd8431fba73e67ae0",
         "referee_history": [
           {
             "round": 1,
@@ -427,12 +427,39 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 1,
-              "diagnostics": [
-                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": null,
               "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.AccountingTests.test_only_project_local_attempts_can_retire_without_a_receipt)",
+                "diwan.Refused: cannot cancel: reservation has no recorded owner",
+                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+                "AssertionError: 1 != 0 : ourceWarning: unclosed database in <sqlite3.Connection object at 0x740e8c7b2200>",
+                "ERROR: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.AccountingTests.test_only_project_local_attempts_can_retire_without_a_receipt)",
+                "diwan.Refused: cannot cancel: reservation has no recorded owner",
+                "FAILED (errors=1, skipped=1)",
+                "FAILED (failures=1, errors=1)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2873,
+                "passed": 2872,
+                "failed": 1
+              },
+              "failures": [
+                "test_only_project_local_attempts_can_retire_without_a_receipt",
+                "test_the_full_unfiltered_suite_command_stays_green",
+                "test_only_project_local_attempts_can_retire_without_a_receipt"
+              ],
               "passed": false
             }
           ],
@@ -514,7 +541,7 @@
           ],
           "passed": false
         },
-        "corrections": 5,
+        "corrections": 6,
         "scope_expansions": [
           {
             "path": "src/sofa/controller.py",
@@ -562,14 +589,14 @@
             "excerpt": "def _authorize_owner(pin, actor, action):\n    caller = _caller_actor(actor)\n    owner = _owner_of(pin)\n    if owner is None:\n        raise Refused(f\"cannot {action}: reservation has no recorded owner\")\n    if owner != caller:\n        raise Refused(f\"cannot {action}: reservation owned by another actor\")\n    return caller"
           }
         ],
-        "last_correction": "check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+        "last_correction": "check-build failed: unit-tests: ERROR: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.AccountingTests.test_only_project_local_attempts_can_retire_without_a_receipt) | diwan.Refused: cannot cancel: reservation has no recorded owner | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite",
         "process_review": {
           "task": "sofa-7ccb150470a5fff5d0e847a5c2c044e3",
           "title": "Actor/ownership is a plain string in the pin, so any caller can retire or release project-owned runs",
-          "question": "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
-          "reason": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+          "question": "correction_limit | implement | correction limit 4 reached: check-build failed: unit-tests: error: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.accountingtests.test_only_project_local_attempts_can_retire_without_a_receipt) | diwan.refused: cannot cancel: reservation has no recorded owner | fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite",
+          "reason": "Correction limit 4 reached: check-build failed: unit-tests: ERROR: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.AccountingTests.test_only_project_local_attempts_can_retire_without_a_receipt) | diwan.Refused: cannot cancel: reservation has no recorded owner | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite",
           "resume": "implement",
-          "issue": "sofa-snfqjxk35ss3r4mo"
+          "issue": "sofa-5vfu6jvbn4bgwmdt"
         }
       },
       "risk_approval": {
@@ -587,7 +614,8 @@
         ],
         "last": "check-build",
         "stale_main_retry": "8024a12c0d6a48f332f38903cb33aa9b27dde282"
-      }
+      },
+      "park_reason": "process review requested: repeated referee question: Correction limit 4 reached: check-build failed: unit-tests: ERROR: test_only_project_local_attempts_can_retire_without_a_receipt (tests.sofa.test_runner.AccountingTests.test_only_project_local_attempts_can_retire_without_a_receipt) | diwan.Refused: cannot cancel: reservation has no recorded owner | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite"
     }
   },
   "acceptance_criteria": "`python -m unittest tests.sofa.test_ledger_wedge_sweep` plus a new negative test: admit a run with a foreign `claim_actor`, then call `retire_local_attempt` from the controller path and assert it refuses without a receipt; `grep -n \"claim_actor\" src/diwan/__init__.py src/sofa/controller.py`. -> The actor that owns a reservation should come from the calling context (e.g. a parameter on `admit`/controller gate that the ledger validates), and retirement/takeover methods should reject when the recorded owner does not match the authenticated caller, failing closed when the field is missing or malformed. (observed: Authorization to retire, pause-clear, or admit is decided by a string a caller writes into its own submission record; nothing binds `claim_actor` to the caller of the ledger API, so a misbehaving or buggy caller can act as the project controller and retire another actor's in-flight reservation.)",
