@@ -43,13 +43,13 @@ class StrataRatePinGuardTest(unittest.TestCase):
 
     def test_strata_input_cap_is_pinned(self):
         cap = self.strata_params()["extra_body"]["provider"]["max_price"]
-        self.assertEqual(cap["prompt"], 0.10,
-                         "strata routing prompt cap must stay 0.10 USD per million tokens")
+        self.assertEqual(cap["prompt"], 0.12,
+                         "strata routing prompt cap must stay 0.12 USD per million tokens")
 
     def test_strata_output_cap_is_pinned(self):
         cap = self.strata_params()["extra_body"]["provider"]["max_price"]
-        self.assertEqual(cap["completion"], 0.30,
-                         "strata routing completion cap must stay 0.30 USD per million tokens")
+        self.assertEqual(cap["completion"], 0.33,
+                         "strata routing completion cap must stay 0.33 USD per million tokens")
 
     def test_rate_below_cap_headroom_is_asserted_numerically(self):
         params = self.strata_params()

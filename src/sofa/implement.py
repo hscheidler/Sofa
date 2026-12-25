@@ -2773,7 +2773,7 @@ class Worker:
                         if isinstance(pr, dict) and pr.get("task") == task_id:
                             existing = item
                             break
-                except (Refused, OSError, ValueError, KeyError, TypeError):
+                except Refused:
                     existing = None
             if existing is not None:
                 created_id = existing.get("id")
@@ -2791,7 +2791,7 @@ class Worker:
                     revision = str(m.get("impl", {}).get("head") or "")
                     if not revision:
                         revision = self.git(self.repo, "rev-parse", "HEAD")
-                except (Refused, OSError, ValueError):
+                except Refused:
                     revision = ""
                 source = {"path": "internal", "revision": revision,
                           "entry_sha256": hashlib.sha256(description.encode("utf-8")).hexdigest()}
@@ -2803,7 +2803,7 @@ class Worker:
                                            "origin": {"kind": "process-review", "task": task_id},
                                            "process_review": detail}})
                     created_id = saved.get("id") if isinstance(saved, dict) else None
-                except (Refused, OSError, ValueError, KeyError, TypeError):
+                except Refused:
                     created_id = None
         m.setdefault("impl", {})["process_review"] = {**detail, "issue": created_id}
         m["park_reason"] = "process review requested: repeated referee question: " + detail["reason"][:700]
@@ -2889,6 +2889,16 @@ class Worker:
                 impl["referee_request"] = None
                 resume = (req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee"
                           else "implement")
+                combined = (root_cause + " " + instruction).lower()
+                process_terms = ("process review", "process escalation", "repeated loop", "repeated shared",
+                                 "repeated shared-main", "shared repository breakage", "shared-main",
+                                 "shared main", "no progress", "repeated shared-breakage")
+                if any(term in combined for term in process_terms):
+                    self.log("implement.referee_process_review", issue=task.get("id"),
+                             reason=root_cause[:300])
+                    return self.escalate_process_review(
+                        task, m, question=f"referee park: {instruction}",
+                        reason=f"{root_cause} {instruction}", resume=resume)
                 question = (f"Referee requests an operator decision for {task.get('id')}. Needed input: "
                             f"{instruction[:900]}. Root cause: {root_cause[:700]}. Resume cursor: {resume}. "
                             "Approve with the needed input to resume this step, or deny to park the task.")
