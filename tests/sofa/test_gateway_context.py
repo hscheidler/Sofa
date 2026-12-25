@@ -19,8 +19,8 @@ from unittest import mock
 
 from diwan import Refused
 
-from sofa.gateway import (BYTES_PER_TOKEN, BYTES_PER_TOKEN_FLOOR, CredentialsExpired, _completion,
-                          _window_size, compact_research, token_estimate)
+from sofa.gateway import (BYTES_PER_TOKEN, BYTES_PER_TOKEN_FLOOR, _completion, _window_size,
+                          compact_research, token_estimate)
 from sofa.research import INSPECT
 
 # The gateway's own request-bound formula adds 64 bytes per message plus 64 for the envelope, covering the
@@ -155,13 +155,29 @@ class GatewayContextContractTests(unittest.TestCase):
         # CredentialsExpired is terminal: the operator-repair refusal reaches the caller after exactly one
         # provider attempt, with no fallback or second inference, and the pool pauses with the condition
         # recorded so no other step keeps dispatching against refused credentials.
+        from sofa.gateway import CredentialsExpired
+
         class ExpiringGateway(GatewayStub):
             def infer(self, request, route, messages, max_output, **options):
                 self.calls.append({"request": request, "messages": messages,
                                    "max_output": max_output, "options": options})
                 raise CredentialsExpired("deployment authorization refused")
 
-        original, ledger, _, events, route = self.prepare(2, 10 ** 9, [final_round()])
+        class RefusalLedger(LedgerStub):
+            """Independent init keeps the base list attribute from shadowing not_sent."""
+
+            def __init__(self):
+                self.iterations = 2
+                self.requests = []
+                self.settled = []
+                self.refused = []
+                self.paused = []
+
+            def not_sent(self, request):
+                self.refused.append(request)
+
+        original, _, _, events, route = self.prepare(2, 10 ** 9, [final_round()])
+        ledger = RefusalLedger()
         gateway = ExpiringGateway([])
         with self.assertRaises(CredentialsExpired) as caught:
             self.start_step(original, ledger, gateway, events, route)
@@ -169,7 +185,7 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(1, len(gateway.calls))
         self.assertEqual(1, len(ledger.requests))
         self.assertEqual([], ledger.settled)
-        self.assertEqual([r["id"] for r in ledger.requests], ledger.not_sent_ids)
+        self.assertEqual([r["id"] for r in ledger.requests], ledger.refused)
         self.assertEqual(1, len(ledger.paused))
         self.assertIn("credentials", ledger.paused[0])
 
