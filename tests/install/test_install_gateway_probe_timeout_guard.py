@@ -182,7 +182,9 @@ class ProbeSuccessPathGuard(unittest.TestCase):
         repair_prefix = self._prefix_with_probe_target()
         repair_target = repair_prefix / "lib" / "sofa" / "venvs" / "gateway"
         absent = mock.Mock(returncode=1)
-        with mock.patch.object(subprocess, "run", return_value=absent) as run:
+        pip_success = mock.Mock(returncode=0)
+        with mock.patch.object(subprocess, "run",
+                               side_effect=[absent, pip_success]) as run:
             repaired = install_gateway(repair_prefix)
         self.assertEqual(repaired, repair_target)
         self.assertEqual(run.call_count, 2,
