@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-flq6hpaulw7vofqv",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2ccf52f533ed2a279095a84e",
+    "expires": 1798202341.876464
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:29:34Z",
+  "updated": "2026-12-25T11:39:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
         "command": "Extend `tests/sofa/test_delivery_construction_guard.py` to assert that a missing required port raises at construction naming that port, and assert in-scope consumers use the same factory; run `python -m unittest tests.sofa.test_delivery_construction_guard tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_accept_receipts`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Consumers construct Delivery through a 12-parameter constructor and through `Delivery.for_task`, whose `ports` may be either a mapping or an attribute-bearing object and silently leaves missing ports as None. Callers must know an undocumented dependency set and discover omissions only when a later step runs."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in source at rev 4cba72c: src/sofa/delivery.py Delivery.__init__ takes 12 params beyond self (state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096) and stores ports with no validation. Delivery.for_task accepts optional `ports` mapping or object, resolves each name via `ports.get(name)` or `getattr(ports, name, None)`, and passes None for missing ports. tests/sofa/test_delivery_construction_guard.py explicitly asserts partial ports leave traces/transport/select_route as None, so fail-fast validation would change that documented test expectation. Other consumers: tests/sofa/test_delivery_pin_actor.py:64-65 passes only gateway and select_route; tests/sofa/test_delivery_accept_receipts.py:114 uses object.__new__(Delivery); tests/sofa/test_review_resume_guards.py:71 passes ports via factory; src/sofa/chufu.py:231 and tests/sofa/delivery_conformance.py, experiment_conformance.py, recovery_conformance.py, test_recovery.py call Delivery(...) directly. Reporter's claim of dual-shape input and silent None defaults confirmed; claim that test_delivery_pin_actor supplies only gateway/select_route confirmed. What remains unverified: requested test run was not executed (read-only inspection only). Effect is internal API shape, not user-visible behavior, though it changes a test-documented contract; treated as refactoring per item class and internal-consumer scope.",
+      "step_runs": [
+        "68caf3e60e02419496fb1bab091c2882"
+      ],
+      "last_step_run": "3bb62e67b37540f78dbacdac7641ed36",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "5f09c5154c6e0ef94294a9ae4447004e976fa7491958d0742273856087039808"
