@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-huqdtnz42juiy3mn",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "738ddb656dd50b2187866bbf",
+    "expires": 1798204118.98247
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T10:58:31Z",
+  "updated": "2026-12-25T12:10:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-ykxd4knh7gopbvyy": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery\nObserved: A single `Delivery` object is the integration point for multiple independent workflows and reaches directly into durable task metadata owned by other modules, so unrelated changes converge on this class and its constructor.\nExpected: Separate the class into a thin coordinator plus explicit collaborators for (1) admission/locking and route-pin construction, (2) model invocation/ledger settlement, and (3) verification/review/correction state transitions, with declared ports instead of raw metadata access.\nEvidence: `Delivery.__init__(self, state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)` has 8 required collaborators/options plus 4 keyword options; methods such as `model`, `accept`, `correct`, `check_verification`, and the lock/refusal helpers mix admission, transport, ledger settlement, review/correction state, and acceptance checks. The observations also note `accept` directly indexes durable state such as `d[\"review\"][\"verdict\"]`, `d[\"verification\"][\"head\"]`, `d[\"protected\"]`, `d[\"baseline\"]`, and `d[\"criterion_records\"]`.\nSuggested change: Extract focused services/classes for admission and pin construction, model invocation, and verification/correction transitions; keep `Delivery` as an orchestrator with a compact constructor and explicit interfaces for its collaborators.\nImpact: high \u00b7 Effort: xl \u00b7 Confidence: high\nCheck/sensor: Add `tests/sofa/test_delivery_design_guards.py` that constructs each extracted collaborator with small fakes and assert that admission can be exercised without importing verification/review state; run `python -m unittest tests.sofa.test_delivery_design_guards tests.sofa.test_delivery_construction_guard tests.sofa.test_delivery_records_guards`.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_construction_guard.py, tests/sofa/test_delivery_records_guards.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery currently owns too many distinct responsibility clusters: capacity probing, slot claim/locking, route selection and pin construction, ledger admission and metered model completion, correction-round accounting, human gates, candidate acceptance verification, and lock/refusal bookkeeping. The constructor already takes 12 collaborator/configuration parameters and `for_task` acts as a second construction seam, which confirms the class is carrying an unwieldy dependency surface. This makes changes to acceptance, verification, rework, or transport all edit the same class and forces tests to drive or mock many unrelated collaborators at once.\nFinding key: delivery-large-class"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Scope is internal structure only; no behavior change requested.\nDelivery mixes distinct state machines in one 619-line class (src/sofa/delivery.py:721-1339).\nAdmission/locking: claim and _claim probe capacity, check ledger holds, claim issue.\nModel/ledger settlement: model pins route, writes ledger runs, settles metered completion.\nVerification/correction policy: correct, gate, accept, advance own round caps, human gate, receipt checks.\nConstructor is wide: __init__ takes state, ledger, store, bundles, gateway, traces, transport, select_route plus 4 options (delivery.py:725).\nfor_task accepts Mapping or attribute object via dual-shape port adapter (delivery.py:740-753).\naccept indexes durable metadata directly: d[\"review\"][\"verdict\"], d[\"verification\"][\"head\"], d[\"protected\"], d[\"baseline\"], d[\"criterion_records\"].\nExisting tests cover construction seam and transitions: tests/sofa/test_delivery_construction_guard.py builds via for_task and tests both port shapes, asserting output_cap 4096 and correct() round increment.\nSource inspection only; cited unittest command not executed.\nProposed extraction touches src/sofa/delivery.py and guard tests; clear scope, no owner decision needed.",
+      "step_runs": [
+        "575c34e83191420389c4b3861b4f2296"
+      ],
+      "last_step_run": "4c55f6f2c3d44535be87afdfd39420f3",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "04ea31426504a868c3985641ee1879adb61e6f9b6c5a05daf6d1db6ba19a35b6"

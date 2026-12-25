@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-gdiq7bizxw3jvvp5",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T10:20:15Z",
+  "updated": "2026-12-25T11:44:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,7 +70,10 @@
       ],
       "last_step_run": "d3748243eb434b49be1db43bbd59112b",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-zcdswrmzkm7jzlft": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:current_operation.get(); src/sofa/candidate_checks.py:run_checks\nObserved: Behavior depends on hidden context rather than explicit arguments, and the boundary contract between delivery, candidate checks, and recovery is undocumented and unverifiable by type or construction.\nExpected: Pass the operation/check runner explicitly through Delivery and candidate-check entry points, with a declared protocol/dataclass for the check request and result. Tests should be able to substitute an operation without installing global context.\nEvidence: `src/sofa/candidate_checks.py:run_checks` performs a function-local `from .recovery import current_operation` and dispatches to `op.check(tree, revision, phase, options)` with untyped ambient state. `src/sofa/delivery.py` reads `current_operation.get()` in `commit_edits`, `model`, and `prove_guards`; the options dictionary keys `timeout`, `allow_crc_skip`, and `confirm_failure` are defined only by call-site usage.\nSuggested change: Define an explicit operation/check-runner port and pass it to `run_checks`, `commit_edits`, `model`, and `prove_guards`; remove context-variable branching from the check path.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add `tests/sofa/test_delivery_operation_injection_guard.py` that runs candidate checking with two explicit operation doubles and no context variable, then run `python -m unittest tests.sofa.test_delivery_operation_injection_guard tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_records_guards`.\nAffected paths: src/sofa/delivery.py, src/sofa/candidate_checks.py, src/sofa/recovery.py, tests/sofa/test_delivery_pin_actor.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery and candidate checking depend on an ambient `current_operation` context variable and an implicitly duck-typed `op.check(...)` contract. Whether checks execute directly or through an ambient operation changes at runtime, so callers and tests cannot see the effective dependency from the function signature. The operation object's required `check(tree, revision, phase, options)` shape and option keys exist only at the call site.\nFinding key: delivery-ambient-operation"
+      }
     }
   },
   "master_sha256": "acaccc02a5afe2398171bf750d5fa47a5dfd7b07d2daab36c467a880dad2d5fc"
