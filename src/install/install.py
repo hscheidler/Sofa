@@ -192,9 +192,9 @@ def install_gateway(prefix):
 
     Every failure path - venv create, the import probe, or the pip install - is logged and
     returns None, so a host without network or with a damaged venv python never aborts the
-    otherwise offline install. A probe that cannot even be executed degrades the same way.
-    A failed create also removes the half-built venv, so a later run recreates it instead of
-    the guard skipping creation forever.
+    otherwise offline install. A probe that times out falls through to the pip repair; one that
+    cannot even be executed degrades like a failed venv create. A failed create also removes the
+    half-built venv, so a later run recreates it instead of the guard skipping creation forever.
     """
     target = prefix / "lib/sofa/venvs/gateway"
     python, binary = target / "bin/python", target / "bin/litellm"
@@ -210,15 +210,21 @@ def install_gateway(prefix):
             return None
     # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing
     # the server module is the definitive check, so an existing partial venv is repaired.
+    # The probe imports a large module tree, so it needs a timeout; a failed probe must not abort
+    # the install, so the failure falls through to the pip repair below.
     try:
         probe = subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
-                               capture_output=True)
-    except OSError as exc:
-        # A venv python that lost its execute bit or vanished raises at exec time. Degrade like a
-        # failed venv create, never reroute to a pip repair, and never abort the whole install.
-        _log(f"gateway probe failed ({exc}); remove {target} and reinstall with --gateway")
-        return None
-    if probe.returncode == 0:
+                               capture_output=True, timeout=60)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        if isinstance(exc, subprocess.TimeoutExpired):
+            _log(f"gateway probe failed ({exc}); repairing")
+            probe = None
+        else:
+            # Exec-time OSError degrades like a failed venv create: never reroute to a pip
+            # repair, never abort the whole install.
+            _log(f"gateway probe failed ({exc}); remove {target} and reinstall with --gateway")
+            return None
+    if probe is not None and probe.returncode == 0:
         _log(f"gateway present: {binary}")
         return target
     _log(f"installing the LiteLLM gateway (needs network): {target}")
