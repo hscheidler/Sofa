@@ -243,6 +243,24 @@ def touchpoint_path(raw):
     return value.split(":", 1)[0].removeprefix("./").rstrip("/")
 
 
+def criterion_artifact_gaps(defined, blobs, cases, tree=None, *, text_of=None):
+    """Criterion artifacts that name no file in the tree or inventory, with id and path."""
+    case_set = {c[1] for c in (cases or ())}
+    reported: list[str] = []
+    for cid in sorted(defined, key=str):
+        artifact = defined[cid].get("artifact")
+        if not isinstance(artifact, str) or not artifact.strip():
+            continue
+        path = touchpoint_path(artifact)
+        if not path or "/" not in path or " " in path:
+            continue
+        if path not in blobs:
+            reported.append("%s: %s absent from tree and inventory" % (cid, path))
+        elif text_of is not None and path not in case_set:
+            continue
+    return reported
+
+
 def parse_scope_expansion(output):
     """Validate an explicit touchpoint expansion: ``scope_expansion: [{path, reason}, ...]``."""
     raw = (output or {}).get("scope_expansion")
