@@ -26,8 +26,8 @@ CLAUSES = (
 
 # docs/design/process-definition.md: the M1 answer path the inbox fronts.
 PROCESS_NEEDLES = (
-    "decisions and risk approvals are recorded and answered manually in Beads",
-    "M2 adds the agent message board and an inbox over these decisions",
+    "Decisions and risk approvals are recorded as native Store gate issues and answered manually through the decisions and inbox surfaces",
+    "M2 adds the agent message board (Ask the Expert) and the Workbench inbox over the same decision records",
 )
 
 # tests/sofa/planning_conformance.py decide/expiry assertions (protected

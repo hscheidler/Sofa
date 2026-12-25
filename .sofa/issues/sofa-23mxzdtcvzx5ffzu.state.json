@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "sofa-23mxzdtcvzx5ffzu",
+  "rev": 13,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T21:40:31Z",
+  "closed": {
+    "at": "2026-12-24T07:59:27Z",
+    "reason": "Duplicate of sofa-363v4ufknlkosn4p: Source confirmed in src/diwan/__init__.py: clear_unreconciled_pause (def ~line 273) checks paused=='unreconciled provider request', rejects pending requests, extra rejects active runs, UPDATE pool SET paused=NULL,reset_at=NULL, emits resume event; clear_reconciled_pause (~294) same body minus active-run guard with different message; retire_local_attempt (~371) repeats policy as inline SQL (~440: UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(SELECT period FROM runs WHERE id=?) AND NOT EXISTS(...)). Candidate sofa-363v4ufknlkosn4p reports identical root cause, same component/paths/methods, same expected fix (one parameterized helper reused by retire_local_attempt). Same fix resolves both. Other candidates rejected: sofa-6lqlbv23pr6fhqsh same root but broader framing; sofa-ulaet3oozyswwvai bundles model-event/reservation-reader work beyond this item; sofa-r445kjzvrxhut5p2 and sofa-wyt527ma7b4qywsm are pause-token/spend-literal constant extraction, different fix; sofa-gi2qradecz3dmace closed defect about wedged ledger behavior, not dedupe; sofa-b33d1d128d59fdcf615773507217dd39 refusal messages different work."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "8257a3563992f709ff1a6ae5d3e58897ab3e3f88e4e97501132d1b86a0dd276b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause; Ledger.clear_reconciled_pause; Ledger.retire_local_attempt",
+        "finding_key": "ledger-pause-clear-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause; Ledger.clear_reconciled_pause; Ledger.retire_local_attempt",
+        "finding_key": "ledger-pause-clear-duplication",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Two near-identical pause-clearing methods plus a third inline copy of the same rule.",
+        "expected": "One pause-clearing method with an explicit `require_idle`/scope parameter (and the retire path calling it) so the reconciliation rule has a single definition.",
+        "evidence": "Both methods query `paused`, guard on `'unreconciled provider request'`, return False when a pending request exists, run the same `pool SET paused=NULL,reset_at=NULL` update, and insert a `resume` event; the docstrings argue the difference is whether the pool must be idle. `retire_local_attempt` repeats the predicate inline: `UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(...) AND NOT EXISTS(SELECT 1 FROM requests q JOIN runs r ON r.id=q.run WHERE q.state='pending' AND r.report IS NOT NULL)`.",
+        "sensor": "tests/sofa/test_ledger_wedge_sweep.py C1/C4 cases assert pause-clearing and single ledger.recovered event",
+        "suggested_change": "Implement `_clear_unreconciled_pause(db, *, require_no_active_runs, message)` and have both public methods and the retire path call it with their respective flags.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.clear_unreconciled_pause; Ledger.clear_reconciled_pause; Ledger.retire_local_attempt",
+        "expected": "One pause-clearing method with an explicit `require_idle`/scope parameter (and the retire path calling it) so the reconciliation rule has a single definition.",
+        "observed": "Two near-identical pause-clearing methods plus a third inline copy of the same rule.",
+        "command": "tests/sofa/test_ledger_wedge_sweep.py C1/C4 cases assert pause-clearing and single ledger.recovered event",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`clear_unreconciled_pause` and `clear_reconciled_pause` repeat the same body: select `paused`, return False unless it equals 'unreconciled provider request', return False when any request is pending, `UPDATE pool SET paused=NULL, reset_at=NULL`, write a `resume` event. The reconciled variant only adds an active-run refusal and a different message \u2014 a parameter, not a separate abstraction \u2014 and `retire_local_attempt` re-encodes the same rule a third time as inline SQL. Three copies of one policy is a contract hazard: a fix to the pause-clearing rule can land in only two of them."
+      },
+      "disposition": "assessed",
+      "evidence": "Source inspected at revision f80fa52. Confirmed duplication in src/diwan/__init__.py: Ledger.clear_unreconciled_pause (line 273) and Ledger.clear_reconciled_pause (line 294) share the same predicate ('paused != \"unreconciled provider request\"'), pending-request refusal, UPDATE pool SET paused=NULL,reset_at=NULL, and resume event; they differ only in the extra active-run check and the event message. retire_local_attempt (line 371) repeats the rule inline as inline SQL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(...) AND NOT EXISTS(...) and emits no resume event. Note the inline SQL is not a literal copy of the pending-request check: it also gates on reset_at IS NULL, period match, and run report non-null. Existing tests: tests/sofa/test_ledger_wedge_sweep.py C1/C4 and tests/sofa/test_runner.py:640-675 assert pause-clearing and single ledger.recovered event, and call both public method names, so the refactor must preserve those signatures/semantics. No behavioral change requested; pure internal deduplication of the pause-clearing policy. Evidence sufficient; not run tests (read only).",
+      "step_runs": [
+        "190c8e739066485e974e2e2bff336e3b",
+        "ff25829220d642e6b97d0639bf2a2108"
+      ],
+      "last_step_run": "751f3938833d449a99a0cf01dee9391b",
+      "process_version": "8aaaf2275224bdfc2122d8066ea9bc7a8ce021fad23dcba3cf06ffa85eae1dc9",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Source confirmed in src/diwan/__init__.py: clear_unreconciled_pause (def ~line 273) checks paused=='unreconciled provider request', rejects pending requests, extra rejects active runs, UPDATE pool SET paused=NULL,reset_at=NULL, emits resume event; clear_reconciled_pause (~294) same body minus active-run guard with different message; retire_local_attempt (~371) repeats policy as inline SQL (~440: UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL AND period=(SELECT period FROM runs WHERE id=?) AND NOT EXISTS(...)). Candidate sofa-363v4ufknlkosn4p reports identical root cause, same component/paths/methods, same expected fix (one parameterized helper reused by retire_local_attempt). Same fix resolves both. Other candidates rejected: sofa-6lqlbv23pr6fhqsh same root but broader framing; sofa-ulaet3oozyswwvai bundles model-event/reservation-reader work beyond this item; sofa-r445kjzvrxhut5p2 and sofa-wyt527ma7b4qywsm are pause-token/spend-literal constant extraction, different fix; sofa-gi2qradecz3dmace closed defect about wedged ledger behavior, not dedupe; sofa-b33d1d128d59fdcf615773507217dd39 refusal messages different work.",
+        "compared": [
+          "sofa-363v4ufknlkosn4p",
+          "sofa-6lqlbv23pr6fhqsh",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-be2m4wljfxzlndhq",
+          "sofa-dn3yub4frj4bex6m",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-fnbefjmdixdsz6c2",
+          "sofa-gi2qradecz3dmace",
+          "sofa-i5ux3vtdg4zd55ga",
+          "sofa-nsbwu2vnupglbjwh",
+          "sofa-r445kjzvrxhut5p2",
+          "sofa-spabfqykuyior4xi",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-ulaet3oozyswwvai",
+          "sofa-wyt527ma7b4qywsm"
+        ]
+      },
+      "duplicate_of": "sofa-ulaet3oozyswwvai"
+    }
+  },
+  "master_sha256": "d30f0c9037ae8cf009e2d23f46b726ba7b37c287efe2b0d91229a1713f3f9bef"
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-412d8350252e5ce276bbbd94fc139b0b",
-  "rev": 19,
+  "rev": 58,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-412d8350252e5ce276bbbd94fc139b0b",
     "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.referee:1",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-16T21:32:51Z",
+  "updated": "2026-12-24T02:33:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,46 +63,12 @@
           "expected": "7 tests, OK",
           "id": "c3",
           "kind": "executable"
-        },
-        {
-          "artifact": "src/sofa/delivery.py:397",
-          "check": "git diff --name-only $(base) ; grep -n 'Correction limit' src/sofa/delivery.py",
-          "expected": "no change under src/",
-          "id": "c4",
-          "kind": "executable"
-        },
-        {
-          "artifact": "config/process/process.sofa.yaml:331-333",
-          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-          "expected": "exit zero",
-          "id": "c5",
-          "kind": "executable"
         }
       ],
       "required_links": [
         [
           "sofa-eb4lsa4hcst535vl",
           "parent-child"
-        ],
-        [
-          "sofa-e3bda15793604a53c8a93f09e0caee54",
-          "validates"
-        ],
-        [
-          "sofa-8cd8bc8f1c611fad1bf981e86d0ed55b",
-          "validates"
-        ],
-        [
-          "sofa-fb49755f41072ddf2979c3d52a8141aa",
-          "validates"
-        ],
-        [
-          "sofa-ed8ba2e5b3ae27b12be431a9a1d4d0ab",
-          "validates"
-        ],
-        [
-          "sofa-ca54759fe843d0ffa63c364fc3592c9e",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -300,7 +267,7 @@
           ],
           "passed": true
         },
-        "protection_head": "09ac6bd2dfefd977c8deca588cbdd199eac2747a",
+        "protection_head": "2896253209a92bf9a52192edd83ee0785a4a3989",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1171,126 +1138,207 @@
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_save_merges_a_concurrent_writers_pause"
         ],
         "test_inventory_revision": "2896253209a92bf9a52192edd83ee0785a4a3989",
-        "guards": [
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_delivery.py",
-            "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
-            "wrong_change": "park_reason at src/sofa/delivery.py:397 drops or rewords the reason suffix, so the cap-2 park reason no longer equals 'Correction limit 2: unit failure'",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
-              "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}\")"
-            },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets, tests/sofa/test_delivery.py:143). Wrong change named: reason suffix dropped from the f-string at src/sofa/delivery.py:397, so park_reason is 'Correction limit 2' instead of 'Correction limit 2: unit failure'. No existing case pins the suffix today (assertIn 'Correction limit 2' at :143/:169/:186 still passes), so the criterion is carried by the task's own strengthening of these three cases into assertEqual of the full literal; after implement the case fails for this mutation, and a prefix drift ('Correction limit' reworded) fails it even before strengthening. Mutation path is production code, old matches exactly once."
-          },
-          {
-            "criterion": "c2",
-            "path": "tests/sofa/test_delivery.py",
-            "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
-            "wrong_change": "cap_source arm :169 and permissive-ledger arm :186 keep bare assertIn, so a park_reason format drift that preserves the 'Correction limit 2' prefix passes",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
-              "new": "m.update(next_step=\"parked\", park_reason=f\"Correction bound {d['cap']}: {reason}\")"
-            },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass, tests/sofa/test_delivery.py:169, sibling at :186). Wrong change named: 'Correction limit' prefix reworded in the src/sofa/delivery.py:397 f-string. Mutation makes the assertIn('Correction limit 2', m['park_reason']) at :169 and :186 fail with the current assertions, proven before any strengthening; after implement both sites assertEqual the full string and also fail the suffix-only mutation. Mutation path is production code, old matches exactly once."
-          },
-          {
-            "criterion": "c3",
-            "path": "tests/sofa/test_delivery.py",
-            "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
-            "wrong_change": "strengthening one arm breaks its neighbours, leaving fewer than the documented 7 passing cases in the module",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
-              "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}:{reason}\")"
-            },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park, tests/sofa/test_delivery.py:186). Wrong change named: separator space removed at src/sofa/delivery.py:397 so park_reason becomes 'Correction limit 2:unit failure'; the strengthened assertEqual of 'Correction limit 2: unit failure' in this case fails, keeping the module at its documented 7-case green state (c3) only while the format holds. Baseline evidence: PYTHONPATH=src python -m unittest tests.sofa.test_delivery -v reports 7 tests OK at head 09ac6bd2dfefd977c8deca588cbdd199eac2747a. Mutation path is production code, old matches exactly once."
-          },
-          {
-            "criterion": "c5",
-            "path": "tests/sofa/test_delivery.py",
-            "case": "tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together",
-            "wrong_change": "a strengthened assertion that leaves the module or repo failing lint, mypy or the full unfiltered suite, so the merged candidate cannot pass project_checks.sofa",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
-              "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: \" + reason)"
-            },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together, same module). Wrong change named: the edit breaks the recorded check triple (python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py') pinned at config/process/process.sofa.yaml:331-333. Baseline evidence at head 09ac6bd2dfefd977c8deca588cbdd199eac2747a: lint, types and unit-tests all exit 0, 867/867 passed, so any red check after the three assertion edits is a change-caused defect. The mutation demonstrates a failing suite check on the same triple. Mutation path is production code, old matches exactly once."
-          }
-        ],
+        "guards": [],
         "implement_head": "2896253209a92bf9a52192edd83ee0785a4a3989",
         "guard_proof_carry": {
           "head": "2896253209a92bf9a52192edd83ee0785a4a3989",
-          "digest": "85eb18a6732dd1b5877ee79d0542e6832a7bde2a6248bbaa0c104ce9678fe5d9",
+          "digest": "20e604c74f6febda1c87c7859f2d2711c9aa8e16bd32e0e1f4e351a63776fda3",
           "proofs": [
             {
               "criterion": "c1",
               "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
             },
             {
               "criterion": "c2",
               "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
             },
             {
               "criterion": "c3",
               "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          },
-          {
-            "criterion": "c2",
-            "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          },
-          {
-            "criterion": "c3",
-            "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          },
-          {
-            "criterion": "c5",
-            "case": "tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together",
-            "path": "src/sofa/delivery.py",
-            "proof": "fail",
-            "detail": "the guard stayed green under the mutation"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
         "corrections": 1,
-        "last_correction": "guard proof failed: c5 (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together, src/sofa/delivery.py): the guard stayed green under the mutation | criterion c4 has no executed guard proof"
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "tests/sofa/test_delivery.py",
+              "excerpt": "                    self.assertEqual(m[\"next_step\"], \"parked\")\n                    self.assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"])"
+            },
+            {
+              "id": "c2",
+              "path": "tests/sofa/test_delivery.py",
+              "excerpt": "                    self.assertEqual(m[\"next_step\"], \"parked\")\n                    self.assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"])\n                    self.assertEqual(m[\"delivery\"][\"round\"], 2)\n                    self.assertEqual(delivery.ledger.calls[-1], (\"sofa-test-loop\", \"3\", 2))\n                    self.assertEqual(m[\"delivery\"][\"history\"][-1][\"cap_source\"], \"delivery\")"
+            },
+            {
+              "id": "c3",
+              "path": "tests/sofa/test_delivery.py",
+              "excerpt": "class DeliveryCorrectionPolicy(unittest.TestCase):"
+            },
+            {
+              "id": "c4",
+              "path": "src/sofa/delivery.py",
+              "excerpt": "park_reason=f\"Correction limit {d['cap']}: {reason}\""
+            },
+            {
+              "id": "c5",
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            }
+          ]
+        },
+        "guard_repair_seen": [
+          "1895aa57bf6e46a7f9bb59ccce8d4fac50bc0f9c148d085a6ab96ee5066fad07",
+          "ed37024495af36b12b827fa84f06b8dfc2164205a9cd117b7dd254683c6fc7cd",
+          "755b045df77b969caccc2eee1cd4124b80cf42205ebe4485f248135bf97f2dcb"
+        ],
+        "noop": [
+          {
+            "id": "c1",
+            "path": "tests/sofa/test_delivery.py",
+            "excerpt": "                    self.assertEqual(m[\"next_step\"], \"parked\")\n                    self.assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"])"
+          },
+          {
+            "id": "c2",
+            "path": "tests/sofa/test_delivery.py",
+            "excerpt": "                    self.assertEqual(m[\"next_step\"], \"parked\")\n                    self.assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"])\n                    self.assertEqual(m[\"delivery\"][\"round\"], 2)\n                    self.assertEqual(delivery.ledger.calls[-1], (\"sofa-test-loop\", \"3\", 2))\n                    self.assertEqual(m[\"delivery\"][\"history\"][-1][\"cap_source\"], \"delivery\")"
+          },
+          {
+            "id": "c3",
+            "path": "tests/sofa/test_delivery.py",
+            "excerpt": "class DeliveryCorrectionPolicy(unittest.TestCase):"
+          },
+          {
+            "id": "c4",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "park_reason=f\"Correction limit {d['cap']}: {reason}\""
+          },
+          {
+            "id": "c5",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+          }
+        ],
+        "referee_rounds": 1,
+        "referee_questions": [
+          "guard_repair_stalled | protect-tests | guard/test repair made no progress for sofa-412d8350252e5ce276bbbd94fc139b0b; a human must decide. resume cursor: protect-tests. last failure: criterion c4 has no executed guard proof | criterion c5 has no executed guard proof"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "c4/c5 are non-test verification criteria. c4 check: `git diff --name-only $(base) ; grep -n 'Correction limit' src/sofa/delivery.py`, expects no src change. c5 check: ruff + mypy + full unittest, expects exit 0. Neither has a test case to mutate, so no guard proof can bind. Guard proofs exist only for c1-c3 (guard_proofs c1/c2/c3, head 2896253209a92bf9a52192edd83ee0785a4a3989). Supplied checks already pass: lint exit 0, types exit 0, unit-tests 867/867 exit 0. protect-tests stalls needing proofs for c4/c5.",
+            "instruction": "Resume protect-tests with amended criteria c1-c3 only: keep the three exact assertEqual('Correction limit 2: unit failure', m['park_reason']) assertions at tests/sofa/test_delivery.py:143, :169, :186, reuse the passing guard proofs c1-c3 at head 2896253209a92bf9a52192edd83ee0785a4a3989, confirm `git diff --name-only 09ac6bd2dfefd977c8deca588cbdd199eac2747a` lists only tests/sofa/test_delivery.py, then run `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+            "at": "2026-12-24T01:30:28Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "guard_repair_stalled",
+            "decision": "retry",
+            "root_cause": "c4/c5 are non-test verification criteria. c4 check: `git diff --name-only $(base) ; grep -n 'Correction limit' src/sofa/delivery.py`, expects no src change. c5 check: ruff + mypy + full unittest, expects exit 0. Neither has a test case to mutate, so no guard proof can bind. Guard proofs exist only for c1-c3 (guard_proofs c1/c2/c3, head 2896253209a92bf9a52192edd83ee0785a4a3989). Supplied checks already pass: lint exit 0, types exit 0, unit-tests 867/867 exit 0. protect-tests stalls needing proofs for c4/c5.",
+            "instruction": "Resume protect-tests with amended criteria c1-c3 only: keep the three exact assertEqual('Correction limit 2: unit failure', m['park_reason']) assertions at tests/sofa/test_delivery.py:143, :169, :186, reuse the passing guard proofs c1-c3 at head 2896253209a92bf9a52192edd83ee0785a4a3989, confirm `git diff --name-only 09ac6bd2dfefd977c8deca588cbdd199eac2747a` lists only tests/sofa/test_delivery.py, then run `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Guard/test repair made no progress for sofa-412d8350252e5ce276bbbd94fc139b0b; a human must decide. Resume cursor: protect-tests. Last failure: criterion c4 has no executed guard proof | criterion c5 has no executed guard proof",
+            "at": "2026-12-24T01:30:28Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "c4/c5 are non-test verification criteria. c4 check: `git diff --name-only $(base) ; grep -n 'Correction limit' src/sofa/delivery.py`, expects no src change. c5 check: ruff + mypy + full unittest, expects exit 0. Neither has a test case to mutate, so no guard proof can bind. Guard proofs exist only for c1-c3 (guard_proofs c1/c2/c3, head 2896253209a92bf9a52192edd83ee0785a4a3989). Supplied checks already pass: lint exit 0, types exit 0, unit-tests 867/867 exit 0. protect-tests stalls needing proofs for c4/c5.",
+          "instruction": "Resume protect-tests with amended criteria c1-c3 only: keep the three exact assertEqual('Correction limit 2: unit failure', m['park_reason']) assertions at tests/sofa/test_delivery.py:143, :169, :186, reuse the passing guard proofs c1-c3 at head 2896253209a92bf9a52192edd83ee0785a4a3989, confirm `git diff --name-only 09ac6bd2dfefd977c8deca588cbdd199eac2747a` lists only tests/sofa/test_delivery.py, then run `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "2896253209a92bf9a52192edd83ee0785a4a3989",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v",
+              "exit": 0,
+              "output": "test_correction_cap_parks_at_risk_rounds_and_counter_never_resets (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets) ... ok\ntest_ledger_that_allows_a_past_cap_round_does_not_get_the_park (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park) ... ok\ntest_typeerror_ledger_decides_locally_and_records_the_bypass (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c2": {
+              "id": "c2",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v",
+              "exit": 0,
+              "output": "test_correction_cap_parks_at_risk_rounds_and_counter_never_resets (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets) ... ok\ntest_ledger_that_allows_a_past_cap_round_does_not_get_the_park (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park) ... ok\ntest_typeerror_ledger_decides_locally_and_records_the_bypass (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c3": {
+              "id": "c3",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery -v",
+              "exit": 0,
+              "output": "test_failed_criterion_or_prediction_cannot_stand_in_for_review (tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review) ... ok\ntest_missing_verification_fields_are_a_clean_refusal (tests.sofa.test_delivery.CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal) ... ok\ntest_reject_incomplete_mismatched_or_filtered_merge (tests.sofa.test_delivery.CandidateEvidence.test_reject_incomplete_mismatched_or_filtered_merge) ... ok\ntest_skip_requires_exact_source_case_reason_and_inventory (tests.sofa.test_delivery.CandidateEvidence.test_skip_requires_exact_source_case_reason_and_inventory) ... ok\ntest_correction_cap_parks_at_risk_rounds_and_counter_never_resets (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets) ... ok\ntest_ledger_that_allows_a_past_cap_round_does_not_get_the_park (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park) ... ok\ntest_typeerror_ledger_decides_locally_and_records_the_bypass (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass) ... ok\ntest_contract_and_answer_shape_are_registered_together (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 0.006s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "last_correction": "criterion c1 has no executed guard proof | criterion c2 has no executed guard proof | criterion c3 has no executed guard proof"
       },
       "remediation": {
         "actions": [
           "protect-tests"
         ],
         "last": "protect-tests"
-      }
+      },
+      "decision": {
+        "id": "sofa-zbkax5bs25oottjp",
+        "run": "sofa-412d8350252e5ce276bbbd94fc139b0b",
+        "owner": "vscode",
+        "question": "Guard/test repair made no progress for sofa-412d8350252e5ce276bbbd94fc139b0b; a human must decide. Resume cursor: protect-tests. Last failure: criterion c4 has no executed guard proof | criterion c5 has no executed guard proof",
+        "deadline": "2026-12-27T02:06:58+00:00",
+        "state": "superseded",
+        "queue": "ready-for-implementation",
+        "resume": "protect-tests",
+        "actor": "sofa-close",
+        "at": "2026-12-20T03:55:51.738145+00:00",
+        "answer": "forwarded to referee"
+      },
+      "decisions": [
+        {
+          "id": "sofa-zbkax5bs25oottjp",
+          "run": "sofa-412d8350252e5ce276bbbd94fc139b0b",
+          "owner": "vscode",
+          "question": "Guard/test repair made no progress for sofa-412d8350252e5ce276bbbd94fc139b0b; a human must decide. Resume cursor: protect-tests. Last failure: criterion c4 has no executed guard proof | criterion c5 has no executed guard proof",
+          "deadline": "2026-12-27T02:06:58+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "protect-tests",
+          "actor": "sofa-close",
+          "at": "2026-12-20T03:55:51.738145+00:00",
+          "answer": "forwarded to referee"
+        }
+      ]
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v -> test_correction_cap_parks_at_risk_rounds_and_counter_never_resets passes with assertEqual against 'Correction limit 2: unit failure'\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v -> suffix pinned in current test: :169 assertEqual full string; :186 assertEqual full string\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery -v -> 7 tests, OK\ngit diff --name-only $(base) ; grep -n 'Correction limit' src/sofa/delivery.py -> no change under src/\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit zero",
-  "master_sha256": "3033df215817f57da40f82cfb2a038fbf56c5b9db6237144a771583c071a814f"
+  "master_sha256": "69e3cac37d31aa5e4234f74fa055bae25917da7f93257375f2434cfb7232fe69",
+  "notes": "Planning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: c4. Return the whole answer again.; deferred 1; no retry charged"
 }

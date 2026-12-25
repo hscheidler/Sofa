@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-f32ab3144703798fc0f30adcbc2fea78",
-  "rev": 2,
-  "status": "open",
+  "rev": 15,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-f32ab3144703798fc0f30adcbc2fea78",
-    "sofa:q-operations"
+    "sofa:task-sofa-f32ab3144703798fc0f30adcbc2fea78"
   ],
-  "updated": "2026-12-15T04:17:36Z",
-  "closed": null,
+  "updated": "2026-12-23T23:35:35Z",
+  "closed": {
+    "at": "2026-12-23T23:35:35Z",
+    "reason": "Grouped into sofa-530c95bfc8db3ca665cc3f279476de68: Shared area is runner suite-pass computation reading loader exclusions. Current task: src/sofa/checks.py counts() and run() treat loader-skipped modules as full pass (checks.py:31-48, 87-89); src/sofa/baseline.py evidence() folds 'OK (skipped=N)' into full pass (baseline.py:69-74). Candidate sofa-f32ab3144703798fc0f30adcbc2fea78 asks the same suite pass computation not tolerate loader exclusions and fail uncounted module, touching src/sofa/checks.py, src/sofa/implement.py, tests/sofa/test_checks.py, tests/sofa/test_implement.py. implement.py test_inventory() already discovers _FailedTest placeholders (implement.py:844-864) and pending_guard matches them (implement.py:1299-1313). One implementation on checks.run()/counts() plus inventory placeholder reporting satisfies both."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -30,15 +32,16 @@
         "source_trust": "reported-only",
         "evidence_strength": "static-reasoning",
         "disposition": "assessed",
-        "value": "the next occurrence of this defect is diagnosable from the system's own output",
-        "basis": "the reproduce step could not settle this defect and named the missing evidence",
-        "rollback": "none",
+        "value": "the next occurrence of a loader-excluded test module is named by the suite pass computation and a failing check instead of passing silently",
+        "basis": ".sofa/checks.py counts() reads only the unittest summary; checks.run() full-unfiltered-suite-passed accepts any Ran total equal to passed (src/sofa/checks.py:69-92). src/sofa/implement.py test_inventory() collects ids only and tolerates unittest.loader._FailedTest placeholders (src/sofa/implement.py:756-775). Source defect sofa-hbtqhnfo2xpbqssz and runner evidence show 693/693 exit 0 while inventory held _FailedTest entries for tests.sofa.test_dashboard, test_runner, test_storage, test_report, test_implement; per-module causes absent. My in-process discovery at /source printed 689 ids and no _FailedTest, so the exclusion is environment/runner-dependent and the sensor must re-import modules in the check-run context, not rely on the current checkout's discovery. Not a defect fix: product is better diagnostics, the parent defect stays unreproduced. Rejected alternative: only adding runner status text (sofa-530c95bfc8db3ca665cc3f279476de68) \u2014 that targets runner/promote output, not the check pass rule or a failing check; this item requires the check itself to fail on uncounted modules. Rejected: clarifying-needed \u2014 the gap and fix surface are specified in the item and repository.",
+        "rollback": ":The pass-rule change is one local edit in src/sofa/checks.py (counts/run); git revert restores prior behavior, no data migration or API contract change.",
         "performance_only": false,
         "scope_changes_cost": false,
-        "question": ""
+        "question": "",
+        "measurement": ":none"
       },
       "pool": "chufu",
-      "process_version": "fc461f6e46e0e08a8fe2d31c5d40934ffcf6a87a49ea55abbb62ad8aace735f1",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "id": "c1-observable",
@@ -52,18 +55,57 @@
         [
           "sofa-hbtqhnfo2xpbqssz",
           "discovered-from"
-        ],
-        [
-          "sofa-3befc0d49e11e5e0a060867625e0e021",
-          "validates"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/checks.py",
+        "src/sofa/implement.py",
+        "tests/sofa/test_checks.py",
+        "tests/sofa/test_implement.py"
+      ],
+      "next_step": "define-done",
       "released_by": "a3965c92a04b479f90808c327bc0a719",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "3b7a95991745356e5bdd93d46339260f875904cd",
+        "entry_sha256": "acaa39a37bfbd1576657c46afb07872a6b36db040835ca068c5fe4e1820856ee"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest dinner: 530c95bf (same parent ma4ygejib4nl7f2i, same title pattern) \u2014 its gap is Runner output distinguishing 'passed with N skipped by loader' from 'fully collected'; proposed surface is runner output/promote path. Our gap: checks.run full-suite pass rule (src/sofa/checks.py:84-88) accepts counts equal Ran; loader exclusion (shrunken Ran count) passes silently; proposed surface is suite pass computation + a failing check on uncounted modules. Same root symptom (exclusion invisible in suite pass) but different component/required fix (counts guard in checks.py vs runner status text + promote path), so related not duplicate. Also rejected: 16d8480ed5d117eb5ebd629d21f4dd6e (test_inventory placeholder reporting), cd8e3feca3b2deb851b595ff3aabdb0b (new suite-integrity check over tests/**), 2b4f8d78555f148a0e388a5e770042c4 (_FailedTest import cause), fe9c663a9aa2c3c63ff05ac24704464a (inventory placeholder flag), ee16ecffd00d2878dd3630ba2dcd27f1 (pinned sensor ids collected), cbcda6311a2ce105edc86bf4a1de5f88 (executed legs recording), ccada none exact wording match of 'Suite pass computation tolerates loader exclusions; no check fails on an uncounted module'. No item at the checks.run pass-rule site.",
+        "compared": [
+          "sofa-136c044651e362d6ea2623dcc766278d",
+          "sofa-16d8480ed5d117eb5ebd629d21f4dd6e",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-9f71c8613904352f0823c37448d3d706",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+          "sofa-d7f291b8e367a1f7dbac9bb18b85673d",
+          "sofa-ee16ecffd00d2878dd3630ba2dcd27f1",
+          "sofa-fe9c663a9aa2c3c63ff05ac24704464a",
+          "sofa-ff2f2857ac83e105255a42632562d69c"
+        ]
+      },
+      "step_runs": [
+        "738ad14f698944e49f567f5f6efb8039",
+        "6d3d7ff4fba647d789edff4cb8c99d13",
+        "1b95e88b719b4c63bde791a3392d2ff2"
+      ],
+      "last_step_run": "574e94a040fc42159df2017ce0ab3950",
+      "grouping": {
+        "evidence": "Shared area: checks.run full-suite pass rule and implement test inventory. checks.py counts() requires total>0 and total==passed; full-unfiltered-suite-passed accepts Ran counts though loader exclusions (unittest.loader._FailedTest) reduce Ran. implement.py test_inventory() gathers discovered case ids; implement.py guard/mutation helpers name _FailedTest placeholders. Candidate 530c95bf shares same root symptom but explicitly targets runner output/promote path (different component, disposition dedupe said related not duplicate); 9f71c861, 136c0446, ff2f2857, 1fb375b0 unrelated. Empty group: do not merge 530c95bf (runner/promote status text vs checks.py counts guard).",
+        "members": [],
+        "run": "f33f0673c71a40ed919f089df3e66bbe"
+      },
+      "disposition": "assessed",
+      "grouped_into": "sofa-530c95bfc8db3ca665cc3f279476de68"
     }
   },
   "acceptance_criteria": "the system's own output (a log field, metric, error message or configured check) reports: Suite pass computation tolerates loader exclusions; no check fails on an uncounted module. -> the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
-  "master_sha256": "aaa0e46a33296dda5740c4c62f0cb363196476abf6dcc15e60b7dac6d3c80516"
+  "master_sha256": "931cbbf326d12bc5bb795dd73185543452fd69ad2770a234e08669230f674475"
 }

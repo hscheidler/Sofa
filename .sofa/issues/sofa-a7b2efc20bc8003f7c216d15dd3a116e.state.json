@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
-  "rev": 2,
+  "rev": 73,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a7b2efc20bc8003f7c216d15dd3a116e",
-    "sofa:q-operations"
+    "sofa:deferred:operations-planning.group-operations:1",
+    "sofa:deferred:operations-planning.classify:1",
+    "sofa:deferred:operations-planning.define-done:4",
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-13T21:58:40Z",
+  "updated": "2026-12-25T04:39:44Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,45 +23,116 @@
       "base": "040d2404e4b6526051e31017e1dfb97089cdc41e",
       "work_class": "operations",
       "assessment": {
-        "basis": "reproduction.diagnostic_gaps item 6; tests/ottoman has only test_store.py; grep 'fsync' over tests hits only shortlist fixtures (tests/sofa/test_runner.py:905, tests/sofa/test_shortlist_guards.py:20); project_gc.py:238-269 and backup.py:66 give the fsync ordering to model.",
+        "basis": "operations diagnostic task (work_class stays operations, impact indirect). Confirmed at /source 040d240: src/ottoman/store.py:59 _atomic_write does mkstemp+fdopen+os.replace, no os.fsync anywhere in src/ottoman/store.py (grep os.fsync in src hits only src/sofa/project_gc.py:238-263 and src/sofa/backup.py:66,76); tests/ottoman contains only __init__.py and test_store.py (20 tests, no fsync test); spy run over Tracker.create/update recorded only ('replace', ...) events and health() {'tracker','root','issues','schema'}, and tests/ottoman/test_atomic_write_fsync.py does not exist (exists=False). Likelihood always: every store write goes through _atomic_write with no durability sensor. Severity minor: operations diagnostic; indirect criterion 'missing diagnostic' with known workaround (static read of write path); high-impact human voltage not warranted since no customer write is corrupted by the gap itself and the fault is observed only after a power loss. Change risk low: tests-only, two new files under tests/ottoman, no production code change (item states store.py untouched beyond any import seam), no public API change; rollback is deleting the files. Cost s: <=3 touchpoints (tests/ottoman/durability_harness.py, tests/ottoman/test_durability_harness.py), no production code, no test rewrite. Priority normal: documented diagnostic benefit to the supported workflow/reporting path; not urgent because it unblocks no current customer workflow and does not by itself fix durability. performance_only false: benefit is observability of post-crash state, not making an existing workload faster. Disposition assessed: code facts and scope settled from repository; no operator-owned intent question remains. Caveat: at this revision the store has zero fsync calls, so the harness's 'real fsync kept' case will correctly report not-durable until the parent defect sofa-vf5nmg5yvlqluwwp is fixed; harness must judge from observed ordering rather than assume fsync exists. Rejected evidence_strength static-reasoning because the spy execution and file listing were run (",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "always",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Delete the harness module and its test file; no production code changes.",
+        "rollback": "Delete tests/ottoman/durability_harness.py and tests/ottoman/test_durability_harness.py; no production code, stored data, or public API changes, so prior state is restored immediately.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Next power-loss report is checkable in CI without authorised storage stress."
+        "value": "Power-loss report becomes checkable in CI: a fault-injecting harness drives create/update, records fsync/replace ordering and yields a durable/not-durable verdict from the store's output, replacing storage stress.",
+        "measurement": "null"
       },
       "pool": "chufu",
-      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
       "done_criteria": [
         {
-          "artifact": "tests/ottoman/test_durability_harness.py",
-          "check": "Drive Tracker.create/update through the harness with fsync effects discarded and read the harness verdict.",
-          "expected": "verdict is not-durable and names the missing fsync step",
+          "artifact": "tests/sofa/test_route_protection.py::RouteProtection.test_existing_store_is_never_reinitialized",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_route_protection.RouteProtection.test_existing_store_is_never_reinitialized",
+          "expected": "Exit 0; zero failures. Existing store remains uninitialized and unchanged.",
+          "id": "regression-route",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_durability_harness.py::DurabilityHarnessTests.test_replace_without_fsync_reports_not_durable",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_durability_harness.DurabilityHarnessTests.test_replace_without_fsync_reports_not_durable",
+          "expected": "Exit 0; zero failures. Replace-only writer yields not-durable verdict naming affected path and write.",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_durability_harness.py::DurabilityHarnessTests.test_discarded_fsync_reports_not_durable",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_durability_harness.DurabilityHarnessTests.test_discarded_fsync_reports_not_durable",
+          "expected": "Exit 0; zero failures. Discarded-fsync create/update yields not-durable verdict naming fsync step and affected write path.",
           "id": "c1",
           "kind": "executable"
         },
         {
-          "artifact": "tests/ottoman/test_durability_harness.py",
-          "check": "Drive the same write through the harness with real fsync kept.",
-          "expected": "verdict is durable; recorded order is temp fsync, os.replace, parent-dir fsync for both .md and .state.json",
+          "artifact": "tests/ottoman/test_durability_harness.py::DurabilityHarnessTests.test_real_fsync_reports_durable",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_durability_harness.DurabilityHarnessTests.test_real_fsync_reports_durable",
+          "expected": "Exit 0; zero failures after parent fix. Real-fsync create/update reports durable; each master/state write records temp-file fsync, os.replace, parent-directory fsync in order.",
           "id": "c2",
           "kind": "executable"
         },
         {
-          "artifact": "tests/ottoman/test_durability_harness.py",
-          "check": "Run the harness against a deliberately broken _atomic_write stub that replaces without fsync.",
-          "expected": "harness fails the durable case and reports the path and write that was not durable",
-          "id": "c3",
+          "artifact": "tests/ottoman/test_store.py::TrackerTests.test_health_reports_write_durability; src/ottoman/store.py::Tracker.health",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_health_reports_write_durability",
+          "expected": "Exit 0; zero failures. Tracker.health returns write_durability equal to ottoman.store constant and retains existing keys.",
+          "id": "784e3dfd-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project.py::ProjectStoreTests.test_project_store_progress_reports_write_durability; src/sofa/project.py::project_store",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project.ProjectStoreTests.test_project_store_progress_reports_write_durability",
+          "expected": "Exit 0; zero failures. project_store with initialize=True and collected progress emits durability level obtained from Tracker.health.",
+          "id": "784e3dfd-c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests.test_atomic_write_fsync_order_and_contract; src/ottoman/store.py::_atomic_write",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_atomic_write_fsync_order_and_contract",
+          "expected": "Exit 0; zero failures. One temp-file fsync precedes replace; one parent-directory fsync follows. Constant and _atomic_write docstring name both steps.",
+          "id": "784e3dfd-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests.test_reconcile_surfaces_and_persists_half_pair; src/ottoman/store.py::Tracker.reconcile and Tracker.health",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_reconcile_surfaces_and_persists_half_pair",
+          "expected": "Exit 0; zero failures. Half-pair health/status output names id and state file; history gains one reconcile event naming id; state remains; no master created.",
+          "id": "784e3dfd-7d89196b-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests.test_reconcile_half_pair_is_idempotent; src/ottoman/store.py::Tracker.reconcile",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_reconcile_half_pair_is_idempotent",
+          "expected": "Exit 0; zero failures. Second identical run adds no duplicate reconcile history event and no stacked PARK label or note.",
+          "id": "784e3dfd-7d89196b-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_atomic_write_fsync.py::AtomicWriteDurabilityTest.test_atomic_write_fsyncs_temp_file_and_directory",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_atomic_write_fsync.AtomicWriteDurabilityTest.test_atomic_write_fsyncs_temp_file_and_directory",
+          "expected": "Exit 0; zero failures when parent sensor is present. Temp-file fsync precedes os.replace and parent-directory fsync follows it.",
+          "id": "parent-reproduction",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml::project_checks.sofa.commands[name=lint]",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0; no new ruff diagnostic.",
+          "id": "build-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml::project_checks.sofa.commands[name=types]",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0; no new mypy diagnostic.",
+          "id": "build-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml::project_checks.sofa.commands[name=unit-tests]",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0; full unfiltered suite passed with zero failures.",
+          "id": "build-unit",
           "kind": "executable"
         }
       ],
@@ -66,26 +140,821 @@
         [
           "sofa-vf5nmg5yvlqluwwp",
           "discovered-from"
-        ],
-        [
-          "sofa-1f483f6c52706408b39e3670ec8e09e3",
-          "validates"
-        ],
-        [
-          "sofa-05f3fe4875e1fd77af8fa070f8224e82",
-          "validates"
-        ],
-        [
-          "sofa-346e91b2abd9ce7f5c931635f91d938e",
-          "validates"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "src/sofa/project.py",
+        "tests/ottoman/test_store.py",
+        "tests/sofa/test_project.py",
+        "tests/ottoman/durability_harness.py",
+        "tests/ottoman/test_durability_harness.py",
+        "tests/ottoman/test_atomic_write_fsync.py"
+      ],
+      "next_step": "parked",
       "released_by": "ee17833bd0834bee906d77b61446b52a",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "040d2404e4b6526051e31017e1dfb97089cdc41e",
+        "entry_sha256": "dfae18580569bf6a582c6fa05f4839c3b62ab1a84e6c4704c93d88e88bae58d3"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Search: search_issues query='harness drives create update and reads durable verdict from store output', labels=[sofa:q-operations]; returned 154 matches (truncated) plus runner's 12 closest-by-wording candidates. None is same work: sofa-ac53dca245fb7b1e9033ee7c6e7683fd adds durable-contract test under tests/sofa for project_config.write_json/write_jsonl (different component; no fault layer, no store-output verdict). sofa-c10c98a2f595b858d6c35795784e3dfd adds production durability constant in src/ottoman/store.py + Tracker.health (no test harness). sofa-a1bf6eb23563749229dacfb2f5c54670 adds runtime config.write activity event (config writer, not ottoman, no harness). sofa-530c95bfc8db3ca665cc3f279476de68 covers loader-skip visibility (unrelated). Rest of candidates (reconcile, closed_at, entry_sha256, promote, gateway) unrelated. Verified earlier: tests/ottoman contains only test_store.py at 040d240, so no existing harness; no item names tests/ottoman/durability_harness.py. Missing check: no full-text scan of pool descriptions for the string 'durability_harness' \u2014 truncated result set not fully enumerated.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-042375b80dea2ad05d77a32c55e87805",
+          "sofa-046be80a15a655c0f199e1cf2b883f9b",
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-092d677e0863e4e60e662261e6efcd9f",
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-12ee750d886af8a02f8bca93bac68731",
+          "sofa-1343b18a05285d15229b9c05f083d232",
+          "sofa-136c044651e362d6ea2623dcc766278d",
+          "sofa-13d7112a327f919406b70531dba1f935",
+          "sofa-145358fcffe99b8717327000df037784",
+          "sofa-16d8480ed5d117eb5ebd629d21f4dd6e",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-336ee81f1454016ba1357cb50b264e48",
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-3a46e8baff50c0e026e714a0ac35c562",
+          "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-403feeab436146e51b7c75c47e0b1919",
+          "sofa-426564732db1cf22deb8b86ebfd98109",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-4873ce25c0308bb7d3b09e946218e029",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+          "sofa-56d8c0f564196991fd6d327232713bd0",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-7a9bd398d15b8b2358edd7e1b1bea7ed",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-81cf9100cd55488a00b828226d4f4886",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-894c05f1bd26df0a872c59446b1fafdb",
+          "sofa-8a403ebaff7674b18a546c689d172cf7",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-9dcf500104da06fd47bd7e3b3942d55f",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-9f71c8613904352f0823c37448d3d706",
+          "sofa-a023c8d86a09e394a0ea3523b7c01062",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-c78a65246569b8171eb14348074d3ad4",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730",
+          "sofa-f32ab3144703798fc0f30adcbc2fea78",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65"
+        ]
+      },
+      "step_runs": [
+        "4503aa98997641a4aa38bbab3a4557ab",
+        "c8eb49e9423349498267922e8649cc16",
+        "4d0294cf800442d9987e501d967b73c1",
+        "af8b90de3be84d88900d1ca01645287f"
+      ],
+      "last_step_run": "8722b7ee47894336a0ea9698c62e7e16",
+      "grouped_tasks": [
+        {
+          "id": "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "title": "Report the store write-durability level in Tracker.health",
+          "description": "Gap: the ottoman write path exposes no field telling a caller whether a completed write is only crash-atomic or power-durable. Add one source-of-truth constant in src/ottoman/store.py next to _atomic_write (store.py:59-73) naming the contract (temp file fsync'd before os.replace, parent directory fsync'd after), return it from Tracker.health() (store.py:103), and surface it in the launch progress line in project_store (src/sofa/project.py:44-46) so a customer capture shows the durability level. Extend the _atomic_write docstring, which today claims only 'os.replace is atomic within a directory' (store.py:60-64), to state the host-loss contract. No format change; health() gains one key. Cost: one fsync pair already paid by the defect fix; this adds no hot-path work.",
+          "parent": "sofa-vf5nmg5yvlqluwwp",
+          "touchpoints": [
+            "src/ottoman/store.py",
+            "src/sofa/project.py",
+            "tests/ottoman/test_store.py",
+            "tests/sofa/test_project.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py::TrackerTests",
+              "check": "In tests/ottoman/test_store.py, construct a Tracker on a temp dir and call tracker.health(); assert the returned dict carries a write-durability key whose value is the module constant.",
+              "expected": "health()['write_durability'] == ottoman.store.<constant>; key present for a freshly initialised store",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py::TrackerTests",
+              "check": "Fault condition: patch os.fsync to count calls and os.replace to record order; call _atomic_write on a temp path; also assert the same constant and the _atomic_write docstring name both steps.",
+              "expected": "one os.fsync on the temp fd before os.replace, one os.fsync on the parent directory after; constant and docstring mention both steps",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project.py",
+              "check": "Call sofa.project.project_store(repo, env, initialize=True, progress=collect) on a fresh repo and inspect the collected messages.",
+              "expected": "at least one progress line contains the durability level taken from Tracker.health()",
+              "id": "c3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py (new case) plus status/health test",
+              "check": "Create issue, unlink issues/<id>.md, keep issues/<id>.state.json and history/<id>.jsonl with created event; run operator health/status path that invokes reconcile.",
+              "expected": "Output names the id and '<id>.state.json'; history/<id>.jsonl gains a reconcile event naming same id; state file still present; no master file created.",
+              "id": "7d89196b-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "Run same scenario twice (reconcile via status twice).",
+              "expected": "Second run does not duplicate the persisted reconcile line; PARK label and note not stacked (matches store.py:612-635 dedupe).",
+              "id": "7d89196b-c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Operations diagnostic. Confirmed in src/ottoman/store.py: _atomic_write (store.py:59-73) does mkstemp -> fdopen(\"wb\") -> os.replace with no os.fsync; docstring says only 'os.replace is atomic within a directory'. Tracker.health() (store.py:103) returns only tracker/root/issues/schema (executed: health keys ['issues','root','schema','tracker']). src/sofa/project.py:44-45 calls Store(repo).tracker.health() and discards result (only 'Opening the project tracker store' progress line). No tests pin health() keys, fsync ordering, or progress text: tests/ottoman/ contains only test_store.py with no health test; grep for health()/project_store in tests finds only tests/sofa/test_route_protection.py checking initialize behavior. No file format change; health() gains one key. Rejected alternative work_class: defect (wrong docstring/missing diagnostic) is classified as operations per process rule for operations diagnostics; impact indirect. Rejected priority high: diagnostic improves classification of lost-write reports but does not unblock a current workflow; normal matches documented benefit to supported workflow and operations class default. Caveat: the fsync pair this item names is NOT present at this revision \u2014 reproduction evidence from parent sofa-vf5nmg5yvlqluwwp shows zero fsync calls; item depends on the defect fix landing first or the constant will describe an unimplemented contract.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "always",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ": Revert the added constant, the health() key, the docstring paragraph and the progress-line text. No file format or stored data changes; health() returns to 4 keys.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Caller/customer capture shows whether a completed store write is crash-atomic or power-durable without reading source.",
+            "measurement": ": null"
+          },
+          "base": "040d2404e4b6526051e31017e1dfb97089cdc41e"
+        },
+        {
+          "id": "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "title": "Surface reconcile half-pair findings to the operator and persist them in history",
+          "description": "Gap from review finding, partially refuted: state-keyed sweep DOES exist at src/ottoman/store.py:502-509 ('state without a master: <file>', then _park_state), pinned by tests/ottoman/test_store.py:270. What remains true: reconcile findings never reach an operator surface. Grep finds Tracker.reconcile called only from tests; src/ottoman/store.py:138-140 health() returns file counts only. So the next orphan is visible only if someone hand-builds a fixture and calls reconcile directly.\n\nBatched proposals (one task):\n1. Append one history line per reconcile problem (same place the sweep appends problems, store.py:502-509) so the finding outlives the process.\n2. Expose reconcile problems through Tracker.health()/status so the operator's normal health check names the half pair.\n\nConstraints: never recreate a master; never rewrite the surviving state except the existing PARK note; keep store.py:506 message text and extend, do not replace. Cost: one append per problem, rare condition; health() adds one *.state.json glob at status time, not in any hot read path. Untrusted label: gap originates in reporter/review content, cite as such.\n\nRejected scope: wording-only rename to 'missing master for {iid}' (message already names the state file containing the id, and tests/ottoman/test_store.py:275 pins the current text).",
+          "parent": "sofa-whop2bvmzs6loc4e",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py (new case) plus status/health test",
+              "check": "Create issue, unlink issues/<id>.md, keep issues/<id>.state.json and history/<id>.jsonl with created event; run operator health/status path that invokes reconcile.",
+              "expected": "Output names the id and '<id>.state.json'; history/<id>.jsonl gains a reconcile event naming same id; state file still present; no master file created.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "Run same scenario twice (reconcile via status twice).",
+              "expected": "Second run does not duplicate the persisted reconcile line; PARK label and note not stacked (matches store.py:612-635 dedupe).",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Only tests call Tracker.reconcile (tests/ottoman/test_store.py:174-306); no src caller in grep. health() at src/ottoman/store.py:138-140 returns counts only. Half-pair finding lives only in returned list plus PARK note (store.py:502-509, 612-635).",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert task commit; status output returns to counts-only, history keeps extra reconcile lines (append-only, harmless); no migration; no file rewrite.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "reported-only",
+            "value": "Operator sees orphan half pair without hand-built fixture; finding survives the run in history."
+          },
+          "base": "a6bf5a8a8202bc739311c596f32d1040396d9191"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: ottoman write-durability diagnostics. Current task adds fault harness over `src/ottoman/store.py:_atomic_write` via `Tracker.create/update`; `sofa-c10c98a2f595b858d6c35795784e3dfd` exposes same durability contract through `Tracker.health` and `src/sofa/project.py:project_store` progress. Both touch ottoman store durability and tests/ottoman. Config-writer candidates (`sofa-ac53...`, `sofa-a1bf...`) target `src/sofa/project_config.py`, different component, excluded.",
+        "members": [
+          "sofa-c10c98a2f595b858d6c35795784e3dfd"
+        ],
+        "run": "a5090976f3004695b1469914be67feee"
+      },
+      "research_carry": "- `pwd; git rev-parse HEAD; sed -n '1,180p' src/ottoman/store.py; sed -n '180,430p' src/ottoman/store.py` -> /source 040d2404e4b6526051e31017e1dfb97089cdc41e \"\"\"The git-plain-files adapter. Issues are text: stable master data in ``issues/<id>.md`` (YAML front matter plus a Markdown body) and operational state in ``issues/<id>.state.json``. Memory notes are ``memory/<key>.md`` and attachments are content-addressed under ``attachments/``. Everything lives under the project's ``.sofa/`` directory and is mea\n- `sed -n '1,240p' tests/ottoman/test_store.py; printf '\\n--- project ---\\n'; sed -n '1,90p' src/sofa/project.py; printf '\\n--- route tests ---\\n'; sed -n '1,180p' tests/sofa/test_route_protection.py; printf '\\n--- storage ---\\n'; sed -n '1,150p' src/sofa/storage.py` -> \"\"\"Ottoman: the git-plain-files tracker.\"\"\" import json import os import tempfile import unittest from pathlib import Path from ottoman import IssueError, Tracker, merge_metadata class MergeTests(unittest.TestCase): def test_arrays_replace_and_scalars_overwrite(self): old = {\"sofa\": {\"step_runs\": [\"a\", \"b\"], \"next_step\": \"classify\"}} patch = {\"sofa\": {\"step_runs\": [\"b\"], \"next_step\": \"plan\"}} merg\n- `grep -n -A24 -B4 'project_checks' config/process/process.sofa.yaml; printf '\\n--- check guards ---\\n'; sed -n '1,240p' tests/sofa/test_process_check_commands_guard.py; sed -n '1,240p' tests/sofa/test_candidate_checks.py; printf '\\n--- files ---\\n'; find tests -maxdepth 2 -type f | sort` -> 132- requires: [item, items-in-recent-window], recent_window: operator.recent_closed_window, 133- cost: s, retry: { max: 3, delays: [1m, 5m] } } 134- # \u00a71c/\u00a71h defect assessment 135- reproduce: { mechanism: model, role: sensor, skill: reproduce-defect, 136: requires: [item, workspace, project_checks.sofa], 137- cost: m, retry: { max: 2, delays: [10m] }, 138- signals: [reproduced, not-reproduced], \n- `printf '%s\\n' '--- docs contracts ---'; grep -R -n 'durable records\\|operational state survives\\|power.loss\\|fsync' docs README.md requirements.md issue-tracker-design.md 2>/dev/null | head -80; printf '%s\\n' '--- status/reconcile ---'; sed -n '590,660p' src/sofa/controller.py; grep -R -n 'Tracker.reconcile\\|tracker.reconcile\\|\\.reconcile()\\|\\.health()' src/sofa src/ottoman | head -80; printf '%s\\n' '--- history relevant ---'; git log --all --oneline -- tests/ottoman/test_atomic_write_fsync.py tests/ottoman/durability_harness.py tests/ottoman/test_durability_harness.py tests/sofa/test_project.py | head -20` -> --- docs contracts --- docs/design/requirements.md:461:- After a runner, Coordinator or host interruption, recover to a consistent state from durable records. Work items, dependencies, workspaces, decisions, completed checks and spending must agree before dispatch resumes. Preserve usable progress, rerun only work whose result cannot be established, and account for interrupted attempts. If the res\n- `search_issues` -> \n- `search_issues` -> \n- `read_memory` -> \n- `read_memory` -> ",
+      "disposition": "assessed",
+      "design": "Done-block changes: converted prose checks to literal commands; retained c1-c3 and grouped ids; added parent sensor and build guards. No files edited.\nBase 040d2404e4b6526051e31017e1dfb97089cdc41e: src/ottoman/store.py::_atomic_write does mkstemp/write/os.replace with no fsync. Tracker._write writes master then state. Tracker.health returns tracker/root/issues/schema. Tracker.reconcile only checks master-driven missing/mismatched state. src/sofa/project.py::project_store discards health output. tests/ottoman contains only __init__.py and test_store.py. No harness, parent sensor, tests/sofa/test_project.py, _atomic_write_bytes, or write_durability symbol exists at HEAD.\nMain design: add tests/ottoman/durability_harness.py and tests/ottoman/test_durability_harness.py. Spy os.fsync/os.replace around Tracker.create/update. Record temp/parent fd and replace target. Optionally discard fsync effects. Report durable only when observed ordering has temp-file fsync before replace and parent-directory fsync after replace for every master/state write. Missing or discarded effects report not-durable with step and path. No production seam or API.\nRejected: live storage stress, flaky and host-dependent. Production fsync seam, outside test-only scope. Duplicate ordering sensor, parent sofa-vf5nmg5yvlqluwwp owns it.\nContract: docs/design/requirements.md:461 durable records after host interruption; docs/design/issue-tracker-design.md:31 operational state survives crashes; section 6 durability/reconciliation.\nGrouped sofa-c10c98a2f595b858d6c35795784e3dfd remains separate implementation unit: module constant beside _atomic_write; Tracker.health write_durability key; _atomic_write docstring host-loss contract; project_store progress carrying health value. Depends on parent fsync fix before durable-green claims.\nGrouped sofa-ec08877ffc1a3e6a6543287d7d89196b requirements retained: half-pair detection, health/status output naming id and state file, one persisted reconcile history event, no master recreation, repeated-run dedupe and no stacked PARK label/note. HEAD lacks the stale cited state-without-master sweep, _park_state and PARK handling; criteria target required end state, not those line claims. Existing test_reconcile_reports_a_missing_state remains unchanged.\nBoundaries: Tracker signatures, file format, existing health keys and route protection unchanged. Protected tests never edited to force green.\nRisk inputs retained: main low/S; grouped members medium/M. acceptance_tests_pre_implementation is false for both; no new tests written this pass. Planned tests are absent at HEAD. Parent sensor is red in supplied runner evidence but its file is absent at HEAD and was not rerun.\nRegression evidence: supplied route-protection run passed; supplied process-command/candidate guards passed. Supplied store run hit OSError Errno 27 in TrackerTests.test_a_reader_never_sees_a_partial_issue_file; file separately, do not fold into harness. Full build not run.\nBuild: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Each must exit zero; full unfiltered suite zero failures; no new ruff/mypy diagnostic.\nBinding: c1-c3 harness task; 784e3dfd-* sofa-c10c task; 784e3dfd-7d89196b-* sofa-ec088 task; parent sensor parent defect; build criteria end-state only. plan-and-tasks pending. Criteria without checks: none. Ask a Human: none. No revision pins; base sha is inspection evidence only and run_criteria still uses candidate tree.",
+      "impl": {
+        "base": "a2cf26257235af45d1e28d9670f5a334f0e6470e",
+        "branch": "sofa/task-sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+        "head": "904191f3ecebd99a0fee28e7f978ea10a1f4749d",
+        "candidate_ids": [
+          "sofa-00ff5297c495e86580c62cbbe1b04e08",
+          "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
+          "sofa-02ef278376fec7918d13bd065246095d",
+          "sofa-06534ee9a10e7ab589d000c4981b3b9f",
+          "sofa-067659ef74063db2b43e7cfc7d433645",
+          "sofa-0703046cbfb1906a9dc03101f70ae182",
+          "sofa-08f5cfda20ffd88c611e04731829edd4",
+          "sofa-0bba1be18dd56db08bff43f3a82b8bf0",
+          "sofa-0ce266d8e26a52013d51a0656998cb94",
+          "sofa-0ce4b3851202960d88287a9d3231ab4b",
+          "sofa-0d669428c2bc5e4b7e4d00430e34c0f6",
+          "sofa-103ecc34de6eb1873a4975e96147c01c",
+          "sofa-10533cdf6a65a38b780a18e315b8ccde",
+          "sofa-11ba70680ee6f2ff18c0bac34eb26951",
+          "sofa-12a6b8fd98f3c7e84f74d22f93b08a5e",
+          "sofa-12eb1ba78884cc46782307550c207fc1",
+          "sofa-146d89aa4f33355155040bb5086ecc14",
+          "sofa-14b367f24fd72eeec720f39f44c6f8a7",
+          "sofa-156e1b5c977d261d78f59f925e7a6495",
+          "sofa-17160c4a8dc91187cb462c95da4706cd",
+          "sofa-18fec4202582b3e7ebd3c5d75a8f3243",
+          "sofa-1b5916e60d3a089a0fd235c4a9744759",
+          "sofa-1cc26eccb3475a3e83e4c9dfc19b8bcf",
+          "sofa-1f0cb02374bd3709313fafdeff8f3e5e",
+          "sofa-1f2e060872bb73db5732509954614d5a",
+          "sofa-201716ec8a33b775a2b8b2565fd0ae5a",
+          "sofa-207adc7332cfc8995eef1506b76bcd1b",
+          "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
+          "sofa-258180854179a3d257be50a629b48043",
+          "sofa-25fbc596c7ecd55b4996b96feae2a0e9",
+          "sofa-26ec23f27f852304d0615d943671b7bc",
+          "sofa-28d6d67559f0d95fc1c599f37127ab50",
+          "sofa-29041b8ad407cd3df3f40627b5dbf81f",
+          "sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+          "sofa-2d20be9515bcd1f0ac32120008a35a25",
+          "sofa-2d9b0257143792e68bbe1b6a72e89fbe",
+          "sofa-2eadbdea2081dbd638407a9ac42fb275",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3084675eb5836c01c07ad6d2107500b1",
+          "sofa-30f566b367a67a09b6fd03e4f6448ff3",
+          "sofa-31bf8634db2b613e4c161ecd0450dd8f",
+          "sofa-33acd89b29854ba8ded430064135a0c1",
+          "sofa-34cdd78e2a43b07ba6ff5b0002e64ab1",
+          "sofa-39fc49635db834ad8083863181186afd",
+          "sofa-3bbdafaafde4567345e36f1e5cf78437",
+          "sofa-3c52d4fb0d902c6ffd32966d0f187f6c",
+          "sofa-3cc98f3922d3f3fa249177a13d6d1fbc",
+          "sofa-3d34d20d50760e52fd6820f1904f3877",
+          "sofa-3e261a77dc17c296ea1609ebbf2bbf07",
+          "sofa-3f7d6f5eceb09f3407742596c3af10a6",
+          "sofa-3f96f9dc738703496eb32be20a7583a7",
+          "sofa-412d8350252e5ce276bbbd94fc139b0b",
+          "sofa-423f52aa3be1721cca75c915c5065c80",
+          "sofa-4371fb33fa495fb00b137ab045a80bce",
+          "sofa-44699cc5c14dcf58a8dc9b0ec7e88c41",
+          "sofa-44b45ab13ed6b8c3b230294976e02f17",
+          "sofa-44b49baa51f5847998aca57e696bbd61",
+          "sofa-44c7aeef1fb8dc0dfb5f6d0da39b62fe",
+          "sofa-460bb47ef10ec22da12dcb98a8e78aef",
+          "sofa-47e6e5314ea4c18aad135efedd7476d7",
+          "sofa-49708c3d5a33a8c6812bd7e2c1e1880b",
+          "sofa-4b992f98db87f476f60edff750bf4bed",
+          "sofa-4c6f1e0e30a8d0c4b666c943844197bf",
+          "sofa-4c7bcb094d48b7f75f9d000495e0ad55",
+          "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
+          "sofa-4e22a6bc1f00a293d8d60d6693d5bdcc",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-4wnsuzw42othxzmd",
+          "sofa-5031af2674cbbe0813f4aaddf7fa9ffc",
+          "sofa-511119b5e59c9e8c0e4a4f132a372fb2",
+          "sofa-5115d82f02bd90c76fdcd75d04260487",
+          "sofa-527f470ab611e22da804aa0b1a333591",
+          "sofa-529067391859c36e8a76c3a824b6a850",
+          "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-54918ba3c7d19d5427ec8cd491145ee5",
+          "sofa-54d66km232uxwdc7",
+          "sofa-55bad4648940e3ea24bd365e4dcf7554",
+          "sofa-55f8455a48c57ee20dd0799e7e0edd60",
+          "sofa-582dc502baed0f97c300f03114134bfc",
+          "sofa-595c7ad0a987fb5977bce293be01d171",
+          "sofa-5a50425daff6d26d1e1835d71e5ac5ac",
+          "sofa-5c5da46372567cefcbcea0287741fd6c",
+          "sofa-5c72d2061829625e601a9f6312293120",
+          "sofa-5cfac5dac9f431bc836c8ea58f0cef3e",
+          "sofa-637f1ca4e98d7e9164a739dab8d0a705",
+          "sofa-6434cd2f05ed2b01aee015985f183077",
+          "sofa-64cd9ba4d9f7a95eb1bf3e1e20fb9413",
+          "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-65b9aa3906710993885c6c0a25f4752b",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-67d0792b1a662686acfe3c0b8ed9c0b9",
+          "sofa-6a5d1b372a90537c0313c5a67f9c2c14",
+          "sofa-6b939f70f51a3379c8f65b6bebf5f64e",
+          "sofa-6c83404970ef33277cdf5d44f2320e27",
+          "sofa-6ca05cab5d1e2ab34e33732b927c5f46",
+          "sofa-6cafbbc9c3a5f8b417267a99f937c661",
+          "sofa-6cc1d2ada1d287c1c272e98f016be4ea",
+          "sofa-6d681dea171b3da58eb0c4225cb37978",
+          "sofa-6dc410b07bfb255aeead18a79c7f42d4",
+          "sofa-6e92e9bbf2f39b67f8cccefa5f609198",
+          "sofa-6ee0b1fbb03ef5e3224adb8b51c3f3f1",
+          "sofa-71c9f4290491d4a098a4b407e7b54c85",
+          "sofa-7269ac30273e10369b47ba61f42beb15",
+          "sofa-758762c9c46292eda26cf42e7131536c",
+          "sofa-7692fde85482d96327488f3d100a650b",
+          "sofa-76c47a3d80d13abb19506261f19502a3",
+          "sofa-7aaaf2410ff328a8262a06948ae05c7d",
+          "sofa-7caebdca2048f93ea5bc2875b9cd98fd",
+          "sofa-7d85450f1f88dc438e176759dd8d4d47",
+          "sofa-7eccf0c7f184c1c15bc630739119a30e",
+          "sofa-7eece57ccb2f612010f09bd3f675d1dd",
+          "sofa-7efe76cc60b7223e11ab490f99c30e98",
+          "sofa-7f1f56bb57a5159dcf96872af266d46b",
+          "sofa-8059515b215af5e847d015900bf77996",
+          "sofa-81acdb791626638e4c577ba8605644de",
+          "sofa-81cf9100cd55488a00b828226d4f4886",
+          "sofa-824ae5c73bf26b6db733a95738e07d5e",
+          "sofa-824d5020d681ed1c713381b1b255b316",
+          "sofa-84353cd46864f5b1e7536b55087e2862",
+          "sofa-84c103a7b498b5c915991883eef93840",
+          "sofa-8677a4ed989196353bf342311cb3b5cf",
+          "sofa-87971297cda2ec46d45b2e9c504f21ea",
+          "sofa-87d17101756640027e244e9abfaccc82",
+          "sofa-88d7a110d2ee1983d2a98e1f811502ca",
+          "sofa-894c05f1bd26df0a872c59446b1fafdb",
+          "sofa-89a5518ddff216d34425b0122791821d",
+          "sofa-8a283eafe9a69d55feb56664e56a2f8e",
+          "sofa-8aa8e0ed2cd84295d1310093c43f36bf",
+          "sofa-8b4b05b31626638364d3f27f08388246",
+          "sofa-8ba7af3abb2a72fb1bfc0dcea7bad60c",
+          "sofa-9066cc8726f28cb35a05769a8e653fd6",
+          "sofa-9097d143c631cad1871832c413363771",
+          "sofa-91162da8aab8c3be253b4602145f52c4",
+          "sofa-917faa581bf4859faab9c086dffbc8e5",
+          "sofa-920723001161442af77498baf21057be",
+          "sofa-94a0151d85844f0691de41e36df8176f",
+          "sofa-961d6b4ebc8519f315393c6e9538e917",
+          "sofa-986f4c1bfcf5b123c7477afc9596b49b",
+          "sofa-9920bacb0482d2f97032e9a60a73fddd",
+          "sofa-9952e593edeadfadd4a26ad4dc7caea7",
+          "sofa-99e851a4324a0fb2c26cd2d71c16fe73",
+          "sofa-9ac9c3c79b269b98b3c15037e254fdac",
+          "sofa-9b00dad68f25123c7a23a7c9f0c7e4e5",
+          "sofa-9cd4aaec9911754f60e38f3372d5d890",
+          "sofa-9d966a791831cd912fd38ed602ed010b",
+          "sofa-9ec5e7f46f538a4d1465d7b0de3f1f3d",
+          "sofa-9f185b3b625d57f82289d93492d3ff7e",
+          "sofa-a39c78e8daf5430ae272a9101dcec50c",
+          "sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
+          "sofa-a3fb451b841f7ace2b00d0af1f151a00",
+          "sofa-a4d970d2bfac690ea86ea31485dc0870",
+          "sofa-a5ae036e6106d245b23082906bbb651b",
+          "sofa-a6157f25ff7cf42e5a0feec8db35f0ca",
+          "sofa-a6481e20cd6c4c70ad45fa06865b93db",
+          "sofa-a67e4cd5481b787dba86b7a68254ba21",
+          "sofa-a719d8749b035c6c6110458d59867710",
+          "sofa-ab43afe5f0646c7733b818b322b059ca",
+          "sofa-ac9f0e8c599394159efa9bb4f9c70b43",
+          "sofa-ae1a0fb9bd7ec3dc93b9308cad74e349",
+          "sofa-aff49cc664ef26952b1c54bb745c9419",
+          "sofa-b0534bf71e1c227b88463b14a0a6911e",
+          "sofa-b131a248c9289c101995dba5ddb66cf6",
+          "sofa-b3698c0f9ec300d6ea51c6742d04114b",
+          "sofa-b3c0fb7c21a27d3a18802fa4e18baddc",
+          "sofa-b56b034b8406f4bb6704c3911569febf",
+          "sofa-b60bd16cbfae6f314ef73ac3f9dec7df",
+          "sofa-b934d03aec19e50b41d3beed9b838575",
+          "sofa-ba09bd068eb96e905c540293191e55cf",
+          "sofa-ba9c5249d23c5eba1aea6a2e697ffb91",
+          "sofa-bb83cd318fed53486d70b5fcab5c0ce3",
+          "sofa-bd4bb33f4222302962ac3fc93b0a9a9d",
+          "sofa-bdfc0d3df6162e05d0781a17cf61b87e",
+          "sofa-be10d4b05490733581df5ac6c89c01a4",
+          "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
+          "sofa-c57e8fa0d4782c32da229c42b8492193",
+          "sofa-c5cbfbbac9f5732de2f36c5287dd0512",
+          "sofa-c66d4a7353471904751377904e722542",
+          "sofa-c69cfa26d7eb3ac78a16fc35b3836687",
+          "sofa-c6f5750605d55165b04c80d7a41a9577",
+          "sofa-c7d383c66a2e9e08326acc8bd93fdd27",
+          "sofa-c90bac1efc42e20b3f524d1d4d35d12c",
+          "sofa-c9e48054c069f770d81d8b67b37de712",
+          "sofa-cc8d69dc84ec3dc73990294158c9bc6a",
+          "sofa-cca1b3cbf40852b555b334c826263426",
+          "sofa-cd2d2b929d9bb74e04cf22781de854a4",
+          "sofa-cd48156820ba2fd160bacb12a0ca4943",
+          "sofa-cda57b8d4f1e70452e7dfb3e211b99a1",
+          "sofa-ce0f39a3b580de775e3e42db20fff612",
+          "sofa-cfbc7e288700b94ec15132c132279843",
+          "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d620278c199634e52399abd88fda0041",
+          "sofa-d85588ac61193158ab789c80a746580e",
+          "sofa-db1d282a6b558a3e5a663cd0ee988183",
+          "sofa-dba5753cfd7da842753c938094072b20",
+          "sofa-dba7cfe6d13efeb0974ed1836c9e14c1",
+          "sofa-dd6edfcfd02b43298475d73c2d8ae1ea",
+          "sofa-dd6f371dab37ca49c0e4f68e851183da",
+          "sofa-dd877781b283ec0e099587efd0a564f3",
+          "sofa-dddc522cfbe617538a528021ced5a9cd",
+          "sofa-ddf0360f1ccf8e00c545893ea58b1823",
+          "sofa-dee3f62774a5d1fa720ff20e3da0dfbc",
+          "sofa-dfa6b160a2861d63b97bb9d06eb69d98",
+          "sofa-e0e7b3a9f6498ddb1c2d81a8d9d9d730",
+          "sofa-e1a546204a418a35ebf1d9b76636251c",
+          "sofa-e28608143ee0f3f720468426a93ebdcd",
+          "sofa-e3b8544d9fc853afa4ea434c3e735567",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-e803c22895995334bf32162594d01715",
+          "sofa-eac48b22227e7f74d349cf267281d755",
+          "sofa-ecc24f79156586fb2cc11a36423193d8",
+          "sofa-ed1ac966a5e119fec3fb641955c60bb1",
+          "sofa-ed485678f605692629dea7e169d4006d",
+          "sofa-ed4d58f6f6f8f858b5f0afacf7961013",
+          "sofa-f0a7e7481c6074b4182c8335df98ef86",
+          "sofa-f0fa35877f89e01eb2f8233aaf578085",
+          "sofa-f50daf7f44a0d5982987ea4bd5acde0a",
+          "sofa-f59d666d14ca914459843c3f17cff767",
+          "sofa-f5a58820af7958c34ea3ef6744b75a07",
+          "sofa-f8ddfb41fd851641a08357dac7f54bac",
+          "sofa-fa1c81cf757f55c90bb5d4b02dfd9cfa",
+          "sofa-fa8043d5eb5a45a63ae970da3ff01d1d",
+          "sofa-fa9ad64c44f993a9cef61fc43c589581",
+          "sofa-fb24c73c90fcba9e7b0a898642dcf410",
+          "sofa-fbc5ad2b4b64eecdc6f55fb6e1416f39",
+          "sofa-fbcde8fe4d00f50a209345b760a6ee53",
+          "sofa-fbf5c39115bdc36b7e7460fa0fb12165",
+          "sofa-fd6156f1529516128a09b95b2ff6b004",
+          "sofa-ff530aa59aac92142b320f655c26662a",
+          "sofa-ff82e6a9fba1cfffd6b0d6fdfbe51718",
+          "sofa-fff020bb16fd42630a653eb1763167fe",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-opgyuni3j4honlku",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-taacsu5w444lndkw",
+          "sofa-tkhutgyfeck3etgu"
+        ],
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
+              "counts": null,
+              "failures": [],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+                "AssertionError: 1 != 0 : ============================================================",
+                "FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim)",
+                "AssertionError: '5.0e-8' not found in \"# Operator-owned LiteLLM deployment. Run on the same host as Strata.\\nmodel_list:\\n  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).\\n  - model_name: mistralai/mistral-5-flash\\n    litellm_params:\\n      model: openrouter/mistralai/mistral-5-flash\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.\\n      # The routing cap below is configured headroom above the declared rate.\\n      input_cost_per_token: 8.4e-8\\n      output_cost_per_token: 2.4e-7\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          # The cheaper mistral/contributor endpoint is rejected by this account's\\n          # OpenRouter privacy policy; order the zero-data-retention endpoint and\\n          # leave enough price headroom for its $0.105/$0.30 list.\\n          order: [mistral/zdr]\\n          allow_fallbacks: false\\n          max_price: {prompt: 0.12, completion: 0.33}\\n    model_info:\\n      id: openrouter-mistralai-mistral-5-flash\\n\\n  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
+                "FAILED (failures=6, skipped=1)",
+                "FAIL: test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving (tests.sofa.test_controller_concurrency.WipPriorityDispatchTests.test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving)",
+                "AssertionError: 'item-pr' not found in {'item-protect': Worker(info={'step': 'implement.protect-tests', 'issue': 'item-protect', 'started_at': 1798159055.0395017, 'step_log': '/fast/tmpzw6zlc1z/planner.jsonl', 'model': 'subquadratic/subq-savant-1.5', 'mechanism': 'model'}, deadline=442588.153181122, retries=[], process=<MagicMock name='Popen()' id='128841259788208'>)}",
+                "FAIL: test_html_escapes_untrusted_text (tests.sofa.test_dashboard.DashboardTests.test_html_escapes_untrusted_text)",
+                "AssertionError: '&lt;script&gt;title&lt;/script&gt;' not found in '<!DOCTYPE html>\\n<html lang=\"en\">\\n<head>\\n<meta charset=\"utf-8\">\\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\\n<meta name=\"csrf-token\" content=\"tGXdXC0VhcwztMhdby8ajVAvwC_maOXrOHHr1-NTAfE\">\\n<title>Sofa dashboard: chufu</title>\\n<link rel=\"stylesheet\" href=\"/assets/dashboard.css\">\\n</head>\\n<body data-tab=\"status\">\\n<header class=\"app-header\">\\n<div class=\"brand\"><div class=\"brand-mark\">S</div><div><h1>Sofa dashboard: chufu</h1><div class=\"brand-sub\">Lights-out software factory \u00b7 operator console</div></div></div>\\n<nav aria-label=\"Dashboard tabs\" style=\"flex:1 1 460px\">\\n<ul class=\"tabs\">\\n<li><a href=\"/\" aria-current=\"page\">System Status</a></li>\\n<li><a href=\"/inputs\">Inputs</a></li>\\n<li><a href=\"/in-progress\">In Progress</a></li>\\n<li><a href=\"/completed\">Completed Work</a></li>\\n<li><a href=\"/inbox\">Inbox</a></li>\\n<li><a href=\"/experiments\">Experiments</a></li>\\n<li><a href=\"/settings\">Settings</a></li>\\n</ul>\\n</nav>\\n<div class=\"header-tools\">\\n<span class=\"status-chip stopped\">controller status unavailable</span>\\n</div>\\n</header>\\n<div class=\"layout\">\\n<main>\\n<section class=\"metrics-grid\">\\n<div class=\"metric-card \"><div class=\"metric-label\">Components</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">no health data</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Work items</div><div class=\"metric-value\">1</div><div class=\"metric-sub\">all statuses in the store</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">In progress</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 waiting for input</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Runs done</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 failed all time</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Ledger spend</div><div class=\"metric-value\">$0.00</div><div class=\"metric-sub\">metered requests</div></div>\\n<div class=\"metric-card warn\"><div class=\"metric-label\">Remaining budget</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">provider budget not read yet</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Open alarms</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 silenced</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Open PRs</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">no open pull requests</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Throughput</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">done runs per active day</div></div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Controller controls</h2><div class=\"card-sub\">Lifecycle actions for the local controller. Reason is optional.</div></div></div><div class=\"controller-layout\">\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Start / Stop</h3><div class=\"card-sub\">Start launches a stopped controller; Stop drains it gracefully; this dashboard stays running.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"tGXdXC0VhcwztMhdby8ajVAvwC_maOXrOHHr1-NTAfE\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\">\\n<button type=\"submit\" class=\"primary\" name=\"action\" value=\"start\">Start</button>\\n</div>\\n</form>\\n</div></div>\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Update</h3><div class=\"card-sub\">Drains the controller, deploys the latest build, restarts this dashboard, then starts the controller.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"tGXdXC0VhcwztMhdby8ajVAvwC_maOXrOHHr1-NTAfE\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\"><button type=\"submit\" class=\"primary\" name=\"action\" value=\"update\">Update</button><button type=\"submit\" class=\"ghost\" name=\"action\" value=\"restart-dashboard\">Restart dashboard</button></div>\\n</form>\\n</div></div></div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Active steps</h2><div class=\"card-sub\">What is running right now: title, type and step.</div></div></div>\\n<div class=\"empty-state\">No active steps right now.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Recent runs</h2><div class=\"card-sub\">Newest ledger runs with titles instead of internal ids.</div></div></div>\\n<div class=\"empty-state\">No recent run rows recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Alarms</h2><div class=\"card-sub\">Severity, occurrence and silence state from alarm work items.</div></div><span class=\"badge good\">0 open</span></div>\\n<div class=\"empty-state\">No alarm records in the store.</div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Health</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Ledger Summary</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Pull Requests</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Items by Queue</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Item by next step</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n</main>\\n<div class=\"sidebar-column\">\\n<aside id=\"agent-panel\" class=\"agent-panel\" aria-label=\"Sofa Assistant sidebar\">\\n<div class=\"agent-head\"><div class=\"brand-mark\">AI</div><div><h2>Sofa Assistant</h2><div class=\"card-sub\">OpenCode sidebar bridge</div></div><span class=\"agent-status\" id=\"agent-status\"></span><button id=\"agent-reset\" type=\"button\" class=\"small ghost agent-reset\" title=\"Clear this conversation and start a fresh OpenCode session\">New session</button></div>\\n<div id=\"agent-context\" class=\"agent-context\">Syncing page context\u2026</div>\\n<div id=\"agent-messages\" class=\"agent-messages\"><div class=\"agent-empty\">Ask about the current page, findings, budgets or next steps. Sofa Assistant has full project access; control proposals need your confirmation.</div></div>\\n<div id=\"agent-working\" class=\"agent-working\" role=\"status\" aria-live=\"polite\" hidden><span class=\"spinner\" aria-hidden=\"true\"></span><span>Working on your prompt\u2026</span></div>\\n<form id=\"agent-form\" class=\"agent-form\"><textarea id=\"agent-input\" rows=\"2\" placeholder=\"Ask Sofa Assistant\u2026\" aria-describedby=\"agent-working\"></textarea><button id=\"agent-send\" type=\"submit\" class=\"primary agent-send\">Send</button></form>\\n</aside>\\n<section id=\"new-issue-card\" class=\"card new-issue-card\" aria-labelledby=\"new-issue-title\">\\n<div class=\"card-head\"><div><h2 id=\"new-issue-title\">New issue</h2><div class=\"card-sub\">File a trusted internal issue for intake. Duplicate wording attaches to the existing issue.</div></div></div>\\n<form id=\"new-issue-form\" class=\"new-issue-form\" data-new-issue-form method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"tGXdXC0VhcwztMhdby8ajVAvwC_maOXrOHHr1-NTAfE\">\\n<input type=\"hidden\" name=\"action\" value=\"create-issue\">\\n<label><span class=\"field-label\">Title</span><input id=\"new-issue-title-input\" name=\"title\" maxlength=\"255\" required autocomplete=\"off\" placeholder=\"Short issue title\"></label>\\n<label><span class=\"field-label\">Description</span><textarea id=\"new-issue-description\" name=\"description\" rows=\"4\" required placeholder=\"What needs to change, and why?\"></textarea></label>\\n<div class=\"new-issue-actions\"><span class=\"new-issue-status\" data-new-issue-status role=\"status\" aria-live=\"polite\"></span><button id=\"new-issue-send\" type=\"submit\" class=\"primary\">Create issue</button></div>\\n</form></section>\\n</div>\\n</div>\\n<dialog id=\"item-popup\" class=\"item-popup\" aria-labelledby=\"item-popup-title\">\\n<div class=\"item-popup-head\"><div><div class=\"card-sub\" data-item-summary></div><h2 id=\"item-popup-title\" data-item-title>Item details</h2></div><button type=\"button\" class=\"item-popup-close\" data-item-close aria-label=\"Close item details\">\u00d7</button></div>\\n<div class=\"item-popup-body\">\\n<div class=\"item-popup-status\" data-item-status role=\"status\" aria-live=\"polite\"></div>\\n<div class=\"item-popup-grid\" data-item-fields></div>\\n<section><h3>Description</h3><pre data-item-description></pre></section>\\n<section><h3>Previous-step comments</h3><ul data-item-notes></ul></section>\\n<section class=\"item-popup-guidance\"><h3>Guidance and controls</h3>\\n<ul data-item-guidance></ul>\\n<form data-item-guidance-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"guidance\"><input type=\"hidden\" name=\"token\" value=\"tGXdXC0VhcwztMhdby8ajVAvwC_maOXrOHHr1-NTAfE\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Comment or instruction for the next step boundary<textarea name=\"text\" rows=\"3\" required placeholder=\"Add guidance for this item\"></textarea></label><div class=\"item-popup-actions\"><button type=\"submit\" class=\"primary\">Add guidance</button><button type=\"button\" data-item-reopen>Reopen</button></div></form>\\n<form data-item-priority-form class=\"item-popup-inline\" method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"set-priority\"><input type=\"hidden\" name=\"token\" value=\"tGXdXC0VhcwztMhdby8ajVAvwC_maOXrOHHr1-NTAfE\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Priority <select name=\"priority\"><option value=\"0\">0-urgent</option><option value=\"1\">1-high</option><option value=\"2\">2-normal</option><option value=\"3\">3-low</option><option value=\"4\">4-backlog</option></select></label><button type=\"submit\">Update priority</button></form>\\n<details class=\"item-popup-retro\"><summary>Request retrospective</summary><form data-item-retro-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"retrospective\"><input type=\"hidden\" name=\"token\" value=\"tGXdXC0VhcwztMhdby8ajVAvwC_maOXrOHHr1-NTAfE\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Retrospective request <input name=\"reason\" required></label><label>Human retrospective <input name=\"human\"></label><button type=\"submit\">Request retrospective</button></form></details>\\n</section>\\n<section><h3>Linked items</h3><ul data-item-links></ul></section>\\n<section><h3>History</h3><div data-item-history></div></section>\\n<section><h3>Metadata</h3><pre data-item-metadata></pre></section>\\n</div></dialog>\\n<script src=\"/assets/chart.umd.min.js\"></script>\\n<script src=\"/assets/dashboard.js\"></script>\\n</body>\\n</html>\\n'",
+                "FAIL: test_the_touched_sensor_module_still_collects_and_passes (tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes)",
+                "AssertionError: False is not true : tests/sofa/test_dashboard.py must stay green",
+                "FAIL: test_build_keeps_recorded_provider_for_unknown_alias (tests.sofa.test_report_protection.ProviderRewriteTests.test_build_keeps_recorded_provider_for_unknown_alias)",
+                "AssertionError: 'recorded-gw' != 'openrouter'",
+                "FAIL: test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog (tests.sofa.test_report_protection.UpstreamProviderTests.test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog)",
+                "AssertionError: {'mistralai/mistral-5-flash': 'openrouter',[46 chars]ter'} != {'deepseek/deepseek-v4.1-flash-1214': 'open[49 chars]ter'}",
+                "FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim)",
+                "AssertionError: '5.0e-8' not found in \"# Operator-owned LiteLLM deployment. Run on the same host as Strata.\\nmodel_list:\\n  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).\\n  - model_name: mistralai/mistral-5-flash\\n    litellm_params:\\n      model: openrouter/mistralai/mistral-5-flash\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.\\n      # The routing cap below is configured headroom above the declared rate.\\n      input_cost_per_token: 8.4e-8\\n      output_cost_per_token: 2.4e-7\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          # The cheaper mistral/contributor endpoint is rejected by this account's\\n          # OpenRouter privacy policy; order the zero-data-retention endpoint and\\n          # leave enough price headroom for its $0.105/$0.30 list.\\n          order: [mistral/zdr]\\n          allow_fallbacks: false\\n          max_price: {prompt: 0.12, completion: 0.33}\\n    model_info:\\n      id: openrouter-mistralai-mistral-5-flash\\n\\n  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
+                "FAILED (failures=7)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2864,
+                "passed": 2858,
+                "failed": 6
+              },
+              "failures": [
+                "test_the_full_unfiltered_suite_command_stays_green",
+                "test_strata_comment_keeps_rate_below_cap_with_no_equality_claim",
+                "test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving",
+                "test_html_escapes_untrusted_text",
+                "test_the_touched_sensor_module_still_collects_and_passes",
+                "test_build_keeps_recorded_provider_for_unknown_alias",
+                "test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog",
+                "test_strata_comment_keeps_rate_below_cap_with_no_equality_claim"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "corrections": 3,
+        "scope_expansions": [
+          {
+            "path": "tests/ottoman/test_atomic_write_fsync.py",
+            "reason": "Criterion parent-reproduction runs AtomicWriteDurabilityTest.test_atomic_write_fsyncs_temp_file_and_directory; added alias subclass inheriting existing assertions unchanged.",
+            "step": "implement",
+            "head": "a25a22a71ea07b923d0c58a612038dace79732a3",
+            "at": "2026-12-25T01:47:36Z"
+          }
+        ],
+        "implement_head": "7b9cd0e7f73a1fbedbe7402fefbba7902e2580d6",
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "regression-route",
+              "path": "tests/sofa/test_route_protection.py",
+              "excerpt": "self.assertFalse(project.project_store(repo, {}, initialize=initialize))"
+            },
+            {
+              "id": "c3",
+              "path": "tests/ottoman/test_durability_harness.py",
+              "excerpt": "def test_replace_without_fsync_reports_not_durable(self):"
+            },
+            {
+              "id": "c1",
+              "path": "tests/ottoman/test_durability_harness.py",
+              "excerpt": "def test_discarded_fsync_reports_not_durable(self):"
+            },
+            {
+              "id": "c2",
+              "path": "tests/ottoman/test_durability_harness.py",
+              "excerpt": "def test_real_fsync_reports_durable(self):"
+            },
+            {
+              "id": "784e3dfd-c1",
+              "path": "tests/ottoman/test_store.py",
+              "excerpt": "self.assertEqual(health[\"write_durability\"], ottoman.store.WRITE_DURABILITY)"
+            },
+            {
+              "id": "784e3dfd-c3",
+              "path": "tests/sofa/test_project.py",
+              "excerpt": "self.assertTrue(any(ottoman.store.WRITE_DURABILITY in message"
+            },
+            {
+              "id": "784e3dfd-c2",
+              "path": "tests/ottoman/test_store.py",
+              "excerpt": "self.assertEqual(events, [\"fsync\", \"replace\", \"fsync\"])"
+            },
+            {
+              "id": "784e3dfd-7d89196b-c1",
+              "path": "tests/ottoman/test_store.py",
+              "excerpt": "self.assertEqual(events[0].get(\"id\"), issue[\"id\"])"
+            },
+            {
+              "id": "784e3dfd-7d89196b-c2",
+              "path": "tests/ottoman/test_store.py",
+              "excerpt": "self.assertEqual(state[\"notes\"].count(state_path.name), 1)"
+            },
+            {
+              "id": "parent-reproduction",
+              "path": "tests/ottoman/test_atomic_write_fsync.py",
+              "excerpt": "class AtomicWriteDurabilityTest(AtomicWriteFsyncTests):"
+            },
+            {
+              "id": "build-lint",
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
+            },
+            {
+              "id": "build-types",
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
+            },
+            {
+              "id": "build-unit",
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "regression-route",
+            "path": "tests/sofa/test_route_protection.py",
+            "excerpt": "self.assertFalse(project.project_store(repo, {}, initialize=initialize))"
+          },
+          {
+            "id": "c3",
+            "path": "tests/ottoman/test_durability_harness.py",
+            "excerpt": "def test_replace_without_fsync_reports_not_durable(self):"
+          },
+          {
+            "id": "c1",
+            "path": "tests/ottoman/test_durability_harness.py",
+            "excerpt": "def test_discarded_fsync_reports_not_durable(self):"
+          },
+          {
+            "id": "c2",
+            "path": "tests/ottoman/test_durability_harness.py",
+            "excerpt": "def test_real_fsync_reports_durable(self):"
+          },
+          {
+            "id": "784e3dfd-c1",
+            "path": "tests/ottoman/test_store.py",
+            "excerpt": "self.assertEqual(health[\"write_durability\"], ottoman.store.WRITE_DURABILITY)"
+          },
+          {
+            "id": "784e3dfd-c3",
+            "path": "tests/sofa/test_project.py",
+            "excerpt": "self.assertTrue(any(ottoman.store.WRITE_DURABILITY in message"
+          },
+          {
+            "id": "784e3dfd-c2",
+            "path": "tests/ottoman/test_store.py",
+            "excerpt": "self.assertEqual(events, [\"fsync\", \"replace\", \"fsync\"])"
+          },
+          {
+            "id": "784e3dfd-7d89196b-c1",
+            "path": "tests/ottoman/test_store.py",
+            "excerpt": "self.assertEqual(events[0].get(\"id\"), issue[\"id\"])"
+          },
+          {
+            "id": "784e3dfd-7d89196b-c2",
+            "path": "tests/ottoman/test_store.py",
+            "excerpt": "self.assertEqual(state[\"notes\"].count(state_path.name), 1)"
+          },
+          {
+            "id": "parent-reproduction",
+            "path": "tests/ottoman/test_atomic_write_fsync.py",
+            "excerpt": "class AtomicWriteDurabilityTest(AtomicWriteFsyncTests):"
+          },
+          {
+            "id": "build-lint",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
+          },
+          {
+            "id": "build-types",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
+          },
+          {
+            "id": "build-unit",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+          }
+        ],
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 2 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]"
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Only blocker: mypy src/sofa/dashboard.py:1070. Diff excludes dashboard.py entirely. Repeated identical failure indicates shared breakage, not harness code.",
+            "instruction": "Compare base a2cf262 and current main at src/sofa/dashboard.py:1070; rebase or merge main when it fixes that error, then rerun mypy and all task checks without editing dashboard.py.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 2 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T03:30:03Z"
+          }
+        ],
+        "last_correction": "check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+        "process_review": {
+          "task": "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "title": "Add a fault-injecting durability harness so power loss is observable",
+          "question": "correction_limit | implement | correction limit 2 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "reason": "Correction limit 2 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+          "resume": "implement",
+          "issue": "sofa-fwbpqncldalsayoi"
+        }
+      },
+      "remediation": {
+        "actions": [
+          "protect-tests",
+          "check-build"
+        ],
+        "last": "check-build",
+        "stale_main_retry": "a29147848657c6d9fee6882ae89a09280e9b6657"
+      },
+      "park_reason": "process review requested: repeated referee question: Correction limit 2 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
     }
   },
   "acceptance_criteria": "Drive Tracker.create/update through the harness with fsync effects discarded and read the harness verdict. -> verdict is not-durable and names the missing fsync step\nDrive the same write through the harness with real fsync kept. -> verdict is durable; recorded order is temp fsync, os.replace, parent-dir fsync for both .md and .state.json\nRun the harness against a deliberately broken _atomic_write stub that replaces without fsync. -> harness fails the durable case and reports the path and write that was not durable",
-  "master_sha256": "2a828bef94478a3f052889932735d94940b6a033f326b9ce2b2efe32ba28ff84"
+  "master_sha256": "cc64904c06817f45b7b1e44f3beebc36dee4006185dd8ed0a72a315fca271641",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: .state.json; deferred 1; no retry charged\nSofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: ValueError: cited symbol not defined: src/ottoman/store.py::_write; deferred 1; no retry charged\nPlanning paused: ValueError: cited symbol not defined: src/ottoman/store.py::health; deferred 2; no retry charged\nPlanning paused: ValueError: cited symbol not defined: src/sofa/controller.py::status; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged"
 }

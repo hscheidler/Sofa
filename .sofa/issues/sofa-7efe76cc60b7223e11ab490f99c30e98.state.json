@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "sofa-7efe76cc60b7223e11ab490f99c30e98",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-7efe76cc60b7223e11ab490f99c30e98",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-18T08:33:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "f0bb721c9f7a422b86807c4f8d6cf8a4",
+      "parent": "sofa-345a97c42b8311e6c04de4e39deee047",
+      "base": "7ac6815dbf1e3a68a7c2036e9113d84e80996e19",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Read src/sofa/gateway_admin.py at HEAD (revision item saw: 7ac6815). installed_catalog: `model = params.get(\"model\") if isinstance(params.get(\"model\"), str) else \"\"` \u2014 model read but never written back, confirming the item's claim. build_config subscripts `params[\"model\"]` directly. Refused pattern established in same file (lines with `raise Refused(...)` for env-file and binding failures). tests/sofa/test_gateway_admin.py pins Refused behavior and the C6 KeyError('model') guard via named_routes. Severity: minor per indirect_criteria 'recurring extra work confined to one component with a known workaround' \u2014 debugging misdirection confined to gateway_admin.py, workaround is manual registry inspection; not major because only one observation exists and no multi-caller blocking evidenced. Likelihood: once (single observation, malformed rows not a regular state). Cost band s: one function plus one extended test, no API change. Priority low: observed beneficiary (the filed observation) rules out backlog; no blocked workflow rules out normal+; small delay cost of a diagnostic fix. Boundary note for runner: the change alters the exception type/message on the malformed-row failure path (KeyError -> named Refused). I treat it as a diagnostic-quality change on an already-failing path, but if the runner reads that as caller-visible behavior change, re-route to enhancement path per step 9.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "once",
+        "measurement": "gateway-render-keyerror-on-malformed-registry-row",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Git revert of one hunk in src/sofa/gateway_admin.py build_config; no data, no consumers, no persisted state. Recovery evidence: prior state is the current code; tests/sofa/test_gateway_admin.py reruns green. Residual effects: none \u2014 rendered config output unchanged for valid rows.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: medium. Today a malformed registry row dies at src/sofa/gateway_admin.py build_config `if params[\"model\"].startswith(\"openai/\")` with KeyError('model'); traceback names gateway_admin.py, not the offending row. installed_catalog normalizes missing litellm_params to {} and reads model into a local variable but never inserts `model` back into params, so the key is absent. A guard raising the module's existing Refused (src/diwan/__init__.py class Refused(RuntimeError); gateway_admin.py already uses it with named messages at env-file and binding guards) naming the row would remove that misdirection. Later-cost: low-medium; saves a manual registry inspection per malformed-row incident, nothing else. Component share: low; grep shows build_config referenced only inside src/sofa/gateway_admin.py, no callers hub. Confusion cost: moderate; the anonymous KeyError already misled once (observation gateway-render-keyerror-on-malformed-registry-row). Spread: low; one-off guard, no pattern to copy. Fix risk: low; single-function guard, behavior on valid rows untouched, existing tests in tests/sofa/test_gateway_admin.py (15 tests, Refused assertions and a C6 KeyError('model') regression guard) pin the render shape."
+      },
+      "pool": "chufu",
+      "process_version": "56926d325b8ff37dfacb71aded62faf00b18f55af9d7f3ecc3f554c478fa345b",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/gateway_admin.py up, build_config call site `write_config(config_path, build_config(binding), ...)`",
+          "check": "python snippet: mock gw.installed_catalog to the model-less row, gw.probe -> None, gw.read_env_file -> {\"OPENROUTER_API_KEY\":\"x\"}; call gw.up(binding with master_key+env_file)",
+          "expected": "Refused propagates out of up() before subprocess.Popen; no anonymous KeyError reaches the CLI caller",
+          "id": "C3",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "parent-child"
+        ],
+        [
+          "sofa-12a6b8fd98f3c7e84f74d22f93b08a5e",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_gateway_admin.py ConfigTests up propagation",
+        "src/sofa/gateway_admin.py up build_config call site"
+      ],
+      "next_step": "worktree",
+      "released_by": "f0bb721c9f7a422b86807c4f8d6cf8a4",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "python snippet: mock gw.installed_catalog to the model-less row, gw.probe -> None, gw.read_env_file -> {\"OPENROUTER_API_KEY\":\"x\"}; call gw.up(binding with master_key+env_file) -> Refused propagates out of up() before subprocess.Popen; no anonymous KeyError reaches the CLI caller",
+  "master_sha256": "ac5efd24973b3b388e4280b7350dd72679b19efb565cf66e2e93dafbe7c66aeb"
+}

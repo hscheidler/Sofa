@@ -14,10 +14,10 @@ external_ref: sofa:task:sofa-ee16ecffd00d2878dd3630ba2dcd27f1
 links:
 - type: discovered-from
   target: sofa-nqnxb2doox5y5uwq
-- type: validates
-  target: sofa-29eceee5fd81403ecdb0f410b7883d82
-- type: validates
-  target: sofa-97b917f2dc917c9fb78805809c2803d3
+- type: discovered-from
+  target: sofa-ma4ygejib4nl7f2i
+- type: discovered-from
+  target: sofa-hbtqhnfo2xpbqssz
 attachments: []
 ---
 

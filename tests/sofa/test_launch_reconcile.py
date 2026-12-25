@@ -67,16 +67,27 @@ class LaunchReconcile(unittest.TestCase):
         state = self.repo/".sofa"/"issues"/f"{self.iid}.state.json"
         state.write_bytes(b"\xff\xfe not utf-8\n")
         controller.reconcile_at_launch(self.repo, self.messages.append)
+        # reconcile() names the damaged state half and carries on rather than raising, so the launch seam
+        # reports a finding naming the file, not "Reconcile: failed:". Guard intent kept: reported, never
+        # raises, exactly one message, and the damaged bytes stay on disk as evidence.
         self.assertEqual(len(self.messages), 1, self.messages)
-        self.assertTrue(self.messages[0].startswith("Reconcile: failed:"), self.messages)
+        self.assertTrue(self.messages[0].startswith("Reconcile: unreadable state:"), self.messages)
+        self.assertIn(f"{self.iid}.state.json", self.messages[0])
+        self.assertFalse(any(m.startswith("Reconcile: failed:") for m in self.messages), self.messages)
 
     def test_a_master_whose_front_matter_is_a_list_is_reported_not_raised(self):
-        # Damage the sweep cannot turn into a problem string: `front` is a list, so its own `.get` raises
-        # AttributeError. The guard at the launch seam is what keeps that from aborting the launch.
+        # A list front matter carries no id to read, so Tracker.reconcile names it instead of raising
+        # AttributeError on front.get, and launch relays that row. Reported, never fatal: the row names the
+        # master and the reason, the sweep still returns strings, and nothing reads as "Reconcile: failed:".
         self.master().write_text("---\n- not\n- a mapping\n---\n\nbody\n", encoding="utf-8")
         controller.reconcile_at_launch(self.repo, self.messages.append)
         self.assertEqual(len(self.messages), 1, self.messages)
-        self.assertTrue(self.messages[0].startswith("Reconcile: failed:"), self.messages)
+        self.assertTrue(all(isinstance(message, str) for message in self.messages), self.messages)
+        self.assertTrue(
+            self.messages[0].startswith(f"Reconcile: unreadable master: {self.iid}.md: "
+                                        "front matter is not a mapping"), self.messages)
+        self.assertFalse(any(m.startswith("Reconcile: failed:") for m in self.messages), self.messages)
+        self.assertFalse(any("AttributeError" in m for m in self.messages), self.messages)
 
 
 if __name__ == "__main__":

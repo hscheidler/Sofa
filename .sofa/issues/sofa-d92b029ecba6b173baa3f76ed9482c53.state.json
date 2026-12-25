@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-d92b029ecba6b173baa3f76ed9482c53",
-  "rev": 2,
-  "status": "open",
+  "rev": 16,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-d92b029ecba6b173baa3f76ed9482c53",
-    "sofa:q-operations"
+    "sofa:task-sofa-d92b029ecba6b173baa3f76ed9482c53"
   ],
-  "updated": "2026-12-16T10:44:23Z",
-  "closed": null,
+  "updated": "2026-12-24T00:00:32Z",
+  "closed": {
+    "at": "2026-12-24T00:00:32Z",
+    "reason": "Grouped into sofa-7cbd91b7acedb1b70e228d970b1884f4: Same file/symbol area: src/sofa/decisions.py deadline parse on waiting decision records. Current task: decide() expiry compare at `overdue = now >= datetime.fromisoformat(d[\"deadline\"])`; candidate sofa-d92b029ecba6b173baa3f76ed9482c53: tick() parse of same stored deadline at `elif now >= datetime.fromisoformat(d[\"deadline\"])`. Both need one shared parse/refusal helper (parse_deadline) over stored d[\"deadline\"], and both pin behaviour in tests/sofa/test_decisions.py. One implementation can add the helper and use it at both compare sites while keeping tick's per-item report/continue shape. Other candidates overlap only by file (gate/question/planning/offers in decisions.py) or by unrelated areas (storage, install, planning, promote, dashboard, diwan); rejected because different component or diagnostic path."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -39,7 +41,7 @@
         "value": "factory output names malformed waiting decision, no manual store inspection"
       },
       "pool": "chufu",
-      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_decisions.py",
@@ -54,28 +56,186 @@
           "expected": "Behaviour identical to today; suite passes.",
           "id": "c2-healthy-scan-unchanged",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+          "check": "store with waiter A whose decision block lacks deadline and waiter B whose overdue deadline is valid; run tick(store, now) once.",
+          "expected": "B's gate is closed and B no longer carries sofa:waiting after the single call; the sweep did not stop at A",
+          "id": "8689f190-c1-sweep-survives",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions.py",
+          "check": "waiter A's decision block is an unparseable deadline 'nope', waiter B overdue valid; call tick twice.",
+          "expected": "same outcome on both calls; no exception escapes tick for the damaged record; B repaired exactly once (no duplicate decision history entry)",
+          "id": "8689f190-c2-idempotent-skip",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+          "check": "build a store with two sofa:waiting records: A has metadata.sofa.decision with state waiting and no deadline; B has state waiting and an overdue valid deadline. Call tick(store, now).",
+          "expected": "tick raises an error whose message contains A's issue id, the string 'deadline', the decision state 'waiting' and the raw value None; B is left repaired (label cleared, gate closed) or reported in the result; the exception text is not the bare \"'deadline'\" KeyError",
+          "id": "8689f190-d7617134-c1-named-failure",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+          "check": "same fixture, but A's deadline is the string 'nope'. Call tick(store, now).",
+          "expected": "error message contains A's issue id and the repr of the value 'nope', distinguishing ValueError from missing-key; B still repaired",
+          "id": "8689f190-d7617134-c2-unparseable-named",
+          "kind": "executable"
         }
       ],
       "required_links": [
         [
           "sofa-s3n27z4u2aacmdce",
           "discovered-from"
-        ],
-        [
-          "sofa-bb20beb33441c377baf13633dedef773",
-          "validates"
-        ],
-        [
-          "sofa-f9542506ff4d6c7e3d3e817fe0747de3",
-          "validates"
         ]
       ],
       "touchpoints": [],
-      "next_step": "worktree",
+      "next_step": "group-operations",
       "released_by": "2d1066e0720640b8ab32a61a9665a348",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+        "entry_sha256": "ae86dc3e43d4c21283e588fd835c9ca47e38fba2277eeb2f6218fc00f4baa34a"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Checked 8 candidates; none is same work. sofa-7cbd91b7acedb1b70e228d970b1884f4 is decide() only (src/sofa/decisions.py:69 overdue parse), explicitly excludes tick. sofa-21d185485ad8b0c29b66979bd7617134 is tick too (decisions.py:113-123), but its fix raises Refused-style error naming waiter/field/state/raw, covers replay-branch missing id/state/actor/answer, and does not define append-named-entry-and-continue report shape; different required fix, so related/blocking candidate not duplicate. sofa-d3ad2fa3b9b035ed207f7f028689f190 asks per-record containment and test for damaged waiter, nearest overlap, but describes skip/drop stale label and PR #275 guard with no report entry or raw stamp; distinct acceptance criteria, so not confirmed duplicate. Other 5 candidates cover closed_at, reconcile, close_decision, report counts/digests \u2014 different components/problems.",
+        "compared": [
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525"
+        ]
+      },
+      "step_runs": [
+        "542f5ab210624267803f1eb5b70dda6d"
+      ],
+      "last_step_run": "20cdad9b7d6c4c28b7968feabc5acdf5",
+      "duplicate_sources": {
+        "sofa-d3ad2fa3b9b035ed207f7f028689f190": "src/sofa/decisions.py:228-233 tick sweeps every sofa:waiting record in one loop with no per-record try/except. PR #275 added an isinstance(d, dict) guard for a missing decision block, but no contract assertion or test pins fault isolation for the remaining damage class (missing or unparseable deadline, missing id/state). Add the containment (skip or drop the stale label for the damaged record) and a store-level test that constructs two waiters, one damaged and one healthy, and asserts the healthy one is still repaired in the same tick. This is the contract the step records: 'same damage class, one guard'.",
+        "sofa-21d185485ad8b0c29b66979bd7617134": "In src/sofa/decisions.py:225-235 tick, the deadline branch at :232 reads d[\"deadline\"] directly inside datetime.fromisoformat, and the replay branch at :230 reads d[\"id\"], d[\"state\"], d[\"actor\"], d[\"answer\"] directly. Extend the defensive read used for the missing decision block (pattern at :186-192: isinstance check) so a waiting decision whose deadline is missing or unparseable (and whose state/id keys are missing) is contained: catch KeyError/ValueError around the per-record body and raise a Refused-style error that names the waiter issue id, the decision field, the decision state and the offending raw value, instead of letting CPython's bare KeyError/ValueError escape. Keep the per-record containment so the remaining waiters in the same sweep are still repaired, matching the PR #275 missing-decision-block behaviour. Existing diagnostic that already covers part of this: controller.py:904-906 activity('decisions.ticked') fires only after tick returns, so it never names a stopped record; the gap-4 note (no log field with the record id) is closed by the same message. Note, not a task: gap \"Reproduction needed reporter's manual diff inspection\" is an evidence-capture problem, fixed by committing the store-level test, not by new runtime output."
+      },
+      "grouped_tasks": [
+        {
+          "id": "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "title": "Pin per-record fault isolation in the decision tick sweep",
+          "description": "src/sofa/decisions.py:228-233 tick sweeps every sofa:waiting record in one loop with no per-record try/except. PR #275 added an isinstance(d, dict) guard for a missing decision block, but no contract assertion or test pins fault isolation for the remaining damage class (missing or unparseable deadline, missing id/state). Add the containment (skip or drop the stale label for the damaged record) and a store-level test that constructs two waiters, one damaged and one healthy, and asserts the healthy one is still repaired in the same tick. This is the contract the step records: 'same damage class, one guard'.",
+          "parent": "sofa-n2n7pcohz24dxenf",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+              "check": "store with waiter A whose decision block lacks deadline and waiter B whose overdue deadline is valid; run tick(store, now) once.",
+              "expected": "B's gate is closed and B no longer carries sofa:waiting after the single call; the sweep did not stop at A",
+              "id": "c1-sweep-survives",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_decisions.py",
+              "check": "waiter A's decision block is an unparseable deadline 'nope', waiter B overdue valid; call tick twice.",
+              "expected": "same outcome on both calls; no exception escapes tick for the damaged record; B repaired exactly once (no duplicate decision history entry)",
+              "id": "c2-idempotent-skip",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+              "check": "build a store with two sofa:waiting records: A has metadata.sofa.decision with state waiting and no deadline; B has state waiting and an overdue valid deadline. Call tick(store, now).",
+              "expected": "tick raises an error whose message contains A's issue id, the string 'deadline', the decision state 'waiting' and the raw value None; B is left repaired (label cleared, gate closed) or reported in the result; the exception text is not the bare \"'deadline'\" KeyError",
+              "id": "d7617134-c1-named-failure",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+              "check": "same fixture, but A's deadline is the string 'nope'. Call tick(store, now).",
+              "expected": "error message contains A's issue id and the repr of the value 'nope', distinguishing ValueError from missing-key; B still repaired",
+              "id": "d7617134-c2-unparseable-named",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "./my check: src/sofa/decisions.py:228 loop has no per-item containment; callers controller.py:903 and experiment.py:313 call tick with no catch. Existing tests cover only well-formed deadlines (tests/sofa/planning_conformance.py:179-182).",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "measurement": "./my check: reproduction.diagnostic_gaps[1] states the isolation contract exists for one damage class only; no measurement involved, not a performance claim.",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "./my check: revert the tick containment hunk in src/sofa/decisions.py; no store, label or gate schema touched; no migration.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "reported-only",
+            "value": "the sweep keeps repairing every healthy waiter when any one record is damaged, and a test pins that contract"
+          },
+          "base": "eeb6eee6332c0cd75dbc92d6787dee06108ee572"
+        },
+        {
+          "id": "sofa-21d185485ad8b0c29b66979bd7617134",
+          "title": "Name the waiter and field in tick deadline failures",
+          "description": "In src/sofa/decisions.py:225-235 tick, the deadline branch at :232 reads d[\"deadline\"] directly inside datetime.fromisoformat, and the replay branch at :230 reads d[\"id\"], d[\"state\"], d[\"actor\"], d[\"answer\"] directly. Extend the defensive read used for the missing decision block (pattern at :186-192: isinstance check) so a waiting decision whose deadline is missing or unparseable (and whose state/id keys are missing) is contained: catch KeyError/ValueError around the per-record body and raise a Refused-style error that names the waiter issue id, the decision field, the decision state and the offending raw value, instead of letting CPython's bare KeyError/ValueError escape. Keep the per-record containment so the remaining waiters in the same sweep are still repaired, matching the PR #275 missing-decision-block behaviour. Existing diagnostic that already covers part of this: controller.py:904-906 activity('decisions.ticked') fires only after tick returns, so it never names a stopped record; the gap-4 note (no log field with the record id) is closed by the same message. Note, not a task: gap \"Reproduction needed reporter's manual diff inspection\" is an evidence-capture problem, fixed by committing the store-level test, not by new runtime output.",
+          "parent": "sofa-n2n7pcohz24dxenf",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+              "check": "build a store with two sofa:waiting records: A has metadata.sofa.decision with state waiting and no deadline; B has state waiting and an overdue valid deadline. Call tick(store, now).",
+              "expected": "tick raises an error whose message contains A's issue id, the string 'deadline', the decision state 'waiting' and the raw value None; B is left repaired (label cleared, gate closed) or reported in the result; the exception text is not the bare \"'deadline'\" KeyError",
+              "id": "c1-named-failure",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_decisions_deadline_guard.py",
+              "check": "same fixture, but A's deadline is the string 'nope'. Call tick(store, now).",
+              "expected": "error message contains A's issue id and the repr of the value 'nope', distinguishing ValueError from missing-key; B still repaired",
+              "id": "c2-unparseable-named",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "./my check: src/sofa/decisions.py:225-235 tick has no try/except; only isinstance(d, dict) guard sits at :190 in the unwind path, not tick. controller.py:904-906 logs only on success. No damaged-deadline test in tests/sofa. Cost from one function plus one test.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "./my check: reproduction.diagnostic_gaps[0] and [3] name the bare KeyError/ValueError and the missing record id; no benchmark, not a performance claim.",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "./my check: git revert of src/sofa/decisions.py tick hunk restores bare read; no persisted schema or label change; no migration.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "reported-only",
+            "value": "one damaged waiter no longer aborts the sweep and the failure names the record and field a reporter must send"
+          },
+          "base": "eeb6eee6332c0cd75dbc92d6787dee06108ee572"
+        }
+      ],
+      "grouped_into": "sofa-7cbd91b7acedb1b70e228d970b1884f4"
     }
   },
   "acceptance_criteria": "Seed two sofa:waiting items: one naive-stamped deadline, one aware deadline already elapsed; call tick(store, now). -> Returned/reported list names the naive item id with 'decision deadline' and the raw stamp; aware item still expires; no TypeError propagates.\nRun tick with only aware waiting records. -> Behaviour identical to today; suite passes.",
-  "master_sha256": "4ce20412344f9047980bf59d483f620ef0e33cb00213509fccac021a100be8aa"
+  "master_sha256": "e8125a50e7e8b36354f0c66d3601b3a42a24c2682907df9a81069ddb011388b8"
 }

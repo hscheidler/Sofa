@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
-  "rev": 2,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-15T12:16:05Z",
+  "updated": "2026-12-24T00:33:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,26 +22,26 @@
       "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
       "work_class": "operations",
       "assessment": {
-        "basis": ":417 unguarded read; :427 return unreachable after raise; IssueError(ValueError) model.py:6; UnicodeDecodeError \u2286 ValueError",
-        "change_risk": "low",
+        "basis": "Corrupt master named; drift report survives.",
+        "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
-        "measurement": ":417 one try per master; no extra IO",
+        "measurement": "no extra IO \u2014 one try per master; reconcile already reads each master once",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": ":417 revert to single expression; no data touched; report still returned",
+        "rollback": "Revert try/except at Tracker.reconcile to single read/_split_master expression. No data touched; reconcile read-only; list still returned.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
         "value": "Corrupt master named; drift report survives."
       },
       "pool": "chufu",
-      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "tests/ottoman/test_reconcile_unreadable_master.py",
@@ -54,28 +56,124 @@
           "expected": "No raise; 'unreadable master: <name>' present; valid pair rows still returned",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Master .md whose front matter is unparseable YAML beside valid pair; call reconcile() after task 1 guard",
+          "expected": "No raise; list contains 'unreadable master: <name>'; valid pair rows present",
+          "id": "5a25e6ba-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Call _split_master on unparseable YAML text",
+          "expected": "Raises IssueError, not yaml.YAMLError; docstring lists missing/unterminated/bad front matter",
+          "id": "5a25e6ba-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
         [
           "sofa-3myw6zsxzpgq56zp",
           "discovered-from"
-        ],
-        [
-          "sofa-442c0bccec6584e77aa6fff8463aa9b6",
-          "validates"
-        ],
-        [
-          "sofa-7adc751e2a9b229d0d759ef59597053d",
-          "validates"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "tests/ottoman/test_store.py"
+      ],
+      "next_step": "define-done",
       "released_by": "2732db996cf8427ebf2fbc6377ebf4f2",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "b3cda375f23275beb2450f05008e44f0ff2690ce",
+        "entry_sha256": "9069eedbd49b3db0c4cedbe3e477b0f5503c10ff3c51c05dbd65b6ce1b311c50"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates differ in target and fix. sofa-6b1e15a114703c6a7398f91d5a25e6ba changes _split_master YAML parse (store.py:41), excludes YAMLError; this item guards reconcile read/parse call (store.py:417) for ValueError/OSError. sofa-a711a17a8b864acef71f13f0158b06c9 guards canonical-state json.loads (store.py:424), different file and branch. sofa-570e9e47656d4fac2489efb6a20f28f6 guards history reads in issues loop, different function. sofa-98f74abf87ddc99232214c0a6f9b0305 reports absent state, different condition. sofa-de2b658afcca029a05a5a83c76d6e1f5 and sofa-85ccc12f829ac5a4798275d02f349c2e cover non-object state shape, not master read. Code at revision b3cda375 confirms store.py:417 unguarded and store.py:413-427 reconcile loop. No exact or near-exact duplicate found among 3 query sets.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7"
+        ]
+      },
+      "step_runs": [
+        "a58e4fdae4614114889d15ea6256c54f",
+        "67239412cb1a4128aafb886505fb9c1a",
+        "2eeb2be1b0064485bc52ded9add214ef"
+      ],
+      "last_step_run": "5f28bf92fa1e405396591f7e3f4ca728",
+      "grouped_tasks": [
+        {
+          "id": "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "title": "Make _split_master reject bad YAML front matter as IssueError",
+          "description": "src/ottoman/store.py:41-51 _split_master parses front matter with bare yaml.safe_load; YAMLError is not ValueError (MRO: Exception only), so even the task 1 guard lets malformed YAML abort reconcile and lose the report. Wrap safe_load in try/except yaml.YAMLError -> raise IssueError(f\"bad front matter: {exc}\") from None; document raise set in docstring. Fixes earliest point once: _read :136, _records :242, list :382 inherit. Cost: one try per parse, no measurable change.",
+          "parent": "sofa-3myw6zsxzpgq56zp",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "Master .md whose front matter is unparseable YAML beside valid pair; call reconcile() after task 1 guard",
+              "expected": "No raise; list contains 'unreadable master: <name>'; valid pair rows present",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "Call _split_master on unparseable YAML text",
+              "expected": "Raises IssueError, not yaml.YAMLError; docstring lists missing/unterminated/bad front matter",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ":43-49 yaml.safe_load bare; yaml.YAMLError.__mro__ = Exception only; callers :136, :242, :382",
+            "change_risk": "medium",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ":41-51 one try around safe_load; parse cost unchanged",
+            "performance_only": false,
+            "priority": "low",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ":41-51 revert try; error type returns to YAMLError",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Malformed front matter named, not a YAML traceback."
+          },
+          "base": "b3cda375f23275beb2450f05008e44f0ff2690ce"
+        }
+      ],
+      "grouping": {
+        "evidence": "shared area _split_master (store.py:41): current task guards reconcile() master read/parse for ValueError/OSError; sofa-6b1e15a114703c6a7398f91d5a25e6ba wraps yaml.safe_load in _split_master to raise IssueError on YAMLError \u2014 same parse path, one implementation satisfies both; test surface tests/ottoman/test_store.py shared. Other candidates touch unrelated branches (issues-loop history reads, state shape, durability).",
+        "members": [
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba"
+        ],
+        "run": "25ecd5556391428a8bf7e801467e2876"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Master with invalid UTF-8 bytes plus one valid pair; call reconcile() -> No raise; list contains 'unreadable master: <name>' for bad file and drift rows for valid pair\nMaster with no front-matter opener (missing front matter) beside valid pair; call reconcile() -> No raise; 'unreadable master: <name>' present; valid pair rows still returned",
-  "master_sha256": "a9dcdba6e47a1bfcc5e9a67bc32b75c7f35afbdeab571329d29ec6bf7793b64c"
+  "master_sha256": "09a448f281664306d1fdee91c73f4d381f24e50b8a0071589eb87d57b3ae6f37"
 }
