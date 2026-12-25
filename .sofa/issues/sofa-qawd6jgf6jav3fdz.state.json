@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-qawd6jgf6jav3fdz",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:55:49Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "76b8fa3cb04fb69364c5243f0fc5dd33ae7aef87a37658e9e53928dcdc22ffc6"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.model/commit_edits/prove_guards",
+        "finding_key": "delivery-ambient-operation-context"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.model/commit_edits/prove_guards",
+        "finding_key": "delivery-ambient-operation-context",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Security-sensitive check delegation and operation choice are ambient global state. No explicit principal/head binding is visible, and call behavior can change with context leakage or stale context.",
+        "expected": "Explicit immutable operation context passed to `Delivery`/`run_checks`; verify task/head/operation identity before executing or delegating; missing or mismatched context refuses.",
+        "evidence": "Observation records `op = current_operation.get()` inside `commit_edits`, `model`, and `prove_guards`; `candidate_checks.run_checks` uses `current_operation.get()` to choose between its own checks and `op.check(tree, revision, phase, options)` with a duck-typed options dict. The behavior is not present in any signature.",
+        "sensor": "Add a test invoking `Delivery.model`/`run_checks` with no current operation and with a stale operation for a different task/head; assert explicit refusal rather than silent local or delegated execution. Run `python -m unittest tests.sofa.test_delivery`.",
+        "suggested_change": "Introduce an explicit operation/principal binding on the Delivery context and pass it to `run_checks` and helper functions. Validate task id, head, and operation kind before any delegated check; reject absent or mismatched context rather than falling back to ambient `current_operation`.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/candidate_checks.py",
+          "tests/sofa/test_delivery.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.model/commit_edits/prove_guards",
+        "expected": "Explicit immutable operation context passed to `Delivery`/`run_checks`; verify task/head/operation identity before executing or delegating; missing or mismatched context refuses.",
+        "observed": "Security-sensitive check delegation and operation choice are ambient global state. No explicit principal/head binding is visible, and call behavior can change with context leakage or stale context.",
+        "command": "Add a test invoking `Delivery.model`/`run_checks` with no current operation and with a stale operation for a different task/head; assert explicit refusal rather than silent local or delegated execution. Run `python -m unittest tests.sofa.test_delivery`.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "`Delivery.commit_edits`, `Delivery.model`, `prove_guards`, and the candidate check dispatch read `current_operation.get()` from ambient context. Which operation or check implementation runs, and under what authority, depends on a context variable not visible in the call signature. In background, fork, or recovery paths an unset or stale context can silently change check behavior or delegate to another operation. Bind the operation/principal to the task and assert it matches; fail closed when absent."
+      }
+    }
+  },
+  "master_sha256": "d372334723344a61a7aa982c5f5ce3081f1c43e8d841ffab290e134690def229"
+}

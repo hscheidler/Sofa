@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "sofa-etvga73qdz7vzhx3",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe",
+    "sofa:deferred:internal-intake.dedupe:1"
+  ],
+  "updated": "2026-12-25T08:01:59Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "ef58b6642eeeafb064d62d4e9eac1d071c6d382d353e1e5e0d76e68959bfd804"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract",
+        "finding_key": "candidate-contract-reflection-skip"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract",
+        "finding_key": "candidate-contract-reflection-skip",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Pass/fail depends on an undeclared internal shape of another module, and the regression assertion can be skipped or trip on a comment/docstring rather than on whether accept parses candidate artifacts.",
+        "expected": "The test should directly exercise acceptance with candidate check reports and assert the observable result, independent of module introspection or source wording.",
+        "evidence": "_candidate_checks_has_new_contract enumerates dir(candidate_checks), subtracts a hard-coded base name set, and returns True for any extra module-local callable/type. The caller then checks whether delivery.py source contains forbidden artifact names such as unit-inventory.xml and manifest.json.",
+        "sensor": "Rename an unrelated helper in candidate_checks (keeping public behavior) and run test_identical_acceptance_replay_is_deterministic_and_keeps_one_record; it should remain green. Remove the observable artifact-parsing guard and the behavioral test should fail.",
+        "suggested_change": "Replace reflection and source-string assertions with a direct behavioral test that builds candidate check evidence through the public candidate_checks API, runs Delivery.accept, and asserts deterministic acceptance/refusal and stored evidence.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_accept_replay.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract",
+        "expected": "The test should directly exercise acceptance with candidate check reports and assert the observable result, independent of module introspection or source wording.",
+        "observed": "Pass/fail depends on an undeclared internal shape of another module, and the regression assertion can be skipped or trip on a comment/docstring rather than on whether accept parses candidate artifacts.",
+        "command": "Rename an unrelated helper in candidate_checks (keeping public behavior) and run test_identical_acceptance_replay_is_deterministic_and_keeps_one_record; it should remain green. Remove the observable artifact-parsing guard and the behavioral test should fail.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "The replay test introspects candidate_checks internals to decide whether the new contract exists, then conditionally asserts against delivery.py source text. If the contract is absent or renamed, the strongest assertion silently does not run; if it runs, it is still a source-text proxy rather than behavior."
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract enumerates dir(candidate_checks), subtracts a hard-coded base set, and returns True on any extra module-local callable/type. Caller at test_identical_acceptance_replay_is_deterministic_and_keeps_one_record then reads delivery_module.__file__ text and asserts forbidden artifact strings are absent; it is a conditional source-text proxy. This test-side structure change preserves the test's intended contract, so refactoring. Evidence that contract exists: src/sofa/candidate_checks.py defines TestInventory, CheckEvidence, ProofEvidence, inventory_evidence, check_evidence, proof_evidence; src/sofa/delivery.py imports/uses these behind the artifact boundary (accept stores check_evidence). Renaming an unrelated candidate_checks helper could change the reflection result, and a docstring/comment mentioning an artifact name could trip source check. Suggested behavioral test through candidate_checks API plus Delivery.accept and stored evidence is the right target. Not verified by running tests; inspection only.",
+      "step_runs": [
+        "ed35c0bcaacf47f3bb6cb72d305d0fe9"
+      ],
+      "last_step_run": "2cefb9c22e3543a787ea3e58a062936a",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "d92a11429f6a4f182a077534dfb3b4526070313e6ee6390229a4044f73fcc10b",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

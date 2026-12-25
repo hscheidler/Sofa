@@ -654,6 +654,7 @@ def main():
             from . import dashboard_agent as agent_module
             from . import dashboard_control as control_module
             from . import dashboard_runtime
+            from .project_config import state_dir
             project_view, ledger, logs = dashboard_context(repo)
 
             def snapshot_provider(timezone_name="UTC"):
@@ -663,7 +664,8 @@ def main():
 
             control = control_module.ControlSurface(repo, env, ledger)
             agent = agent_module.DashboardAgent(control=control, repo=repo,
-                                                ledger_path=ledger).start()
+                                                ledger_path=ledger,
+                                                state_path=state_dir(repo) / "dashboard-agent.json").start()
 
             def restart_dashboard():
                 argv = list(getattr(sys, "orig_argv", [sys.executable, *sys.argv]))

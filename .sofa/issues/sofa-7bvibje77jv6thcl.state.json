@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-7bvibje77jv6thcl",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-25T07:47:36Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "29237b98e79098dab6d6a8be01afcd5b437df0c93a91840b81d0f58483bac0ea"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/promote.py:Promoter",
+        "finding_key": "promote-large-class"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/promote.py:Promoter",
+        "finding_key": "promote-large-class",
+        "impact": "high",
+        "effort": "xl",
+        "confidence": "high",
+        "observed": "Review protocol, forge transport, finding classification, staleness detection, and follow-up filing are tightly coupled in one class and one long method, so a local policy change crosses unrelated code and tests rely on broad end-to-end or source-text checks.",
+        "expected": "Extract a review coordinator and small collaborators for perspective selection/guard staleness, finding classification, forge comments/follow-up filing, and conflict resolution. Each collaborator should have a declared interface rather than runtime signature probing.",
+        "evidence": "The class spans roughly 2074 nonblank lines and ~40 methods; `Promoter.review` sequences resume, guard and criterion staleness, prompt assembly, carry loop, finding status updates, decision, scope selection, reroute, approval override, observation filing, adversarial-review write, logging, PR comments, and accept/polish/rework/gate escalation. `Promoter._accepts` uses `inspect.signature` to dispatch between historical and current callable arities, and `Promoter` also handles conflict resolution and follow-up filing.",
+        "sensor": "Add focused unit tests for the extracted review components (for example `tests/sofa/test_promote_review_parts.py`), then run `python -m unittest tests.sofa.test_promote_review_parts tests.sofa.test_delivery_accept_receipts` plus the existing conformance suite to verify unchanged review behavior.",
+        "suggested_change": "Extract ReviewCoordinator plus GuardStaleness, FindingPolicy, ForgeReporter/FollowupFiler, and ConflictResolver collaborators; remove `_accepts` signature probing in favor of explicit protocols.",
+        "affected_paths": [
+          "src/sofa/promote.py",
+          "src/sofa/implement.py",
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/promote.py:Promoter",
+        "expected": "Extract a review coordinator and small collaborators for perspective selection/guard staleness, finding classification, forge comments/follow-up filing, and conflict resolution. Each collaborator should have a declared interface rather than runtime signature probing.",
+        "observed": "Review protocol, forge transport, finding classification, staleness detection, and follow-up filing are tightly coupled in one class and one long method, so a local policy change crosses unrelated code and tests rely on broad end-to-end or source-text checks.",
+        "command": "Add focused unit tests for the extracted review components (for example `tests/sofa/test_promote_review_parts.py`), then run `python -m unittest tests.sofa.test_promote_review_parts tests.sofa.test_delivery_accept_receipts` plus the existing conformance suite to verify unchanged review behavior.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "`Promoter` bundles the entire review, guard-staleness, finding classification, forge/PR I/O, follow-up filing, and conflict-resolution workflow in one class. `Promoter.review` alone is roughly 200 lines with many sequential phases and nested branches. A policy change such as review-convergence rules, finding status handling, or comment posting requires editing this long method and several helpers inside the same class, and compatibility probing via `_accepts` hides which collaborator signatures are actually supported."
+      },
+      "research_carry": "- `cd /source && wc -l src/sofa/promote.py && grep -n \"^class \\|^    def \\|inspect.signature\\|_accepts\" src/sofa/promote.py | head -100` -> 2208 src/sofa/promote.py 260:class Promoter(Worker): 262: def _accepts(fn, *names): 270: params = inspect.signature(fn).parameters 280: def perspectives(self, m, head=None): 295: def validate(self, task): 308: def risk_audit(self, task, m): 330: def stale_guards_at_head(self, guards, tree, head, proofs=()): 378: def demanded_guard(finding): 394: def demanded_reference(finding): 399: def demanded_g\n- `read_memory` -> \n- `cd /source && grep -cv '^[[:space:]]*$' src/sofa/promote.py && sed -n '260,280p' src/sofa/promote.py && sed -n '483,690p' src/sofa/promote.py | wc -l && grep -n \"review_parts\\|Promoter\" tests/sofa/*.py | head -20 && git rev-parse HEAD` -> 2074 class Promoter(Worker): @staticmethod def _accepts(fn, *names): \"\"\"Whether a callable accepts every requested keyword parameter. A subclass or test double written against the historical two-argument or four-argument signature still runs: a positional-only catch-all does not accept keywords, and an uninspectable callable keeps the historical call instead of assuming the new parameters. \"\"\" try\n- `cd /source && sed -n '483,520p' src/sofa/promote.py && grep -n \"Promoter\\|promote\" tests/sofa/delivery_conformance.py | head -15` -> def review(self, task, m): self.resume_at_entry(task, m) tree = self.tree_of(m) impl = m.setdefault(\"impl\", {}) previous = impl.get(\"adversarial_review\") or {} if isinstance(previous, dict): # A stored open entry that is not a record (a legacy null or scalar) proves no approved # severity. Drop such entries once here so the prompt, convergence and the operator-approval # lapse check all treat that",
+      "disposition": "assessed",
+      "evidence": "Reporter claims Promoter bundles review, forge I/O, filing, conflicts. Verified in src/sofa/promote.py at HEAD 4cba72c: class Promoter(Worker) starts line 260; grep shows ~80 methods spanning read/preview->rework/merge. `Promoter._accepts` at line 262 wraps `inspect.signature(fn)` line 270 for signature dispatch. `Promoter.review` starts line 483, long sequential method (observed 483-690 region). `stale_guards_at_head`, `record_observation`, `file_followup`, `decide`, `scope_by_base`, `resolve_conflict` all in same class. Request is purely internal structure with unchanged behavior (suggested ReviewCoordinator + collaborators, explicit protocols). Tests: no `test_promote_review_parts.py` or `Promoter` references found in tests/sofa/delivery_conformance.py or tests/sofa/test_delivery_accept_receipts.py; test coverage/impact not measured. Scope clear, no operator question; routed as assessed.",
+      "step_runs": [
+        "36833b9935d24f109c85709f0e5ef9cd"
+      ],
+      "last_step_run": "e194fda0372a4bbc8bff59c9e5e957a6",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "f2a14228af9395f428d3f09b57bdb2ecf2350a91fef62b90c891fe2299909f55",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
+}

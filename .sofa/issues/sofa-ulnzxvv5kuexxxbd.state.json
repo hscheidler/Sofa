@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-ulnzxvv5kuexxxbd",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:13:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "832b1f08405b58c712ad04b5612cc02d600df39a267b7e55607e4928ac9e4feb"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:parse_verification; src/sofa/delivery.py:review_result; src/sofa/implement.py:Worker.verification_failures; src/sofa/promote.py:finding_status",
+        "finding_key": "delivery-duplicated-policy"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:parse_verification; src/sofa/delivery.py:review_result; src/sofa/implement.py:Worker.verification_failures; src/sofa/promote.py:finding_status",
+        "finding_key": "delivery-duplicated-policy",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "medium",
+        "observed": "Multiple consumers encode the same verification and finding invariants independently, and consumers cross module boundaries or duplicate aggregation logic to obtain a status decision.",
+        "expected": "One domain module or small set of value objects owns verification rows, verdict/status vocabularies, and finding open/addressed classification; delivery, implement, and promote consume that owner instead of re-deriving rules.",
+        "evidence": "The observations state that the row rule is consumed by the gate, failure lister, and unverifiable check; that `implement.Worker.verification_failures` \u201ckeeps the same shape\u201d as `criterion_failures`; and that `review_result` imports `finding_status` from `.promote` mid-function while reimplementing open/addressed selection and ordering. Verdict and severity values are bare strings such as `LGTM`, `reject`, `blocked`, `sensors-intact`, and `sensors-touched` re-tested at scattered sites.",
+        "sensor": "Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery` and add a cross-consumer table test (`tests/sofa/test_delivery_policy_owner_guard.py`) asserting that check, failure listing, unverifiable, and implement paths agree on the same verdict rows.",
+        "suggested_change": "Introduce an owned verification/finding policy module with typed rows and enums, then make all consumers call its classifier/aggregator instead of duplicating status rules.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/implement.py",
+          "src/sofa/promote.py",
+          "tests/sofa/test_delivery_verify_parser_guard.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:parse_verification; src/sofa/delivery.py:review_result; src/sofa/implement.py:Worker.verification_failures; src/sofa/promote.py:finding_status",
+        "expected": "One domain module or small set of value objects owns verification rows, verdict/status vocabularies, and finding open/addressed classification; delivery, implement, and promote consume that owner instead of re-deriving rules.",
+        "observed": "Multiple consumers encode the same verification and finding invariants independently, and consumers cross module boundaries or duplicate aggregation logic to obtain a status decision.",
+        "command": "Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery` and add a cross-consumer table test (`tests/sofa/test_delivery_policy_owner_guard.py`) asserting that check, failure listing, unverifiable, and implement paths agree on the same verdict rows.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "The verification-row shape and review-finding status rules are reimplemented in several modules instead of being owned by one domain boundary. `parse_verification` builds rows consumed by the gate, failure lister, and unverifiable check, while the observations note `implement.Worker.verification_failures` keeps the same shape separately. Likewise `delivery.review_result` imports `finding_status` from promote mid-function and re-derives open/addressed aggregation and severity ordering. Changes to verdict vocabulary, row fields, or finding status require lockstep edits in multiple modules and can drift."
+      }
+    }
+  },
+  "master_sha256": "d9630af3819ab56386f12c706a4fe350717a036aecb9f037137070102f54fdff"
+}
