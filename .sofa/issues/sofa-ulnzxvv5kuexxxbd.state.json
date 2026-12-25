@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-ulnzxvv5kuexxxbd",
-  "rev": 1,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "46b3166177b381163728b192",
+    "expires": 1798193381.4169784
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:13:19Z",
+  "updated": "2026-12-25T09:10:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,8 +68,18 @@
         "command": "Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery` and add a cross-consumer table test (`tests/sofa/test_delivery_policy_owner_guard.py`) asserting that check, failure listing, unverifiable, and implement paths agree on the same verdict rows.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "The verification-row shape and review-finding status rules are reimplemented in several modules instead of being owned by one domain boundary. `parse_verification` builds rows consumed by the gate, failure lister, and unverifiable check, while the observations note `implement.Worker.verification_failures` keeps the same shape separately. Likewise `delivery.review_result` imports `finding_status` from promote mid-function and re-derives open/addressed aggregation and severity ordering. Changes to verdict vocabulary, row fields, or finding status require lockstep edits in multiple modules and can drift."
-      }
+      },
+      "research_carry": "- `cd /source && git rev-parse HEAD && grep -n \"def parse_verification\\|def review_result\\|finding_status\" src/sofa/delivery.py src/sofa/implement.py src/sofa/promote.py` -> 4cba72c01d72487de21a3fdb58eae37ba5e64285 src/sofa/delivery.py:365:def parse_verification(output, records=None): src/sofa/delivery.py:664:def review_result(reports, perspectives, *, clean_lgtm=True): src/sofa/delivery.py:703: from .promote import finding_status src/sofa/delivery.py:706: open_items = [f for f in items if finding_status(f) == \"open\"] src/sofa/promote.py:117:def finding_status(finding\n- `read_memory` -> \n- `cd /source && sed -n '340,430p' src/sofa/delivery.py && echo ==== && sed -n '640,740p' src/sofa/delivery.py && echo ==== && sed -n '90,160p' src/sofa/promote.py && echo ==== && grep -n \"verification_failures\\|criterion_failures\" src/sofa/implement.py` -> new), \"possible secret in model edit\") updates[path] = mode, git(tree, \"hash-object\", \"-w\", \"--stdin\", data=content.encode()) import tempfile with tempfile.TemporaryDirectory(dir=tree.parent) as tmp: env = {**os.environ, \"GIT_INDEX_FILE\": str(Path(tmp) / \"index\")} def index(*args): return subprocess.check_output([\"git\", \"-C\", tree, *args], env=env, text=True).strip() index(\"read-tree\", head) for p\n- `cd /source && grep -n \"verification_failures\\|criterion_failures\\|parse_verification\\|check_verification\" src/sofa/implement.py src/sofa/delivery.py src/sofa/promote.py | head -50 && echo ==== && ls tests/sofa | grep -i \"delivery\\|verify\\|policy\\|finding\"` -> src/sofa/implement.py:29:from .delivery import check_verification, execution_gaps, run_criteria src/sofa/implement.py:3219: passed_gate = check_verification(out, criteria(m[\"done_criteria\"]), records=records, src/sofa/implement.py:3231: failures = self.verification_failures(out, records=executions) src/sofa/implement.py:3393: def verification_failures(self, out, records=None): src/sofa/delivery.py\n- `cd /source && sed -n '535,590p' src/sofa/delivery.py && echo ==== && sed -n '3388,3460p' src/sofa/implement.py && echo ==== && sed -n '1,110p' src/sofa/promote.py && echo ==== && head -40 tests/sofa/test_delivery_verify_one_reader_guard.py` -> return \"; \".join(parts)[:600] def criterion_failures(output, records=None): \"\"\"Every non-pass criterion, every pass an executed record contradicts, and a touched-integrity warning. A reply whose integrity is not ``sensors-intact`` also carries the do-not-edit-the-acceptance-tests clause, so the reason names the integrity problem as well as each criterion's own evidence. A fixed \"unmet criterion\" s\n- `cd /source && grep -n \"verification_unverifiable\\|contradicted_records\" src/sofa/implement.py src/sofa/delivery.py | head -20 && grep -n \"from .delivery\" src/sofa/promote.py` -> src/sofa/implement.py:1066:def contradicted_records(out, records=None): src/sofa/implement.py:3238: if self.verification_unverifiable(out, records=records): src/sofa/implement.py:3404: for c, record in contradicted_records(out, records): src/sofa/implement.py:3410: def verification_unverifiable(self, out, records=None): src/sofa/implement.py:3417: and not contradicted_records(out, records)) src/so",
+      "disposition": "assessed",
+      "evidence": "Work class refactoring: request is structural only, no behavior change.\nReporter claim confirmed by source.\nparse_verification in src/sofa/delivery.py owns row shape per docstring.\nBut implement.Worker.verification_failures and verification_unverifiable re-traverse raw out[\"criteria\"].\ncontradicted_records in src/sofa/implement.py duplicates contradiction logic instead of shared parse rows.\nreview_result in src/sofa/delivery.py imports finding_status from .promote mid-function.\nSEVERITY duplicated: src/sofa/delivery.py SEVERITY tuple and src/sofa/promote.py SEVERITY tuple.\npromote.py imports FINDING_STATUSES, REVIEW_VERDICTS, SEVERITIES from model_values.\nGuard tests exist: test_delivery_verify_one_reader_guard, test_delivery_verify_parser_guard, test_delivery_verify_single_parse_guard.\nNot run: unittest command from item.\nEffort/benefit ratings left to assessment.",
+      "step_runs": [
+        "a4bb5242351143beab03ff4f4e676a25"
+      ],
+      "last_step_run": "ce56949470d746ac920bafbdc2da5d76",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "d9630af3819ab56386f12c706a4fe350717a036aecb9f037137070102f54fdff"
+  "master_sha256": "d9630af3819ab56386f12c706a4fe350717a036aecb9f037137070102f54fdff",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
 }

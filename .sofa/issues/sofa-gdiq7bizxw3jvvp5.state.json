@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-gdiq7bizxw3jvvp5",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b5fb582661bc5fcdb0720d2e",
+    "expires": 1798193971.156973
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:17:10Z",
+  "updated": "2026-12-25T09:20:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "python -m unittest tests.sofa.test_delivery_pin_actor; add a test invoking model/commit_edits with an explicit operation and with current_operation unset or pointing elsewhere, asserting identical delivery behavior and correct recovery attribution.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Delivery.model, commit_edits, and prove_guards depend on current_operation.get() from the recovery module, making ledger/recovery behavior depend on ambient context rather than on the operation performing the transition. This obscures ownership of recovery state and allows a missing or stale context to alter replay, cancellation, or proof behavior without appearing in the method signature."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified by reading source at revision: src/sofa/delivery.py commit_edits (~line 353) does 'from .recovery import current_operation' then 'if op := current_operation.get(): rev = op.edit(...)'; Delivery.model (~line 831) reads op to set recovery_event and choose op.provider_health vs gateway.health; prove_guards (~line 582) reads op for digest suffix and op.prepare_tree; _advance (~line 1020) reads op to check 'recovery event owns Chufu slot'. Recovery dispatcher src/sofa/recovery.py sets token = current_operation.set(Operation(self, event)) around worker._advance and resets in finally, so ambient context is set/reset at orchestration boundary in normal flow. src/sofa/candidate_checks.py run_checks (~line 114) also branches on current_operation.get(); item lists it in evidence but not affected_paths. tests/sofa/test_delivery_pin_actor.py exists; I only read its header/test (delivery pin digest and claim_actor), not ran it. No observed wrong behavior: the concern is hidden coupling and signature clarity, effect is internal structure change preserving behavior, so refactoring. Unknown: whether any caller invokes helpers outside dispatcher context; not searched exhaustively. Scope of including candidate_checks is a code-fact matter satisfiable from source, not a human scope question; routed assessed with that note rather than clarification-needed.",
+      "step_runs": [
+        "1a66c524daa847299f465ae8f73bad67"
+      ],
+      "last_step_run": "d3748243eb434b49be1db43bbd59112b",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "acaccc02a5afe2398171bf750d5fa47a5dfd7b07d2daab36c467a880dad2d5fc"
