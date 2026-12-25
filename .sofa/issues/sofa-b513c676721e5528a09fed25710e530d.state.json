@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-b513c676721e5528a09fed25710e530d",
-  "rev": 131,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 144,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d70673bf51852f31941c2e07",
-    "expires": 1798166525.5152888
+    "token": "42eaba770cf69deaf50e7e95",
+    "expires": 1798186019.9358728
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-b513c676721e5528a09fed25710e530d",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-referee"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-25T01:42:05Z",
+  "updated": "2026-12-25T07:10:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,14 +64,14 @@
         "tests/sofa/test_delivery_records.py",
         "tests/sofa/test_criterion_execution_messages.py"
       ],
-      "next_step": "referee",
+      "next_step": "parked",
       "released_by": "7b20f6f60536404590942d3c57866671",
       "approval_required": false,
       "impl": {
         "base": "949879c6fe487eb88d08118716b15f2e7e486cf0",
         "branch": "sofa/task-sofa-b513c676721e5528a09fed25710e530d",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-b513c676721e5528a09fed25710e530d",
-        "head": "49890b9b1a5e82bce9893b83c76d2279edd2b8fd",
+        "head": "cd19eb0335ad0104ad2edad4af8a6573045cec0b",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -187,12 +186,39 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 1,
-              "diagnostics": [
-                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": null,
               "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions)",
+                "KeyError: 'executions'",
+                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+                "AssertionError: 1 != 0 : rceWarning: unclosed database in <sqlite3.Connection object at 0x70e5d0805990>",
+                "ERROR: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions)",
+                "KeyError: 'executions'",
+                "FAILED (errors=1, skipped=1)",
+                "FAILED (failures=1, errors=1)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2874,
+                "passed": 2873,
+                "failed": 1
+              },
+              "failures": [
+                "test_accept_passes_verification_executions",
+                "test_the_full_unfiltered_suite_command_stays_green",
+                "test_accept_passes_verification_executions"
+              ],
               "passed": false
             }
           ],
@@ -3084,9 +3110,20 @@
             "criteria_changed": false,
             "request": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions) | KeyError: 'executions' | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
             "at": "2026-12-25T01:03:41Z"
+          },
+          {
+            "round": 5,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Blocker outside task diff.\nsrc/sofa/dashboard.py:1070 fails mypy float(Any | None).\nDiff changes delivery/tests only.\nGreen verification cites stale be79040.\nCurrent guard head 49890b9.\nBase breakage, not gate regression.",
+            "instruction": "Rebase onto current main and rerun ruff, mypy, and full unittest discovery; if src/sofa/dashboard.py:1070 fails identically on that base, escalate shared breakage for process review instead of editing dashboard.py or reworking the gate.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T01:42:05Z"
           }
         ],
-        "corrections": 4,
+        "corrections": 5,
         "criteria_amendments": [
           {
             "round": 2,
@@ -3110,11 +3147,10 @@
           }
         },
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "c1",
-              "path": "src/sofa/delivery.py",
-              "excerpt": "verified = check_verification(d[\"verification\"], criteria(m[\"done_criteria\"]), records.get(\"records\"))"
+              "evidence": "src/sofa/delivery.py check_verification returns VerificationOutcome with reason from _criterion_failure_parts; Delivery.accept appends verified.reason only when ready, so contradicted pass names criterion + exit. tests/sofa/test_delivery_records.py AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit and test_stale_record_head_refusal_keeps_the_missing_evidence_message are present; guard tests/sofa/test_delivery_accept_refusal_cause.py present."
             }
           ]
         },
@@ -3487,7 +3523,7 @@
           }
         },
         "review_responses": {
-          "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf": "Delivery.accept now appends refusal cause only when verification and criterion_records bind to candidate head; stale maps keep generic message, gate still called for executions wiring."
+          "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf": "Head computes binding_ok and ready before setting why, so stale verification or criterion_records head never appends a contradiction suffix; regression test test_stale_record_head_refusal_keeps_the_missing_evidence_message added."
         },
         "merge_conflict_history": [
           {
@@ -3586,12 +3622,14 @@
           ],
           "passed": true
         },
-        "last_correction": "check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+        "last_correction": "check-build failed: unit-tests: ERROR: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions) | KeyError: 'executions' | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+        "process_review": {
+          "task": "sofa-b513c676721e5528a09fed25710e530d",
+          "title": "SUPPORT check_verification conflates contradicted records with missing evidence, so accept's refusal names the wrong cause",
+          "question": "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: error: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.acceptexecutionwiringtests.test_accept_passes_verification_executions) | keyerror: 'executions' | fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green)",
+          "reason": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions) | KeyError: 'executions' | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
           "resume": "implement",
-          "round": 5
+          "issue": "sofa-2ln7tm4xzulwjbac"
         }
       },
       "step_carry": {
@@ -3608,10 +3646,13 @@
       "remediation": {
         "actions": [
           "merge",
-          "referee"
+          "referee",
+          "check-build"
         ],
-        "last": "referee"
-      }
+        "last": "check-build",
+        "stale_main_retry": "8024a12c0d6a48f332f38903cb33aa9b27dde282"
+      },
+      "park_reason": "process review requested: repeated referee question: Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions) | KeyError: 'executions' | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)"
     }
   },
   "acceptance_criteria": "Feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction (today the message reports missing independent verification). -> check_verification returns or raises a single, cause-carrying result (e.g. Refused naming criterion id + record exit) so every call site reports the same, correct reason; accept's refusal then distinguishes missing evidence from a contradicted run. (observed: One failure class (a verdict the executed run contradicts) is signalled as a plain False, and accept converts it into the missing-evidence refusal text, losing which criterion and record caused it.)",
