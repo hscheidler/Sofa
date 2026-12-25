@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-burvvbwckw7pqxnt",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0d0028ff8ee924524192168b",
+    "expires": 1798200150.3259537
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T09:43:11Z",
+  "updated": "2026-12-25T11:03:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "`python -m unittest tests.sofa.test_delivery_pin_actor`; add a unit test that calls the same Delivery method with different current_operation values and asserts the explicitly passed operation controls behavior.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "commit_edits, Delivery.model, and prove_guards read `current_operation.get()` and change behavior based on hidden context rather than their arguments. The same explicit inputs can behave differently depending on an ambient context variable, and consumers/tests must patch recovery state to control Delivery."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Same inputs can yield different behavior based on ContextVar ambient state.\nObserved: src/sofa/delivery.py commit_edits reads current_operation.get(), records op.edit() and returns that rev conditionally.\nObserved: prove_guards derives suffix from op.id and reuses op.prepare_tree(), changing scratch workspace behavior.\nObserved: Delivery.model sets recovery_event=op.id and calls op.provider_health() conditionally.\nObserved: Delivery._advance also reads current_operation.get(), not named in the item.\nObserved: tests/sofa/test_delivery_pin_actor.py patches sofa.recovery.current_operation with mock returning None to control Delivery.model.\nObserved: src/sofa/recovery.py sets/resets current_operation around worker._advance, so ambient state is a deliberate recovery mechanism across calls.\nRejected defect: no conflicting expected contract stated; intent is internal structure change.\nSuggested change alters public signatures and test doubles; no behavior change intended.\nSignal: ambient state couples delivery to recovery; moving to explicit port/argument is a coherent refactoring.\nRecorded: delegation must preserve recovery behavior and all four reads.\nUnknown: whether callers outside delivery rely on this ambient coupling.\nCheck not run; only source read.\nRouting: refactoring, assessed; no scope question for human.",
+      "step_runs": [
+        "19d18477147a4a32b03f1e3570d43cce"
+      ],
+      "last_step_run": "c94a561381c74468a88b4ac31660bc3f",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "9863dca2824e0efd72b7f8adf3f946e3c1a6333d1b3f9c4e2f0461858f8e4ae3",
