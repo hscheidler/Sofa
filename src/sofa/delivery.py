@@ -152,6 +152,14 @@ DELIVERY_STEPS = {
 DELIVERY_CONTRACTS = {step: spec.contract for step, spec in DELIVERY_STEPS.items() if spec.contract}
 
 
+def _step_for_action(action: str) -> str:
+    """The DELIVERY_STEPS name carrying ``action``; lookups follow a table rename."""
+    for step, spec in DELIVERY_STEPS.items():
+        if spec.action == action:
+            return step
+    raise ValueError("unknown delivery action: " + str(action))
+
+
 # The two questions delivery may hand to a person. Both are unsettleable by a sensor: a blocked
 # review has no evidence left to manufacture, and a merge approval is an owner decision. Routing an
 # agent-settleable question through gate() would park the item behind a person for nothing.
@@ -826,7 +834,7 @@ class Delivery:
                    transport=port("transport"), select_route=port("select_route"))
 
     def capacity(self):
-        limits = self.bundles["implement"]["host_limits"]
+        limits = self.bundles[_step_for_action("implement")]["host_limits"]
         c = json.loads(subprocess.check_output([sys.executable, "-c", CAPACITY_PROBE, str(self.state)]))
         need(c["cpu"] >= limits["cpu"] and c["memory"] >= limits["memory_bytes"] + limits["min_free_memory_bytes"]
              and c["disk"] >= limits["workspace_bytes"] + limits["min_free_disk_bytes"], "insufficient host capacity")
@@ -861,7 +869,7 @@ class Delivery:
         base = git(self.state / "repo.git", "rev-parse", REF)
         clean(tree, base)
         git(tree, "merge-base", "--is-ancestor", m["base"], base)
-        p = self.bundles["implement"]["policy"]
+        p = self.bundles[_step_for_action("implement")]["policy"]
         risk = p["risk"][m["assessment"]["change_risk"]]
         sev = p["severity"].get(m["assessment"]["severity"], {})
         perspectives = list(dict.fromkeys(risk["review_perspectives"] + sev.get("review_extra_perspectives", [])))
@@ -995,8 +1003,8 @@ class Delivery:
         # guard mutates; naming that concatenation in a local made its pre-change mutation stale at head.
         question = PERSON_ONLY_PREFIX + question
         key = digest([task["id"], d["head"], d["round"], len(d["history"]), resume])
-        open_decision(self.store, task, key, question + " " + d["head"], self.bundles["implement"]["policy"],
-                      "pull-request", resume)
+        open_decision(self.store, task, key, question + " " + d["head"],
+                      self.bundles[_step_for_action("implement")]["policy"], "pull-request", resume)
         m["decision"]["revision"] = d["head"]
         if "recovery_event" in m:
             m["decision"]["recovery_event"] = m["recovery_event"]
@@ -1155,7 +1163,7 @@ class Delivery:
             d["history"].append(dict(step=name, head=head, round=d["round"], run=run))
             return dict(out, run=run)
         def check(phase):
-            result = run_checks(tree, head, phase, timeout=self.bundles["implement"]["timeout"],
+            result = run_checks(tree, head, phase, timeout=self.bundles[_step_for_action("implement")]["timeout"],
                                 allow_crc_skip=self.rules["allow_crc_skip"])
             if any(r["exit"] in (124, 126, 127, 137) for r in result["checks"]):
                 d["history"].append(dict(step=step, head=head, round=d["round"],
@@ -1170,7 +1178,7 @@ class Delivery:
             d["related"] = dict(items=out["related"], evidence=text(out["evidence"], "related evidence"))
             nxt = DELIVERY_STEPS[step].successor
         elif action == "protect":
-            baseline = check("check-build")
+            baseline = check(_step_for_action("check"))
             context["baseline"] = d["baseline"] = baseline
             if not baseline["passed"]:
                 m.update(next_step="parked", park_reason="Pre-implementation base checks failed: " + baseline["directory"])
@@ -1220,11 +1228,13 @@ class Delivery:
             need(sensors <= files.keys() and all(builtin_sensor(g["path"]) for g in guards),
                  "guard does not resolve to committed sensor")
             if out["edits"]:
-                baseline = run_checks(tree, head, "check-build", timeout=self.bundles["implement"]["timeout"],
+                baseline = run_checks(tree, head, _step_for_action("check"),
+                                      timeout=self.bundles[_step_for_action("implement")]["timeout"],
                                       allow_crc_skip=self.rules["allow_crc_skip"])
                 need(baseline["passed"], "new guard broke baseline")
                 d["baseline"] = baseline
-            d["proofs"] = prove_guards(tree, head, guards, scope, baseline, timeout=self.bundles["implement"]["timeout"],
+            d["proofs"] = prove_guards(tree, head, guards, scope, baseline,
+                                       timeout=self.bundles[_step_for_action("implement")]["timeout"],
                                        allow_crc_skip=self.rules["allow_crc_skip"])
             d.update(head=head, guards=guards, protected={p: files[p] for p in sorted(sensors)})
             nxt = DELIVERY_STEPS[step].successor
@@ -1272,7 +1282,8 @@ class Delivery:
             # alias also keeps this branch from shadowing the module-level ``run_criteria`` adapter below.
             from .checks import run_criteria
             executable = [c for c in m["done_criteria"] if isinstance(c, dict)]
-            rows = run_criteria(tree, executable, timeout=self.bundles["implement"]["timeout"])
+            rows = run_criteria(tree, executable,
+                                timeout=self.bundles[_step_for_action("implement")]["timeout"])
             d["criterion_records"] = {"head": head, "records": {r["id"]: r for r in rows}}
             nxt = DELIVERY_STEPS[step].successor
         elif action == "done":
@@ -1285,7 +1296,8 @@ class Delivery:
                 # same call the check-build branch makes. A delivery object built without __init__ (a test seam)
                 # names no bundle, so the adapter's bounded default applies instead of raising here.
                 bundles = getattr(self, "bundles", None)
-                configured = (bundles.get("implement") or {}).get("timeout") if isinstance(bundles, dict) else None
+                configured = ((bundles.get(_step_for_action("implement")) or {}).get("timeout")
+                              if isinstance(bundles, dict) else None)
                 executions = globals()["run_criteria"](tree, defined, timeout=configured)
                 records = executions
             context.update(checks=d["precheck"], guards=d["guards"], executions=executions)

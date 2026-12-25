@@ -2,7 +2,8 @@ import ast
 import inspect
 import textwrap
 import unittest
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 from sofa import delivery
@@ -233,3 +234,75 @@ class DeliveryStateAccessorContract(unittest.TestCase):
                      if isinstance(node, ast.Constant) and isinstance(node.value, str)}
         self.assertEqual(literals & set(table), set(),
                          "freeze_delivery hardcodes delivery step names")
+
+    def test_renamed_implement_and_check_steps_drive_the_check_path(self):
+        table = _table()
+        _require_accessor()
+        implement = next(name for name, spec in table.items() if spec.action == "implement")
+        check_step = next(name for name, spec in table.items() if spec.action == "check")
+        aliases = {implement: "renamed-" + implement, check_step: "renamed-" + check_step}
+        patched = {}
+        for name, value in table.items():
+            patched[aliases.get(name, name)] = delivery.StepSpec(
+                value.contract, value.process, aliases.get(value.successor, value.successor), value.action)
+        renamed_implement, renamed_check = aliases[implement], aliases[check_step]
+        phases, timeouts = [], []
+
+        def fake_checks(_tree, _head, phase, **_kwargs):
+            phases.append(phase)
+            return {"passed": True, "checks": [], "directory": "/tmp/check"}
+
+        def fake_criteria(_tree, _listed, **kwargs):
+            timeouts.append(kwargs.get("timeout"))
+            return []
+
+        done_criteria, assessment, parent, touchpoints = [], {}, "sofa-parent", []
+        sofa = {
+            "next_step": renamed_check,
+            "done_criteria": done_criteria,
+            "assessment": assessment,
+            "parent": parent,
+            "touchpoints": touchpoints,
+            "required_links": [],
+            "delivery": {
+                "version": "v",
+                "inputs": delivery.digest([done_criteria, assessment, parent, touchpoints]),
+                "workspace": "ws",
+                "base": "a" * 40,
+                "head": "b" * 40,
+                "round": 0,
+                "history": [],
+                "protected": {},
+                "baseline": {},
+            },
+        }
+        tasks = {"sofa-renamed": {"id": "sofa-renamed", "status": "in_progress",
+                                  "assignee": delivery.Delivery.actor, "labels": [],
+                                  "description": "task", "metadata": {"sofa": sofa}}}
+        worker = _worker(tasks)
+        worker.state = Path("/ws")
+        worker.version = "v"
+        worker.ledger = FakeLedger()
+        worker.capacity = lambda: None
+        worker.rules = {"allow_crc_skip": False}
+        worker.bundles = {renamed_implement: {"timeout": 17}}
+        patches = [
+            patch.object(delivery, "DELIVERY_STEPS", patched),
+            patch.object(delivery, "workspace", lambda *_a: Path("/ws/ws")),
+            patch.object(delivery, "clean", lambda *_a: None),
+            patch.object(delivery, "git", lambda *_a, **_k: ""),
+            patch.object(delivery, "files_at", lambda *_a: {}),
+            patch.object(delivery, "criteria", lambda rows: {r["id"]: r for r in rows}),
+            patch.object(delivery, "inventory", lambda _report: set()),
+            patch.object(delivery, "cursor_labels", lambda _task: []),
+            patch.object(delivery, "persist", lambda *_a, **_k: None),
+            patch.object(delivery, "run_checks", side_effect=fake_checks),
+            patch("sofa.checks.run_criteria", side_effect=fake_criteria),
+        ]
+        with ExitStack() as stack:
+            for patcher in patches:
+                stack.enter_context(patcher)
+            nxt = worker._advance("sofa-renamed", None)
+        self.assertEqual(nxt, patched[renamed_check].successor)
+        self.assertEqual(phases, [renamed_check])
+        self.assertEqual(timeouts, [17])
