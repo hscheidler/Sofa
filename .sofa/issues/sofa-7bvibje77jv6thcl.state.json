@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-7bvibje77jv6thcl",
-  "rev": 1,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0970ac83544ae5e5f5fec293",
+    "expires": 1798184738.940911
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:10:49Z",
+  "updated": "2026-12-25T06:46:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,8 +67,18 @@
         "command": "Add focused unit tests for the extracted review components (for example `tests/sofa/test_promote_review_parts.py`), then run `python -m unittest tests.sofa.test_promote_review_parts tests.sofa.test_delivery_accept_receipts` plus the existing conformance suite to verify unchanged review behavior.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "`Promoter` bundles the entire review, guard-staleness, finding classification, forge/PR I/O, follow-up filing, and conflict-resolution workflow in one class. `Promoter.review` alone is roughly 200 lines with many sequential phases and nested branches. A policy change such as review-convergence rules, finding status handling, or comment posting requires editing this long method and several helpers inside the same class, and compatibility probing via `_accepts` hides which collaborator signatures are actually supported."
-      }
+      },
+      "research_carry": "- `cd /source && wc -l src/sofa/promote.py && grep -n \"^class \\|^    def \\|inspect.signature\\|_accepts\" src/sofa/promote.py | head -100` -> 2208 src/sofa/promote.py 260:class Promoter(Worker): 262: def _accepts(fn, *names): 270: params = inspect.signature(fn).parameters 280: def perspectives(self, m, head=None): 295: def validate(self, task): 308: def risk_audit(self, task, m): 330: def stale_guards_at_head(self, guards, tree, head, proofs=()): 378: def demanded_guard(finding): 394: def demanded_reference(finding): 399: def demanded_g\n- `read_memory` -> \n- `cd /source && grep -cv '^[[:space:]]*$' src/sofa/promote.py && sed -n '260,280p' src/sofa/promote.py && sed -n '483,690p' src/sofa/promote.py | wc -l && grep -n \"review_parts\\|Promoter\" tests/sofa/*.py | head -20 && git rev-parse HEAD` -> 2074 class Promoter(Worker): @staticmethod def _accepts(fn, *names): \"\"\"Whether a callable accepts every requested keyword parameter. A subclass or test double written against the historical two-argument or four-argument signature still runs: a positional-only catch-all does not accept keywords, and an uninspectable callable keeps the historical call instead of assuming the new parameters. \"\"\" try\n- `cd /source && sed -n '483,520p' src/sofa/promote.py && grep -n \"Promoter\\|promote\" tests/sofa/delivery_conformance.py | head -15` -> def review(self, task, m): self.resume_at_entry(task, m) tree = self.tree_of(m) impl = m.setdefault(\"impl\", {}) previous = impl.get(\"adversarial_review\") or {} if isinstance(previous, dict): # A stored open entry that is not a record (a legacy null or scalar) proves no approved # severity. Drop such entries once here so the prompt, convergence and the operator-approval # lapse check all treat that",
+      "disposition": "assessed",
+      "evidence": "Reporter claims Promoter bundles review, forge I/O, filing, conflicts. Verified in src/sofa/promote.py at HEAD 4cba72c: class Promoter(Worker) starts line 260; grep shows ~80 methods spanning read/preview->rework/merge. `Promoter._accepts` at line 262 wraps `inspect.signature(fn)` line 270 for signature dispatch. `Promoter.review` starts line 483, long sequential method (observed 483-690 region). `stale_guards_at_head`, `record_observation`, `file_followup`, `decide`, `scope_by_base`, `resolve_conflict` all in same class. Request is purely internal structure with unchanged behavior (suggested ReviewCoordinator + collaborators, explicit protocols). Tests: no `test_promote_review_parts.py` or `Promoter` references found in tests/sofa/delivery_conformance.py or tests/sofa/test_delivery_accept_receipts.py; test coverage/impact not measured. Scope clear, no operator question; routed as assessed.",
+      "step_runs": [
+        "36833b9935d24f109c85709f0e5ef9cd"
+      ],
+      "last_step_run": "e194fda0372a4bbc8bff59c9e5e957a6",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "f2a14228af9395f428d3f09b57bdb2ecf2350a91fef62b90c891fe2299909f55"
+  "master_sha256": "f2a14228af9395f428d3f09b57bdb2ecf2350a91fef62b90c891fe2299909f55",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
 }
