@@ -1717,15 +1717,21 @@ def _drive_launch_recovery(repo, record, marker, events, legs=None):
             return controller_module.launch(
                 Path(repo), {}, Path(repo) / ".sofa" / "project.json", None, None,
                 lambda msg: None)
-        except Exception as exc:  # noqa: BLE001 - base faults must reach behavioral assertions
+        except Exception as exc:  # noqa: BLE001 - faults become events so behavioral assertions run
             events.append(("launch_error", f"{type(exc).__name__}: {exc}"))
-            if all(callable(getattr(controller_module, seam, None))
-                   for seam in ("recover_interrupted_deploy", "confirm_recovered_deploy")):
-                raise
             return None
     finally:
         for patcher in reversed(patchers):
             patcher.stop()
+
+
+def _assert_clean_recovery_drive(test, events):
+    """Fail on missing seams or launch faults after behavioral assertions."""
+    test.assertEqual(
+        [event for event in events if event[0] in ("missing_seam", "launch_error")],
+        [],
+        "the launch drive must reach recovery behavior without a seam or launch fault",
+    )
 
 
 class RecoveryTests(unittest.TestCase):
@@ -1766,6 +1772,7 @@ class RecoveryTests(unittest.TestCase):
             self.assertTrue(writes, "the confirmed record must be written")
             self.assertLess(starts[0], writes[-1],
                             "the confirmation must follow controller readiness")
+            _assert_clean_recovery_drive(self, events)
 
     def test_without_the_target_installed_the_record_is_not_confirmed(self):
         """C7: state=deploying, target=T, .revision behind => the recovery
@@ -1793,6 +1800,7 @@ class RecoveryTests(unittest.TestCase):
             self.assertTrue(starts, "the launch must still start the controller")
             self.assertLess(reinstalls[0], starts[0],
                             "the reinstall must run before the controller starts")
+            _assert_clean_recovery_drive(self, events)
 
     def test_the_recovery_reinstalls_once_and_does_not_refire_on_a_deployed_record(self):
         """C7: one launch reinstalls exactly once; a following launch on the
@@ -1811,6 +1819,7 @@ class RecoveryTests(unittest.TestCase):
             final = deploy.read_state(str(repo))
             self.assertEqual(final.get("state"), "deployed",
                              "the relaunch must leave the confirmed record deployed")
+            _assert_clean_recovery_drive(self, events)
 
     def test_a_faulting_reinstall_still_starts_the_controller_and_keeps_the_record(self):
         """Finding 49b5b1b3: an ERRORS fault in the recovery reinstall must not
@@ -1837,6 +1846,7 @@ class RecoveryTests(unittest.TestCase):
                              "a faulted recovery must not confirm the deploy")
             self.assertTrue([event for event in events if event[0] == "start"],
                             "the launch must still start the controller after a recovery fault")
+            _assert_clean_recovery_drive(self, events)
 
     def test_a_faulting_confirm_write_still_starts_the_controller(self):
         """Finding 49b5b1b3: a faulting confirm write is contained the same way."""
@@ -1858,6 +1868,7 @@ class RecoveryTests(unittest.TestCase):
                             "the confirm leg must have faulted")
             self.assertTrue([event for event in events if event[0] == "start"],
                             "a faulted confirm write must not abort the launch")
+            _assert_clean_recovery_drive(self, events)
 
     def test_an_activity_fault_during_recovery_still_starts_the_controller(self):
         """Finding c02fcfa6: a faulting activity record must not become a second fault."""
@@ -1890,6 +1901,7 @@ class RecoveryTests(unittest.TestCase):
                              "a faulted recovery must not confirm the deploy")
             self.assertTrue([event for event in events if event[0] == "start"],
                             "an activity fault must not abort the launch")
+            _assert_clean_recovery_drive(self, events)
 
     def test_a_disabled_threshold_reinstalls_nothing_and_keeps_the_record(self):
         """Finding 72b7698d: after_merges=0 disables the recovery entirely."""
@@ -1914,6 +1926,7 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(final.get("target"), "t" * 40)
             self.assertTrue([event for event in events if event[0] == "start"],
                             "the launch must still start the controller")
+            _assert_clean_recovery_drive(self, events)
 
     def test_pending_below_the_threshold_reinstalls_nothing(self):
         """Finding 72b7698d: the pending count below the threshold defers."""
@@ -1935,6 +1948,7 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(final.get("state"), "deploying")
             self.assertTrue([event for event in events if event[0] == "start"],
                             "the launch must still start the controller")
+            _assert_clean_recovery_drive(self, events)
 
 
 if __name__ == "__main__":
