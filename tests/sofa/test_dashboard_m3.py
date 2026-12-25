@@ -920,7 +920,7 @@ class AgentTests(unittest.TestCase):
 class FeedbackUiTests(unittest.TestCase):
     def test_filters_are_enumeration_dropdowns(self):
         html = dashboard._html(_snapshot(), "inputs", csrf_token="tok").decode("utf-8")
-        for name in ("queue", "step", "type", "priority"):
+        for name in ("kind", "work_class", "queue", "step", "type", "priority"):
             self.assertIn(f'<select name="{name}">', html)
             self.assertNotIn(f'<input name="{name}"', html)
         self.assertNotIn('<select name="status">', html)
@@ -945,6 +945,38 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertNotIn("Closed input", html)
         self.assertNotIn("Active item", html)
         self.assertNotIn('name="status"', html)
+
+    def test_inputs_filters_unclassified_work_and_issue_kind(self):
+        items = [
+            {"id": "issue-1", "title": "Unclassified source issue", "status": "open",
+             "type": "defect", "kind": "issue", "work_class": "unclassified", "priority": "2",
+             "queue": "default", "step": "dedupe", "waiting": False, "waiting_count": 0},
+            {"id": "task-1", "title": "Classified generated task", "status": "open",
+             "type": "task", "kind": "task", "work_class": "defect", "priority": "2",
+             "queue": "ready", "step": "protect-tests", "waiting": False, "waiting_count": 0},
+        ]
+        classified = dashboard._html(_snapshot(items=items), "inputs",
+                                     {"work_class": ["unclassified"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn("Unclassified source issue", classified)
+        self.assertNotIn("Classified generated task", classified)
+        issues_only = dashboard._html(_snapshot(items=items), "inputs",
+                                      {"kind": ["issue"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn("Unclassified source issue", issues_only)
+        self.assertNotIn("Classified generated task", issues_only)
+        self.assertIn('<option value="unclassified" selected>unclassified</option>', classified)
+        self.assertIn('<option value="issue" selected>issue</option>', issues_only)
+        derived = dashboard._item_rows([
+            {"id": "issue-2", "title": "Source", "status": "open", "type": "defect",
+             "priority": 2, "labels": [], "metadata": {"sofa": {"source": {"path": "x"}}}},
+            {"id": "task-2", "title": "Child", "status": "open", "type": "task",
+             "priority": 2, "labels": [], "metadata": {"sofa": {"parent": "issue-2",
+                                                                "work_class": "enhancement"}}},
+        ])
+        by_id = {row["id"]: row for row in derived}
+        self.assertEqual((by_id["issue-2"]["kind"], by_id["issue-2"]["work_class"]),
+                         ("issue", "unclassified"))
+        self.assertEqual((by_id["task-2"]["kind"], by_id["task-2"]["work_class"]),
+                         ("task", "enhancement"))
 
     def test_top_bar_status_is_on_all_tabs_and_assistant_branding(self):
         server, thread = _start_server(_snapshot(controller="controller stopped"))
@@ -1386,6 +1418,12 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("data-workflow-activity", html)
         self.assertIn("Workflow execution", html)
         self.assertIn("backward transitions", html)
+        self.assertIn("All time", html)
+        self.assertIn("Last hour", html)
+        self.assertIn("Last 24 hours", html)
+        self.assertIn("Last week", html)
+        self.assertIn('name="wtime"', html)
+        self.assertIn("data-workflow-time-filter", html)
         self.assertIn("wsort=executions", html)
         self.assertIn("wsort=success_pct", html)
         self.assertIn("wsort=p100", html)
@@ -1396,6 +1434,27 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("12.3s", html)
         self.assertIn("1m 05s", html)
         self.assertIn("2m 00s", html)
+
+    def test_workflow_activity_timeframe_selects_window_rows(self):
+        rows = [{"id": "sofa-1", "title": "Active work", "status": "in_progress", "type": "task",
+                 "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+                 "waiting_count": 0, "model": "deepseek/deepseek-v4.1-flash-1214",
+                 "execution_order": 0}]
+        windows = {
+            "": [{"step": "implement.implement", "model": "deepseek/deepseek-v4.1-flash-1214",
+                  "executions": 99, "success_pct": 80.0, "p50": 10.0, "p90": 20.0, "p100": 30.0}],
+            "1h": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                    "executions": 2, "success_pct": 50.0, "p50": 1.0, "p90": 2.0, "p100": 3.0}],
+            "24h": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                     "executions": 7, "success_pct": 71.4, "p50": 1.5, "p90": 2.5, "p100": 3.5}],
+            "7d": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                    "executions": 20, "success_pct": 75.0, "p50": 2.0, "p90": 3.0, "p100": 4.0}],
+        }
+        html = dashboard._html(_snapshot(items=rows, workflow_activity_windows=windows),
+                               "in-progress", {"wtime": ["24h"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn('<option value="24h" selected>Last 24 hours</option>', html)
+        self.assertIn("implement.check-build", html)
+        self.assertNotIn('<td class="num">99</td>', html)
 
     def test_workflow_activity_aggregates_ledger_runs_by_step_and_model(self):
         with tempfile.TemporaryDirectory() as tmp:

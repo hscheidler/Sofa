@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-ykxd4knh7gopbvyy",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:10:20Z",
+  "updated": "2026-12-25T07:37:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +62,15 @@
         "command": "Add `tests/sofa/test_delivery_design_guards.py` that constructs each extracted collaborator with small fakes and assert that admission can be exercised without importing verification/review state; run `python -m unittest tests.sofa.test_delivery_design_guards tests.sofa.test_delivery_construction_guard tests.sofa.test_delivery_records_guards`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Delivery currently owns too many distinct responsibility clusters: capacity probing, slot claim/locking, route selection and pin construction, ledger admission and metered model completion, correction-round accounting, human gates, candidate acceptance verification, and lock/refusal bookkeeping. The constructor already takes 12 collaborator/configuration parameters and `for_task` acts as a second construction seam, which confirms the class is carrying an unwieldy dependency surface. This makes changes to acceptance, verification, rework, or transport all edit the same class and forces tests to drive or mock many unrelated collaborators at once."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter claims match checkout. src/sofa/delivery.py:721 `class Delivery` spans to 1339. Constructor at :725 takes state/ledger/store/bundles plus 8 keyword options. `for_task` at :740 is second seam. Methods mix clusters: `capacity` (:755) probes host, `claim`/`_claim` (:761/:776) lock, `model` (:804) gateway+ledger, `correct` (:869), `gate` (:917), `accept` (:936), `_advance` (:1019) drive phases. `accept` (:936) indexes `d[\"review\"][\"verdict\"]`, `d[\"verification\"][\"head\"]`, `d[\"protected\"]`, `d[\"baseline\"]`, `d[\"criterion_records\"]` directly, confirming raw metadata access. No behavior change requested; pure structure change, so refactoring. Guard tests affine to current shape: tests/sofa/test_delivery_construction_guard.py asserts `delivery.output_cap`==4096, `delivery.rules` dict, and `delivery.gateway/traces/transport/select_route` identity; tests/sofa/test_delivery_records_guards.py index source via `inspect.getsource(Delivery._advance)` and `step == \"check-build\"` markers. Those guards must keep passing after extraction, which is a design constraint not a scope question. Proposed sensor tests/sofa/test_delivery_design_guards.py does not exist in tests/sofa/ listing. Not run any test; read only.",
+      "step_runs": [
+        "7055cc6837294ffca5f9750287836a7c"
+      ],
+      "last_step_run": "28f77971a5144b9d860160dd6cb40e5e",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "12d478cab943a19111572dbed57e210566114517cb5c3564b78f90f9799c5126"

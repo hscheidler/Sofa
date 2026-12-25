@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-srj52g3amkfpcjiw",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:46:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "f219332c6f7eb481adfe5412381d740c253e9ebb8feea8e4e6492d199a18cf24"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "check-verification-dual-error-contract"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "check-verification-dual-error-contract",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Contradiction handling depends on call shape; some callers get a boolean failure, others an exception, and set-shaped definitions bypass kind validation.",
+        "expected": "One documented failure contract, with all callers receiving the same Refused or boolean outcome for the same contradiction and legacy adaptation isolated outside the gate.",
+        "evidence": "Review notes describe two record-map entry shapes, positional `records` and keyword `executions`, with different semantics; the docstring states an older positional caller sees a contradiction as `False` instead of a raised refusal, and `legacy = not isinstance(defined, dict)` skips kind checks.",
+        "sensor": "Add a regression in tests/sofa/test_delivery_verify_parser_guard.py calling both entry shapes with a pass verdict contradicted by an executed nonzero-exit record and asserting identical refusal or boolean behavior.",
+        "suggested_change": "Add one normalization helper that converts legacy inputs to a strict record map, then remove the second behavior branch from check_verification so the strict path is the only one.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_verify_parser_guard.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification",
+        "expected": "One documented failure contract, with all callers receiving the same Refused or boolean outcome for the same contradiction and legacy adaptation isolated outside the gate.",
+        "observed": "Contradiction handling depends on call shape; some callers get a boolean failure, others an exception, and set-shaped definitions bypass kind validation.",
+        "command": "Add a regression in tests/sofa/test_delivery_verify_parser_guard.py calling both entry shapes with a pass verdict contradicted by an executed nonzero-exit record and asserting identical refusal or boolean behavior.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "The same verification contradiction can return False on the positional legacy path or raise Refused on the strict path, and a set-shaped `defined` skips kind checks. This creates caller-dependent failure handling and makes strict validation silently weaker for older call sites. Normalize inputs at the boundary and use one strict decision path."
+      }
+    }
+  },
+  "master_sha256": "2447c275ae231c1c4da02fcd559cad1d96b4c1216ceb187f2386d2e82a63d8b5"
+}

@@ -1,19 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-jqat24h6drd6yspc",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "fb1e6766b37a9c980f4805f4",
-    "expires": 1798183886.1000323
-  },
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:31:26Z",
+  "updated": "2026-12-25T07:32:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +21,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "7ad0d96de1c3f283ecf7cd0d676573932fb60cf786396f661f3db2922363aae5"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -64,7 +62,15 @@
         "command": "Create a temp git repo containing a src file with invalid UTF-8 bytes and an oversized source file; call source_bodies/Delivery review preparation and assert no unhandled decode failure and that skip/truncation evidence is recorded.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "blob_text decodes git cat-file output with a bare .decode(), and source_bodies silently omits bodies over SOURCE_CHAR_LIMIT or non-text modes. A tracked non-UTF-8 source file can abort review packet assembly, while oversized/binary omissions are indistinguishable to callers."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "blob_text (src/sofa/delivery.py) runs subprocess git cat-file blob then bare .decode(), so a non-UTF-8 tracked source blob raises UnicodeDecodeError and aborts review packet assembly. Delivery._advance calls blob_text for sources/base_sources context. source_bodies skips non-text modes and bodies over SOURCE_CHAR_LIMIT and returns only a dict with missing keys, so binary vs oversized skips are indistinguishable to callers. Docstring documents intentional skip-not-truncate policy, but the decode crash contradicts the review-must-proceed contract; explicit errors policy and structured skip reasons are the fix. Test test_delivery_sources covers only UTF-8 bodies; test_delivery_blob_text_guard mocks check_output returning valid bytes, so no non-UTF-8 or oversized case exists. Sensor scenario (temp git repo with invalid UTF-8 and oversized files) is unrun but the crash path is confirmed by reading.",
+      "step_runs": [
+        "7b0673b7de4a48039d0c0ad1c4531277"
+      ],
+      "last_step_run": "14faa3d28ec446dabc422a070f552435",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "caeeed1bb7078f2b420d344bed004113da29b15a77c8324cbcefd161eda2b72c"
