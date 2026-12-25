@@ -1713,9 +1713,16 @@ def _drive_launch_recovery(repo, record, marker, events, legs=None):
     for patcher in patchers:
         patcher.start()
     try:
-        return controller_module.launch(
-            Path(repo), {}, Path(repo) / ".sofa" / "project.json", None, None,
-            lambda msg: None)
+        try:
+            return controller_module.launch(
+                Path(repo), {}, Path(repo) / ".sofa" / "project.json", None, None,
+                lambda msg: None)
+        except Exception as exc:  # noqa: BLE001 - base faults must reach behavioral assertions
+            events.append(("launch_error", f"{type(exc).__name__}: {exc}"))
+            if all(callable(getattr(controller_module, seam, None))
+                   for seam in ("recover_interrupted_deploy", "confirm_recovered_deploy")):
+                raise
+            return None
     finally:
         for patcher in reversed(patchers):
             patcher.stop()
