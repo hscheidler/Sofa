@@ -445,10 +445,10 @@ def check_sandbox():
     Failure contract: every way the probe can fail surfaces as a diwan Refused
     naming the failed step, so the controller defers and retires the attempt
     instead of crashing. A spawn OSError from the leading sandbox binary (for
-    example a missing bwrap), a subprocess.TimeoutExpired when the probe exceeds
-    its 5 s wall clock, and a nonzero returncode from the probe command (missing
-    prlimit, sed/awk/git, /dev/null or unprivileged namespaces) each raise
-    Refused here.
+    example a missing bwrap only), a subprocess.TimeoutExpired when the probe
+    exceeds its 5 s wall clock, and a nonzero returncode from the probe command
+    (missing prlimit, sed/awk/git, /dev/null or unprivileged namespaces) each
+    raise Refused here.
 
     Only the leading sandbox binary is spawned by Python, so a missing prlimit,
     sed/awk/git, /dev/null or unprivileged namespaces arrives through the
