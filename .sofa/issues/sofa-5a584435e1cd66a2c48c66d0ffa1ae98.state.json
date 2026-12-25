@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-5a584435e1cd66a2c48c66d0ffa1ae98",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-5a584435e1cd66a2c48c66d0ffa1ae98",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-25T11:07:51Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "047d20b5bb4346848a0a2813fc10c5a9",
+      "parent": "sofa-7bvibje77jv6thcl",
+      "base": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Runner observation: value_threshold basis ledger-median-completed-item, median_cost_usd 0.022886, median_requests 17, median_runs 5, sample_items 1561; window_seconds 2592000. Estimated l-band refactoring benefit (99 commits/30d preserved change friction) exceeds floor; not-worth-it rejected. Origin: daily quality-review, component delivery, finding_key promote-large-class, perspective review-component-design, impact high, effort xl, confidence high, heatmap revision 4cba72c..., component score 0.07 (provisional, coverage 0.7539). Earlier dedupe decision unique vs sofa-xdfhxyflstwn54sk (only review method) and protocol-only candidates sofa-kl47ppxh663ocy4b, sofa-f5pnw3i7ekuoohlq, sofa-bnmudiiy45kszg5x, sofa-33ueztxkedv3l7vn, sofa-hjzx7d7q2k3tsmzb, sofa-rsm32j7sgf747nt3; sofa-qxavjnorzhwn2s7x (import cycle/finding-status aggregation) and sofa-e5huz4kg524c7awg (conformance test) different roots. No threshold statistic named item (quality-review heatmap finding, not threshold rule). Measured: 2208 file lines, class line 260, 70 defs, review lines 483-699, 2 production Promoter call sites in implement.py, 17 test files import Promoter, 99 commits touch promote.py since 2026-11-25. Unmeasured: defect density per change, test kill rate, cyclomatic complexity, duplication rate, build cost per check; no ledger access. Rejected scope alternative (narrow review-method-only extraction) because forge/followup/conflict coupling would remain.",
+        "change_risk": "medium",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "none; no threshold statistic named item; measured values recorded in basis",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of extraction commit restores single-class src/sofa/promote.py.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: low. src/sofa/promote.py:Promoter starts line 260, file 2208 lines, 70 `    def` entries. review() spans ~483-699 (217 lines, 14+ sequential phases). Reader must hold whole class in mind. later work cheaper: high. 99 commits touched promote.py since 2026-11-25. Includes compatibility shims: `_accepts` (line 262, inspect.signature line 270) keeps historical arities alive, `previous_open_set` supports legacy `findings` vs `open` shapes. Each policy change edits review(), decide(), route_review(), scope_by_base(), record_observation(), followup. carries: high. Two production call sites in src/sofa/implement.py:2670 and 3815; 17 test files import Promoter; independent candidates in dedupe pool target same class. confusion cost: high. `_accepts` hides which collaborator signature is supported; `route_review` named to avoid collision with Worker.route; line comments explain legacy-shape traps. spread: medium. Pattern is a large Worker subclass; precedent exists for decomposition (commit 0734da96 decomposes dispatch 17-parameter orchestration). Every new Worker risks same bundling. fix risk: medium-high. Behavior is heavily pinned (tests/sofa/test_promote.py 4101 lines; guards tests probe inspect.signature and `_accepts` directly, e.g. test_promoter_review_turn_state.py:149-174), so extracting helpers breaks structure-pinning tests but not behavior assertions. effort: xl per item; rejects one-pass split. Overall: strong indirect value, large scope. impact=indirect (refactoring). likelihood=regular (repeated edits to same component). severity major: matched indirect criteria `repeated defects or blocked changes traced to the same multi-caller component`; 99 commits/30d in one file, two implement.py callers plus many test subclasses. Rejected minor: work not confined to one entry point; every policy change crosses review, decide, scope, follow-up, conflict paths. Rejected critical: no evidence a required change is blocked; 99 commits landed in window. priority normal: matched class default and normal criterion `documented benefit to a supported workflow`; rejected high because pipeline not blocked (commits land), cost is l/xl and fix risk medium; rejected low: benefit recurring on primary delivery path, not optional local cleanup. change_risk medium: several files (>6 incl. new modules + test updates), one component (delivery), existing tests pin behavior, no on-disk format/API contract change. Rejected high: no public contract or wire format change, coverage not thin. Rejected low: multi-file extraction, not one function group. Reversibility readily-reversible: rollback = git revert patch; no data migration; stored review metadata keys (`adversarial_review`, `review_pending_key`, `review_posted_key`) unchanged by behavior-preserving intent. Residual: metadata already written by refactored run persists in store; revert restores reader compatible with same shapes. cost_band l: several files, new collaborator modules, test rewrite likely (existing tests assert `_accepts`, inspect.signature, internal names). Rejected m: tests need extension and rewrite beyond one component test file. Rejected xl: no incompatible API/format change, no cross-component integration tests. scope boundary: internal structure only; no public API, file format, or caller-visible behavior change. If protocol replacement alters subclass/test-double signatures, that is in-repo caller-visible; flag to runner."
+      },
+      "pool": "chufu",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add focused unit tests for the extracted review components (for example `tests/sofa/test_promote_review_parts.py`), then run `python -m unittest tests.sofa.test_promote_review_parts tests.sofa.test_delivery_accept_receipts` plus the existing conformance suite to verify unchanged review behavior.",
+          "expected": "Extract a review coordinator and small collaborators for perspective selection/guard staleness, finding classification, forge comments/follow-up filing, and conflict resolution. Each collaborator should have a declared interface rather than runtime signature probing. (observed: Review protocol, forge transport, finding classification, staleness detection, and follow-up filing are tightly coupled in one class and one long method, so a local policy change crosses unrelated code and tests rely on broad end-to-end or source-text checks.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-7bvibje77jv6thcl",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/promote.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "047d20b5bb4346848a0a2813fc10c5a9",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Add focused unit tests for the extracted review components (for example `tests/sofa/test_promote_review_parts.py`), then run `python -m unittest tests.sofa.test_promote_review_parts tests.sofa.test_delivery_accept_receipts` plus the existing conformance suite to verify unchanged review behavior. -> Extract a review coordinator and small collaborators for perspective selection/guard staleness, finding classification, forge comments/follow-up filing, and conflict resolution. Each collaborator should have a declared interface rather than runtime signature probing. (observed: Review protocol, forge transport, finding classification, staleness detection, and follow-up filing are tightly coupled in one class and one long method, so a local policy change crosses unrelated code and tests rely on broad end-to-end or source-text checks.)",
+  "master_sha256": "5861593ce97bea667bf20caf1e96590675b91666f00c6d95261fab4e5e8546e6"
+}

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-d7649f3e7c4738e0a2f761e44a133b47",
-  "rev": 310,
-  "status": "open",
-  "assignee": null,
+  "rev": 315,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "9986434a856215c02932f30a",
-    "expires": 1798196162.818919
+    "token": "f576350ff4a747a677b1dd13",
+    "expires": 1798199616.3140492
   },
   "priority": 1,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:deferred:implement.protect-tests:86",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T10:02:32Z",
+  "updated": "2026-12-25T10:53:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -123,9 +123,10 @@
         "tests/sofa/test_runner.py",
         "tests/diwan/test_ledger_refusal_diagnostics.py",
         "src/sofa/controller.py",
-        "tests/sofa/test_controller_ledger_gate.py"
+        "tests/sofa/test_controller_ledger_gate.py",
+        "tests/sofa/test_ledger_wedge_repro.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "b8bd4eefd1c14a9e9498283f9d9997b7",
       "approval_required": false,
       "source": {
@@ -302,7 +303,7 @@
         "base": "9e1a3cb81c0dad152e6b1718aabb0f116a16db8c",
         "branch": "sofa/task-sofa-d7649f3e7c4738e0a2f761e44a133b47",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-d7649f3e7c4738e0a2f761e44a133b47",
-        "head": "569733aadbbaa2ee6e45a44d80e176bb2f5dfd36",
+        "head": "6b92977eae391f132d2d129785e89fbe36f6ca36",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -439,9 +440,17 @@
           ],
           "passed": true
         },
-        "scope_expansions": [],
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_ledger_wedge_repro.py",
+            "reason": "Criterion repro-ledger-wedge names DeadDeliveryLedgerWedgeRepro; prior verification found no base-red wedge sensor. Add liveness-payload assertions without removing existing assertions.",
+            "step": "implement",
+            "head": "569733aadbbaa2ee6e45a44d80e176bb2f5dfd36",
+            "at": "2026-12-25T10:45:58Z"
+          }
+        ],
         "guard_failure": "unit-tests: FAIL: test_reservation_refusal_names_units_and_writes_detail (tests.diwan.test_ledger_refusal_diagnostics.LedgerRefusalDiagnosticsTests.test_reservation_refusal_names_units_and_writes_detail) | AssertionError: 0 != 1 | FAIL: test_three_refusals_are_countable_per_run_and_step (tests.diwan.test_ledger_refusal_diagnostics.LedgerRefusalDiagnosticsTests.test_three_refusals_are_countable_per",
-        "protection_head": "a149ef8a77794fcc01641b092d41d35e6fc22518",
+        "protection_head": "569733aadbbaa2ee6e45a44d80e176bb2f5dfd36",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3336,9 +3345,66 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "569733aadbbaa2ee6e45a44d80e176bb2f5dfd36",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "repro-ledger-wedge",
+            "path": "tests/sofa/test_controller_ledger_gate.py",
+            "case": "tests.sofa.test_controller_ledger_gate.RealLedgerGateTests.test_reserved_run_reports_worker_gone_or_live_with_pending_age",
+            "wrong_change": "Orphan reconciliation exists but reservation liveness payload is missing, leaving the wedge invisible.",
+            "evidence": "Command: PYTHONPATH=src python -m unittest tests.sofa.test_ledger_wedge_repro.DeadDeliveryLedgerWedgeRepro.test_advance_reconciles_reserved_run_without_live_worker tests.sofa.test_controller_ledger_gate.RealLedgerGateTests.test_reserved_run_reports_worker_gone_or_live_with_pending_age. Base plus head tests: require nonzero; RealLedgerGateTests.entry finds no liveness runs payload. Head: require zero; wedge run failed, request interrupted, pause cleared; gone/live run, item, step, worker, pending_age_s visible. Base rerun not executed here."
+          },
+          {
+            "criterion": "c2-no-spam",
+            "path": "tests/sofa/test_controller_ledger_gate.py",
+            "case": "tests.sofa.test_controller_ledger_gate.SupervisionGateTests.test_supervision_emits_once_per_distinct_worker_gone_set",
+            "wrong_change": "Supervision repeats every poll or never fires on gone-set change; blocker logging repeats every poll.",
+            "evidence": "Command: PYTHONPATH=src python -m unittest tests.sofa.test_controller_ledger_gate.SupervisionGateTests.test_supervision_emits_once_per_distinct_worker_gone_set tests.sofa.test_controller_ledger_gate.LedgerGateTests.test_the_blocker_is_logged_once_not_every_poll. Base: nonzero expected; no ledger.supervision. Head: zero; two distinct gone-set reports; blocker logged once."
+          },
+          {
+            "criterion": "c3-idle-ledger-unchanged",
+            "path": "tests/sofa/test_controller_ledger_gate.py",
+            "case": "tests.sofa.test_controller_ledger_gate.LedgerGateTests.test_an_unpaused_ledger_allows_dispatch",
+            "wrong_change": "Unpaused ledger blocks dispatch or emits ledger.blocked or ledger.supervision.",
+            "evidence": "Command: PYTHONPATH=src python -m unittest tests.sofa.test_controller_ledger_gate.LedgerGateTests.test_an_unpaused_ledger_allows_dispatch. Head: zero; dispatch True; no blocker or supervision events. Base: zero expected; unchanged boundary, no base-red claim."
+          },
+          {
+            "criterion": "7217dd39-c1-named-precondition",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.AccountingTests.test_pause_refusal_names_the_run_state_and_pending_check",
+            "wrong_change": "Resume refusal reverts to generic text without run id, run state, and failing pending/active check.",
+            "evidence": "Command: PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.test_pause_refusal_names_the_run_state_and_pending_check. Base: nonzero expected; generic refusal lacks run/state. Head: zero; pending refusal names run, reserved, pending; active refusal names run, reserved, active."
+          },
+          {
+            "criterion": "7217dd39-c2-clear-path-unchanged",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.AccountingTests.test_clear_pause_success_paths_keep_their_resume_events",
+            "wrong_change": "Clear-pause success path stops clearing pause or changes exact resume event text.",
+            "evidence": "Command: PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.test_clear_pause_success_paths_keep_their_resume_events. Head: zero; both paths clear pause; exact two resume events. Base: zero expected; unchanged boundary."
+          },
+          {
+            "criterion": "7217dd39-7284995e-c1",
+            "path": "tests/diwan/test_ledger_refusal_diagnostics.py",
+            "case": "tests.diwan.test_ledger_refusal_diagnostics.LedgerRefusalDiagnosticsTests.test_reservation_refusal_message_and_event_carry_the_booking_facts",
+            "wrong_change": "Reservation refusal loses booking facts or request-refused event payload.",
+            "evidence": "Command: PYTHONPATH=src python -m unittest tests.diwan.test_ledger_refusal_diagnostics.LedgerRefusalDiagnosticsTests.test_reservation_refusal_message_and_event_carry_the_booking_facts. Base: nonzero expected; generic refusal and no event. Head: zero; message/event carry run, step, input=4000, output=200, tokens_used=0, reserve=2500, worst, ceiling."
+          },
+          {
+            "criterion": "7217dd39-7284995e-c2",
+            "path": "tests/diwan/test_ledger_refusal_diagnostics.py",
+            "case": "tests.diwan.test_ledger_refusal_diagnostics.LedgerRefusalDiagnosticsTests.test_three_refusals_are_countable_per_run_and_step_with_run_detail",
+            "wrong_change": "Repeated refusals lose countable run/step rows or booking detail.",
+            "evidence": "Command: PYTHONPATH=src python -m unittest tests.diwan.test_ledger_refusal_diagnostics.LedgerRefusalDiagnosticsTests.test_three_refusals_are_countable_per_run_and_step_with_run_detail. Base: nonzero expected; no request-refused rows. Head: zero; three rows match run/step and booking facts."
+          },
+          {
+            "criterion": "build-and-suite",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "Checks drop lint/types, filter discovery, or accept a new diagnostic or failure.",
+            "evidence": "Command: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Supplied head result: lint exit 0; types exit 0; unit 2891/2891. Base rerun not executed here."
+          }
+        ],
         "corrections": 2,
-        "implement_head": "19330acb59488b98b290ddffe091b085f6759c04",
+        "implement_head": "6b92977eae391f132d2d129785e89fbe36f6ca36",
         "acknowledgement": {
           "noop": [
             {
@@ -3777,7 +3843,6 @@
             }
           }
         },
-        "last_correction": "criterion repro-ledger-wedge has no executed guard proof | criterion c1-worker-gone-visible has no executed guard proof | criterion c2-no-spam has no executed guard proof | criterion c3-idle-ledger-unchanged has no executed guard proof | criterion 7217dd39-c1-named-precondition has no executed guard proof | criterion 7217dd39-c2-clear-path-unchanged has no executed guard proof | criterion 7217dd39-7284995e-c1 has no executed guard proof | and 2 more line(s)",
         "criteria_amendments": [
           {
             "round": 9,
@@ -3786,12 +3851,6 @@
             "at": "2026-12-25T09:43:09Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Prose checks block execution.\nRunner marks all criteria not-run.\nrepro-ledger-wedge lacks base-red proof.\nBase src/sofa/controller.py ledger_gate already reconciles orphans.\nsrc/sofa/controller.py adds reservation_liveness payload.\nExecutable bindings need replacement.",
-          "instruction": "Amend criteria as supplied, rerun identical commands against head and base sources with head tests, require repro-ledger-wedge base-nonzero from missing liveness payload and head-zero, and change no source.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "569733aadbbaa2ee6e45a44d80e176bb2f5dfd36",
           "records": {
