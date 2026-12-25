@@ -1486,8 +1486,7 @@ class Worker:
         forbid_destructive_git(args)
 
     def git(self, cwd, *args):
-        if not args:
-            raise Refused("git: no command given")
+        need(args, "git: no subcommand given")
         # The force-push guard is a staticmethod and reads no instance state, so it is reached through the
         # class: a call that exercises git's argv/refusal logic without a fully built Worker (self None)
         # then gets the refusal it asked for instead of an AttributeError naming the wrong defect.

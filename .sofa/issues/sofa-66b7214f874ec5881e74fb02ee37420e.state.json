@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-66b7214f874ec5881e74fb02ee37420e",
-  "rev": 185,
+  "rev": 190,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "72ae16a9bd55b53ea911d375",
-    "expires": 1798184698.7710698
+    "token": "aa79bc77a3b6d40cb1c221b6",
+    "expires": 1798189158.7624493
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-66b7214f874ec5881e74fb02ee37420e",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-referee"
   ],
-  "updated": "2026-12-25T07:23:52Z",
+  "updated": "2026-12-25T07:59:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -143,7 +143,7 @@
         "tests/sofa/test_implement.py:245 ProveGuardsTests",
         "tests/sofa/test_declared_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "referee",
       "released_by": "4dc2f574cb744c79bdfda05097dd6520",
       "approval_required": false,
       "impl": {
@@ -363,7 +363,7 @@
           "test_guards_mode_still_admits_a_brand_new_test_file",
           "test_guards_mode_still_refuses_an_undeclared_existing_test"
         ],
-        "protection_head": "b7c8b1e3d63f4eddb49ae41a05dcaa56987fcb85",
+        "protection_head": "09984a4dfd5b6d00255345255574ea0f7728761b",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3250,43 +3250,68 @@
             "criterion": "c1-guard-repair-applies",
             "path": "tests/sofa/test_declared_guard.py",
             "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_repairs_a_declared_existing_test",
-            "wrong_change": "commit_edits drops the guard_paths keyword or the guards rule ignores it, so repairing a declared existing tests/ path raises Refused instead of returning a commit whose blob holds the repaired body",
-            "evidence": "Registered at head inventory. Reverted base commit_edits lacks guard_paths, so the repair call raises there; passes at head. Differential, prior round pass."
+            "wrong_change": "commit_edits ignores guard_paths; declared repair refused.",
+            "evidence": "Prior differential proof weak. Head rule reads guard_paths. Mutation removes that admission. Case expects repaired blob.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "path not in current or path in guard_paths",
+              "new": "path not in current"
+            }
           },
           {
             "criterion": "c2-undeclared-existing-test-still-refused",
             "path": "tests/sofa/test_declared_guard.py",
             "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_still_refuses_an_undeclared_existing_test",
-            "wrong_change": "the guards rule admits an edit to an existing tests/ file not named in guard_paths, so undeclared acceptance sensors become editable by protection",
-            "evidence": "Registered. Pins the refusal text 'protection may only add new tests' with guard_paths=(); matches the head message as a substring. Differential, prior round pass."
+            "wrong_change": "guards rule admits undeclared existing tests/ edits.",
+            "evidence": "Prior differential proof weak. Case expects Refused plus message. Mutation admits every tests/ path.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "path not in current or path in guard_paths",
+              "new": "path not in current or path.startswith(\"tests/\")"
+            }
           },
           {
             "criterion": "c3-new-guard-still-allowed",
             "path": "tests/sofa/test_declared_guard.py",
             "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_still_admits_a_brand_new_test_file",
-            "wrong_change": "the scope test not widened to tests/, so a brand-new tests/ file with scope=() is refused and protect-tests can no longer add sensors",
-            "evidence": "Registered. Covers the guards-mode scope tests/ branch plus the guards rule for a new file. Differential, prior round pass."
+            "wrong_change": "scope check drops guards-mode tests/ admission.",
+            "evidence": "Prior differential proof weak. Case adds new tests/ file. Mutation removes guards-mode scope branch.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "             and (path_in_scope(path, scope) or path.startswith(\"test/\")\n                  or (guards and path.startswith(\"tests/\"))),",
+              "new": "             and (path_in_scope(path, scope) or path.startswith(\"test/\")),"
+            }
           },
           {
             "criterion": "c4-sensor-prefix-matches-tree",
             "path": "tests/sofa/test_declared_guard.py",
             "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_builtin_sensor_accepts_the_tests_tree",
-            "wrong_change": "builtin_sensor matches only test/ and not tests/, so every existing tests/ guard fails guard validation and repair paths never resolve",
-            "evidence": "Registered. Differential, prior round pass."
+            "wrong_change": "builtin_sensor matches test/ but not tests/.",
+            "evidence": "Prior differential proof weak. Case asserts tests/ True, src/ False. Mutation restores test/-only prefix.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "def builtin_sensor(path):\n    return (path.startswith((\"test/\", \"tests/\"))\n            or path.endswith((\".sh\", \".cmake\", \"CMakeLists.txt\", \"Suppressions\"))\n            or path in (\".clang-tidy\", \"CMakePresets.json\"))",
+              "new": "def builtin_sensor(path):\n    return (path.startswith(\"test/\")\n            or path.endswith((\".sh\", \".cmake\", \"CMakeLists.txt\", \"Suppressions\"))\n            or path in (\".clang-tidy\", \"CMakePresets.json\"))"
+            }
           },
           {
             "criterion": "c5-only-tests-guards-admitted",
             "path": "tests/sofa/test_declared_guard.py",
             "case": "tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guard_repair_paths_keeps_only_tests_paths",
-            "wrong_change": "guard_repair_paths returns every model-declared guard path (admitting src/ or docs/ paths into guards-mode repair) or returns empty so no declared guard can be repaired",
-            "evidence": "Registered. Import of guard_repair_paths fails at reverted base, so the case is red there. Differential, prior round pass."
+            "wrong_change": "guard_repair_paths admits src/ and docs/ paths.",
+            "evidence": "Prior differential proof weak. Case expects only tests/a.py. Mutation admits every string path.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "        if isinstance(path, str) and path.startswith((\"test/\", \"tests/\")) and builtin_sensor(path):",
+              "new": "        if isinstance(path, str):"
+            }
           },
           {
             "criterion": "c6-implement-still-blocked",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.StepTests.test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider",
-            "wrong_change": "edit_in_scope's new-test allowance is widened so an implementer can edit an existing tests/ file outside the declared touchpoints",
-            "evidence": "Registered, green at baseline. Mutation flips the new-test existence test; the case's own assertFalse on tests/test_runner.py fails. Mutation optional; differential proof available.",
+            "wrong_change": "edit_in_scope allows existing outsider tests/ edits.",
+            "evidence": "Supplied mutation proof pass. Case asserts existing outsider refused. Preimage matches head edit_in_scope.",
             "mutation": {
               "path": "src/sofa/implement.py",
               "old": "    return normalized.startswith(\"tests/\") and tree is not None and not (tree / normalized).exists()",
@@ -3297,8 +3322,8 @@
             "criterion": "c7-integrity-sees-diff",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.IntegrityTests.test_only_new_test_files_is_intact",
-            "wrong_change": "integrity_verdict stops reporting a modified (M) or renamed (R) undeclared existing test as sensors-touched, so an edited acceptance sensor passes verify-done",
-            "evidence": "Registered, green at baseline. Mutation narrows statuses to D; the case's 'M\\ttests/test_a.py' assertion fails on its own case. Mutation optional; differential proof available.",
+            "wrong_change": "integrity_verdict ignores modified existing sensors.",
+            "evidence": "Supplied mutation and differential proofs pass. Case pins M tests/test_a.py sensors-touched.",
             "mutation": {
               "path": "src/sofa/implement.py",
               "old": "        if status and not status.startswith(\"A\") and path not in declared:",
@@ -3309,32 +3334,32 @@
             "criterion": "c8-no-declared-widening",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.IntegrityTests.test_the_runner_diffs_the_implement_commit_against_the_protection_commit",
-            "wrong_change": "test_integrity's declared-set plumbing is widened (guard paths fed into declared=) so an edited guard reads sensors-intact and verify-done stops seeing the edit",
-            "evidence": "Registered end-to-end case, green at baseline. Prior round mutation forced sensors-intact unconditionally; under it the edited-sensor assertion fails. Mutation optional; differential proof available.",
+            "wrong_change": "test_integrity declares every changed sensor path.",
+            "evidence": "Head return line unique. Mutation declares every changed path. End-to-end case expects sensors-touched.",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "            return None",
-              "new": "            return \"sensors-intact\""
+              "old": "        return integrity_verdict(\"\\n\".join(f\"{status}\\t{path}\" for path, status in statuses.items()), declared)",
+              "new": "        return integrity_verdict(\"\\n\".join(f\"{status}\\t{path}\" for path, status in statuses.items()), set(statuses) | set(declared))"
             }
           },
           {
             "criterion": "c9-repair-routing-unchanged",
             "path": "tests/sofa/test_reliability_redesign.py",
             "case": "tests.sofa.test_reliability_redesign.GuardOnlyRoutingTests.test_guard_only_failures_do_not_consume_corrections_and_gate_when_stuck",
-            "wrong_change": "a first guard-only check-build failure routes to implement (charging implementer budget) instead of protect-tests, or the human gate opens before the repeated no-progress state",
-            "evidence": "Registered routing case, green at baseline. repair_guard/open_guard_gate bodies untouched by this task's diff; prior round mutation misrouting the first advance() failed the case. Mutation optional; differential proof available.",
+            "wrong_change": "first guard-only failure routes to implement.",
+            "evidence": "Head routed branch unique. Mutation routes to implement. Routing case expects protect-tests.",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "                    nxt = self.repair_guard(task, m, \"check-build failed: \" + self.diagnostics(report),\n                                            nxt=\"protect-tests\")",
-              "new": "            return self.correct(task, m, \"guard/test-only failure misrouted: \" + self.diagnostics(report),\n                                       nxt=\"implement\")"
+              "old": "                if routed:\n                    nxt = self.repair_guard(task, m, \"check-build failed: \" + self.diagnostics(report),\n                                            nxt=\"protect-tests\")",
+              "new": "                if routed:\n                    nxt = self.correct(task, m, \"guard/test-only failure misrouted: \" + self.diagnostics(report),\n                                       nxt=\"implement\")"
             }
           },
           {
             "criterion": "c10-proof-run-intact",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies",
-            "wrong_change": "prove_guards folds a rejected guard record into the returned proofs (or drops the caller's rejected list), so a stale guard reads as proved and check-build accepts an unproved criterion",
-            "evidence": "Registered, green at baseline. Prior round mutation rerouted the unproven list in prove_guards; the case asserts rejected == [test_stale] and out == [applies, green], red under it. Mutation optional; differential proof available.",
+            "wrong_change": "prove_guards folds rejections into proofs.",
+            "evidence": "Supplied mutation proof pass. Case expects rejected stale record separate. Preimage matches head prove_guards.",
             "mutation": {
               "path": "src/sofa/implement.py",
               "old": "        unproven = rejected if rejected is not None else proofs",
@@ -3345,8 +3370,8 @@
             "criterion": "c11-build-and-suite",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "the profile's check commands (lint, types, full unfiltered suite) are narrowed or filtered so the gate passes over fewer checks",
-            "evidence": "Registered. Prior round mutation narrowed the unit expect to exit-zero; the case's own assertIn fails. Mutation optional; differential proof available.",
+            "wrong_change": "profile narrows full-suite expectation to exit-zero.",
+            "evidence": "Supplied mutation proof pass. Case pins full-unfiltered-suite-passed literal. Test pin confirms preimage.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
@@ -4758,8 +4783,8 @@
           ],
           "passed": false
         },
-        "corrections": 4,
-        "referee_rounds": 10,
+        "corrections": 5,
+        "referee_rounds": 11,
         "referee_history": [
           {
             "round": 1,
@@ -4878,7 +4903,8 @@
           "correction_limit | protect-tests | process review requested: repeated referee question: repeated process loop, not task regression. round 5 already ordered origin/main merge. round 6 repeats shared-suite correction limit. diff touches src/sofa/delivery.py and task tests only. failures sit in dashboard, report-protection, controller, strata guards. lint/types pass; 11 guard proofs pass. another merge-only retry repeats prior decision. escalate repeated loop for process review.",
           "correction_limit | protect-tests | process review requested: repeated referee question: repeated referee loop; no new task failure. round 6 parked for process escalation. round 7 repeats shared-suite correction limit. diff: src/sofa/delivery.py; task tests only. failures: dashboard, report, controller, strata guards. lint/types pass; guard proofs pass 11/11. another merge retry cannot progress. escalate rounds 5-7 for process review; stop task retries pending shared-main and referee-routing fixes.",
           "correction_limit | protect-tests | process review requested: repeated referee question: repeated process loop, not task regression. rounds 4-5 ordered merges; rounds 6-7 escalated. round 8 repeats shared-suite failure. diff touches src/sofa/delivery.py and task tests only. failures sit in dashboard, report-protection, controller, strata guards. lint/types pass; guard proofs pass 11/11. escalate referee rounds 5-8 for process review and stop this task's retries until shared-main suite failures and referee routing are fixed.",
-          "correction_limit | implement | process review requested: repeated referee question: repeated referee loop; no new task failure. rounds 4-5 ordered merges; rounds 6-8 escalated. round 9 repeats shared-suite failures. diff: src/sofa/delivery.py plus task tests only. failures: dashboard, report, controller, strata guards. lint/types green; supplied proofs 11/11 pass. escalate rounds 5-9 for process review; fix shared-main failures and referee routing before any task retry."
+          "correction_limit | implement | process review requested: repeated referee question: repeated referee loop; no new task failure. rounds 4-5 ordered merges; rounds 6-8 escalated. round 9 repeats shared-suite failures. diff: src/sofa/delivery.py plus task tests only. failures: dashboard, report, controller, strata guards. lint/types green; supplied proofs 11/11 pass. escalate rounds 5-9 for process review; fix shared-main failures and referee routing before any task retry.",
+          "correction_limit | implement | correction limit 3 reached: noop entry excerpt does not match head content: src/sofa/delivery.py"
         ],
         "process_review": {
           "task": "sofa-66b7214f874ec5881e74fb02ee37420e",
@@ -4891,7 +4917,13 @@
         "guard_repair_seen": [
           "c42a6aa179fd7992be1610fd90c119c0eb2658ae70a7725e8ff07d9b69b4de26"
         ],
-        "last_correction": "guard proof failed: c1-guard-repair-applies (tests.sofa.test_declared_guard.DeclaredGuardPathTests.test_guards_mode_repairs_a_declared_existing_test, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 4 more line(s)"
+        "last_correction": "noop entry excerpt does not match head content: src/sofa/delivery.py",
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3 reached: noop entry excerpt does not match head content: src/sofa/delivery.py",
+          "resume": "implement",
+          "round": 11
+        }
       },
       "step_carry": {
         "adversarial-review": {

@@ -392,6 +392,8 @@ def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None,
     for issue in issues:
         labels = _labels(issue)
         metadata = _metadata(issue)
+        raw_sofa = metadata.get("sofa")
+        sofa = raw_sofa if isinstance(raw_sofa, Mapping) else {}
         step = _display_step(labels, metadata)
         queue = _queue_of(labels) or "default"
         priority = _field(issue, "priority")
@@ -401,6 +403,8 @@ def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None,
             "title": str(_field(issue, "title", "") or ""),
             "status": str(_field(issue, "status", "") or ""),
             "type": str(_field(issue, "type", "") or ""),
+            "kind": _completed_hierarchy(issue),
+            "work_class": str(sofa.get("work_class") or "unclassified"),
             "priority": "" if priority is None else str(priority),
             "queue": queue,
             "step": step,
@@ -1782,7 +1786,8 @@ def _render_status_facts(snapshot: Mapping[str, Any]) -> list[str]:
 
 
 FILTER_LABELS = {"queue": "Queue", "status": "Status", "step": "Step", "type": "Type",
-                 "priority": "Priority", "closing_reason": "Closing reason"}
+                 "kind": "Kind", "work_class": "Work class", "priority": "Priority",
+                 "closing_reason": "Closing reason"}
 COMPLETED_FILTER_KEYS = ("closing_reason", "type", "priority")
 NUMERIC_SORT_KEYS = frozenset({"priority", "waiting", "tasks_completed", "tasks_total",
                                "tasks_left", "execution_order"})
@@ -1836,6 +1841,7 @@ def _render_filter_form(path: str, filters: Mapping[str, str], page_size: str,
 
 
 ITEM_COLUMNS = ("title", "status", "type", "priority", "queue", "step", "waiting")
+INPUT_COLUMNS = ("title", "kind", "work_class", "status", "type", "priority", "queue", "step", "waiting")
 IN_PROGRESS_COLUMNS = ("title", "type", "priority", "step", "waiting", "model")
 COLUMN_LABELS = {"waiting": "waiting", "model": "model", "closing_reason": "closing reason",
                  "closed_at": "closed", "parent_title": "parent issue", "tasks_left": "parent tasks"}
@@ -2435,11 +2441,12 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
         # a status filter here would only let an operator ask for rows this view never owns.
         rows = [dict(row) for row in rows
                 if isinstance(row, Mapping) and str(row.get("status") or "") == "open"]
-        filter_keys = ("queue", "step", "type", "priority")
+        filter_keys = ("kind", "work_class", "queue", "step", "type", "priority")
         matched, filters, waiting = _filter_rows(rows, query, None, filter_keys)
     else:
         matched, filters, waiting = _filter_rows(rows, query, LIST_TABS.get(tab))
-    columns = IN_PROGRESS_COLUMNS if tab == "in-progress" else ITEM_COLUMNS
+    columns = (IN_PROGRESS_COLUMNS if tab == "in-progress"
+               else INPUT_COLUMNS if tab == "inputs" else ITEM_COLUMNS)
     sort, order = _sort_state(query, "priority", "asc")
     matched = _sort_rows(matched, sort, order, execution_tie=(sort == "priority"))
     page_rows, page, page_size, total, pages = _paginate_rows(matched, query)
@@ -3425,6 +3432,7 @@ class SnapshotProvider:
     def __call__(self, timezone_name: str | None = None) -> Mapping[str, Any]:
         if timezone_name is None:
             return self._build()
+        parameters: Iterable[inspect.Parameter]
         try:
             parameters = list(inspect.signature(self._build).parameters.values())
         except (TypeError, ValueError):
@@ -3450,6 +3458,7 @@ def _server_snapshot(server: "_DashboardServer", timezone_name: str = "UTC") -> 
     """Rebuild the snapshot per request when the server was given a provider callable."""
     snapshot = server.snapshot
     if callable(snapshot):
+        parameters: Iterable[inspect.Parameter]
         try:
             parameters = list(inspect.signature(snapshot).parameters.values())
         except (TypeError, ValueError):
