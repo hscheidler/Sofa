@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-3eba9514107a469c7a367435bcaf6714",
-  "rev": 164,
-  "status": "open",
-  "assignee": null,
+  "rev": 170,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3ba7f4998324112431e2b3fd",
-    "expires": 1798187084.3747454
+    "token": "1564e3d333627263a45afd4e",
+    "expires": 1798193256.8050284
   },
   "priority": 1,
   "labels": [
     "sofa:task-sofa-3eba9514107a469c7a367435bcaf6714",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T07:46:06Z",
+  "updated": "2026-12-25T09:07:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -104,9 +104,10 @@
         "tests/sofa/test_controller.py",
         "tests/sofa/test_decision_pair_audit_guard.py",
         "tests/sofa/test_report.py",
-        "tests/sofa/test_decision_pair_reconcile.py"
+        "tests/sofa/test_decision_pair_reconcile.py",
+        "tests/sofa/test_decision_pair_diagnostics_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "67a53537767e470aabd1fb34451d4f9c",
       "approval_required": false,
       "source": {
@@ -208,7 +209,7 @@
         "base": "2543ba53ae813d572f3af70dfc86630b8f9e53b6",
         "branch": "sofa/task-sofa-3eba9514107a469c7a367435bcaf6714",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-3eba9514107a469c7a367435bcaf6714",
-        "head": "5850230749138bb0d795848737d7acb5f83fbc34",
+        "head": "6a54fd5e386bc38da7dda773993d85aab93cd8d7",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-06534ee9a10e7ab589d000c4981b3b9f",
@@ -570,6 +571,20 @@
             "step": "implement",
             "head": "5e2e5861e8307a3083742b5c511caa71ec92c267",
             "at": "2026-12-24T02:20:56Z"
+          },
+          {
+            "path": "tests/sofa/test_recovery.py",
+            "reason": "Repair weak differential guards. Move controller import behind base-failing audit assertions so reverted cases reach their own contract checks. No assertion weakened or deleted.",
+            "step": "protect-tests",
+            "head": "5850230749138bb0d795848737d7acb5f83fbc34",
+            "at": "2026-12-25T08:40:35Z"
+          },
+          {
+            "path": "tests/sofa/test_decision_pair_diagnostics_guard.py",
+            "reason": "Repair weak differential guards outside declared touchpoints. Remove module-level controller import and import locally only in the boot-reconcile case. No assertion weakened or deleted.",
+            "step": "protect-tests",
+            "head": "5850230749138bb0d795848737d7acb5f83fbc34",
+            "at": "2026-12-25T08:40:35Z"
           }
         ],
         "guard_failure": "unit-tests: ERROR: test_closed_waiter_with_waiting_decision_is_repaired_at_boot (tests.sofa.test_decision_pair_reconcile.StaleDecisionPairBootTest.test_closed_waiter_with_waiting_decision_is_repaired_at_boot) | AttributeError: module 'sofa.controller' has no attribute 'reconcile_decisions'. Did you mean: 'reconcile_cursors'? | ERROR: test_conforming_human_gate_pair_reports_no_issue_and_stays_untou",
@@ -723,7 +738,7 @@
           }
         ],
         "corrections": 5,
-        "protection_head": "75784c1a318b6a9e04f4e27bf6c93aa91e94e0fe",
+        "protection_head": "6a54fd5e386bc38da7dda773993d85aab93cd8d7",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3610,42 +3625,42 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "5850230749138bb0d795848737d7acb5f83fbc34",
+        "test_inventory_revision": "6a54fd5e386bc38da7dda773993d85aab93cd8d7",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_recovery.py",
             "case": "tests.sofa.test_recovery.DecisionPairRecoveryTest.test_stale_pair_is_named_and_reconciled_at_boot",
-            "wrong_change": "Recovery.inspect omits waiter, decision, gate, states or next_step, or launch reconcile leaves the stale pair active without activity.",
-            "evidence": "Head case asserts six audit fields and boot repair. Base diff lacks those fields and reconcile_decisions. Registered at head; differential proof pending."
+            "wrong_change": "Recovery.inspect misses the stale wait or omits waiter, decision, gate, states and next_step. reconcile_decisions is absent, leaves the pair active, or records no waiter/gate activity.",
+            "evidence": "Base audit returns no stale issue. Head case asserts six fields first. Controller import now follows those assertions. Repaired differential target."
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_decision_pair_diagnostics_guard.py",
             "case": "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_c2_conforming_pair_is_clean_and_disagreement_is_named",
             "wrong_change": "Recovery.inspect flags a conforming human-gate pair, or reports disagreement without pair ids and states.",
-            "evidence": "Head case first requires inspect() == []. It then induces disagreement and requires named fields. Base generic text fails later assertions."
+            "evidence": "Clean pair asserted first. Closed gate then requires six fields. Module no longer imports controller at top."
           },
           {
             "criterion": "f3543e18-c1",
             "path": "tests/sofa/test_recovery.py",
             "case": "tests.sofa.test_recovery.DecisionPairRecoveryTest.test_closing_gated_waiter_supersedes_pair",
-            "wrong_change": "Store.close leaves the decision waiting, sofa:waiting present, the gate open, or emits no activity naming waiter and gate.",
-            "evidence": "Head case asserts label removal, terminal state, closed gate and waiter/gate activity. Base diff adds no activity call. Registered case replaces weak audit proof."
+            "wrong_change": "Store.close leaves sofa:waiting present, decision waiting, gate open, or emits no activity naming waiter and gate.",
+            "evidence": "Close assertions precede activity check. Base emits no decision.superseded event. Top-level controller import removed."
           },
           {
             "criterion": "f3543e18-c2",
             "path": "tests/sofa/test_decision_pair_diagnostics_guard.py",
             "case": "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_f3543e18_c2_tick_repairs_advanced_waiter_and_audit_names_ids",
-            "wrong_change": "decisions.tick leaves an advanced waiter waiting, keeps its gate open, or omits repair activity and audit pair fields.",
-            "evidence": "Head case drives next_step=define-done through tick. It asserts superseded state, closed gate, dropped label, activity and named audit fields. Base diff lacks activity."
+            "wrong_change": "decisions.tick leaves an advanced waiter waiting, keeps its gate open or label present, omits repair activity, or audit omits pair fields.",
+            "evidence": "Advanced waiter drives tick. Repair assertions precede activity check. Audit fields asserted after. Controller import now local."
           },
           {
             "criterion": "build-suite",
             "path": "tests/sofa/test_closed_at_full_suite_sensor.py",
             "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
             "wrong_change": "The configured full unfiltered suite stays red, or discovery is narrowed so a failing case escapes collection.",
-            "evidence": "Existing sensor subprocess-runs exact discovery command and asserts exit 0. Supplied prior differential proof passed. No mutation declared."
+            "evidence": "Supplied differential proof passed at 75784c1a318b. Existing sensor runs exact discovery command. No edit."
           }
         ],
         "implement_head": "10ffa8aad1d94a4825ede39c7ff51c0b5c35c47b",
@@ -3709,18 +3724,18 @@
           "noop": [
             {
               "id": "c1",
-              "path": "src/sofa/recovery.py",
-              "excerpt": "issues.append([iid, \"decision and native gate disagree: waiter=\" + iid"
+              "path": "tests/sofa/test_recovery.py",
+              "excerpt": "def test_stale_pair_is_named_and_reconciled_at_boot(self):"
             },
             {
               "id": "c2",
-              "path": "src/sofa/controller.py",
-              "excerpt": "def reconcile_decisions(repo, env=None, steps=None):"
+              "path": "tests/sofa/test_controller.py",
+              "excerpt": "def test_conforming_human_gate_pair_is_left_waiting(self):"
             },
             {
               "id": "f3543e18-c1",
-              "path": "src/sofa/decisions.py",
-              "excerpt": "activity(\"decision.superseded\", waiter=waiter, gate=d[\"id\"], state=d.get(\"state\"),"
+              "path": "tests/sofa/test_recovery.py",
+              "excerpt": "def test_closing_gated_waiter_supersedes_pair(self):"
             },
             {
               "id": "f3543e18-c2",
@@ -3801,18 +3816,18 @@
         "noop": [
           {
             "id": "c1",
-            "path": "src/sofa/recovery.py",
-            "excerpt": "issues.append([iid, \"decision and native gate disagree: waiter=\" + iid"
+            "path": "tests/sofa/test_recovery.py",
+            "excerpt": "def test_stale_pair_is_named_and_reconciled_at_boot(self):"
           },
           {
             "id": "c2",
-            "path": "src/sofa/controller.py",
-            "excerpt": "def reconcile_decisions(repo, env=None, steps=None):"
+            "path": "tests/sofa/test_controller.py",
+            "excerpt": "def test_conforming_human_gate_pair_is_left_waiting(self):"
           },
           {
             "id": "f3543e18-c1",
-            "path": "src/sofa/decisions.py",
-            "excerpt": "activity(\"decision.superseded\", waiter=waiter, gate=d[\"id\"], state=d.get(\"state\"),"
+            "path": "tests/sofa/test_recovery.py",
+            "excerpt": "def test_closing_gated_waiter_supersedes_pair(self):"
           },
           {
             "id": "f3543e18-c2",
@@ -3832,8 +3847,7 @@
           "reason": "Repeated referee loop persists. Rounds 5-8 already parked. Round 9 repeats same request. Suite reports 6 failed, 2872 passed. Red tests include tests/sofa/test_dashboard.py and tests/sofa/test_report_protection.py. Diff touches decision/gate files only. No decision-pair regression shown. Runner loop needs process review. Stop task automation; process owner diagnose referee rounds 3-9 and fix the repeated-loop runner before any resume.",
           "resume": "protect-tests",
           "issue": "sofa-kwef3aasvmybxcl4"
-        },
-        "last_correction": "guard proof failed: c1 (tests.sofa.test_recovery.DecisionPairRecoveryTest.test_stale_pair_is_named_and_reconciled_at_boot, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 3 more line(s)"
+        }
       },
       "remediation": {
         "actions": [
