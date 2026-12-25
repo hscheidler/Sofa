@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-d7649f3e7c4738e0a2f761e44a133b47",
-  "rev": 256,
-  "status": "open",
-  "assignee": null,
+  "rev": 261,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ca309de973ac7c4c07e18414",
-    "expires": 1798163512.4497418
+    "token": "7615f4d245dc1204d6967561",
+    "expires": 1798165024.5965743
   },
   "priority": 1,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:retry:implement.related-tasks:1",
     "sofa:deferred:implement.protect-tests:86",
-    "sofa:next-referee"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T00:54:52Z",
+  "updated": "2026-12-25T01:17:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -124,7 +124,7 @@
         "src/sofa/controller.py",
         "tests/sofa/test_controller_ledger_gate.py"
       ],
-      "next_step": "referee",
+      "next_step": "check-build",
       "released_by": "b8bd4eefd1c14a9e9498283f9d9997b7",
       "approval_required": false,
       "source": {
@@ -3241,54 +3241,54 @@
             "evidence": "Supplied lint/types exit 0. Unit suite exit 1. ProcessCheckCommandsGuard separately pins all three commands."
           }
         ],
-        "corrections": 4,
+        "corrections": 2,
         "implement_head": "19330acb59488b98b290ddffe091b085f6759c04",
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "repro-ledger-wedge",
-              "path": "tests/sofa/test_ledger_wedge_repro.py",
-              "excerpt": "def test_advance_reconciles_reserved_run_without_live_worker(self):"
+              "path": "src/sofa/controller.py",
+              "evidence": "Controller.ledger_gate: liveness read, then `if paused == \"unreconciled provider request\": self.reconcile_orphaned_reservations(ledger)`. reconcile_orphaned_reservations calls ledger.retire_local_attempt(\"reserved run has no live worker\") -> src/diwan/__init__.py retire_local_attempt sets run failed, request interrupted, clears pool pause. Matches tests/sofa/test_ledger_wedge_repro.py assertions. Import failure reported by operator as unrelated."
             },
             {
               "id": "c1-worker-gone-visible",
-              "path": "tests/sofa/test_controller_ledger_gate.py",
-              "excerpt": "def test_reserved_run_reports_worker_gone_or_live_with_pending_age(self):"
+              "path": "src/sofa/controller.py",
+              "evidence": "Controller.reservation_liveness builds entries {run,item,step,worker, pending_age_s}; worker 'live'/'gone' from self.workers. report_reservation_supervision emits ledger.supervision runs=gone; ledger.blocked carries runs=liveness when paused. Backed by src/diwan/__init__.py Ledger.reserved_liveness."
             },
             {
               "id": "c2-no-spam",
-              "path": "tests/sofa/test_controller_ledger_gate.py",
-              "excerpt": "def test_supervision_emits_once_per_distinct_worker_gone_set(self):"
+              "path": "src/sofa/controller.py",
+              "evidence": "Controller.report_reservation_supervision: `signature = tuple(sorted(str(entry[\"run\"]) for entry in gone))`; returns when signature == self.supervision_runs, so one emission per distinct gone-set. ledger.blocked still gated by `if paused != self.last_blocker`."
             },
             {
               "id": "c3-idle-ledger-unchanged",
-              "path": "tests/sofa/test_controller_ledger_gate.py",
-              "excerpt": "def test_an_unpaused_ledger_allows_dispatch(self):"
+              "path": "src/sofa/controller.py",
+              "evidence": "Controller.ledger_gate: `liveness = self.reservation_liveness(ledger) if paused else []`; unpaused path emits no blocked/supervision (supervision signature empty emits nothing), returns `not paused` -> True."
             },
             {
               "id": "7217dd39-c1-named-precondition",
-              "path": "tests/sofa/test_runner.py",
-              "excerpt": "def test_pause_refusal_names_the_run_state_and_pending_check(self):"
+              "path": "src/diwan/__init__.py",
+              "evidence": "Ledger.resume: pending query joins runs, Refused f\"unreconciled pending request on run {pending['run']} (state {pending['state']})\"; active query Refused f\"active run {active['id']} (state {active['state']}) must be reconciled before resuming\". Tests added in tests/sofa/test_runner.py AccountingTests."
             },
             {
               "id": "7217dd39-c2-clear-path-unchanged",
-              "path": "tests/sofa/test_runner.py",
-              "excerpt": "def test_clear_pause_success_paths_keep_their_resume_events(self):"
+              "path": "src/diwan/__init__.py",
+              "evidence": "clear_unreconciled_pause and clear_reconciled_pause logic and resume event texts untouched by diff."
             },
             {
               "id": "7217dd39-7284995e-c1",
-              "path": "tests/diwan/test_ledger_refusal_diagnostics.py",
-              "excerpt": "def test_reservation_refusal_message_and_event_carry_the_booking_facts(self):"
+              "path": "src/diwan/__init__.py",
+              "evidence": "Ledger.begin_request refusal text: \"request exceeds step reservation or model cap: tokens_used=..., tokens_reserve=..., max_input=..., max_output=..., worst=..., ceiling=...\"; event kind 'request-refused' with run, step, max_input, max_output, tokens_used, tokens_reserve, worst, ceiling. Covered by tests/diwan/test_ledger_refusal_diagnostics.py."
             },
             {
               "id": "7217dd39-7284995e-c2",
-              "path": "tests/diwan/test_ledger_refusal_diagnostics.py",
-              "excerpt": "def test_three_refusals_are_countable_per_run_and_step_with_run_detail(self):"
+              "path": "src/diwan/__init__.py",
+              "evidence": "Ledger.begin_request calls self.event(db, \"request-refused\", encode({...})) once per refused call inside transaction; no dedupe, so three refusals give three rows with detail.run."
             },
             {
               "id": "build-and-suite",
               "path": "config/process/process.sofa.yaml",
-              "excerpt": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'"
+              "evidence": "Not verifiable in this step: no shell/git tool available. Referee root_cause: prior check-build failures are dashboard escaping, Strata comment guard, provider aliases, WIP dispatch - all outside this diff; full-suite sensor cascades them. No edit in this diff can change those."
             }
           ]
         },
@@ -3339,17 +3339,23 @@
             "excerpt": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'"
           }
         ],
-        "last_correction": "check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : ============================================================ | FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadr",
         "referee_rounds": 1,
         "referee_questions": [
           "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : ============================================================ | fail: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.strataheadr"
         ],
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : ============================================================ | FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadr",
-          "resume": "implement",
-          "round": 1
-        }
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Correction loop chased unrelated suite breakage. Diff changes Ledger diagnostics and Controller.ledger_gate liveness. Failures hit dashboard escaping, Strata comments, provider aliases, WIP dispatch. Those behaviors sit outside diff. Full-suite sensor cascades. Base results absent.",
+            "instruction": "Rebase df6e0644cd5b2f10235c323b2a41044c323ef495 onto current main, rerun all three project checks before further edits, and fix only failures attributable to this ledger-liveness diff.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : ============================================================ | FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadr",
+            "at": "2026-12-25T01:12:09Z"
+          }
+        ]
       }
     }
   },
