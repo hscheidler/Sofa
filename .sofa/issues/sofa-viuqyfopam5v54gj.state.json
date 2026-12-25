@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-viuqyfopam5v54gj",
-  "rev": 3,
-  "status": "open",
-  "assignee": null,
+  "rev": 6,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "785f8fc5548be4a247902be7",
-    "expires": 1798182854.7598119
+    "token": "641d97857c42a00c9057de4d",
+    "expires": 1798183871.2067356
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-defects",
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-25T06:16:16Z",
+  "updated": "2026-12-25T06:31:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,11 +70,51 @@
       "disposition": "assessed",
       "evidence": "Observed behavior: delivery verify-done parks an 'unverifiable' verdict contradicted by an executed record.\n- src/sofa/delivery.py:565 `verification_unverifiable(output)` takes no records; calls `parse_verification(output)` with records=None.\n- src/sofa/delivery.py:1238 verify-done branch calls `verification_unverifiable(out)` after computing `records` and `executions`; those records never reach the park decision.\n- Same branch passes `records=records, executions=executions` to `check_verification` (delivery.py) and `executions` to `criterion_failures` (delivery.py:538), so gate and reasons see records but park test does not.\n- src/sofa/implement.py:3410 `Worker.verification_unverifiable(self, out, records=None)` already subtracts `not contradicted_records(out, records)`; implemented path reworks a contradicted unverifiable verdict.\n- src/sofa/implement.py:1066 `contradicted_records` docstring states any executed record refutes an unverifiable verdict; a zero exit also refutes.\n- tests/sofa/test_delivery_records.py:516 `test_unverifiable_only_reply_parks_with_label_and_cursor_removed` pins delivery parking with records `{c6: {status: executed, exit: 1}}`; pins current behavior the finding calls wrong.\n- tests/sofa/test_delivery_records.py:198 `test_executed_record_with_unverifiable_verdict_reworks` asserts Worker reworks with executed record.\n- tests/sofa/test_delivery_records.py:66 VerifyDoneWiring asserts delivery routes contradicted output to correct or park, never verify-quality; it accepts park.\n- tests/sofa/test_delivery_verify_one_reader_guard.py:35 asserts `calls[2][1] is None`, pinning no-records parse for delivery `verification_unverifiable`.\n- tests/sofa/test_delivery_records_guards.py:71 asserts source string `verification_unverifiable(out)` in verify-done block; signature change would touch this pin.\nConclusion: delivery and implement disagree on contradicted unverifiable routing; observed parking differs from stated expected correction, so defect. Intent is clear from Worker behavior and `contradicted_records` docstring; no operator scope choice needed.\nNot run: tests were read only. A routing test with verdict unverifiable and executed exit 2, asserting check_verification False and correct route, is the missing check.\nRetrospective: retrospective: fit=right-sized; missing=none; wanted=none; cost=source reading of delivery.py and tests; friction=multiple source-string pins in legacy guards; cheaper=yes; notes=read-only, no tests executed.",
       "step_runs": [
-        "46807a76a2e54946873c6404d01cf7f0"
+        "46807a76a2e54946873c6404d01cf7f0",
+        "e01dc1c842ca4b07bea1c789490e86a8"
       ],
-      "last_step_run": "464ace25c71c4ea8a220480c9471e3bf",
+      "last_step_run": "903bcb4855a44ffeb31bac9cf52e493c",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "classify",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item root: delivery.verification_unverifiable output-only. src/sofa/delivery.py:565 returns on parse_verification(output) no records. Delivery._advance verify-done branch calls verification_unverifiable(out) at src/sofa/delivery.py:1238 despite local records/executions. tests/sofa/test_delivery_records.py test_unverifiable_only_reply_parks pins park with executed exit=1. None candidate same root.\nsofa-nsbwu2vnupglbjwh (closed 2026-12-23): parser dedup; parse_verification present at src/sofa/delivery.py:365 and already used by all three readers. Migration done; leftover records gap is behavior defect, not same work. One fix (records param + call site) not resolve parser-dedup concern.\nsofa-45is7ccd2zauqihk (closed): gate cross-check gap. Now contradiction flag computed in parse_verification. Different.\nsofa-vdaga4dgxni4qpii: accept refusal cause. check_verification returns bare False in legacy mode. Different function/cause.\nsofa-c2syapaalam3r53s: stored head mismatch. Different.\nsofa-nxk6pittrpc3scpe, sofa-ylufrocrrnglgyn6, sofa-fdzimwj64ojvxg7x, sofa-uuv7uxua7dk2eklo, sofa-kjcdbekvxbakv466: check_verification dual API. Different.\nsofa-ibia5kfs63x2hasw: guard regex proxy. Different.\nsofa-ulnzxvv5kuexxxbd: cross-module policy consolidation. Related, broader, not duplicate.\nsofa-sqrhs4zoeobqpfab: execute criteria commands. Different.",
+        "compared": [
+          "sofa-22cvg2ywib5j5gbh",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-aqbi2vqwqaqvsdn5",
+          "sofa-c2syapaalam3r53s",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-fdzimwj64ojvxg7x",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-kjcdbekvxbakv466",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-nsbwu2vnupglbjwh",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-sf7xmjzr6urwmi4g",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-taacsu5w444lndkw",
+          "sofa-ulnzxvv5kuexxxbd",
+          "sofa-uuv7uxua7dk2eklo",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-ylufrocrrnglgyn6"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:verification_unverifiable",
+          "sensor": "Add a delivery._verify-done routing test where the reply has verdict 'unverifiable' and records has {c1: {status: 'executed', exit: 2}}; assert check_verification is False and the task routes to correct, not human-gate.",
+          "expected": "All verify-done consumers should decide from the same parsed reply plus criterion records, so an executed nonzero-exit contradiction routes to correction rather than human parking (or the routing reason is explicitly documented and tested).",
+          "observed": "verification_unverifiable(output) can only inspect the reply verdict and always treats an 'unverifiable' verdict as park-worthy, even when the stored criterion record says it executed and failed.",
+          "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+          "scenario": "The gate checks a verdict against executed criterion records, but verification_unverifiable() has no records input, so it cannot distinguish a genuinely unverifiable criterion from one contradicted by an executed nonzero-exit record. If the verify-done branch uses it to decide parking, a contradicted unverifiable verdict can park for a person instead of taking the correction path, disagreeing with check_verification()."
+        }
+      }
     }
   },
   "master_sha256": "cbd3c72a41fccfd830a698b3df6dbe7035d27034b2c9555d96cbae6e99c4ab88"
