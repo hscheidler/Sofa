@@ -691,7 +691,11 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             raise
         except NotDispatched as exc:
             ledger.not_sent(request)
-            if isinstance(exc, BudgetExceeded):
+            if isinstance(exc, CredentialsExpired):
+                # Authentication expiry is terminal, unlike other pre-inference refusals: pause the pool for
+                # operator repair and never fall back or retry against refused credentials.
+                ledger.pause("gateway credentials expired; operator repair required")
+            elif isinstance(exc, BudgetExceeded):
                 ledger.pause("gateway budget-exhausted")
             raise
         reported_cost = take_reported_cost(gateway, request)
