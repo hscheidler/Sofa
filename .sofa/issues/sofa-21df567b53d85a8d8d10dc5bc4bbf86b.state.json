@@ -1,18 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
-  "rev": 143,
+  "rev": 162,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1b28ddf11a049536cfcbcbcc",
+    "expires": 1798179378.5308623
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
     "sofa:deferred:implement.implement:11",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.protect-tests:1",
+    "sofa:next-check-build",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-24T22:39:04Z",
+  "updated": "2026-12-25T06:06:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -96,7 +101,7 @@
         "tests/sofa/test_spec_workflow.py",
         "tests/sofa/test_stamp_bytes_value.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "f9084dbed6864f8791912fb5517dcff2",
       "approval_required": true,
       "decision": {
@@ -210,7 +215,7 @@
         "base": "9b4ff6e8f07259c70f98f583a9a1c74c01606d67",
         "branch": "sofa/task-sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
-        "head": "8726e0a5936619d9165fe024063d51963403774f",
+        "head": "ad55e3f6fb1ddb3ced2c427ce005acb91a8114ab",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -338,30 +343,12 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": null,
-              "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 1,
               "diagnostics": [
-                "FAIL: test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it (tests.sofa.test_registry_read_path_guard.RegistryReadPathGuard.test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it)",
-                "AssertionError: True is not false : config/gateway/strata.yaml must be deleted",
-                "FAILED (failures=1)",
-                "Traceback (most recent call last):"
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
               ],
-              "counts": {
-                "total": 2120,
-                "passed": 2119,
-                "failed": 1
-              },
-              "failures": [
-                "test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it"
-              ],
+              "counts": null,
+              "failures": [],
               "passed": false
             }
           ],
@@ -408,7 +395,7 @@
           "test_c8_installs_registry_instead_of_gateway_catalog",
           "test_report_providers_read_the_registry_not_the_gateway_catalog"
         ],
-        "protection_head": "5553b6a787867a5d7ca1a6c220f8fabcfdcb0a5b",
+        "protection_head": "8726e0a5936619d9165fe024063d51963403774f",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2531,28 +2518,28 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "5553b6a787867a5d7ca1a6c220f8fabcfdcb0a5b",
+        "test_inventory_revision": "8726e0a5936619d9165fe024063d51963403774f",
         "guards": [
           {
             "criterion": "C8",
             "path": "tests/install/test_registry_install_guard.py",
-            "case": "RegistryInstallGuard.test_c8_installs_registry_instead_of_gateway_catalog",
-            "wrong_change": "install() keeps put(config/gateway/strata.yaml) into share/config/gateway/ and never installs config/models/models.yaml",
-            "evidence": "red at protection base 9b4ff6e8 (gateway dir installed, registry absent), green at head after the put swap"
+            "case": "tests.install.test_registry_install_guard.RegistryInstallGuard.test_c8_installs_registry_instead_of_gateway_catalog",
+            "wrong_change": "install() keeps putting config/gateway/strata.yaml and skips config/models/models.yaml",
+            "evidence": "Prior notes report base red. Supplied head suite passes this case."
           },
           {
             "criterion": "C8",
             "path": "tests/sofa/test_registry_read_path_guard.py",
-            "case": "RegistryReadPathGuard.test_report_providers_read_the_registry_not_the_gateway_catalog",
-            "wrong_change": "report._upstream_providers() keeps calling local_file('gateway','strata.yaml'), so the deleted catalog orphans provider normalisation",
-            "evidence": "spy records ('gateway','strata.yaml') at base -> red; head reads the registry and keys the provider map by registry ids"
+            "case": "tests.sofa.test_registry_read_path_guard.RegistryReadPathGuard.test_report_providers_read_the_registry_not_the_gateway_catalog",
+            "wrong_change": "report._upstream_providers() keeps reading ('gateway', 'strata.yaml') instead of the registry",
+            "evidence": "Prior notes report base red. Supplied head suite passes this case."
           },
           {
             "criterion": "C8",
             "path": "tests/sofa/test_registry_read_path_guard.py",
-            "case": "RegistryReadPathGuard.test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it",
-            "wrong_change": "config/gateway/strata.yaml kept on disk, or src/install/install.py / tests/install/test_install.py / tests/sofa/test_model_timing.py still join config / gateway",
-            "evidence": "catalog exists and all three joins present at base -> red; file deleted and all three files clean at head"
+            "case": "tests.sofa.test_registry_read_path_guard.RegistryReadPathGuard.test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it",
+            "wrong_change": "config/gateway/strata.yaml survives, even empty, or touched files still join config/gateway",
+            "evidence": "Supplied head run fails this case. config/gateway/strata.yaml exists empty. C8 requires deletion. Guard mechanics stay unchanged."
           }
         ],
         "implement_head": "8726e0a5936619d9165fe024063d51963403774f",
@@ -2561,23 +2548,8 @@
           "noop": [
             {
               "id": "C8",
-              "path": "tests/sofa/test_report_protection.py",
-              "excerpt": "self.assertEqual(set(calls), {('models', 'models.yaml')})"
-            },
-            {
-              "id": "C8",
-              "path": "tests/sofa/test_model_timing.py",
-              "excerpt": "REGISTRY = ROOT / \"config\" / \"models\" / \"models.yaml\""
-            },
-            {
-              "id": "C8",
               "path": "src/install/install.py",
-              "excerpt": "registry = source / \"config\" / \"models\" / \"models.yaml\""
-            },
-            {
-              "id": "C8",
-              "path": "tests/install/test_install.py",
-              "excerpt": "_write(src / \"config\" / \"models\" / \"models.yaml\", b\"registry\\n\")"
+              "excerpt": "put(registry, share / \"config\" / \"models/models.yaml\")"
             },
             {
               "id": "C9",
@@ -2586,7 +2558,7 @@
             }
           ]
         },
-        "referee_rounds": 6,
+        "referee_rounds": 7,
         "referee_history": [
           {
             "round": 1,
@@ -2665,34 +2637,31 @@
             "criteria_changed": false,
             "request": "merge conflict needs resolution: Branch deletes config/gateway/strata.yaml; main rewrites it; many conflicted tests (gateway_admin, price_headroom, report_protection, preflight, runner, model_pools_catalog, project_config_pair_guard) pin main's new model ids vs branch's registry. Needs implementation rework, not line reconciliation.",
             "at": "2026-12-24T08:37:07Z"
+          },
+          {
+            "round": 7,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Only mypy fails now. src/sofa/dashboard.py:1070 passes Any | None to float(). Diff never touches dashboard.py. Operator says main fixed shared breakage.",
+            "instruction": "Run `git merge origin/main`, resolve conflicts toward the registry design with `config/gateway/strata.yaml` deleted, then rerun check-build and protect-tests without editing `src/sofa/dashboard.py`.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T05:09:11Z"
           }
         ],
         "referee_questions": [
           "correction_limit | implement | check-build failed: unit-tests: fail: test_strata_comment_does_not_claim_cap_equals_a_different_rate (tests.sofa.test_gateway_price_headroom.stratacommentruletest.test_strata_comment_does_not_claim_cap_equals_a_different_rate) | assertionerror: 'headroom' not found in ' # kind hosted: metered, so it carries an endpoint and a key reference. the\\n # reference is the name of the environment variable, never the secret.",
           "correction_limit | implement | correction limit 4 reached: check-build failed: unit-tests: fail: test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it (tests.sofa.test_registry_read_path_guard.registryreadpathguard.test_c8_gateway_catalog_is_gone_and_no_touched_file_reads_it) | assertionerror: true is not false : config/gateway/strata.yaml must be deleted | failed (failures=1)",
           "correction_limit | implement | merge conflict needs resolution: main moved to new routes; branch deletes strata.yaml and retargets registry. conflicts span install/assets, model pools, gateway admin, report, runner fixtures; cannot reconcile line-by-line without rework.",
-          "correction_limit | protect-tests | merge conflict needs resolution: branch deletes config/gateway/strata.yaml; main rewrites it; many conflicted tests (gateway_admin, price_headroom, report_protection, preflight, runner, model_pools_catalog, project_config_pair_guard) pin main's new model ids vs branch's registry. needs implementation rework, not line reconciliation."
+          "correction_limit | protect-tests | merge conflict needs resolution: branch deletes config/gateway/strata.yaml; main rewrites it; many conflicted tests (gateway_admin, price_headroom, report_protection, preflight, runner, model_pools_catalog, project_config_pair_guard) pin main's new model ids vs branch's registry. needs implementation rework, not line reconciliation.",
+          "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]"
         ],
         "noop": [
           {
             "id": "C8",
-            "path": "tests/sofa/test_report_protection.py",
-            "excerpt": "self.assertEqual(set(calls), {('models', 'models.yaml')})"
-          },
-          {
-            "id": "C8",
-            "path": "tests/sofa/test_model_timing.py",
-            "excerpt": "REGISTRY = ROOT / \"config\" / \"models\" / \"models.yaml\""
-          },
-          {
-            "id": "C8",
             "path": "src/install/install.py",
-            "excerpt": "registry = source / \"config\" / \"models\" / \"models.yaml\""
-          },
-          {
-            "id": "C8",
-            "path": "tests/install/test_install.py",
-            "excerpt": "_write(src / \"config\" / \"models\" / \"models.yaml\", b\"registry\\n\")"
+            "excerpt": "put(registry, share / \"config\" / \"models/models.yaml\")"
           },
           {
             "id": "C9",
@@ -2700,24 +2669,6 @@
             "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
           }
         ],
-        "merge_conflict": {
-          "base": "9b4ff6e8f07259c70f98f583a9a1c74c01606d67",
-          "ours": "8726e0a5936619d9165fe024063d51963403774f",
-          "theirs": "bb6b2150d82f2b87efc16c38416ae2492c374253",
-          "paths": [
-            "config/gateway/strata.yaml",
-            "config/models/models.yaml",
-            "src/install/install.py",
-            "tests/sofa/test_gateway_admin.py",
-            "tests/sofa/test_gateway_price_headroom.py",
-            "tests/sofa/test_model_pools_catalog.py",
-            "tests/sofa/test_preflight.py",
-            "tests/sofa/test_project_config_pair_guard.py",
-            "tests/sofa/test_report_protection.py",
-            "tests/sofa/test_runner.py"
-          ],
-          "round": 2
-        },
         "merge_conflict_history": [
           {
             "round": 1,
@@ -2758,20 +2709,91 @@
             "outcome": "unresolvable",
             "reason": "Branch deletes config/gateway/strata.yaml; main rewrites it; many conflicted tests (gateway_admin, price_headroom, report_protection, preflight, runner, model_pools_catalog, project_config_pair_guard) pin main's new model ids vs branch's registry. Needs implementation rework, not line reconciliation.",
             "edits": []
+          },
+          {
+            "round": 3,
+            "head": "8726e0a5936619d9165fe024063d51963403774f",
+            "theirs": "6aa53708019f066d967af73e0dae056d8c8de8bd",
+            "paths": [
+              "config/gateway/strata.yaml",
+              "config/models/models.yaml",
+              "src/install/install.py",
+              "tests/sofa/test_gateway_admin.py",
+              "tests/sofa/test_gateway_price_headroom.py",
+              "tests/sofa/test_model_pools_catalog.py",
+              "tests/sofa/test_preflight.py",
+              "tests/sofa/test_project_config_pair_guard.py",
+              "tests/sofa/test_report_protection.py",
+              "tests/sofa/test_runner.py"
+            ],
+            "outcome": "resolved",
+            "reason": "Edited registry, install, gateway admin/headroom, model-pool, report, preflight, pair-guard and runner conflicts to keep main's mistral/deepseek-1214 routes while keeping branch registry source and strata.yaml deletion.",
+            "edits": [
+              {
+                "path": "config/models/models.yaml",
+                "old": "# Model-pool registry, read only through src/sofa/model_pools.py.\n#\n# Why one document: a pool decides which provider, endpoint and upstream model a\n# step's model id routes through. The model ids below are the alias strings the\n# SQLite le",
+                "new": "# Model-pool registry, read only through src/sofa/model_pools.py.\n#\n# Why one document: a pool decides which provider, endpoint and model a step\n# routes through. Model ids are the provider's real model names; a pool id must\n# match the mod"
+              },
+              {
+                "path": "src/install/install.py",
+                "old": "    for src, destination in package_files(source):\n        put(src, lib / destination)\n    # The isolated /usr/bin/python3 launcher does not inherit the installer's venv.",
+                "new": "    for src, destination in package_files(source):\n        put(src, lib / destination)\n    # Keep the shipped installer importable from an installed libexec too: deploy.install() resolves\n    # this top-level module at update time, and an o"
+              },
+              {
+                "path": "src/install/install.py",
+                "old": "    put(Path(__file__).resolve().parent / \"sofa\", prefix / \"bin/sofa\", 0o755, lf=True)",
+                "new": "    launcher = source / \"src\" / \"install\" / \"sofa\"\n    if not launcher.is_file():\n        launcher = Path(__file__).resolve().parent / \"sofa\"\n    put(launcher, prefix / \"bin/sofa\", 0o755, lf=True)"
+              },
+              {
+                "path": "tests/sofa/test_gateway_admin.py",
+                "old": "    def test_config_rebases_only_the_local_routes_onto_local_base(self):\n        config = gw.build_config({\"local_base\": \"http://host.docker.internal:8080/v1\"})\n        base = {r[\"model_name\"]: r[\"litellm_params\"] for r in config[\"model_lis",
+                "new": "    def test_config_rebases_only_the_local_routes_onto_local_base(self):\n        config = gw.build_config({\"local_base\": \"http://host.docker.internal:8080/v1\"})\n        base = {r[\"model_name\"]: r[\"litellm_params\"] for r in config[\"model_lis"
+              },
+              {
+                "path": "tests/sofa/test_gateway_price_headroom.py",
+                "old": "def block_comments(text, model_name):\n    \"\"\"The comment lines inside `model_name`'s registry block.\n\n    Scoped to one block, so a rule stated for one route can never be satisfied by a\n    neighbouring route's comment. Fails with the real ",
+                "new": "def block_text(text, model_name):\n    \"\"\"`model_name`'s whole registry block, comment and value lines alike.\n\n    Scoped to one entry, so a stale claim in a neighbouring route is never read as\n    this route's. Fails with the real condition"
+              },
+              {
+                "path": "tests/sofa/test_gateway_price_headroom.py",
+                "old": "        strata = rows[\"strata\"][\"litellm_params\"]\n        # `strata` is the registry's local route (`provider: strata`), rendered as `strata/strata`; its\n        # concurrency cap is the registry's declared 4 and no upstream request_timeout",
+                "new": "        strata = rows[\"mistralai/mistral-5-flash\"][\"litellm_params\"]\n        # `strata` is now a hosted openrouter route (moved off the operator's local qwen host), so the\n        # single-slot cap and the upstream request_timeout no longer"
+              },
+              {
+                "path": "tests/sofa/test_model_pools_catalog.py",
+                "old": "class ResolveDefaultsTests(unittest.TestCase):\n    def test_a_local_default_reports_unpinned_values_as_none(self):\n        record = model_pools.resolve(load_doc(), \"classification\")\n        self.assertEqual(record[\"model\"], STRATA_ID)\n     ",
+                "new": "class ResolveDefaultsTests(unittest.TestCase):\n    def test_the_default_is_the_first_declared_model_and_unpinned_fields_stay_none(self):\n        record = model_pools.resolve(load_doc(), \"classification\")\n        self.assertEqual(record[\"mod"
+              },
+              {
+                "path": "tests/sofa/test_preflight.py",
+                "old": "def _registry_rows():\n    \"\"\"Rows the registry renders, used where a case needs the installed catalog.\n\n    The gateway catalog file is gone; project_models validates against the registry's\n    rendered rows, so a case that exercises regist",
+                "new": "def _registry_rows():\n    \"\"\"Rows the registry renders, used where a case needs the rendered catalog.\n\n    project_models validates against the registry's rendered rows, so a case that\n    exercises registration pins those rows directly.\n  "
+              }
+            ]
           }
         ],
-        "last_correction": "merge conflict not resolved: Branch deletes config/gateway/strata.yaml; main rewrites it; many conflicted tests (gateway_admin, price_headroom, report_protection, preflight, runner, model_pools_catalog, project_config_pair_guard) pin main's new model ids vs branch's registry. Needs implementation rework, not line reconciliation."
+        "last_correction": "check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+        "process_review": {
+          "task": "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
+          "title": "Install registry, delete strata.yaml, retarget guards",
+          "question": "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "reason": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+          "resume": "implement",
+          "issue": "sofa-zxuwfpfmcpo3ufjp"
+        }
       },
       "remediation": {
         "actions": [
           "referee",
-          "referee"
+          "referee",
+          "check-build"
         ],
-        "last": "referee"
+        "last": "check-build",
+        "stale_main_retry": "8024a12c0d6a48f332f38903cb33aa9b27dde282"
       }
     }
   },
   "acceptance_criteria": "`PYTHONPATH=src python -m unittest tests.install.test_install tests.sofa.test_report_protection tests.sofa.test_model_timing` -> Install no longer `put()`s `config/gateway/strata.yaml` (`src/install/install.py:112`); report-protection asserts the registry path instead of `('gateway','strata.yaml')` (`test_report_protection.py:87`); model-timing guard enumerates registry ids (not `config/gateway/*.yaml`) and still fails when an id lacks integer `context_tokens`. Red today if the catalog is deleted without these edits.\n`python -m ruff check .` then `python -m mypy src/sofa src/ottoman src/diwan` then `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> Exit zero on the candidate revision, full unfiltered suite, no new ruff/mypy diagnostic. Applies to every task (config/process/process.sofa.yaml:330-334). Environment caveat: sandbox-only errors (`getpwuid(): uid not found: 1000`, `sqlite3 disk I/O error`, missing `/workspaces`) are pre-existing here and must be shown pre-existing, not masked.",
   "master_sha256": "dc584ad5c5f4cf2b6ffeb8c7dbf5c1f8ad43ce24298c790d672cfbec44a9d1c6",
-  "notes": "Planning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 5; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 520; deferred 7; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 8; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 9; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 10; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits and no noop block; either return edits or a nonempty noop list naming each linked criterion id with its path and an excerpt from head. Return the whole answer again.; deferred 11; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 5; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 520; deferred 7; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 8; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 9; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: config/gateway/strata.yaml; deferred 10; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits and no noop block; either return edits or a nonempty noop list naming each linked criterion id with its path and an excerpt from head. Return the whole answer again.; deferred 11; no retry charged\nPlanning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 1; no retry charged"
 }
