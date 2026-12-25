@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-sf7xmjzr6urwmi4g",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:20:59Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "fa8754ffed90cadad00df75f79f030f3273a0dfb96986310f72a215e320a959b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "delivery",
+        "level": "class",
+        "location": "tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract and tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS",
+        "finding_key": "contract-tests-self-disable"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract and tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS",
+        "finding_key": "contract-tests-self-disable",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The tests intended to pin persistence/verification compatibility depend on introspection of the implementation and can pass by not exercising the contract they name.",
+        "expected": "Tests assert the current contract unconditionally; if both old and new formats must be supported, each version is an explicit test fixture rather than an automatic fallback based on reflection.",
+        "evidence": "_candidate_checks_has_new_contract enumerates dir(candidate_checks) with a hard-coded base-name set before the stronger source assertion runs; VerifyRecords sets ACCEPTS_RECORDS from inspect.signature and has else branches that assert the legacy result when records is absent.",
+        "sensor": "Temporarily remove the records parameter from check_verification and the new candidate_checks API; the named tests must fail. Run python -m unittest tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_records",
+        "suggested_change": "Delete the runtime feature detection and reflective contract detection. Pin the expected check_verification signature and delivery artifact boundary directly, and add explicit versioned fixtures only when supporting more than one persisted/API format is a real requirement.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_accept_replay.py",
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract and tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS",
+        "expected": "Tests assert the current contract unconditionally; if both old and new formats must be supported, each version is an explicit test fixture rather than an automatic fallback based on reflection.",
+        "observed": "The tests intended to pin persistence/verification compatibility depend on introspection of the implementation and can pass by not exercising the contract they name.",
+        "command": "Temporarily remove the records parameter from check_verification and the new candidate_checks API; the named tests must fail. Run python -m unittest tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_records",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Several guards self-disable or assert the old behavior when a runtime feature probe fails. _candidate_checks_has_new_contract reflects over another module's names before asserting the artifact boundary, and VerifyRecords gates its assertions on whether check_verification currently accepts a records parameter, asserting the pre-change behavior when it does not. A regression that removes the durable criterion_records contract can therefore keep CI green."
+      }
+    }
+  },
+  "master_sha256": "a5501e90943d64bd92f6725526136bb66d042a234e6990079b54e2bdeaf5eeab"
+}

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-gdiq7bizxw3jvvp5",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:17:10Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "bdb2e7858209b139671cc1b46e747e61725f4b4464d78a6af46f70d1a6de976d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.model, commit_edits, prove_guards",
+        "finding_key": "delivery-current-operation-ambient"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.model, commit_edits, prove_guards",
+        "finding_key": "delivery-current-operation-ambient",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Delivery behavior and recovery attribution depend on hidden mutable context; callers cannot supply or verify the operation from the method arguments.",
+        "expected": "The operation or run identity is an explicit parameter to the delivery transition, with recovery context resolved at the orchestration boundary and no ambient state read inside delivery helpers.",
+        "evidence": "Recorded observation: module-global current_operation is imported from .recovery and read inside commit_edits, model, and prove_guards via op = current_operation.get(); candidate_checks.py also branches on the same ambient operation.",
+        "sensor": "python -m unittest tests.sofa.test_delivery_pin_actor; add a test invoking model/commit_edits with an explicit operation and with current_operation unset or pointing elsewhere, asserting identical delivery behavior and correct recovery attribution.",
+        "suggested_change": "Thread an operation/run context object through Delivery.model, commit_edits, and prove_guards, or pass the resolved operation explicitly from the caller. Keep context-variable lookup only in the outer recovery dispatcher and reset/check it on every transition.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/recovery.py",
+          "tests/sofa/test_delivery_pin_actor.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.model, commit_edits, prove_guards",
+        "expected": "The operation or run identity is an explicit parameter to the delivery transition, with recovery context resolved at the orchestration boundary and no ambient state read inside delivery helpers.",
+        "observed": "Delivery behavior and recovery attribution depend on hidden mutable context; callers cannot supply or verify the operation from the method arguments.",
+        "command": "python -m unittest tests.sofa.test_delivery_pin_actor; add a test invoking model/commit_edits with an explicit operation and with current_operation unset or pointing elsewhere, asserting identical delivery behavior and correct recovery attribution.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Delivery.model, commit_edits, and prove_guards depend on current_operation.get() from the recovery module, making ledger/recovery behavior depend on ambient context rather than on the operation performing the transition. This obscures ownership of recovery state and allows a missing or stale context to alter replay, cancellation, or proof behavior without appearing in the method signature."
+      }
+    }
+  },
+  "master_sha256": "acaccc02a5afe2398171bf750d5fa47a5dfd7b07d2daab36c467a880dad2d5fc"
+}

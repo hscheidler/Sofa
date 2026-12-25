@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-vm7vezfmoigc5hgq",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:47:58Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "f3cca8b7aea96ee634172d1b6dce83b484366c94e49432a685340f24d0ecfbbb"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery_accept_receipts.py:accept_log",
+        "finding_key": "delivery-tests-broad-refusal-assertions"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery_accept_receipts.py:accept_log",
+        "finding_key": "delivery-tests-broad-refusal-assertions",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Any incidental exception satisfies these tests, and KeyError is explicitly accepted as an intended refusal.",
+        "expected": "Refusal tests assert Refused or the exact documented exception and the relevant message, proving the code reached the intended guard.",
+        "evidence": "CandidateNeedBinding.test_candidate_need_binds_the_stored_verification_to_this_head uses `with self.assertRaises(Exception): accept_log(verification_head=\"c\"*40)`; ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused uses the same broad assertion; tests/sofa/test_delivery.py:CandidateEvidence uses `assertRaises((Refused, KeyError))` for malformed review input.",
+        "sensor": "Inject an unrelated AttributeError into one guard and run tests/sofa/test_delivery_accept_receipts.py and tests/sofa/test_delivery.py; after the fix those tests must fail rather than treating it as the intended refusal.",
+        "suggested_change": "Replace broad assertRaises with assertRaises(Refused) plus a message substring or attribute assertion, and remove KeyError from the accepted tuple after ensuring the input shape is valid.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_accept_receipts.py",
+          "tests/sofa/test_delivery.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_accept_receipts.py:accept_log",
+        "expected": "Refusal tests assert Refused or the exact documented exception and the relevant message, proving the code reached the intended guard.",
+        "observed": "Any incidental exception satisfies these tests, and KeyError is explicitly accepted as an intended refusal.",
+        "command": "Inject an unrelated AttributeError into one guard and run tests/sofa/test_delivery_accept_receipts.py and tests/sofa/test_delivery.py; after the fix those tests must fail rather than treating it as the intended refusal.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Several refusal tests accept any Exception, or Refused plus KeyError, so an AttributeError or KeyError from a broken fixture or downstream bug is reported as the intended refusal. These tests do not protect the error contract and can stay green after the real refusal path regresses. Assert the specific exception type and message or context."
+      }
+    }
+  },
+  "master_sha256": "216dc20a493eea133ce9d2cf7ab532ce26975c7b645ad9f556eb8af9cee48882"
+}
