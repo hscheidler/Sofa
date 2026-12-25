@@ -84,7 +84,10 @@ class DeltaIsBuiltFromThePriorReviewedHead(unittest.TestCase):
         source = inspect.getsource(Delivery._advance)
         self.assertIn('context["previous_reviewed_head"] = prior or None', source)
         self.assertIn('context["delta"] = git(tree, "diff", "--no-ext-diff", prior, head)', source)
-        self.assertIn('diff=git(tree, "diff", "--no-ext-diff", d["base"], head)', source)
+        # The cumulative diff key survives; it is the numbered render of base..head, not a bare build.
+        self.assertIn('render_diff(tree, d["base"], head', source)
+        self.assertIn("diff=diff)", source)
+        self.assertNotIn('git(tree, "diff", "--no-ext-diff", d["base"], head)', source)
 
 
 class ReworkReviewContextFlow(unittest.TestCase):
@@ -204,8 +207,9 @@ class ReworkReviewContextFlow(unittest.TestCase):
                 self.assertEqual(contexts[0]['previous_reviewed_head'], None)
                 self.assertNotIn('delta', contexts[0])
                 self.assertNotIn('delta_unavailable', contexts[0])
-                self.assertEqual(contexts[0]['diff'], delivery_module.git(
-                    repo, 'diff', '--no-ext-diff', base, reviewed))
+                self.assertEqual(contexts[0]['diff'], delivery_module.render_diff(
+                    repo, base, reviewed, context=delivery_module.DIFF_CONTEXT_LINES,
+                    limit=delivery_module.DIFF_CHAR_LIMIT))
                 m['next_step'] = 'adversarial-review'
                 self.assertEqual(worker._advance(task['id'], None), 'merge')
                 self.assertEqual(contexts[1]['previous_reviewed_head'], reviewed)

@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-zhl7ltxinp2m2kov",
-  "rev": 1,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:18:25Z",
+  "updated": "2026-12-25T12:06:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +21,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "1fd646d01f96740ff3021b9386bbd74663b50f7159268621f07099bf82a9d306"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -60,6 +62,17 @@
         "command": "Add a Delivery.accept test with task metadata missing done_criteria and each required delivery head field; assert Refused with a field-specific message and unchanged metadata. Existing acceptance suites: python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Delivery.accept reads the durable task['metadata']['sofa']['delivery'] structure by raw key and silently repairs a missing done_criteria field with setdefault('done_criteria', []). A truncated, partially written, or old-format delivery record is therefore converted into an apparently valid empty value instead of being refused, while other missing nested keys (review/verification/criterion_records heads) can still escape as KeyError or an opaque refusal. Define a single versioned decoder for persisted delivery state that validates required fields and refuses corrupt records without mutating them; migrations must be explicit and versioned."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at 4cba72c: Delivery.accept (src/sofa/delivery.py) calls m.setdefault('done_criteria', []) then d = m['delivery'] and unguarded d['base'], d['head'], d['review']['verdict'], d['verification']['head'], d['baseline'], d['protected'], d['precheck']. Comment explicitly expects that a bare KeyError must not escape accept. So a damaged record is either mutated (setdefault) or raises raw KeyError instead of Refused. Tests tests/sofa/test_delivery_accept_receipts.py and test_delivery_accept_replay.py construct well-formed done_criteria/delivery metadata only; no corruption case for missing done_criteria or heads. Check not run. Unknown: exact refusal message format; whether adding version field is required or optional, but validation/refusal is the defect fix.",
+      "step_runs": [
+        "3663d0f6268a4acc9d45ec460d3f1474"
+      ],
+      "last_step_run": "552783bda97e4895b32bfadce9dab013",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-hblaccmaa4i3ykcs": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.accept\nObserved: Acceptance mutates a durable candidate while reading it and handles only one missing field specially; different corrupt records produce either silent empty criteria or an unclassified KeyError.\nExpected: Acceptance is read-only until its final commit, validates all required candidate fields through one schema/validator, and refuses missing or malformed fields with a clear Refused error without changing the task.\nEvidence: Recorded observation: accept indexes d['review'], d['verification'], d['protected'], d['baseline'], and d['criterion_records'] directly, and rewrites a missing key with m.setdefault('done_criteria', []); the guard comment says a durable record 'lost its done criteria' and a bare KeyError must not escape.\nSuggested change: Extract a candidate-state validator that checks required delivery fields and returns a typed or explicitly refused result. Remove setdefault from accept; if legacy repair is needed, implement it as a dedicated migration that persists atomically before acceptance.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_accept_receipts; add a case with done_criteria removed that asserts Refused and asserts the task metadata is unchanged.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_accept_replay.py, tests/sofa/test_delivery_accept_receipts.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.accept reads deep fields from the durable delivery record and silently repairs one missing invariant by assigning m['done_criteria'] = [] via setdefault. A candidate that lost its done criteria can therefore be processed as having zero criteria, while other missing fields still raise bare KeyError. Acceptance should validate the candidate state up front and refuse corrupt or old-shaped records explicitly; any migration should be a separate, explicit state transition.\nFinding key: delivery-accept-mutates-missing-criteria"
       }
     }
   },

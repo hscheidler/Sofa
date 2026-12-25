@@ -1,15 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-fdzimwj64ojvxg7x",
-  "rev": 1,
+  "rev": 10,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:19:07Z",
+  "updated": "2026-12-25T10:53:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +22,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "8d34fec8d00204fc274989df1b420cf46e3f18d174a5c3ed7e6eacb5ae0de4a0"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -60,8 +63,18 @@
         "command": "Call check_verification through both legacy and current forms with an executed nonzero-exit record and assert identical refusal/result behavior; run python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Persisted execution evidence is judged through two incompatible APIs: positional records and keyword executions. They differ in whether a contradiction is returned as False or raised as Refused, and a set-shaped defined fallback skips kind checks. A caller using the legacy positional form receives weaker integrity checks for the same stored criterion_records map, so acceptance can vary by call convention rather than by evidence."
-      }
+      },
+      "research_carry": "- `sed -n '390,560p' src/sofa/delivery.py` -> \"contradicted\": rec.get(\"status\") == \"executed\" and rec.get(\"exit\") not in (0, None), \"record\": rec, }) return integrity, rows def check_verification(output, defined, records=None, *, executions=None): \"\"\"Gate the verify-done reply, cross-checked against the criterion records the runner executed. ``executions`` (keyword-only) maps a criterion id to ``{id, status, exit}`` for what the runner execut\n- `grep -RIn \"check_verification\" src tests | head -100` -> src/sofa/implement.py:29:from .delivery import check_verification, execution_gaps, run_criteria src/sofa/implement.py:3219: passed_gate = check_verification(out, criteria(m[\"done_criteria\"]), records=records, src/sofa/delivery.py:396:def check_verification(output, defined, records=None, *, executions=None): src/sofa/delivery.py:514: # adapter caught. check_verification reads only status and exit, \n- `sed -n '335,385p' tests/sofa/test_delivery_records.py; echo '---'; sed -n '570,595p' tests/sofa/test_delivery_records.py; echo '---callers'; sed -n '950,970p' src/sofa/delivery.py; echo '---'; sed -n '1218,1232p' src/sofa/delivery.py; echo '---'; sed -n '3212,3226p' src/sofa/implement.py; echo '---sig'; grep -n \"def criteria\" -A25 src/sofa/delivery.py` -> self.assertEqual(corrected, [], \"no corrective round is spent on the blank-head skip\") class VerifyRecords(unittest.TestCase): \"\"\"c1, c2, c3 and c5: executed records cross-check verdicts; two-arg call unchanged.\"\"\" def test_pass_contradicted_by_nonzero_exit(self): # c1: a pass verdict over an executed record with a nonzero exit is not a pass. out = passed(\"c1\") records = {\"c1\": record(\"c1\", \"execu\n- `sed -n '1,95p' tests/sofa/test_delivery_verify_parser_guard.py; echo '---'; sed -n '1,75p' tests/sofa/test_criterion_execution.py; echo '---'; sed -n '25,65p' tests/sofa/test_criterion_execution_polish.py` -> import unittest from sofa.delivery import check_verification, criterion_failures, verification_unverifiable DEFINED = {\"c1\": {}} class VerifyReplySingleParseGuard(unittest.TestCase): def test_all_three_consumers_agree_on_one_reply_reading(self): cases = [ ( \"all pass\", {\"integrity\": \"sensors-intact\", \"criteria\": [{\"id\": \"c1\", \"verdict\": \"pass\", \"evidence\": \"ok\"}]}, None, True, False, \"no criterion\n- `sed -n '25,40p' tests/sofa/test_delivery_verify_one_reader_guard.py; sed -n '75,100p' src/sofa/delivery.py` -> \"record\": recs or {}, } ] with mock.patch.object(delivery, \"parse_verification\", side_effect=shared_parse, create=True): self.assertFalse(delivery.check_verification(output, {\"c1\": {}}, records)) self.assertIn( \"c1 unverifiable: forced by shared parser\", delivery.criterion_failures(output, records), ) self.assertTrue(delivery.verification_unverifiable(output)) self.assertEqual(len(calls), 3) self.",
+      "disposition": "assessed",
+      "evidence": "Source confirms two contracts in src/sofa/delivery.py:check_verification. Signature `def check_verification(output, defined, records=None, *, executions=None)` carries positional `records` and keyword-only `executions`. Docstring says positional `records` keeps `a contradiction as False instead of a raised refusal`, and keyword `executions` is strict. Code computes `legacy = not isinstance(defined, dict)` and `strict = not legacy and required is not None`; strict execution checks only apply under `strict`. For a `pass` on an executable criterion, strict path requires `rec.get(\"status\") == \"executed\" and rec.get(\"exit\") == 0`; legacy path only gets contradiction check. A set-shaped `defined` skips kind checks. Callers use mixed forms: `src/sofa/implement.py:3219` passes `records=records, executions=executions`; `src/sofa/delivery.py:960` passes `records=records.get(\"records\"), executions=executions`; `src/sofa/delivery.py:1226` passes both; `src/sofa/implement.py` for verify-done similarly passes both. Tests pin legacy behavior: `tests/sofa/test_delivery_records.py:VerifyRecords` asserts positional `records` contradictions and `test_delivery_verify_parser_guard.py` uses `check_verification(output, DEFINED, records)`. `tests/sofa/test_criterion_execution.py` and `test_criterion_execution_polish.py` exercise keyword `executions`. Thus same stored evidence can be accepted or refused by call convention, and set-shaped `defined` receives weaker validation. Suggested change is behavior-changing: remove lenient path, make `records` keyword-only, schema-validate, and normalize legacy at explicit adapter. Not merely internal refactor. Tests cited by item not run here; only source and tests inspected. No missing code fact blocks routing.",
+      "step_runs": [
+        "a789058cdc7442f685d2515d1abd3cce"
+      ],
+      "last_step_run": "bf9c58fd889d472a8284abe0f4298802",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "68d85a65e468bef49bbe4a2c14fd8fba778bff72052dd36806c66c77e721bc30"
+  "master_sha256": "68d85a65e468bef49bbe4a2c14fd8fba778bff72052dd36806c66c77e721bc30",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged\nPlanning paused: Refused: provider did not return a single complete response; deferred 2; no retry charged"
 }

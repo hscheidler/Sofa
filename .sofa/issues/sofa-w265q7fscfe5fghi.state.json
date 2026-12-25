@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-w265q7fscfe5fghi",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:28:56Z",
+  "updated": "2026-12-25T12:37:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +62,15 @@
         "command": "Add a focused test that sends the same executed nonzero-exit record through every public call form and asserts identical outcome (same Refused or False); run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Consumers can pass executed criterion records through two channels with different refusal behavior, so the same verification payload is enforced strictly or leniently depending on call shape. Implement/verify-done callers cannot tell from the API whether a contradictory pass will raise or merely return False."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/delivery.py:check_verification signature: `(output, defined, records=None, *, executions=None)`. Docstring states positional `records` keeps older caller lenient; keyword `executions` strict. Code confirms: `legacy = not isinstance(defined, dict)`, `strict = not legacy and required is not None`; strict block raises via `need()` on executable pass without executed exit 0, positional only returns False on `contradicted`. Repo callers: src/sofa/delivery.py:960,1226 and src/sofa/implement.py:3219 pass `records=` and `executions=` keyword. Positional legacy tests exist: tests/sofa/test_delivery_verify_parser_guard.py:79, test_delivery_verify_single_parse_guard.py:34, test_delivery_verify_one_reader_guard.py:30, test_delivery_records.py:583. tests/sofa/test_delivery_records.py:23 probes signature with `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters`, branches on it. Finding accurately describes current code. Net gate outcome (pass not accepted) same, but API shape/refusal channel cleanup changes legacy positional signaling; classed refactoring. Unknown: whether any persisted/out-of-repo caller uses three-positional form; tests not run.",
+      "step_runs": [
+        "07c82763c56e43a6a938cd9d944717b6"
+      ],
+      "last_step_run": "55aa278f532746ca949b9ed6acdcd458",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c085d4347aa10375955dc433b582fcc632d620f2ec5a614bd7c4bd06aec639ac"
