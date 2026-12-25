@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-87333d036ad8d9f3659016573f4d7803",
-  "rev": 214,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 221,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f114d0af94416a2f1f89743d",
-    "expires": 1798186828.7892718
+    "token": "cf82a7b3807c50d3620414d2",
+    "expires": 1798188895.942161
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-87333d036ad8d9f3659016573f4d7803",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T07:20:28Z",
+  "updated": "2026-12-25T07:55:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,16 +64,17 @@
         "src/sofa/delivery.py",
         "tests/sofa/test_delivery_state_accessor_contract.py",
         "tests/sofa/test_delivery_records.py",
-        "tests/sofa/test_delivery_records_guards.py"
+        "tests/sofa/test_delivery_records_guards.py",
+        "tests/sofa/test_delivery_state_accessor_rename_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "96352526dad34e51bfbfba9320c377bb",
       "approval_required": false,
       "impl": {
         "base": "940b93eb29517f2d38ff005cef111939d37e2202",
         "branch": "sofa/task-sofa-87333d036ad8d9f3659016573f4d7803",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-87333d036ad8d9f3659016573f4d7803",
-        "head": "0e0bd477e677abf2e9fb88b817a6651c8af09577",
+        "head": "f265442e1a8a75c225759bd78ff8624a0641027d",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -237,7 +238,7 @@
           ],
           "passed": true
         },
-        "protection_head": "ef28054498f87fa605bb771c9066ddad5ac89094",
+        "protection_head": "f265442e1a8a75c225759bd78ff8624a0641027d",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3121,18 +3122,18 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "0e0bd477e677abf2e9fb88b817a6651c8af09577",
+        "test_inventory_revision": "f265442e1a8a75c225759bd78ff8624a0641027d",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_delivery_state_accessor_rename_guard.py",
             "case": "tests.sofa.test_delivery_state_accessor_rename_guard.DeliveryStepRenameDispatchGuard.test_advance_dispatches_a_renamed_nonterminal_step",
-            "wrong_change": "Delivery._advance dispatches on literal step-name comparisons instead of reading DELIVERY_STEPS[step].action (or reads successors from literals), so renaming a non-terminal DELIVERY_STEPS entry leaves _advance with no matching branch and it raises ValueError('unknown delivery step') or takes a stale branch instead of dispatching by table action and following the renamed successor.",
-            "evidence": "Existing c1 cases in tests/sofa/test_delivery_state_accessor_contract.py pin the table/contract/freeze vocabulary, typed DeliveryState fields, defaults, unknown-step refusal, accessor rename-follow, terminal-step _advance rename, and table-derived nxt assignments; tests/sofa/test_delivery_state_accessor_guards.py pins contract steps plus processes. Gap: the only _advance rename case renames the terminal 'closed' action, which returns early and never exercises the action-dispatch chain, so literal-name dispatch on non-terminal branches would pass. New case renames the action=='related' table entry and its successor, drives Delivery._advance through it, and asserts _advance's result plus Delivery.delivery_state(current_step/successor) follow the renamed table entries. At base 940b93eb delivery.py has no DELIVERY_STEPS, so _table() raises AssertionError and the case fails; at head a1304242 it passes."
+            "wrong_change": "Delivery._advance compares literal step names instead of reading each DELIVERY_STEPS action, or assigns literal successors. Renaming a non-terminal table entry then raises ValueError('unknown delivery step') or advances to a stale step instead of following the renamed table entry.",
+            "evidence": "Previous proof missed own case.\nEarly _table stop hid dispatch.\nLocal specs isolate literal dispatch.\ncreate=True keeps base collection.\nBase rejects renamed related step.\nCaught error fails own case.\nHead follows renamed successor.\nOriginal assertions remain.\nProof method: differential."
           }
         ],
         "implement_head": "a1304242581144c673b766c99971b0dd57b20465",
-        "corrections": 5,
+        "corrections": 2,
         "guard_proofs": [
           {
             "criterion": "c1",
@@ -3150,11 +3151,21 @@
             {
               "id": "c1",
               "path": "src/sofa/delivery.py",
+              "excerpt": "DELIVERY_STEPS = {"
+            },
+            {
+              "id": "c1",
+              "path": "src/sofa/delivery.py",
               "excerpt": "def state_of(self, task) -> DeliveryState:"
             }
           ]
         },
         "noop": [
+          {
+            "id": "c1",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "DELIVERY_STEPS = {"
+          },
           {
             "id": "c1",
             "path": "src/sofa/delivery.py",
@@ -3245,6 +3256,13 @@
             "step": "referee",
             "head": "ff88e865902a7dde7703d58b40765d2a528b2c33",
             "at": "2026-12-23T08:13:50Z"
+          },
+          {
+            "path": "tests/sofa/test_delivery_state_accessor_rename_guard.py",
+            "reason": "Repair weak c1 differential proof. Existing guard lacks declared touchpoint. Local specs isolate dispatch. Every original assertion remains.",
+            "step": "protect-tests",
+            "head": "0e0bd477e677abf2e9fb88b817a6651c8af09577",
+            "at": "2026-12-25T07:20:28Z"
           }
         ],
         "prediction": {
@@ -3570,7 +3588,7 @@
           "f74ec47fc2f74b479cddabc0e97ff5ff3c793d6d530f5a9e36b3c075380565ea": "Delivery._advance dispatches on DELIVERY_STEPS action values; rename dispatch covered by tests/sofa/test_delivery_state_accessor_rename_guard.py::test_advance_dispatches_a_renamed_nonterminal_step; runner reports differential guard proof pass vs base.",
           "ea24a8aeaff2b18bbf52f4237873b2ce7b8d41fcd7cc06b176af3289087f3479": "Comment now reads: `# The verify-done successor comes from DELIVERY_STEPS and is verify-quality.`"
         },
-        "referee_rounds": 9,
+        "referee_rounds": 10,
         "referee_questions": [
           "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: error: test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality (tests.sofa.test_delivery_records.verifydonewiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality) | valueerror: substring not found | failed (errors=1)",
           "correction_limit | implement | correction limit 3 reached: no-op acknowledgement evidence cites no existing file: worker.current_step/delivery_state",
@@ -3580,7 +3598,8 @@
           "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : ============================================================ | fail: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.strataheadr",
           "correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
           "correction_limit | implement | process review requested: repeated referee question: repeated loop, not delivery defect. supplied diff never touches src/sofa/dashboard.py. types fails only at src/sofa/dashboard.py:1070 on float(any | none). same diagnostic sits in previous_attempt_failed. round 6 already ordered rebase plus clean-main a/b. round 7 supplies no a/b. another retry repeats prior decision. escalate sofa-87333d036ad8d9f3659016573f4d7803 for process review of the repeated post-round-6 loop, and resume task automation only after the process owner resolves the missing clean-main a/b follow-through and src/sofa/dashboard.py:1070 breakage ownership.",
-          "correction_limit | implement | process review requested: repeated referee question: round 8 repeats round 7. diff excludes src/sofa/dashboard.py. types fails at dashboard.py:1070. no clean-main a/b supplied. escalate runner process review for repeated rounds 7-8; fix missing clean-main a/b follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803."
+          "correction_limit | implement | process review requested: repeated referee question: round 8 repeats round 7. diff excludes src/sofa/dashboard.py. types fails at dashboard.py:1070. no clean-main a/b supplied. escalate runner process review for repeated rounds 7-8; fix missing clean-main a/b follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803.",
+          "correction_limit | implement | correction limit 3 reached: noop entry excerpt does not match head content: src/sofa/delivery.py"
         ],
         "referee_history": [
           {
@@ -3687,6 +3706,17 @@
             "criteria_changed": false,
             "request": "process review requested: repeated referee question: Round 8 repeats round 7. Diff excludes src/sofa/dashboard.py. Types fails at dashboard.py:1070. No clean-main A/B supplied. Escalate runner process review for repeated rounds 7-8; fix missing clean-main A/B follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803.",
             "at": "2026-12-25T01:47:17Z"
+          },
+          {
+            "round": 10,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Stale no-op acknowledgement excerpt.\nRunner rejects src/sofa/delivery.py quote.\nSupplied diff contains DELIVERY_STEPS.\nLint and mypy pass.\nUnit tests pass 2881/2881.\nOperator fixed shared main regressions.\nNew failure differs from parked rounds.",
+            "instruction": "Merge current origin/main without unrelated edits, make no code changes, copy no-op evidence excerpts verbatim from the resulting src/sofa/delivery.py (`DELIVERY_STEPS = {`, `def state_of(self, task) -> DeliveryState:`), then rerun ruff, mypy, criterion c1 and the full unittest suite.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: noop entry excerpt does not match head content: src/sofa/delivery.py",
+            "at": "2026-12-25T07:45:06Z"
           }
         ],
         "criteria_amendments": [
@@ -3812,8 +3842,7 @@
         },
         "guard_repair_seen": [
           "07146fdce294a4d43bf1f3bd3301423175a6152374134cb21915acf4916deeeb"
-        ],
-        "last_correction": "guard proof failed: c1 (tests.sofa.test_delivery_state_accessor_rename_guard.DeliveryStepRenameDispatchGuard.test_advance_dispatches_a_renamed_nonterminal_step, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+        ]
       },
       "step_carry": {
         "adversarial-review": {

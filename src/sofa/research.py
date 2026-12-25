@@ -446,6 +446,20 @@ def research_python(tools=None):
 
 
 def check_sandbox():
+    """Verify the offline sandbox can run read-only source research.
+
+    Failure contract: every way the probe can fail surfaces as a diwan Refused
+    naming the failed step, so the controller defers and retires the attempt
+    instead of crashing. A spawn OSError from the leading sandbox binary (for
+    example a missing bwrap only), a subprocess.TimeoutExpired when the probe
+    exceeds its 5 s wall clock, and a nonzero returncode from the probe command
+    (missing prlimit, sed/awk/git, /dev/null or unprivileged namespaces) each
+    raise Refused here.
+
+    Only the leading sandbox binary is spawned by Python, so a missing prlimit,
+    sed/awk/git, /dev/null or unprivileged namespaces arrives through the
+    nonzero-returncode branch, not the OSError branch.
+    """
     probe = [*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
              "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
              "git --version >/dev/null"]
@@ -454,13 +468,15 @@ def check_sandbox():
                            text=True, timeout=5, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired as exc:
         seconds = 5 if exc.timeout is None else exc.timeout
-        raise Refused(f"sandbox probe timed out after {seconds} s; probe: {probe}") from exc
+        raise Refused(f"offline shell check failed: sandbox probe timed out after {seconds} s; "
+                      f"probe: {probe}") from exc
     except OSError as exc:
         binary = exc.filename or probe[0]
-        raise Refused(f"sandbox probe failed to spawn {binary}: {exc.strerror or exc}") from exc
+        raise Refused(f"offline shell check failed: sandbox probe failed to spawn {binary}: "
+                      f"{exc.strerror or exc}") from exc
     if p.returncode:
         raise Refused("offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, "
-                      f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
+                      f"and unprivileged namespaces: {(p.stderr or '').strip() or p.returncode}")
 
 
 def research_carry(path, *, limit=6000, per_output=400):
