@@ -32,6 +32,7 @@ import queue
 import secrets
 import sqlite3
 import threading
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -918,6 +919,259 @@ def _recent_runs(ledger: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [dict(run) for run in reversed(tail)]
 
 
+_WORKFLOW_ACTIVITY_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_WORKFLOW_ACTIVITY_TTL = 30.0
+
+
+def _duration_label(seconds: Any) -> str:
+    """Render one execution duration compactly for a table cell."""
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return "—"
+    if value < 0 or not math.isfinite(value):
+        return "—"
+    if value < 60:
+        return f"{value:.1f}s"
+    if value < 3600:
+        minutes, secs = divmod(int(round(value)), 60)
+        return f"{minutes}m {secs:02d}s"
+    hours, rem = divmod(int(round(value)), 3600)
+    minutes = rem // 60
+    return f"{hours}h {minutes:02d}m"
+
+
+def _percentile(values: Sequence[float], percent: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1, math.ceil(percent / 100.0 * len(ordered)) - 1))
+    return ordered[index]
+
+
+def _run_moved_forward(step: str, state: str, output: Any) -> bool:
+    """Whether a completed run advanced the workflow instead of looping backward.
+
+    Success means the workflow can move forward. A model answer that routes the
+    item back to correction or review fails even though the ledger run itself
+    completed.
+    """
+    if str(state or "") != "done":
+        return False
+    short = str(step or "").rsplit(".", 1)[-1]
+    if short not in ("adversarial-review", "protect-tests", "verify-done", "merge-conflict", "referee"):
+        return True
+    if isinstance(output, str):
+        try:
+            payload = json.loads(output)
+        except (TypeError, ValueError):
+            return False
+    else:
+        payload = output
+    if not isinstance(payload, Mapping):
+        return False
+    if short == "adversarial-review":
+        if str(payload.get("verdict") or "") != "LGTM":
+            return False
+        findings = payload.get("findings")
+        if not isinstance(findings, Sequence) or isinstance(findings, (str, bytes)):
+            return True
+        for finding in findings:
+            if not isinstance(finding, Mapping):
+                continue
+            if str(finding.get("status") or "open").lower() == "open":
+                return False
+        return True
+    if short == "protect-tests":
+        return str(payload.get("verdict") or "") in ("protected", "protected-after-additions")
+    if short == "verify-done":
+        criteria = payload.get("criteria")
+        if not isinstance(criteria, Sequence) or isinstance(criteria, (str, bytes)) or not criteria:
+            return False
+        return all(isinstance(row, Mapping) and str(row.get("verdict") or "") == "pass"
+                   for row in criteria)
+    if short == "merge-conflict":
+        return str(payload.get("outcome") or "") == "resolved"
+    if short == "referee":
+        return str(payload.get("decision") or "") in ("allow_exception", "retry")
+    return True
+
+
+def _workflow_activity(ledger_path: Path | str) -> list[dict[str, Any]]:
+    """Aggregate ledger runs by workflow step and model with forward-progress success and timing."""
+    path = Path(ledger_path)
+    if not path.is_file():
+        return []
+    cache_key = str(path.resolve())
+    cached = _WORKFLOW_ACTIVITY_CACHE.get(cache_key)
+    if cached is not None and time.monotonic() < cached[0]:
+        return [dict(row) for row in cached[1]]
+    from . import report
+    try:
+        from contextlib import closing
+        resolved = path if path.is_absolute() else path.resolve()
+        with closing(report._read_only(resolved)) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(runs)")}
+            if not {"step", "pin", "state"} <= columns:
+                return []
+            timestamp_expr = "timestamp" if "timestamp" in columns else "NULL"
+            output_expr = "output" if "output" in columns else "NULL"
+            process_expr = "json_extract(pin, '$.process')"
+            model_expr = ("COALESCE(json_extract(pin, '$.routes[0].model'),"
+                          " json_extract(pin, '$.classifier_slot'), json_extract(pin, '$.model'),"
+                          " 'unknown')")
+            rows = db.execute(
+                "SELECT step, " + process_expr + ", " + model_expr + ", state, " + output_expr +
+                " FROM runs").fetchall()
+            recent = db.execute(
+                "SELECT step, " + process_expr + ", " + model_expr + ", pin, " + timestamp_expr +
+                " FROM runs WHERE state IN ('done','failed','cancelled')"
+                " ORDER BY rowid DESC LIMIT 3000").fetchall()
+    except Exception:
+        return []
+    groups: dict[tuple[str, str], dict[str, Any]] = {}
+    for step, process, model, state, output in rows:
+        step_name = str(step or "").strip() or "unknown"
+        process_name = str(process or "").strip()
+        if process_name:
+            step_name = f"{process_name}.{step_name}"
+        model_name = str(model or "unknown")
+        group = groups.setdefault((step_name, model_name), {
+            "step": step_name, "model": model_name, "executions": 0, "successes": 0,
+            "durations": [],
+        })
+        group["executions"] += 1
+        if _run_moved_forward(step_name, state, output):
+            group["successes"] += 1
+    for step, process, model, pin_raw, stamp in recent:
+        step_name = str(step or "").strip() or "unknown"
+        process_name = str(process or "").strip()
+        if process_name:
+            step_name = f"{process_name}.{step_name}"
+        model_name = str(model or "unknown")
+        recent_group = groups.get((step_name, model_name))
+        if recent_group is None:
+            continue
+        start = None
+        if isinstance(stamp, str) and stamp.strip():
+            try:
+                moment = datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
+                if moment.tzinfo is None:
+                    moment = moment.replace(tzinfo=timezone.utc)
+                start = moment.timestamp()
+            except ValueError:
+                start = None
+        if start is None or not isinstance(pin_raw, str):
+            continue
+        try:
+            pin = json.loads(pin_raw)
+        except (TypeError, ValueError):
+            continue
+        step_log = pin.get("step_log") if isinstance(pin, Mapping) else None
+        if isinstance(step_log, str) and step_log:
+            try:
+                finished = Path(step_log).stat().st_mtime
+            except OSError:
+                continue
+            if finished >= start:
+                recent_group["durations"].append(finished - start)
+    result = []
+    for group in groups.values():
+        count = group["executions"]
+        durations = group["durations"]
+        result.append({
+            "step": group["step"],
+            "model": group["model"],
+            "executions": count,
+            "success_pct": (100.0 * group["successes"] / count) if count else 0.0,
+            "p50": _percentile(durations, 50),
+            "p90": _percentile(durations, 90),
+            "p100": _percentile(durations, 100),
+        })
+    result.sort(key=lambda row: (-row["executions"], row["step"], row["model"]))
+    if len(_WORKFLOW_ACTIVITY_CACHE) > 16:
+        _WORKFLOW_ACTIVITY_CACHE.clear()
+    _WORKFLOW_ACTIVITY_CACHE[cache_key] = (time.monotonic() + _WORKFLOW_ACTIVITY_TTL,
+                                           [dict(row) for row in result])
+    return result
+
+
+_WORKFLOW_SORT_KEYS = ("step", "model", "executions", "success_pct", "p50", "p90", "p100")
+
+
+def _workflow_sort_header(label: str, key: str, query: Mapping[str, Any] | None,
+                          wsort: str, worder: str, *, numeric: bool = False) -> str:
+    current = key == wsort
+    next_order = "desc" if current and worder == "asc" else "asc"
+    params = {k: _query_value(query, k) for k in (query or {}) if _query_value(query, k)}
+    params["wsort"] = key
+    params["worder"] = next_order
+    href = _url_for("/in-progress", params)
+    arrow = " ▲" if current and worder == "asc" else " ▼" if current else ""
+    aria = f' aria-sort="{"ascending" if worder == "asc" else "descending"}"' if current else ""
+    cls = ' class="num"' if numeric else ""
+    return (f'<th{cls}{aria}><a class="sort-link" href="{_esc(href)}">'
+            f'{_esc(label)}{arrow}</a></th>')
+
+
+def _render_workflow_activity_card(snapshot: Mapping[str, Any],
+                                   query: Mapping[str, Any] | None = None) -> list[str]:
+    rows = snapshot.get("workflow_activity")
+    if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
+        rows = []
+    wsort = _query_value(query, "wsort") or "executions"
+    if wsort not in _WORKFLOW_SORT_KEYS:
+        wsort = "executions"
+    worder = (_query_value(query, "worder") or ("asc" if wsort in ("step", "model") else "desc")).lower()
+    if worder not in ("asc", "desc"):
+        worder = "desc"
+
+    def sort_value(row: Mapping[str, Any]) -> Any:
+        value = row.get(wsort)
+        if wsort in ("executions", "success_pct", "p50", "p90", "p100"):
+            try:
+                return float(value) if value is not None else -1.0
+            except (TypeError, ValueError):
+                return -1.0
+        return str(value or "").casefold()
+
+    ordered = sorted((dict(row) for row in rows if isinstance(row, Mapping)),
+                     key=sort_value, reverse=(worder == "desc"))
+    lines = ['<section class="card" data-workflow-activity><div class="card-head"><div>'
+             '<h2>Workflow execution</h2>'
+             '<div class="card-sub">Success means the workflow moved forward; backward transitions and '
+             'failed runs are failures. Timing shows execution time percentiles (p50, p90, p100).'
+             '</div></div></div>']
+    if not ordered:
+        lines.append('<div class="empty-state">No workflow execution records yet.</div></section>')
+        return lines
+    lines.append('<div class="table-scroll"><table><thead><tr>'
+                 + _workflow_sort_header("Step", "step", query, wsort, worder)
+                 + _workflow_sort_header("Model", "model", query, wsort, worder)
+                 + _workflow_sort_header("Execution count", "executions", query, wsort, worder, numeric=True)
+                 + _workflow_sort_header("Success %", "success_pct", query, wsort, worder, numeric=True)
+                 + _workflow_sort_header("p50", "p50", query, wsort, worder, numeric=True)
+                 + _workflow_sort_header("p90", "p90", query, wsort, worder, numeric=True)
+                 + _workflow_sort_header("p100", "p100", query, wsort, worder, numeric=True)
+                 + '</tr></thead><tbody>')
+    catalog = dashboard_m3._gateway_catalog()
+    for row in ordered:
+        model = dashboard_m3.display_model(row.get("model"), catalog)
+        success = row.get("success_pct")
+        try:
+            success_text = f"{float(success if success is not None else 0.0):.1f}%"
+        except (TypeError, ValueError):
+            success_text = "—"
+        lines.append(
+            f"<tr><td>{_esc(row.get('step'))}</td><td>{_esc(model)}</td>"
+            f'<td class="num">{_esc(_format_count(row.get("executions") or 0))}</td>'
+            f'<td class="num">{_esc(success_text)}</td>'
+            f'<td class="num">{_esc(_duration_label(row.get("p50")))}</td>'
+            f'<td class="num">{_esc(_duration_label(row.get("p90")))}</td>'
+            f'<td class="num">{_esc(_duration_label(row.get("p100")))}</td></tr>')
+    lines.append("</tbody></table></div></section>")
+    return lines
+
 def _active_steps(
     status: Any, repo: Path | str | None
 ) -> list[dict[str, str]]:
@@ -1094,6 +1348,7 @@ def build(
         "decisions": _decision_rows(issues),
         "completed_rows": _completed_rows(issues),
         "completed_summary": _completed_summary(issues),
+        "workflow_activity": _workflow_activity(ledger_path),
         **extras,
     }
 
@@ -2150,6 +2405,8 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
         filter_params["page_size"] = page_size_param
     charts = _charts_for_tab(snapshot, tab)
     lines = _render_charts(charts)
+    if tab == "in-progress":
+        lines.extend(_render_workflow_activity_card(snapshot, query))
     lines.append('<section class="card">')
     lines.append('<div class="card-head"><div>')
     lines.append(f"<h2>{_esc(label)}</h2>")
@@ -2894,6 +3151,25 @@ def _render_alarms_card(snapshot: Mapping[str, Any], query: Mapping[str, Any] | 
     return lines
 
 
+def _render_issue_preview(snapshot: Mapping[str, Any]) -> list[str]:
+    """Render a small escaped preview for static snapshots that carry direct issue rows."""
+    issues = snapshot.get("issues")
+    if not isinstance(issues, Sequence) or isinstance(issues, (str, bytes)) or not issues:
+        return []
+    lines = ['<section class="card"><div class="card-head"><div><h2>Work items</h2>'
+             '<div class="card-sub">Escaped work-item preview from the snapshot.</div></div></div>'
+             '<div class="table-scroll"><table><thead><tr><th>id</th><th>title</th>'
+             '<th>park reason</th><th>error</th></tr></thead><tbody>']
+    for issue in issues:
+        if not isinstance(issue, Mapping):
+            continue
+        lines.append("<tr>" + "".join(
+            f"<td>{_esc(str(issue.get(key) or ''))}</td>"
+            for key in ("id", "title", "park_reason", "error")) + "</tr>")
+    lines.append("</tbody></table></div></section>")
+    return lines
+
+
 def _render_status_page(snapshot: Mapping[str, Any], token: str,
                         query: Mapping[str, Any] | None = None) -> list[str]:
     sort, order = _sort_state(query, "title", "asc")
@@ -2915,6 +3191,7 @@ def _render_status_page(snapshot: Mapping[str, Any], token: str,
     lines.extend(_render_active_steps_card(snapshot, query, sort, order))
     lines.extend(_render_recent_card(snapshot, query, sort, order))
     lines.extend(_render_alarms_card(snapshot, query, sort, order))
+    lines.extend(_render_issue_preview(snapshot))
     lines.extend(_render_status_facts(snapshot))
     return lines
 

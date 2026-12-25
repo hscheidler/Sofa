@@ -1,7 +1,7 @@
 """Guard for the corrected strata headroom comment (criterion c7).
 
 The strata rate comment once claimed the declared rate was 'Equal to the
-routing cap below'; rate (0.05/0.25 USD-per-M) and cap (0.06/0.30) are
+routing cap below'; rate (0.084/0.24 USD-per-M) and cap (0.12/0.33) are
 different numbers and the cap is strict headroom. This guard pins the
 documented relationship, not the operator's exact sentence.
 """
@@ -20,17 +20,17 @@ class StrataHeadroomCommentGuard(unittest.TestCase):
         # The stale equality claim must stay gone (criterion c7 grep condition).
         self.assertNotIn("Equal to the routing cap", text)
         # The comment names the declared rate and converts it to USD-per-M.
-        self.assertIn("5.0e-8", text)
-        self.assertIn("2.5e-7", text)
-        self.assertIn("0.05", text)
-        self.assertIn("0.25", text)
+        self.assertIn("8.4e-8", text)
+        self.assertIn("2.4e-7", text)
+        self.assertIn("0.084", text)
+        self.assertIn("0.24", text)
         self.assertIn("headroom", text)
         # The cited list price equals the declared rate via Decimal(str())*1e6,
         # not a float x1e6 approximation.
         rate_prompt = Decimal(str(re.search(r"input_cost_per_token: (\S+)", text).group(1))) * 10 ** 6
         rate_completion = Decimal(str(re.search(r"output_cost_per_token: (\S+)", text).group(1))) * 10 ** 6
-        self.assertEqual(rate_prompt, Decimal("0.05"))
-        self.assertEqual(rate_completion, Decimal("0.25"))
+        self.assertEqual(rate_prompt, Decimal("0.084"))
+        self.assertEqual(rate_completion, Decimal("0.24"))
         # The strata block's cap sits strictly above the rate on both sides.
         cap = re.search(r"max_price: \{prompt: ([\d.]+), completion: ([\d.]+)\}", text)
         self.assertIsNotNone(cap)

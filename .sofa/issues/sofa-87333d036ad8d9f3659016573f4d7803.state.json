@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-87333d036ad8d9f3659016573f4d7803",
-  "rev": 174,
+  "rev": 211,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "55d4097f67a0bb1e44f21e15",
-    "expires": 1798159173.9928463
+    "token": "41f56a5b48a8e8306ebbbaf5",
+    "expires": 1798183217.5827308
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-87333d036ad8d9f3659016573f4d7803",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-24T23:40:42Z",
+  "updated": "2026-12-25T06:20:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,14 +66,14 @@
         "tests/sofa/test_delivery_records.py",
         "tests/sofa/test_delivery_records_guards.py"
       ],
-      "next_step": "referee",
+      "next_step": "check-build",
       "released_by": "96352526dad34e51bfbfba9320c377bb",
       "approval_required": false,
       "impl": {
         "base": "940b93eb29517f2d38ff005cef111939d37e2202",
         "branch": "sofa/task-sofa-87333d036ad8d9f3659016573f4d7803",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-87333d036ad8d9f3659016573f4d7803",
-        "head": "ef28054498f87fa605bb771c9066ddad5ac89094",
+        "head": "fedab49cbaa0691e204fcbc07b3314dab553dcf0",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -181,26 +181,16 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
               "counts": null,
               "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": {
-                "total": 2666,
-                "passed": 2666
-              },
-              "failures": [],
-              "passed": true
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -2917,7 +2907,7 @@
           }
         ],
         "implement_head": "a1304242581144c673b766c99971b0dd57b20465",
-        "corrections": 2,
+        "corrections": 5,
         "guard_proofs": [
           {
             "criterion": "c1",
@@ -2931,10 +2921,11 @@
         ],
         "guard_rejections": [],
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "c1",
-              "evidence": "src/sofa/delivery.py DELIVERY_STEPS table + StepSpec; Delivery._advance uses spec = DELIVERY_STEPS.get(step); action = spec.action if spec else \"\"; branches on action values; DELIVERY_CONTRACTS derived from table; freeze_delivery iterates DELIVERY_STEPS; DeliveryState with state_of/current_step/delivery_state; tests/sofa/test_delivery_state_accessor_contract.py, _guards.py, _rename_guard.py present."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "def state_of(self, task) -> DeliveryState:"
             }
           ]
         },
@@ -2942,7 +2933,7 @@
           {
             "id": "c1",
             "path": "src/sofa/delivery.py",
-            "excerpt": "class DeliveryState(NamedTuple):"
+            "excerpt": "def state_of(self, task) -> DeliveryState:"
           }
         ],
         "guard_proof_carry": {
@@ -3354,13 +3345,17 @@
           "f74ec47fc2f74b479cddabc0e97ff5ff3c793d6d530f5a9e36b3c075380565ea": "Delivery._advance dispatches on DELIVERY_STEPS action values; rename dispatch covered by tests/sofa/test_delivery_state_accessor_rename_guard.py::test_advance_dispatches_a_renamed_nonterminal_step; runner reports differential guard proof pass vs base.",
           "ea24a8aeaff2b18bbf52f4237873b2ce7b8d41fcd7cc06b176af3289087f3479": "Comment now reads: `# The verify-done successor comes from DELIVERY_STEPS and is verify-quality.`"
         },
-        "referee_rounds": 5,
+        "referee_rounds": 9,
         "referee_questions": [
           "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: error: test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality (tests.sofa.test_delivery_records.verifydonewiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality) | valueerror: substring not found | failed (errors=1)",
           "correction_limit | implement | correction limit 3 reached: no-op acknowledgement evidence cites no existing file: worker.current_step/delivery_state",
           "correction_limit | implement | correction limit 3 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
           "rework_limit | implement | rework correction limit 3 reached: review rejected: major src/sofa/delivery.py:delivery._advance dispatch conditions and delivery_steps: make delivery._advance dispatch from delivery_steps (for example, map step names to handlers or derive the branch table from delivery_steps) instead of comparing literal step names, and add a regression test that renames a delivery_steps entry and drives _advance through the renamed step. keep the e | trivial src/sofa/delivery.py:delivery._advance (verify-done branch comment): reword or remove the comment so it names the actual guard (the branch slicing in tests/sofa/test_delivery_records_guards.py) or says the successor comes from the step table.",
-          "correction_limit | implement | merge conflict needs resolution: payment fields still missing"
+          "correction_limit | implement | merge conflict needs resolution: payment fields still missing",
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : ============================================================ | fail: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.strataheadr",
+          "correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "correction_limit | implement | process review requested: repeated referee question: repeated loop, not delivery defect. supplied diff never touches src/sofa/dashboard.py. types fails only at src/sofa/dashboard.py:1070 on float(any | none). same diagnostic sits in previous_attempt_failed. round 6 already ordered rebase plus clean-main a/b. round 7 supplies no a/b. another retry repeats prior decision. escalate sofa-87333d036ad8d9f3659016573f4d7803 for process review of the repeated post-round-6 loop, and resume task automation only after the process owner resolves the missing clean-main a/b follow-through and src/sofa/dashboard.py:1070 breakage ownership.",
+          "correction_limit | implement | process review requested: repeated referee question: round 8 repeats round 7. diff excludes src/sofa/dashboard.py. types fails at dashboard.py:1070. no clean-main a/b supplied. escalate runner process review for repeated rounds 7-8; fix missing clean-main a/b follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803."
         ],
         "referee_history": [
           {
@@ -3412,6 +3407,61 @@
             "criteria_changed": false,
             "request": "Rework correction limit 3 reached: review rejected: major src/sofa/delivery.py:Delivery._advance dispatch conditions and DELIVERY_STEPS: Make Delivery._advance dispatch from DELIVERY_STEPS (for example, map step names to handlers or derive the branch table from DELIVERY_STEPS) instead of comparing literal step names, and add a regression test that renames a DELIVERY_STEPS entry and drives _advance through the renamed step. Keep the e | trivial src/sofa/delivery.py:Delivery._advance (verify-done branch comment): Reword or remove the comment so it names the actual guard (the branch slicing in tests/sofa/test_delivery_records_guards.py) or says the successor comes from the step table.",
             "at": "2026-12-23T14:59:57Z"
+          },
+          {
+            "round": 5,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Merge integration failed, not code.\nRequest cites unrelated Payment fields.\nNo Payment path appears in diff.\nNo conflict hunk was supplied.\nsrc/sofa/delivery.py keeps table dispatch.\nHead ef280544 passes 2666 tests.",
+            "instruction": "For task sofa-87333d036ad8d9f3659016573f4d7803, merge or rebase current main, resolve only actual conflicting hunks in the supplied delivery files while preserving DELIVERY_STEPS, Delivery.state_of and every guard assertion, add no unrelated Payment changes, then rerun ruff, mypy, criterion c1 and the full unittest suite.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "merge conflict needs resolution: Payment fields still missing",
+            "at": "2026-12-25T00:18:48Z"
+          },
+          {
+            "round": 6,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Likely shared main breakage.\n- Failures hit dashboard, controller, report and strata tests.\n- Diff touches only delivery files.\n- Lint and mypy pass.\n- Prior head passed 2666/2666 tests.\n- Current suite totals 2877 tests.\n- Clean-main comparison was not supplied.",
+            "instruction": "Rebase task sofa-87333d036ad8d9f3659016573f4d7803 onto current main, A/B the listed tests on clean main, make no unrelated edits, and rerun ruff, mypy, c1 and the full suite with any no-op evidence citing src/sofa/delivery.py DELIVERY_STEPS; if clean main is red, escalate shared breakage instead of another correction.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : ============================================================ | FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadr",
+            "at": "2026-12-25T00:55:21Z"
+          },
+          {
+            "round": 7,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Repeated loop, not delivery defect. Supplied diff never touches src/sofa/dashboard.py. Types fails only at src/sofa/dashboard.py:1070 on float(Any | None). Same diagnostic sits in previous_attempt_failed. Round 6 already ordered rebase plus clean-main A/B. Round 7 supplies no A/B. Another retry repeats prior decision.",
+            "instruction": "Escalate sofa-87333d036ad8d9f3659016573f4d7803 for process review of the repeated post-round-6 loop, and resume task automation only after the process owner resolves the missing clean-main A/B follow-through and src/sofa/dashboard.py:1070 breakage ownership.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T01:40:37Z"
+          },
+          {
+            "round": 8,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Round 8 repeats round 7. Diff excludes src/sofa/dashboard.py. Types fails at dashboard.py:1070. No clean-main A/B supplied.",
+            "instruction": "Escalate runner process review for repeated rounds 7-8; fix missing clean-main A/B follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Repeated loop, not delivery defect. Supplied diff never touches src/sofa/dashboard.py. Types fails only at src/sofa/dashboard.py:1070 on float(Any | None). Same diagnostic sits in previous_attempt_failed. Round 6 already ordered rebase plus clean-main A/B. Round 7 supplies no A/B. Another retry repeats prior decision. Escalate sofa-87333d036ad8d9f3659016573f4d7803 for process review of the repeated post-round-6 loop, and resume task automation only after the process owner resolves the missing clean-main A/B follow-through and src/sofa/dashboard.py:1070 breakage ownership.",
+            "at": "2026-12-25T01:44:09Z"
+          },
+          {
+            "round": 9,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Round 9 repeats rounds 7-8. Diff excludes src/sofa/dashboard.py. Types fails at src/sofa/dashboard.py:1070 float(Any | None). No clean-main A/B supplied. Prior head ef280544 passed 2666/2666. Process loop, not delivery defect.",
+            "instruction": "Process owner: stop task automation and fix repeated referee routing plus missing clean-main A/B follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Round 8 repeats round 7. Diff excludes src/sofa/dashboard.py. Types fails at dashboard.py:1070. No clean-main A/B supplied. Escalate runner process review for repeated rounds 7-8; fix missing clean-main A/B follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803.",
+            "at": "2026-12-25T01:47:17Z"
           }
         ],
         "criteria_amendments": [
@@ -3435,16 +3485,6 @@
               "reason": ""
             }
           }
-        },
-        "merge_conflict": {
-          "paths": [
-            "src/sofa/delivery.py",
-            "tests/sofa/test_delivery_records.py"
-          ],
-          "base": "940b93eb29517f2d38ff005cef111939d37e2202",
-          "ours": "ef28054498f87fa605bb771c9066ddad5ac89094",
-          "theirs": "2256d020c1a8391192d0be7904c133e3eb80a15b",
-          "round": 3
         },
         "merge_conflict_history": [
           {
@@ -3482,15 +3522,68 @@
             "outcome": "unresolvable",
             "reason": "Payment fields still missing",
             "edits": []
+          },
+          {
+            "round": 4,
+            "head": "ef28054498f87fa605bb771c9066ddad5ac89094",
+            "theirs": "a2cf26257235af45d1e28d9670f5a334f0e6470e",
+            "paths": [
+              "src/sofa/delivery.py",
+              "tests/sofa/test_delivery_records.py"
+            ],
+            "outcome": "resolved",
+            "reason": "Merged src/sofa/delivery.py and tests/sofa/test_delivery_records.py by keeping the step table and typed state accessors while retaining main's execution-gate, evidence-helper and refactor changes.",
+            "edits": [
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "import uuid\nimport xml.etree.ElementTree as ET\nfrom collections.abc import Mapping\nfrom pathlib import Path, PurePosixPath\nfrom typing import Any, NamedTuple\n\nfrom .review import finding_signature\nfrom .candidate_checks import REF, checks_p",
+                "new": "import uuid\nfrom collections.abc import Mapping\nfrom pathlib import Path, PurePosixPath\nfrom typing import Any, NamedTuple\n\nfrom .review import finding_signature\nfrom .candidate_checks import (REF, check_evidence, checks_pass, clean, git, i"
+              },
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "SOURCE_CHAR_LIMIT = 200_000\n\n\ndef source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):\n",
+                "new": "SOURCE_CHAR_LIMIT = 200_000\n\n\ndef _cat_file_argv(tree, *args: str) -> list[str]:\n    \"\"\"Single home for the git cat-file recipe; callers never hand-build it.\"\"\"\n    return [\"git\", \"-C\", str(tree), \"cat-file\", *args]\n\n\ndef blob_text(tree, sh"
+              },
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "        body = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", entry[1]]).decode()\n",
+                "new": "        body = blob_text(tree, entry[1])\n"
+              },
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "            data = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", blob]).decode()\n",
+                "new": "            data = blob_text(tree, blob)\n"
+              },
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "def check_verification(output, defined, records=None):\n    \"\"\"Gate the verify-done reply, optionally cross-checked against executed criterion records.\n\n    ``records`` maps a criterion id to ``{id, status, exit}``; ``None`` means the caller",
+                "new": "def parse_verification(output, records=None):\n    \"\"\"One reading of a verify-done reply: its integrity label and normalized criterion rows.\n\n    The gate, the failure lister and the unverifiable check consume this function, so how a criteri"
+              },
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "def criterion_failures(output, records=None):\n    \"\"\"Every non-pass criterion, every pass an executed record contradicts, and a touched-integrity warning.\n\n    A reply whose integrity is not ``sensors-intact`` also carries the do-not-edit-t",
+                "new": "def criterion_failures(output, records=None):\n    \"\"\"Every non-pass criterion, every pass an executed record contradicts, and a touched-integrity warning.\n\n    A reply whose integrity is not ``sensors-intact`` also carries the do-not-edit-t"
+              },
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "def verification_unverifiable(output):\n    \"\"\"True when verify-done did not pass but nothing failed \u2014 only evidence was missing.\n\n    The implementer cannot produce evidence no step can gather, so that reply parks for a person instead of\n  ",
+                "new": "def verification_unverifiable(output):\n    \"\"\"True when verify-done did not pass but nothing failed - only evidence was missing.\n\n    The implementer cannot produce evidence no step can gather, so that reply parks for a person instead of\n  "
+              },
+              {
+                "path": "src/sofa/delivery.py",
+                "old": "def inventory(report):\n    return {c.findtext(\"Name\") for c in ET.parse(Path(report[\"directory\"]) / \"unit-inventory.xml\").getroot()}\n",
+                "new": "def inventory(report):\n    return inventory_evidence(report).names\n"
+              }
+            ]
           }
         ],
-        "last_correction": "merge conflict not resolved: Payment fields still missing",
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "merge conflict needs resolution: Payment fields still missing",
+        "process_review": {
+          "task": "sofa-87333d036ad8d9f3659016573f4d7803",
+          "title": "No public accessor for delivery state or step: consumers drive the workflow with literal step names and read the metadata dict by key",
+          "question": "referee park: Escalate runner process review for repeated rounds 7-8; fix missing clean-main A/B follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803.",
+          "reason": "Round 8 repeats round 7. Diff excludes src/sofa/dashboard.py. Types fails at dashboard.py:1070. No clean-main A/B supplied. Escalate runner process review for repeated rounds 7-8; fix missing clean-main A/B follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803.",
           "resume": "implement",
-          "paths": [],
-          "round": 5
+          "issue": "sofa-xqmnul52rpx2gv3s"
         }
       },
       "step_carry": {
@@ -3512,13 +3605,46 @@
       "remediation": {
         "actions": [
           "merge",
+          "referee",
+          "check-build",
+          "referee",
           "referee"
         ],
-        "last": "referee"
-      }
+        "last": "referee",
+        "stale_main_retry": "a29147848657c6d9fee6882ae89a09280e9b6657"
+      },
+      "decision": {
+        "id": "sofa-tjgtvt2gmvinvril",
+        "run": "sofa-87333d036ad8d9f3659016573f4d7803",
+        "owner": "vscode",
+        "question": "Referee requests an operator decision for sofa-87333d036ad8d9f3659016573f4d7803. Needed input: Process owner: stop task automation and fix repeated referee routing plus missing clean-main A/B follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803.. Root cause: Round 9 repeats rounds 7-8. Diff excludes src/sofa/dashboard.py. Types fails at src/sofa/dashboard.py:1070 float(Any | None). No clean-main A/B supplied. Prior head ef280544 passed 2666/2666. Process loop, not delivery defect.. Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+        "deadline": "2027-01-01T01:47:45+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "implement",
+        "actor": "vscode",
+        "answer": "Process review completed: shared main type/test regressions are fixed. Merge current origin/main, apply the referee instruction, and rerun the resumed step.",
+        "at": "2026-12-25T06:06:21.851486+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-tjgtvt2gmvinvril",
+          "run": "sofa-87333d036ad8d9f3659016573f4d7803",
+          "owner": "vscode",
+          "question": "Referee requests an operator decision for sofa-87333d036ad8d9f3659016573f4d7803. Needed input: Process owner: stop task automation and fix repeated referee routing plus missing clean-main A/B follow-through before resuming sofa-87333d036ad8d9f3659016573f4d7803.. Root cause: Round 9 repeats rounds 7-8. Diff excludes src/sofa/dashboard.py. Types fails at src/sofa/dashboard.py:1070 float(Any | None). No clean-main A/B supplied. Prior head ef280544 passed 2666/2666. Process loop, not delivery defect.. Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+          "deadline": "2027-01-01T01:47:45+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "implement",
+          "actor": "vscode",
+          "answer": "Process review completed: shared main type/test regressions are fixed. Merge current origin/main, apply the referee instruction, and rerun the resumed step.",
+          "at": "2026-12-25T06:06:21.851486+00:00"
+        }
+      ],
+      "operator_answer": "Process review completed: shared main type/test regressions are fixed. Merge current origin/main, apply the referee instruction, and rerun the resumed step."
     }
   },
   "acceptance_criteria": "New/reworked tests: drive a delivery using only accessor calls (worker.current_step(iid) / worker.delivery_state(iid)) with no literal step string and no ['delivery'] subscript; mutation test renames a step in the table and the consumer test still passes because it never spells the name. -> Delivery exposes a typed view of one delivery (current step, next step, round, open findings, stored evidence) and a single step table that _advance, freeze_delivery and the contracts read, so consumers ask for state instead of decoding metadata. (observed: Consumers can only learn the workflow by copying its string constants and the shape of a private dict; the source itself is the interface.)",
-  "master_sha256": "aa0905acce217dc70ab9b55eb6a96150dafe8f1a63c543f76570e108e8b85de1",
+  "master_sha256": "a3aa0e31e1258c45cd5627e9bafed2a066c6cebf8881a946af51dc7d669d7546",
   "notes": "Sofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: edit preimage is missing or ambiguous: src/sofa/delivery.py; deferred 1; no retry charged"
 }
