@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-w265q7fscfe5fghi",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:28:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "335020d8efaf5488e87edaf6210c23f044c2b1832c3dce02cfb79b82cdac7b41"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "unify-verification-record-channel"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "unify-verification-record-channel",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Two record entry shapes with mode-dependent strictness, plus consumers that probe the function signature to discover which contract is active.",
+        "expected": "One documented record-map argument with one refusal contract; every caller gets the same strict contradiction check, and unsupported call shapes fail clearly at the boundary.",
+        "evidence": "The recorded signature is `check_verification(output, defined, records=None, *, executions=None)`, with a docstring stating the positional slot keeps an older caller seeing a contradiction as False instead of a raised refusal. `tests/sofa/test_delivery_verify_parser_guard.py` calls `check_verification(output, DEFINED, records)` and expects False, while `tests/sofa/test_delivery_records.py` branches on `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters`.",
+        "sensor": "Add a focused test that sends the same executed nonzero-exit record through every public call form and asserts identical outcome (same Refused or False); run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records`.",
+        "suggested_change": "Collapse the legacy positional and keyword record paths into one keyword-only `records` argument, raise the same `Refused` for contradictions in all cases, and update callers/tests to use that single contract.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_verify_parser_guard.py",
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification",
+        "expected": "One documented record-map argument with one refusal contract; every caller gets the same strict contradiction check, and unsupported call shapes fail clearly at the boundary.",
+        "observed": "Two record entry shapes with mode-dependent strictness, plus consumers that probe the function signature to discover which contract is active.",
+        "command": "Add a focused test that sends the same executed nonzero-exit record through every public call form and asserts identical outcome (same Refused or False); run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records`.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Consumers can pass executed criterion records through two channels with different refusal behavior, so the same verification payload is enforced strictly or leniently depending on call shape. Implement/verify-done callers cannot tell from the API whether a contradictory pass will raise or merely return False."
+      }
+    }
+  },
+  "master_sha256": "c085d4347aa10375955dc433b582fcc632d620f2ec5a614bd7c4bd06aec639ac"
+}
