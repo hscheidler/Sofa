@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-l4hgje6tnqhud5yp",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4fc3531e6e50c53be2079cc7",
+    "expires": 1798193807.3956044
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:16:36Z",
+  "updated": "2026-12-25T09:17:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "f20ad892a8d3337b3d6e61f002b995738f03d056c0ea3dd3d5376cba9f11faa9"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -61,7 +67,15 @@
         "command": "python -m unittest tests.sofa.test_delivery_sources; add cases for a blob over SOURCE_CHAR_LIMIT, a binary/non-UTF-8 blob, and an absent path, asserting distinct explicit outcomes and no uncaught decode exception.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "source_bodies silently drops bodies over SOURCE_CHAR_LIMIT and non-text entries, and blob_text uses a bare decode, so a non-UTF-8 changed file can abort the review packet while an oversized file simply disappears. Callers cannot distinguish a large file, a binary file, an absent path, or a decode failure, which makes the review evidence incomplete without an explicit resource-limit signal."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter facts confirmed. src/sofa/delivery.py:166 `blob_text` decodes git cat-file output via bare `.decode()`, no encoding/errors policy; UnicodeDecodeError would propagate. src/sofa/delivery.py:171 `source_bodies` skips paths where `files.get(path)` is None or mode not in (\"100644\",\"100755\") and skips bodies with `len(body) > limit`; returns plain `dict[str,str]` with no omission reason. Delivery._advance sets `context[\"sources\"] = {p: blob_text(tree, blobs[p][1]) ...}` (line ~1073) and `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)` (line ~1077); commit_edits and head_lines also call blob_text, so decode failure aborts those paths too. Existing tests pin current contract: tests/sofa/test_delivery_blob_text_guard.py expects `source_bodies` to return `{\"src/example.py\": \"hello\\n\"}`; tests/sofa/test_delivery_blob_helper_guard.py expects same and asserts blob_text is single cat-file recipe; tests/sofa/test_delivery_sources.py `test_a_path_absent_from_the_revision_has_no_body` asserts `set(bodies) == {TOUCHED}` (missing key is signal). Docstring of source_bodies documents silent skipping as intended: 'a missing key is visible to the reader, a clipped body is not'. So explicit per-path omission reasons (missing/binary/too-large/decode-error) is a requested change to behavior/output contract, not a violated documented contract \u2192 enhancement. The unguarded decode crash is a robustness defect element, but it is fixed by the same requested change and main API change dominates. No human scope question; tests were read, not run.",
+      "step_runs": [
+        "915b4f8e52274645a8ac39dce9eabab1"
+      ],
+      "last_step_run": "4dc6cf594e9d494e9666ea4a44343045",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "0b2db8ab9f51e5b1bab73e742954f8fa817167392492ca118dc0a262d7c87bc4"

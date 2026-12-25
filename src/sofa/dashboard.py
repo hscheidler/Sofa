@@ -3432,6 +3432,7 @@ class SnapshotProvider:
     def __call__(self, timezone_name: str | None = None) -> Mapping[str, Any]:
         if timezone_name is None:
             return self._build()
+        parameters: Iterable[inspect.Parameter]
         try:
             parameters = list(inspect.signature(self._build).parameters.values())
         except (TypeError, ValueError):
@@ -3457,6 +3458,7 @@ def _server_snapshot(server: "_DashboardServer", timezone_name: str = "UTC") -> 
     """Rebuild the snapshot per request when the server was given a provider callable."""
     snapshot = server.snapshot
     if callable(snapshot):
+        parameters: Iterable[inspect.Parameter]
         try:
             parameters = list(inspect.signature(snapshot).parameters.values())
         except (TypeError, ValueError):
