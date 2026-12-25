@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-rozy3j763tfflz6q",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T09:42:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "5f0de39da08303253e7ce6488deba98752da0017abb99e1c426d7b7e4746849b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "delivery-check-verification-dual-semantics"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "delivery-check-verification-dual-semantics",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Two incompatible verification semantics live in one gate; legacy callers receive weaker validation.",
+        "expected": "One strict verification contract with explicit record/kind types; normalize legacy caller input at the boundary without weakening checks, and fail loudly on contradictions.",
+        "evidence": "Signature check_verification(output, defined, records=None, *, executions=None); recorded evidence notes legacy = not isinstance(defined, dict) skipping kind checks, and the docstring says an older positional caller sees a contradiction as False instead of a raised refusal.",
+        "sensor": "Run python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records; add cases proving every accepted record/defined form enforces kind checks and contradiction refusal.",
+        "suggested_change": "Remove the dual strict/legacy branches from check_verification, convert legacy inputs in one adapter, and make kind and contradiction checks unconditional.",
+        "affected_paths": [
+          "src/sofa/delivery.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification",
+        "expected": "One strict verification contract with explicit record/kind types; normalize legacy caller input at the boundary without weakening checks, and fail loudly on contradictions.",
+        "observed": "Two incompatible verification semantics live in one gate; legacy callers receive weaker validation.",
+        "command": "Run python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records; add cases proving every accepted record/defined form enforces kind checks and contradiction refusal.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "check_verification accepts the same run records two ways, positional records and keyword-only executions, and also branches on whether defined is a dict. The legacy paths skip kind checks and give an executed-record contradiction a different outcome, so the strength of the verification gate depends on caller convention rather than on the supplied data."
+      }
+    }
+  },
+  "master_sha256": "152875cb733026f34a30c7016d1b1ce657b2f3d452b15240f55cc33820ec2f85"
+}

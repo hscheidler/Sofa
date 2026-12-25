@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-6754512798b4f1764a2e5087dd3b4edb",
-  "rev": 74,
-  "status": "open",
-  "assignee": null,
+  "rev": 79,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "9e025803414871224e4de012",
-    "expires": 1798193353.174723
+    "token": "5705bc36b453d9fdd5ea359c",
+    "expires": 1798197589.8349884
   },
   "priority": 1,
   "labels": [
     "sofa:task-sofa-6754512798b4f1764a2e5087dd3b4edb",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T09:22:14Z",
+  "updated": "2026-12-25T10:19:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -79,7 +79,7 @@
         "tests/sofa/test_gateway_context.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "a6c865fbf1da4b53b825d5284aa679bb",
       "approval_required": false,
       "source": {
@@ -536,17 +536,17 @@
             {
               "id": "c1",
               "path": "src/sofa/implement.py",
-              "excerpt": "if inferred and isinstance(exc, TimeoutError):"
+              "excerpt": "                self.log(\"implement.request_timeout\", run=run, step=step, perspective=perspective,\n                         input_bound=bound, max_output_tokens=cap, max_input=max_input,\n                         findings_carried=len(context.get(\"previous_findings\") or {}))"
             },
             {
               "id": "c2",
               "path": "src/sofa/implement.py",
-              "excerpt": "self.log(\"implement.request\", run=run, step=step, model=route[\"model\"],\n                         input_bound=bound, input_tokens=tin)"
+              "excerpt": "                self.log(\"implement.request\", run=run, step=step, model=route[\"model\"],\n                         input_bound=bound, input_tokens=tin)"
             },
             {
               "id": "c3",
-              "path": "src/sofa/report.py",
-              "excerpt": "\"timed out\", \"timeout\", \"connection\", \"bad gateway\", \"gateway upstream error\","
+              "path": "tests/sofa/test_failure_classifier.py",
+              "excerpt": "                self.assertEqual(report.failure_class(\"worker reported \" + text), \"transient\")"
             }
           ]
         },
@@ -554,17 +554,17 @@
           {
             "id": "c1",
             "path": "src/sofa/implement.py",
-            "excerpt": "if inferred and isinstance(exc, TimeoutError):"
+            "excerpt": "                self.log(\"implement.request_timeout\", run=run, step=step, perspective=perspective,\n                         input_bound=bound, max_output_tokens=cap, max_input=max_input,\n                         findings_carried=len(context.get(\"previous_findings\") or {}))"
           },
           {
             "id": "c2",
             "path": "src/sofa/implement.py",
-            "excerpt": "self.log(\"implement.request\", run=run, step=step, model=route[\"model\"],\n                         input_bound=bound, input_tokens=tin)"
+            "excerpt": "                self.log(\"implement.request\", run=run, step=step, model=route[\"model\"],\n                         input_bound=bound, input_tokens=tin)"
           },
           {
             "id": "c3",
-            "path": "src/sofa/report.py",
-            "excerpt": "\"timed out\", \"timeout\", \"connection\", \"bad gateway\", \"gateway upstream error\","
+            "path": "tests/sofa/test_failure_classifier.py",
+            "excerpt": "                self.assertEqual(report.failure_class(\"worker reported \" + text), \"transient\")"
           }
         ],
         "referee_rounds": 2,
@@ -3556,28 +3556,38 @@
           "d3da28ce8a637d42260cd45ea2d2c920c72d6da1e7ae050eb691e9faead9f584",
           "b1c1565a882a8e526b98f1b15c763d7bea3fec4cc811e7d2255e3ccdfc250ab1"
         ],
-        "protection_head": "a3d1321202b4cb77e6f736ae2d80f73096921a09",
+        "protection_head": "f7f2d5f62cd844bba477f38392867efa81adbca6",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises",
-            "wrong_change": "Worker.model_turn swallows or wraps TimeoutError, or omits implement.request_timeout request facts.",
-            "evidence": "Inventory case asserts identical exception re-raised. It asserts one timeout log carrying run, step, perspective, input_bound, max_output_tokens, max_input and findings_carried. Base lacks that log; differential revert fails."
+            "wrong_change": "Worker.model_turn drops implement.request_timeout facts or changes the re-raised TimeoutError.",
+            "evidence": "Registered head case. Stub infer raises original TimeoutError. Case asserts identity re-raise and one record carrying run, step, perspective, input_bound, max_output_tokens, max_input, findings_carried. Prior differential proof weak; exact head mutation now targets missing timeout event.",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "self.log(\"implement.request_timeout\", run=run, step=step, perspective=perspective,",
+              "new": "self.log(\"implement.request_timeout_mutated\", run=run, step=step, perspective=perspective,"
+            }
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
-            "wrong_change": "implement.request log moves before inference or drops input_bound or provider input_tokens.",
-            "evidence": "Stub gateway returns tin=37. Case asserts one implement.request record with input_tokens=37 and input_bound. Base record lacks input_tokens; differential revert fails."
+            "wrong_change": "implement.request log drops input_bound or provider input_tokens, or records wrong token count.",
+            "evidence": "Registered head case. Stub gateway returns tin=37. Case asserts one implement.request record with input_tokens=37 and input_bound. Prior differential proof weak; exact head mutation now zeroes provider tokens.",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "input_bound=bound, input_tokens=tin)",
+              "new": "input_bound=bound, input_tokens=0)"
+            }
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_failure_classifier.py",
             "case": "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_classified_on_its_own",
-            "wrong_change": "Timeout branch returns WORK_CONTRACT, making gateway TimeoutError fatal instead of provider_timeout/transient.",
-            "evidence": "Existing classifier case pins documented signals. tests.sofa.test_report.ReportTests.test_failure_class_separates_transient_from_fatal pins report classification. c1 pins unchanged exception re-raise. Mutation fast path breaks only timeout classification.",
+            "wrong_change": "Timeout branch returns WORK_CONTRACT, making gateway TimeoutError fatal instead of transient provider_timeout.",
+            "evidence": "Existing classifier case pins documented signals. tests.sofa.test_report.ReportTests.test_failure_class_separates_transient_from_fatal pins report classification. c1 pins unchanged exception identity. Prior runner mutation proof passed at f7f2d5f62cd844bba477f38392867efa81adbca6.",
             "mutation": {
               "path": "src/sofa/failure.py",
               "old": "    if any(signal in folded for signal in _TIMEOUT_SIGNALS):\n        return PROVIDER_TIMEOUT",
@@ -3599,8 +3609,7 @@
               "head": "f7f2d5f62cd844bba477f38392867efa81adbca6"
             }
           ]
-        },
-        "last_correction": "guard proof failed: c1 (tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 1 more line(s)"
+        }
       },
       "remediation": {
         "actions": [
