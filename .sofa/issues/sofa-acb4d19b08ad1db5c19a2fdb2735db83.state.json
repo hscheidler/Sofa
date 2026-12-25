@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-acb4d19b08ad1db5c19a2fdb2735db83",
-  "rev": 201,
-  "status": "open",
-  "assignee": null,
+  "rev": 204,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "249135795406ea77f1625197",
-    "expires": 1798183028.1481845
+    "token": "957e4a0ab0e2c024ff524fb2",
+    "expires": 1798183856.3327627
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-acb4d19b08ad1db5c19a2fdb2735db83",
     "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-25T06:17:43Z",
+  "updated": "2026-12-25T06:30:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,14 +68,14 @@
         "src/sofa/dashboard.py",
         "src/sofa/triggers.py"
       ],
-      "next_step": "check-build",
+      "next_step": "protect-tests",
       "released_by": "1b68c60598f44c46a51081e527cad5c5",
       "approval_required": false,
       "impl": {
         "base": "f570b7b3f432d6ceb1c05cd9776d1f78c611f062",
         "branch": "sofa/task-sofa-acb4d19b08ad1db5c19a2fdb2735db83",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-acb4d19b08ad1db5c19a2fdb2735db83",
-        "head": "84bbbd52b10b084278db048a52c28a87ddf08b06",
+        "head": "464e3363b32e5cb39e083b2748f5ac42b5ed16de",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -245,54 +245,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
-                "AssertionError: 1 != 0 : ============================================================",
-                "FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim)",
-                "AssertionError: '5.0e-8' not found in \"# Operator-owned LiteLLM deployment. Run on the same host as Strata.\\nmodel_list:\\n  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).\\n  - model_name: mistralai/mistral-5-flash\\n    litellm_params:\\n      model: openrouter/mistralai/mistral-5-flash\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.\\n      # The routing cap below is configured headroom above the declared rate.\\n      input_cost_per_token: 8.4e-8\\n      output_cost_per_token: 2.4e-7\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          # The cheaper mistral/contributor endpoint is rejected by this account's\\n          # OpenRouter privacy policy; order the zero-data-retention endpoint and\\n          # leave enough price headroom for its $0.105/$0.30 list.\\n          order: [mistral/zdr]\\n          allow_fallbacks: false\\n          max_price: {prompt: 0.12, completion: 0.33}\\n    model_info:\\n      id: openrouter-mistralai-mistral-5-flash\\n\\n  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
-                "FAILED (failures=6, skipped=1)",
-                "FAIL: test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving (tests.sofa.test_controller_concurrency.WipPriorityDispatchTests.test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving)",
-                "AssertionError: 'item-pr' not found in {'item-protect': Worker(info={'step': 'implement.protect-tests', 'issue': 'item-protect', 'started_at': 1798179064.6524587, 'step_log': '/fast/tmp53mejtie/planner.jsonl', 'model': 'subquadratic/subq-savant-1.5', 'mechanism': 'model'}, deadline=462597.766143939, retries=[], process=<MagicMock name='Popen()' id='134345771591600'>)}",
-                "FAIL: test_html_escapes_untrusted_text (tests.sofa.test_dashboard.DashboardTests.test_html_escapes_untrusted_text)",
-                "AssertionError: '&lt;script&gt;title&lt;/script&gt;' not found in '<!DOCTYPE html>\\n<html lang=\"en\">\\n<head>\\n<meta charset=\"utf-8\">\\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\\n<meta name=\"csrf-token\" content=\"hvnAcsCroUzv0X_TAc54k-LMYNc8QD4iMBUmxlAFYmI\">\\n<title>Sofa dashboard: chufu</title>\\n<link rel=\"stylesheet\" href=\"/assets/dashboard.css\">\\n</head>\\n<body data-tab=\"status\">\\n<header class=\"app-header\">\\n<div class=\"brand\"><div class=\"brand-mark\">S</div><div><h1>Sofa dashboard: chufu</h1><div class=\"brand-sub\">Lights-out software factory \u00b7 operator console</div></div></div>\\n<nav aria-label=\"Dashboard tabs\" style=\"flex:1 1 460px\">\\n<ul class=\"tabs\">\\n<li><a href=\"/\" aria-current=\"page\">System Status</a></li>\\n<li><a href=\"/inputs\">Inputs</a></li>\\n<li><a href=\"/in-progress\">In Progress</a></li>\\n<li><a href=\"/completed\">Completed Work</a></li>\\n<li><a href=\"/inbox\">Inbox</a></li>\\n<li><a href=\"/experiments\">Experiments</a></li>\\n<li><a href=\"/settings\">Settings</a></li>\\n</ul>\\n</nav>\\n<div class=\"header-tools\">\\n<span class=\"status-chip stopped\">controller status unavailable</span>\\n</div>\\n</header>\\n<div class=\"layout\">\\n<main>\\n<section class=\"metrics-grid\">\\n<div class=\"metric-card \"><div class=\"metric-label\">Components</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">no health data</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Work items</div><div class=\"metric-value\">1</div><div class=\"metric-sub\">all statuses in the store</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">In progress</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 waiting for input</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Runs done</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 failed all time</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Ledger spend</div><div class=\"metric-value\">$0.00</div><div class=\"metric-sub\">metered requests</div></div>\\n<div class=\"metric-card warn\"><div class=\"metric-label\">Remaining budget</div><div class=\"metric-value\">\u2014</div><div class=\"metric-sub\">provider budget not read yet</div></div>\\n<div class=\"metric-card good\"><div class=\"metric-label\">Open alarms</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">0 silenced</div></div>\\n<div class=\"metric-card accent\"><div class=\"metric-label\">Open PRs</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">no open pull requests</div></div>\\n<div class=\"metric-card \"><div class=\"metric-label\">Throughput</div><div class=\"metric-value\">0</div><div class=\"metric-sub\">done runs per active day</div></div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Controller controls</h2><div class=\"card-sub\">Lifecycle actions for the local controller. Reason is optional.</div></div></div><div class=\"controller-layout\">\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Start / Stop</h3><div class=\"card-sub\">Start launches a stopped controller; Stop drains it gracefully; this dashboard stays running.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"hvnAcsCroUzv0X_TAc54k-LMYNc8QD4iMBUmxlAFYmI\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\">\\n<button type=\"submit\" class=\"primary\" name=\"action\" value=\"start\">Start</button>\\n</div>\\n</form>\\n</div></div>\\n<div class=\"sub-card\"><div class=\"card-head\"><div><h3>Update</h3><div class=\"card-sub\">Drains the controller, deploys the latest build, restarts this dashboard, then starts the controller.</div></div></div><div class=\"controls\">\\n<form class=\"control controller-form\" method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"hvnAcsCroUzv0X_TAc54k-LMYNc8QD4iMBUmxlAFYmI\">\\n<label><span class=\"field-label\">Reason <span class=\"muted\">(optional)</span></span> <input name=\"reason\"></label>\\n<div class=\"control-buttons\"><button type=\"submit\" class=\"primary\" name=\"action\" value=\"update\">Update</button><button type=\"submit\" class=\"ghost\" name=\"action\" value=\"restart-dashboard\">Restart dashboard</button></div>\\n</form>\\n</div></div></div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Active steps</h2><div class=\"card-sub\">What is running right now: title, type and step.</div></div></div>\\n<div class=\"empty-state\">No active steps right now.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Recent runs</h2><div class=\"card-sub\">Newest ledger runs with titles instead of internal ids.</div></div></div>\\n<div class=\"empty-state\">No recent run rows recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Alarms</h2><div class=\"card-sub\">Severity, occurrence and silence state from alarm work items.</div></div><span class=\"badge good\">0 open</span></div>\\n<div class=\"empty-state\">No alarm records in the store.</div></section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Health</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Ledger Summary</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Pull Requests</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Items by Queue</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n<section class=\"card\"><div class=\"card-head\"><div><h2>Work Item by next step</h2><div class=\"card-sub\">Read fresh from the current snapshot.</div></div></div>\\n<div class=\"empty-state\">No data recorded.</div>\\n</section>\\n</main>\\n<div class=\"sidebar-column\">\\n<aside id=\"agent-panel\" class=\"agent-panel\" aria-label=\"Sofa Assistant sidebar\">\\n<div class=\"agent-head\"><div class=\"brand-mark\">AI</div><div><h2>Sofa Assistant</h2><div class=\"card-sub\">OpenCode sidebar bridge</div></div><span class=\"agent-status\" id=\"agent-status\"></span><button id=\"agent-reset\" type=\"button\" class=\"small ghost agent-reset\" title=\"Clear this conversation and start a fresh OpenCode session\">New session</button></div>\\n<div id=\"agent-context\" class=\"agent-context\">Syncing page context\u2026</div>\\n<div id=\"agent-messages\" class=\"agent-messages\"><div class=\"agent-empty\">Ask about the current page, findings, budgets or next steps. Sofa Assistant has full project access; control proposals need your confirmation.</div></div>\\n<div id=\"agent-working\" class=\"agent-working\" role=\"status\" aria-live=\"polite\" hidden><span class=\"spinner\" aria-hidden=\"true\"></span><span>Working on your prompt\u2026</span></div>\\n<form id=\"agent-form\" class=\"agent-form\"><textarea id=\"agent-input\" rows=\"2\" placeholder=\"Ask Sofa Assistant\u2026\" aria-describedby=\"agent-working\"></textarea><button id=\"agent-send\" type=\"submit\" class=\"primary agent-send\">Send</button></form>\\n</aside>\\n<section id=\"new-issue-card\" class=\"card new-issue-card\" aria-labelledby=\"new-issue-title\">\\n<div class=\"card-head\"><div><h2 id=\"new-issue-title\">New issue</h2><div class=\"card-sub\">File a trusted internal issue for intake. Duplicate wording attaches to the existing issue.</div></div></div>\\n<form id=\"new-issue-form\" class=\"new-issue-form\" data-new-issue-form method=\"post\" action=\"/api/control\">\\n<input type=\"hidden\" name=\"token\" value=\"hvnAcsCroUzv0X_TAc54k-LMYNc8QD4iMBUmxlAFYmI\">\\n<input type=\"hidden\" name=\"action\" value=\"create-issue\">\\n<label><span class=\"field-label\">Title</span><input id=\"new-issue-title-input\" name=\"title\" maxlength=\"255\" required autocomplete=\"off\" placeholder=\"Short issue title\"></label>\\n<label><span class=\"field-label\">Description</span><textarea id=\"new-issue-description\" name=\"description\" rows=\"4\" required placeholder=\"What needs to change, and why?\"></textarea></label>\\n<div class=\"new-issue-actions\"><span class=\"new-issue-status\" data-new-issue-status role=\"status\" aria-live=\"polite\"></span><button id=\"new-issue-send\" type=\"submit\" class=\"primary\">Create issue</button></div>\\n</form></section>\\n</div>\\n</div>\\n<dialog id=\"item-popup\" class=\"item-popup\" aria-labelledby=\"item-popup-title\">\\n<div class=\"item-popup-head\"><div><div class=\"card-sub\" data-item-summary></div><h2 id=\"item-popup-title\" data-item-title>Item details</h2></div><button type=\"button\" class=\"item-popup-close\" data-item-close aria-label=\"Close item details\">\u00d7</button></div>\\n<div class=\"item-popup-body\">\\n<div class=\"item-popup-status\" data-item-status role=\"status\" aria-live=\"polite\"></div>\\n<div class=\"item-popup-grid\" data-item-fields></div>\\n<section><h3>Description</h3><pre data-item-description></pre></section>\\n<section><h3>Previous-step comments</h3><ul data-item-notes></ul></section>\\n<section class=\"item-popup-guidance\"><h3>Guidance and controls</h3>\\n<ul data-item-guidance></ul>\\n<form data-item-guidance-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"guidance\"><input type=\"hidden\" name=\"token\" value=\"hvnAcsCroUzv0X_TAc54k-LMYNc8QD4iMBUmxlAFYmI\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Comment or instruction for the next step boundary<textarea name=\"text\" rows=\"3\" required placeholder=\"Add guidance for this item\"></textarea></label><div class=\"item-popup-actions\"><button type=\"submit\" class=\"primary\">Add guidance</button><button type=\"button\" data-item-reopen>Reopen</button></div></form>\\n<form data-item-priority-form class=\"item-popup-inline\" method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"set-priority\"><input type=\"hidden\" name=\"token\" value=\"hvnAcsCroUzv0X_TAc54k-LMYNc8QD4iMBUmxlAFYmI\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Priority <select name=\"priority\"><option value=\"0\">0-urgent</option><option value=\"1\">1-high</option><option value=\"2\">2-normal</option><option value=\"3\">3-low</option><option value=\"4\">4-backlog</option></select></label><button type=\"submit\">Update priority</button></form>\\n<details class=\"item-popup-retro\"><summary>Request retrospective</summary><form data-item-retro-form method=\"post\" action=\"/api/control\"><input type=\"hidden\" name=\"action\" value=\"retrospective\"><input type=\"hidden\" name=\"token\" value=\"hvnAcsCroUzv0X_TAc54k-LMYNc8QD4iMBUmxlAFYmI\"><input type=\"hidden\" name=\"item\" data-item-id-input><label>Retrospective request <input name=\"reason\" required></label><label>Human retrospective <input name=\"human\"></label><button type=\"submit\">Request retrospective</button></form></details>\\n</section>\\n<section><h3>Linked items</h3><ul data-item-links></ul></section>\\n<section><h3>History</h3><div data-item-history></div></section>\\n<section><h3>Metadata</h3><pre data-item-metadata></pre></section>\\n</div></dialog>\\n<script src=\"/assets/chart.umd.min.js\"></script>\\n<script src=\"/assets/dashboard.js\"></script>\\n</body>\\n</html>\\n'",
-                "FAIL: test_the_touched_sensor_module_still_collects_and_passes (tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes)",
-                "AssertionError: False is not true : tests/sofa/test_dashboard.py must stay green",
-                "FAIL: test_build_keeps_recorded_provider_for_unknown_alias (tests.sofa.test_report_protection.ProviderRewriteTests.test_build_keeps_recorded_provider_for_unknown_alias)",
-                "AssertionError: 'recorded-gw' != 'openrouter'",
-                "FAIL: test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog (tests.sofa.test_report_protection.UpstreamProviderTests.test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog)",
-                "AssertionError: {'mistralai/mistral-5-flash': 'openrouter',[46 chars]ter'} != {'deepseek/deepseek-v4.1-flash-1214': 'open[49 chars]ter'}",
-                "FAIL: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim)",
-                "AssertionError: '5.0e-8' not found in \"# Operator-owned LiteLLM deployment. Run on the same host as Strata.\\nmodel_list:\\n  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).\\n  - model_name: mistralai/mistral-5-flash\\n    litellm_params:\\n      model: openrouter/mistralai/mistral-5-flash\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.\\n      # The routing cap below is configured headroom above the declared rate.\\n      input_cost_per_token: 8.4e-8\\n      output_cost_per_token: 2.4e-7\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          # The cheaper mistral/contributor endpoint is rejected by this account's\\n          # OpenRouter privacy policy; order the zero-data-retention endpoint and\\n          # leave enough price headroom for its $0.105/$0.30 list.\\n          order: [mistral/zdr]\\n          allow_fallbacks: false\\n          max_price: {prompt: 0.12, completion: 0.33}\\n    model_info:\\n      id: openrouter-mistralai-mistral-5-flash\\n\\n  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.\\n  - model_name: deepseek/deepseek-v4.1-flash-1214\\n    litellm_params:\\n      model: openrouter/deepseek/deepseek-v4.1-flash-1214\\n      api_key: os.environ/OPENROUTER_API_KEY\\n      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:\\n      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),\\n      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for\\n      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).\\n      input_cost_per_token: 3.4e-8\\n      output_cost_per_token: 6.0e-7\\n      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\\n      max_parallel_requests: 8\\n      extra_body:\\n        provider:\\n          allow_fallbacks: false\\n          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above\\n          # so a request priced above the cap is refused rather than settled at a rate the ledger did not\\n          # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.\\n          max_price: {prompt: 0.034, completion: 0.60}\\n    model_info:\\n      id: openrouter-deepseek-v4.1-flash-1214\\n\\n# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger\\n# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation\\n# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).\\n# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives\\n# in that route's own block comment above.\\nprice_floors:\\n  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}\\n\\nrouter_settings:\\n  num_retries: 0\\n  fallbacks: []\\nlitellm_settings:\\n  num_retries: 0\\n  cache: false\\n\"",
-                "FAILED (failures=7)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
-                "total": 2863,
-                "passed": 2857,
-                "failed": 6
+                "total": 2871,
+                "passed": 2871
               },
-              "failures": [
-                "test_the_full_unfiltered_suite_command_stays_green",
-                "test_strata_comment_keeps_rate_below_cap_with_no_equality_claim",
-                "test_open_pull_requests_block_new_work_but_keep_reviews_and_started_tasks_moving",
-                "test_html_escapes_untrusted_text",
-                "test_the_touched_sensor_module_still_collects_and_passes",
-                "test_build_keeps_recorded_provider_for_unknown_alias",
-                "test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog",
-                "test_strata_comment_keeps_rate_below_cap_with_no_equality_claim"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -910,6 +873,7 @@
           "tests.sofa.test_dashboard_m2.OperatorNoteTests.test_worker_context_carries_operator_notes",
           "tests.sofa.test_dashboard_m3.AgentTests.test_agent_accepts_long_prompt_and_refuses_over_the_utf8_byte_limit",
           "tests.sofa.test_dashboard_m3.AgentTests.test_agent_busy_status_is_emitted_and_second_prompt_is_refused",
+          "tests.sofa.test_dashboard_m3.AgentTests.test_agent_conversation_persists_across_dashboard_restart",
           "tests.sofa.test_dashboard_m3.AgentTests.test_agent_http_routes_and_sse_stream",
           "tests.sofa.test_dashboard_m3.AgentTests.test_agent_sidebar_has_working_indicator_and_busy_send_button",
           "tests.sofa.test_dashboard_m3.AgentTests.test_assistant_usage_is_recorded_in_the_ledger_provider_spend",
@@ -945,7 +909,9 @@
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_controls_css_splits_horizontally_and_reason_stays_one_line",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_in_progress_drops_status_queue_and_shows_model",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_in_progress_renders_canonical_models",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_in_progress_shows_workflow_execution_card",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_inputs_step_is_actual_next_step_and_charts_are_one_week_series",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_item_popup_lists_child_tasks_including_closed_ones",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_item_popup_payload_includes_details_links_history_and_comments",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_priority_labels_are_consistent_and_numerically_sortable",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_provider_spend_relabels_billing_provider_and_keeps_historical_models_separate",
@@ -954,7 +920,9 @@
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_settings_lists_model_pools_and_assistant_pool",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_settings_shows_git_remote_and_model_pool_costs",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_sort_controls_show_current_order_and_list_defaults_to_execution_order",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_store_item_detail_finds_children_not_named_as_outgoing_links",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_update_installer_fallback_and_draining_status_report",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_workflow_activity_aggregates_ledger_runs_by_step_and_model",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_completed_work_shows_closing_reason_and_parent_task_progress",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_control_route_supports_start_and_update_without_pause_resume_ui",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_filters_are_enumeration_dropdowns",
@@ -2399,6 +2367,8 @@
           "tests.sofa.test_quality.ComponentDiscoveryTests.test_invalid_model_grouping_falls_back_to_structural",
           "tests.sofa.test_quality.ComponentDiscoveryTests.test_model_grouping_is_validated_and_persisted",
           "tests.sofa.test_quality.ComponentDiscoveryTests.test_structural_map_assigns_source_and_mirrored_tests",
+          "tests.sofa.test_quality.ModelJsonRecoveryTests.test_default_model_call_reasks_same_conversation_after_malformed_json",
+          "tests.sofa.test_quality.ModelJsonRecoveryTests.test_literal_control_character_in_string_is_recovered",
           "tests.sofa.test_quality.QualityCliTests.test_cli_scan_and_report_run_on_demand",
           "tests.sofa.test_quality.QualityCliTests.test_controller_status_reports_an_active_command_line_quality_scan",
           "tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records",
@@ -2466,6 +2436,7 @@
           "tests.sofa.test_referee.RefereeDecisionTests.test_unprotected_protection_goes_to_referee_before_a_human_gate",
           "tests.sofa.test_referee.RefereeDecisionTests.test_unsafe_or_missing_referee_path_is_refused",
           "tests.sofa.test_referee.RemediationTests.test_triage_requeues_baseline_and_merge_and_routes_the_rest_to_referee",
+          "tests.sofa.test_referee.RemediationTests.test_triage_requeues_parked_task_whose_branch_lags_main_once_per_main_revision",
           "tests.sofa.test_referee.RiskApprovalRefereeTests.test_approved_risk_returns_to_worktree_as_the_first_step_without_a_cursor",
           "tests.sofa.test_referee.RiskApprovalRefereeTests.test_decisions_tick_routes_legacy_risk_approval_gates",
           "tests.sofa.test_referee.RiskApprovalRefereeTests.test_legacy_waiting_risk_approval_gate_moves_to_referee",
@@ -3209,11 +3180,11 @@
           {
             "criterion": "C6",
             "case": "tests.sofa.test_worker_git_zero_args_guard.WorkerGitZeroArgsGuard.test_zero_args_raise_refused_without_spawning_git",
-            "path": "src/sofa/implement.py",
-            "head": "2735ab3bcbab384626fc3b93fe5fb1a49daaece7",
-            "proof": "pass",
+            "path": null,
+            "head": "464e3363b32e5cb39e083b2748f5ac42b5ed16de",
+            "proof": "weak",
             "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 5ebcb3423d05"
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           }
         ],
         "corrections": 3,
@@ -3339,7 +3310,7 @@
             "at": "2026-12-24T23:53:02Z"
           }
         ],
-        "test_inventory_revision": "84bbbd52b10b084278db048a52c28a87ddf08b06",
+        "test_inventory_revision": "464e3363b32e5cb39e083b2748f5ac42b5ed16de",
         "guard_rejections": [],
         "acknowledgement": {
           "noop": [
@@ -3358,13 +3329,13 @@
           }
         ],
         "criterion_records": {
-          "head": "2735ab3bcbab384626fc3b93fe5fb1a49daaece7",
+          "head": "464e3363b32e5cb39e083b2748f5ac42b5ed16de",
           "records": {
             "C6": {
               "id": "C6",
               "command": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
               "exit": 0,
-              "output": "All checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:266: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:247: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:235: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:236: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:272: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:508: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:117: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:808: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:816: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:820: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 51 source files\n",
+              "output": "All checks passed!\nsrc/sofa/checks.py:164: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/failure.py:302: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:324: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:325: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:337: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:379: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:380: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:608: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/gateway.py:127: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:120: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:126: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:134: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:188: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:314: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:449: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:460: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1154: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1543: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:414: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:415: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:416: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:417: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:440: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:441: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:451: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:474: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:480: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:644: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:755: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:45: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:987: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_planner.py:504: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:180: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:301: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1997: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1783: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1791: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1794: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 72 source files\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3962,7 +3933,11 @@
           "reason": "Round 8 repeats parked question. Seven referee decisions already ran. Rounds 6 and 7 parked for process review. Runner resends correction_limit unchanged. Worker.git guard proof passes. Lint and types pass. Failures stay in unrelated shared tests. Task loop made no progress. Escalate sofa-acb4d19b08ad1db5c19a2fdb2735db83 for process-level review of repeated correction_limit dispatch, and stop all further task correction rounds.",
           "resume": "implement",
           "issue": "sofa-rn4boxxosgvdwoxd"
-        }
+        },
+        "guard_repair_seen": [
+          "5a93cd4ebc456fdcd9c24827b4e39d3c7ab990303288d7728bf171821daad3b0"
+        ],
+        "last_correction": "guard proof failed: C6 (tests.sofa.test_worker_git_zero_args_guard.WorkerGitZeroArgsGuard.test_zero_args_raise_refused_without_spawning_git, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
       },
       "remediation": {
         "actions": [

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-da43lq3ngjykvrkh",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7bb5a2be0a4fa2898a85978a",
+    "expires": 1798183261.6870077
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T06:07:55Z",
+  "updated": "2026-12-25T06:22:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
         "command": "Extract the check-build criterion-run into a helper or add an equivalent comment containing the expected strings; behavior is unchanged, so the guards should remain green. Then delete the actual run_criteria call and confirm a behavioral test fails.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Several delivery guard suites inspect method source and assert exact strings, ordering, and literal counts instead of driving the behavior. They are brittle to harmless refactoring and can be satisfied by comments or dead code while missing incorrect runtime behavior."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter claims confirmed in source. tests/sofa/test_delivery_records.py:CheckBuildRecords and VerifyDoneWiring use inspect.getsource(Delivery._advance) with assertIn/assertRegex on literals like 'from .checks import run_criteria', 'rows = run_criteria(tree, executable, timeout=' and index ordering; further getsource sensors at Worker.advance, Worker.apply_model_step, Delivery.accept and Worker.model_turn. tests/sofa/test_delivery_records_guards.py pins the same Delivery._advance branch text via _ADVANCE = inspect.getsource(Delivery._advance). tests/sofa/test_delivery_blob_helper_guard.py asserts source.count('\"cat-file\"') == 1. tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies asserts a source line in Delivery._advance, though its other three cases already drive files_at/source_bodies against a temp git repo. Behavior tests do partly exist: AdvanceConformance in test_delivery_records.py drives real check-build and verify-done branches with stubbed checks and asserts stored criterion_records, head binding, park metadata and corrective routing, and blob_helper_guard mocks subprocess for blob_text and source_bodies. Work is test-only restructuring preserving asserted contracts, so refactoring. No missing code fact or scope choice; item is actionable as filed. Not run: test suite execution and the reporter's mutation check were not performed here.",
+      "step_runs": [
+        "64131ad4ae7c4c6693e56bea79a33dbe"
+      ],
+      "last_step_run": "cd6a8b717e2c4e5a977c6cbb54faecf5",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "ee2b94adaf810e510e5a3c0e0edcefd304870635a0ba84a0137777bb81d4a1d2"
