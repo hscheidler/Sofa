@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from diwan import Ledger
-from sofa import controller
 from sofa import recovery as recovery_module
 from sofa.candidate_checks import REF
 from sofa.decisions import open_decision, tick
@@ -97,6 +96,7 @@ class DecisionPairDiagnosticsGuardTests(unittest.TestCase):
         persist(self.store, advanced, add=['sofa:waiting'])
         self.assert_named_disagreement(stale, stale_gate, gate_status='open',
                                         next_step='define-done')
+        from sofa import controller
         reconciled = []
         with patch('sofa.activity.activity', lambda *a, **k: None):
             with patch.object(controller, 'activity',

@@ -8,7 +8,6 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 from tests.sofa.planning_conformance import StepResults
-from sofa import controller
 from sofa.candidate_checks import REF, file_hash
 from sofa.decisions import open_decision
 from sofa.delivery import Delivery
@@ -163,6 +162,7 @@ class DecisionPairRecoveryTest(unittest.TestCase):
             for expected in (f"waiter={waiter}", f"decision={gate}", f"gate={gate}",
                              "decision.state=waiting", "gate.status=open", "next_step=define-done"):
                 self.assertIn(expected, message)
+            from sofa import controller
             events = []
             with patch("sofa.activity.activity", lambda *a, **k: None), \
                     patch.object(controller, "_store", lambda repo: store), \
