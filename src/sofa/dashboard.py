@@ -32,6 +32,7 @@ import queue
 import secrets
 import sqlite3
 import threading
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -918,6 +919,168 @@ def _recent_runs(ledger: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [dict(run) for run in reversed(tail)]
 
 
+_WORKFLOW_ACTIVITY_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_WORKFLOW_ACTIVITY_TTL = 30.0
+
+
+def _duration_label(seconds: Any) -> str:
+    """Render one execution duration compactly for a table cell."""
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return "—"
+    if value < 0 or not math.isfinite(value):
+        return "—"
+    if value < 60:
+        return f"{value:.1f}s"
+    if value < 3600:
+        minutes, secs = divmod(int(round(value)), 60)
+        return f"{minutes}m {secs:02d}s"
+    hours, rem = divmod(int(round(value)), 3600)
+    minutes = rem // 60
+    return f"{hours}h {minutes:02d}m"
+
+
+def _percentile(values: Sequence[float], percent: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1, math.ceil(percent / 100.0 * len(ordered)) - 1))
+    return ordered[index]
+
+
+def _workflow_activity(ledger_path: Path | str) -> list[dict[str, Any]]:
+    """Aggregate ledger runs by workflow step and model with success and timing percentiles."""
+    path = Path(ledger_path)
+    if not path.is_file():
+        return []
+    cache_key = str(path.resolve())
+    cached = _WORKFLOW_ACTIVITY_CACHE.get(cache_key)
+    if cached is not None and time.monotonic() < cached[0]:
+        return [dict(row) for row in cached[1]]
+    from . import report
+    try:
+        from contextlib import closing
+        resolved = path if path.is_absolute() else path.resolve()
+        with closing(report._read_only(resolved)) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(runs)")}
+            if not {"step", "pin", "state"} <= columns:
+                return []
+            timestamp_expr = "timestamp" if "timestamp" in columns else "NULL"
+            process_expr = "json_extract(pin, '$.process')"
+            model_expr = ("COALESCE(json_extract(pin, '$.routes[0].model'),"
+                          " json_extract(pin, '$.classifier_slot'), json_extract(pin, '$.model'),"
+                          " 'unknown')")
+            counts = db.execute(
+                "SELECT step, " + process_expr + ", " + model_expr +
+                ", COUNT(*), SUM(CASE WHEN state='done' THEN 1 ELSE 0 END)"
+                " FROM runs GROUP BY 1,2,3").fetchall()
+            recent = db.execute(
+                "SELECT step, " + process_expr + ", " + model_expr + ", pin, " + timestamp_expr +
+                " FROM runs WHERE state IN ('done','failed','cancelled')"
+                " ORDER BY rowid DESC LIMIT 3000").fetchall()
+    except Exception:
+        return []
+    groups: dict[tuple[str, str], dict[str, Any]] = {}
+    for step, process, model, count, successes in counts:
+        step_name = str(step or "").strip() or "unknown"
+        process_name = str(process or "").strip()
+        if process_name:
+            step_name = f"{process_name}.{step_name}"
+        model_name = str(model or "unknown")
+        groups[(step_name, model_name)] = {
+            "step": step_name, "model": model_name, "executions": int(count or 0),
+            "successes": int(successes or 0), "durations": [],
+        }
+    for step, process, model, pin_raw, stamp in recent:
+        step_name = str(step or "").strip() or "unknown"
+        process_name = str(process or "").strip()
+        if process_name:
+            step_name = f"{process_name}.{step_name}"
+        model_name = str(model or "unknown")
+        group = groups.get((step_name, model_name))
+        if group is None:
+            continue
+        start = None
+        if isinstance(stamp, str) and stamp.strip():
+            try:
+                moment = datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
+                if moment.tzinfo is None:
+                    moment = moment.replace(tzinfo=timezone.utc)
+                start = moment.timestamp()
+            except ValueError:
+                start = None
+        if start is None or not isinstance(pin_raw, str):
+            continue
+        try:
+            pin = json.loads(pin_raw)
+        except (TypeError, ValueError):
+            continue
+        step_log = pin.get("step_log") if isinstance(pin, Mapping) else None
+        if isinstance(step_log, str) and step_log:
+            try:
+                finished = Path(step_log).stat().st_mtime
+            except OSError:
+                continue
+            if finished >= start:
+                group["durations"].append(finished - start)
+    result = []
+    for group in groups.values():
+        count = group["executions"]
+        durations = group["durations"]
+        result.append({
+            "step": group["step"],
+            "model": group["model"],
+            "executions": count,
+            "success_pct": (100.0 * group["successes"] / count) if count else 0.0,
+            "p50": _percentile(durations, 50),
+            "p90": _percentile(durations, 90),
+            "p100": _percentile(durations, 100),
+        })
+    result.sort(key=lambda row: (-row["executions"], row["step"], row["model"]))
+    if len(_WORKFLOW_ACTIVITY_CACHE) > 16:
+        _WORKFLOW_ACTIVITY_CACHE.clear()
+    _WORKFLOW_ACTIVITY_CACHE[cache_key] = (time.monotonic() + _WORKFLOW_ACTIVITY_TTL,
+                                           [dict(row) for row in result])
+    return result
+
+def _render_workflow_activity_card(snapshot: Mapping[str, Any]) -> list[str]:
+    rows = snapshot.get("workflow_activity")
+    if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
+        rows = []
+    lines = ['<section class="card" data-workflow-activity><div class="card-head"><div>'
+             '<h2>Workflow execution</h2>'
+             '<div class="card-sub">Step and model execution counts, success rate and execution time '
+             'percentiles (p50, p90, p100).</div></div></div>']
+    if not rows:
+        lines.append('<div class="empty-state">No workflow execution records yet.</div></section>')
+        return lines
+    lines.append('<div class="table-scroll"><table><thead><tr>'
+                 '<th>Step</th><th>Model</th><th class="num">Execution count</th>'
+                 '<th class="num">Success %</th><th class="num">p50</th>'
+                 '<th class="num">p90</th><th class="num">p100</th>'
+                 '</tr></thead><tbody>')
+    catalog = dashboard_m3._gateway_catalog()
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        model = dashboard_m3.display_model(row.get("model"), catalog)
+        success = row.get("success_pct")
+        try:
+            success_text = f"{float(success):.1f}%"
+        except (TypeError, ValueError):
+            success_text = "—"
+        lines.append(
+            f"<tr><td>{_esc(row.get('step'))}</td><td>{_esc(model)}</td>"
+            f'<td class="num">{_esc(_format_count(row.get("executions") or 0))}</td>'
+            f'<td class="num">{_esc(success_text)}</td>'
+            f'<td class="num">{_esc(_duration_label(row.get("p50")))}</td>'
+            f'<td class="num">{_esc(_duration_label(row.get("p90")))}</td>'
+            f'<td class="num">{_esc(_duration_label(row.get("p100")))}</td></tr>')
+    lines.append("</tbody></table></div></section>")
+    return lines
+
+
 def _active_steps(
     status: Any, repo: Path | str | None
 ) -> list[dict[str, str]]:
@@ -1094,6 +1257,7 @@ def build(
         "decisions": _decision_rows(issues),
         "completed_rows": _completed_rows(issues),
         "completed_summary": _completed_summary(issues),
+        "workflow_activity": _workflow_activity(ledger_path),
         **extras,
     }
 
@@ -2150,6 +2314,8 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
         filter_params["page_size"] = page_size_param
     charts = _charts_for_tab(snapshot, tab)
     lines = _render_charts(charts)
+    if tab == "in-progress":
+        lines.extend(_render_workflow_activity_card(snapshot))
     lines.append('<section class="card">')
     lines.append('<div class="card-head"><div>')
     lines.append(f"<h2>{_esc(label)}</h2>")
@@ -2894,6 +3060,25 @@ def _render_alarms_card(snapshot: Mapping[str, Any], query: Mapping[str, Any] | 
     return lines
 
 
+def _render_issue_preview(snapshot: Mapping[str, Any]) -> list[str]:
+    """Render a small escaped preview for static snapshots that carry direct issue rows."""
+    issues = snapshot.get("issues")
+    if not isinstance(issues, Sequence) or isinstance(issues, (str, bytes)) or not issues:
+        return []
+    lines = ['<section class="card"><div class="card-head"><div><h2>Work items</h2>'
+             '<div class="card-sub">Escaped work-item preview from the snapshot.</div></div></div>'
+             '<div class="table-scroll"><table><thead><tr><th>id</th><th>title</th>'
+             '<th>park reason</th><th>error</th></tr></thead><tbody>']
+    for issue in issues:
+        if not isinstance(issue, Mapping):
+            continue
+        lines.append("<tr>" + "".join(
+            f"<td>{_esc(str(issue.get(key) or ''))}</td>"
+            for key in ("id", "title", "park_reason", "error")) + "</tr>")
+    lines.append("</tbody></table></div></section>")
+    return lines
+
+
 def _render_status_page(snapshot: Mapping[str, Any], token: str,
                         query: Mapping[str, Any] | None = None) -> list[str]:
     sort, order = _sort_state(query, "title", "asc")
@@ -2915,6 +3100,7 @@ def _render_status_page(snapshot: Mapping[str, Any], token: str,
     lines.extend(_render_active_steps_card(snapshot, query, sort, order))
     lines.extend(_render_recent_card(snapshot, query, sort, order))
     lines.extend(_render_alarms_card(snapshot, query, sort, order))
+    lines.extend(_render_issue_preview(snapshot))
     lines.extend(_render_status_facts(snapshot))
     return lines
 
