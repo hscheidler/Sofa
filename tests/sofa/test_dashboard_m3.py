@@ -798,6 +798,50 @@ class AgentTests(unittest.TestCase):
         for needle in ("agent-reset", "/api/agent/reset", "renderReset", 'kind === "reset"'):
             self.assertIn(needle, script)
 
+    def test_agent_conversation_persists_across_dashboard_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "dashboard-agent.json"
+
+            def wait_idle(agent):
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline and agent.state()["busy"]:
+                    time.sleep(0.01)
+
+            first = DashboardAgent(runner=lambda prompt, context: {
+                "reply": "Persisted answer", "proposal": {"action": "pause",
+                                                          "payload": {"reason": "persist"}}},
+                state_path=state_path)
+            first.update_context({"tab": "inbox", "path": "/inbox"})
+            first.send("remember this")
+            wait_idle(first)
+            original_session = first.state()["session"]
+            self.assertTrue(state_path.is_file())
+
+            class Runner:
+                session = "ses_new_process_default"
+
+                def __call__(self, prompt, context):
+                    return "continued"
+
+            second_runner = Runner()
+            second = DashboardAgent(runner=second_runner, state_path=state_path)
+            restored = second.state()
+            self.assertEqual(restored["session"], original_session)
+            self.assertEqual(second_runner.session, original_session)
+            self.assertEqual([m["text"] for m in restored["messages"]],
+                             ["remember this", "Persisted answer"])
+            self.assertEqual(restored["context"], {"tab": "inbox", "path": "/inbox"})
+            self.assertEqual(len(restored["proposals"]), 1)
+            second.send("continue")
+            wait_idle(second)
+            self.assertEqual(second.state()["messages"][-1]["text"], "continued")
+
+            second.reset()
+            third = DashboardAgent(runner=Runner(), state_path=state_path)
+            self.assertEqual(third.state()["messages"], [])
+            self.assertEqual(third.state()["proposals"], [])
+            self.assertNotEqual(third.state()["session"], original_session)
+
     def test_opencode_runner_reports_missing_binary(self):
         with mock.patch("sofa.dashboard_agent.shutil.which", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "not installed"):
