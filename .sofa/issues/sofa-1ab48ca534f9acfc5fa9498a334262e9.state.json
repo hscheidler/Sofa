@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-1ab48ca534f9acfc5fa9498a334262e9",
-  "rev": 218,
-  "status": "open",
-  "assignee": null,
+  "rev": 225,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0ffb2c91fe862ce2f621dd90",
-    "expires": 1798184883.9788575
+    "token": "1b3a6702358f9780b3cf7b27",
+    "expires": 1798186971.291748
   },
   "priority": 0,
   "labels": [
@@ -15,7 +15,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T06:48:47Z",
+  "updated": "2026-12-25T07:22:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -139,7 +139,7 @@
         "base": "a979b5ffa34dd0b00758fd07c3d9fbfa42c1b6cb",
         "branch": "sofa/task-sofa-1ab48ca534f9acfc5fa9498a334262e9",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-1ab48ca534f9acfc5fa9498a334262e9",
-        "head": "e6f4c74a272fa40947c17b124adc391b67f195e0",
+        "head": "d14c715548240e877f3253d27dd09f03edd237e8",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -320,7 +320,7 @@
           ],
           "passed": true
         },
-        "protection_head": "e6f4c74a272fa40947c17b124adc391b67f195e0",
+        "protection_head": "d14c715548240e877f3253d27dd09f03edd237e8",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3198,55 +3198,80 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "e6f4c74a272fa40947c17b124adc391b67f195e0",
+        "test_inventory_revision": "d14c715548240e877f3253d27dd09f03edd237e8",
         "guards": [
           {
             "criterion": "c9-build-full-suite",
             "path": "tests/sofa/test_green_build_protection_guards.py",
             "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_ruff_and_mypy_tables_gain_no_suppression_keys",
-            "wrong_change": "Hide t1-t4 diagnostics with ruff or mypy suppression keys, nested suppression tables, or sibling ruff configs.",
-            "evidence": "Case registered at head e6f4c74a. Supplied checks report ruff exit 0, mypy exit 0, unittest 2875/2875. Differential target base a979b5f."
+            "wrong_change": "Hide t1-t4 diagnostics with ruff or mypy suppression keys instead of fixing code.",
+            "evidence": "Inventory d14c715 registers case. Supplied checks green. Exact head mutation adds one lint ignore; guard must red.",
+            "mutation": {
+              "path": "pyproject.toml",
+              "old": "[tool.ruff.lint]\nselect = [\"E4\", \"E9\", \"F\"]",
+              "new": "[tool.ruff.lint]\nselect = [\"E4\", \"E9\", \"F\"]\nignore = [\"F401\"]"
+            }
           },
           {
             "criterion": "c9-build-full-suite",
             "path": "tests/sofa/test_green_build_protection_guards.py",
             "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_a_nested_suppression_table_is_detected_by_the_sensor",
-            "wrong_change": "Spell suppressions as nested TOML tables so textual scans miss them.",
-            "evidence": "Registered head case exercises textual and parsed walks. Supplied full suite green; runner owns revert proof."
+            "wrong_change": "Drop nested per-file-ignores detection so nested suppression tables pass unnoticed.",
+            "evidence": "Registered head case exercises textual and parsed walks. Mutation removes one sensor key; detection assertion must red.",
+            "mutation": {
+              "path": "tests/sofa/test_green_build_protection_guards.py",
+              "old": "RUFF_SUPPRESSION_KEYS = (\"ignore\", \"exclude\", \"extend-exclude\", \"per-file-ignores\")",
+              "new": "RUFF_SUPPRESSION_KEYS = (\"ignore\", \"exclude\", \"extend-exclude\")"
+            }
           },
           {
             "criterion": "c10-regression-guards",
             "path": "tests/sofa/test_green_build_protection_guards.py",
             "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_self_improvement_fixture_bodies_and_guard_cases_stay_intact",
-            "wrong_change": "Blank retrospective defaults, remove absent-contract literals, or delete ScanGuards cases.",
-            "evidence": "Registered head case pins tests/sofa/test_self_improvement.py fixture literals and eight cases. Supplied suite 2875/2875 green."
+            "wrong_change": "Reword the absent-scan contract literal or delete registered ScanGuards cases.",
+            "evidence": "Case pins fixture literals and eight cases. Mutation changes absent-contract literal; source assertion must red. Fixture bodies stay untouched.",
+            "mutation": {
+              "path": "tests/sofa/test_self_improvement.py",
+              "old": "sofa.self_improvement.scan is absent: ",
+              "new": "sofa.self_improvement.scan is missing: "
+            }
           },
           {
             "criterion": "c10-regression-guards",
             "path": "tests/sofa/test_green_build_protection_guards.py",
             "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_the_environmental_init_case_stays_present_and_unskipped",
-            "wrong_change": "Delete, rename, skip, or stub the environmental init case instead of recording its sandbox error.",
-            "evidence": "Registered head case inspects tests/sofa/test_profile.py ProfileTests. Supplied suite green; no skip added."
+            "wrong_change": "Skip the environmental init case instead of recording its sandbox error.",
+            "evidence": "Case inspects ProfileTests and skip flag. Mutation adds skip; unskipped assertion must red. Runner reverts mutation.",
+            "mutation": {
+              "path": "tests/sofa/test_profile.py",
+              "old": "    def test_sofa_workflow_is_selectable_by_init(self):",
+              "new": "    @unittest.skip(\"environmental\")\n    def test_sofa_workflow_is_selectable_by_init(self):"
+            }
           },
           {
             "criterion": "c10-regression-guards",
             "path": "tests/sofa/test_green_build_protection_guards.py",
             "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_planning_meta_pin_cases_stay_collected",
-            "wrong_change": "Delete or rename planning meta-pin cases so later sandbox reds lose localization.",
-            "evidence": "Registered head case checks four cases across PlanningRules and CitationGateTests. Supplied suite green."
+            "wrong_change": "Rename a planning meta-pin case so its registered sensor name disappears.",
+            "evidence": "Case checks four names across two holders. Mutation renames one pinned case; collection assertion must red.",
+            "mutation": {
+              "path": "tests/sofa/test_planning.py",
+              "old": "    def test_rollback_can_only_raise_risk(self):",
+              "new": "    def test_rollback_can_only_raise_risk_renamed(self):"
+            }
           }
         ],
         "acknowledgement": {
           "noop": [
             {
               "id": "c9-build-full-suite",
-              "path": "tests/sofa/test_green_build_protection_guards.py",
-              "excerpt": "self.assertEqual(_suppressions_in(text), [],\n                         \"suppression key or nested table in pyproject.toml\")"
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
             },
             {
               "id": "c10-regression-guards",
               "path": "tests/sofa/test_green_build_protection_guards.py",
-              "excerpt": "for case in FIXTURE_CASES:\n            self.assertTrue(callable(getattr(module.ScanGuards, case, None)), case)"
+              "excerpt": "class GreenBuildProtection(unittest.TestCase):"
             }
           ]
         },
@@ -3301,7 +3326,43 @@
             }
           ]
         },
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c9-build-full-suite",
+            "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_ruff_and_mypy_tables_gain_no_suppression_keys",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          },
+          {
+            "criterion": "c9-build-full-suite",
+            "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_a_nested_suppression_table_is_detected_by_the_sensor",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          },
+          {
+            "criterion": "c10-regression-guards",
+            "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_self_improvement_fixture_bodies_and_guard_cases_stay_intact",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          },
+          {
+            "criterion": "c10-regression-guards",
+            "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_the_environmental_init_case_stays_present_and_unskipped",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          },
+          {
+            "criterion": "c10-regression-guards",
+            "case": "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_planning_meta_pin_cases_stay_collected",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          }
+        ],
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
@@ -3743,13 +3804,13 @@
         "noop": [
           {
             "id": "c9-build-full-suite",
-            "path": "tests/sofa/test_green_build_protection_guards.py",
-            "excerpt": "self.assertEqual(_suppressions_in(text), [],\n                         \"suppression key or nested table in pyproject.toml\")"
+            "path": "pyproject.toml",
+            "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
           },
           {
             "id": "c10-regression-guards",
             "path": "tests/sofa/test_green_build_protection_guards.py",
-            "excerpt": "for case in FIXTURE_CASES:\n            self.assertTrue(callable(getattr(module.ScanGuards, case, None)), case)"
+            "excerpt": "class GreenBuildProtection(unittest.TestCase):"
           }
         ],
         "referee_rounds": 24,
@@ -4060,13 +4121,13 @@
           }
         ],
         "criterion_records": {
-          "head": "e6f4c74a272fa40947c17b124adc391b67f195e0",
+          "head": "d14c715548240e877f3253d27dd09f03edd237e8",
           "records": {
             "c9-build-full-suite": {
               "id": "c9-build-full-suite",
               "command": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "All checks passed!\nsrc/sofa/checks.py:164: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/failure.py:302: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:324: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:325: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:337: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:379: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:380: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:608: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/gateway.py:127: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:120: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:126: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:134: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:188: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:314: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:449: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:460: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1154: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1543: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:414: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:415: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:416: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:417: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:440: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:441: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:451: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:474: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:480: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:644: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:755: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:45: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:987: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_planner.py:504: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:180: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:301: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1997: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1784: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1792: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1795: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 72 source files\n...................install: gateway present: /fast/tmp0e79d01m/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpwr35wq5m/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpwr35wq5m/prefix/lib/sofa/venvs/gateway/bin/litellm\n....................install: creating the LiteLLM gateway venv: /fast/tmphv4qsm9r/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmphv4qsm9r/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.....corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n....................................................................corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n.....................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.....................................................................................................................................................................................{\"time\":\"2026-12-25T06:33:04.812956+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T06:33:04.813128+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-0yffk2hc/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-25T06:33:04.813416+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T06:33:04.813535+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-0yffk2hc/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-25T06:33:04.813918+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T06:33:04.814067+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-0yffk2hc/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.........................................................................adversarial-review.carry_discarded reason=no_entry key=305b4af6089b35792d13fed3b0d297a5f9e299b2a12b796450cb91a835017517\n................................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x77454a0e8f40>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x77454940ba60>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x77454937cb80>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x77454937cc70>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x77454937cd60>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..............................................................................{\"time\":\"2026-12-25T06:33:25.884311+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-25T06:33:25.888294+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpbb5ewo8p/.sofa/project.json\"}\n................................................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n...........................................................................................................................................................................{\"time\":\"2026-12-25T06:33:37.046829+00:00\",\"event\":\"controller.started\",\"pid\":7192,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-25T06:33:37.047775+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-pydn5mde/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T06:33:37.050227+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-8b01vjoc/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-25T06:33:37.054462+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-pydn5mde/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T06:33:37.054883+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-pydn5mde/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T06:33:37.054999+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-guard-state-8b01vjoc/sofa/projects/1a102103c41b1a9b181b77929e7e2be3562d8182dcd831194cf142ef9baa36fb/operator.json'\"}\n{\"time\":\"2026-12-25T06:33:37.055316+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-25T06:33:37.201342+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-pydn5mde/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T06:33:37.204025+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-25T06:33:37.405074+00:00\",\"event\":\"controller.stopped\",\"pid\":7192,\"error\":null}\n........................................................................................................................................................................{\"time\":\"2026-12-25T06:33:44.617474+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp3eaziuj_/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-25T06:33:44.617815+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpx41enow_/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-25T06:33:44.617984+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpx41enow_/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n......................................................................................................................................................................................................................................................report\n.......................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n....................................  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n",
+              "output": "All checks passed!\nsrc/sofa/checks.py:164: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/failure.py:302: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:324: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:325: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:337: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:379: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:380: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:608: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/gateway.py:127: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:120: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:126: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:134: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:188: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:314: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:449: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:460: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1154: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1543: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:414: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:415: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:416: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:417: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:440: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:441: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:451: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:474: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:480: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:644: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:755: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:45: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:987: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_planner.py:504: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:180: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:301: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1997: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1784: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1792: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1795: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 72 source files\n...................install: gateway present: /fast/tmpiplna28c/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpvavrd2rn/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpvavrd2rn/prefix/lib/sofa/venvs/gateway/bin/litellm\n....................install: creating the LiteLLM gateway venv: /fast/tmpq7ucfxu9/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpq7ucfxu9/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.....corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n....................................................................corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n.....................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.....................................................................................................................................................................................{\"time\":\"2026-12-25T06:56:59.513552+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T06:56:59.513695+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-zd6k8x5e/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-25T06:56:59.514035+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T06:56:59.514161+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-zd6k8x5e/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-25T06:56:59.514572+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T06:56:59.514696+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-zd6k8x5e/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.........................................................................adversarial-review.carry_discarded reason=no_entry key=305b4af6089b35792d13fed3b0d297a5f9e299b2a12b796450cb91a835017517\n................................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ff00f880f40>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ff00eba6110>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ff00de98b80>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ff00de98c70>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ff00de98d60>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..............................................................................{\"time\":\"2026-12-25T06:57:19.564190+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-25T06:57:19.566374+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpicam0qza/.sofa/project.json\"}\n................................................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n...........................................................................................................................................................................{\"time\":\"2026-12-25T06:57:29.171391+00:00\",\"event\":\"controller.started\",\"pid\":7185,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-25T06:57:29.171947+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-u70r0uta/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T06:57:29.174441+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-i368_xxw/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-25T06:57:29.174696+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-u70r0uta/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T06:57:29.175112+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-u70r0uta/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T06:57:29.175244+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-guard-state-i368_xxw/sofa/projects/ec6ee84f71eb2d854ce30cc6e473174905d0991111bd9605428eb9582a06d123/operator.json'\"}\n{\"time\":\"2026-12-25T06:57:29.175611+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-25T06:57:29.323611+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-u70r0uta/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T06:57:29.325872+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-25T06:57:29.526787+00:00\",\"event\":\"controller.stopped\",\"pid\":7185,\"error\":null}\n........................................................................................................................................................................{\"time\":\"2026-12-25T06:57:35.571010+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp53frkp1b/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-25T06:57:35.571366+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpzij945yn/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-25T06:57:35.571582+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpzij945yn/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n......................................................................................................................................................................................................................................................report\n.......................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n....................................  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
@@ -4075,7 +4136,7 @@
               "id": "c10-regression-guards",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_planning tests.sofa.test_profile tests.sofa.test_self_improvement tests.sofa.test_green_build_protection_guards",
               "exit": 0,
-              "output": "..................................................................................................................\n----------------------------------------------------------------------\nRan 114 tests in 5.051s\n\nOK\n",
+              "output": "..................................................................................................................\n----------------------------------------------------------------------\nRan 114 tests in 4.728s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -4083,7 +4144,8 @@
           }
         },
         "guard_repair_seen": [
-          "fc4a3752d5694e65c04527e4bf08d5152a9b4b735ec0018893beb3cffe19b5c0"
+          "fc4a3752d5694e65c04527e4bf08d5152a9b4b735ec0018893beb3cffe19b5c0",
+          "e88c374ac0ffd96043183829cad5abb93a7af71a5cf3862363219e59cb8cea50"
         ]
       },
       "step_carry": {

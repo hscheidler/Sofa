@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-a6defba3751fc87a05dadc63d0a2db62",
-  "rev": 397,
+  "rev": 407,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "13db1a103c8d26ad17b193ca",
-    "expires": 1798184898.1255937
+    "token": "36d71e00f484d1d26c328507",
+    "expires": 1798186429.3725176
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-a6defba3751fc87a05dadc63d0a2db62",
-    "sofa:deferred:implement.implement:2",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.implement:5",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-25T06:48:18Z",
+  "updated": "2026-12-25T07:13:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,7 +74,7 @@
         "tests/sofa/test_review_delta_guards.py",
         "tests/sofa/test_review_delta_execution.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "1b606565653944a6b5534313ecca4f5e",
       "approval_required": true,
       "decisions": [
@@ -446,7 +446,7 @@
           ],
           "passed": true
         },
-        "protection_head": "d6390d54ec2230c523f426feb4fb0557da3897ef",
+        "protection_head": "4e9c72c4baf527bf88d80533949266538f9d3677",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3336,64 +3336,133 @@
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.C4Tests.test_c4_worker_context_calls_render_diff_not_bare_git_diff",
-            "wrong_change": "Worker.context builds context diff with bare self.git diff, or drops context=DIFF_CONTEXT_LINES or limit=DIFF_CHAR_LIMIT.",
-            "evidence": "Registered at 737cb7d0. Head pins Worker.context source. Base bare builder contradicts pin. Prior weak proof needs rerun."
+            "wrong_change": "Worker.context uses wrong diff window or bound, or restores bare git diff.",
+            "evidence": "Head source pin exists. Mutation sets literal kwargs. Own case must fail.",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT",
+              "new": "context=3, limit=1000"
+            }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.C4Tests.test_c4_delivery_advance_calls_render_diff_not_bare_git_diff",
-            "wrong_change": "Delivery._advance uses bare base..head git diff, or the numbered window or char bound disappears.",
-            "evidence": "Registered at 737cb7d0. Head pins direct render call. Helper existence now asserted. No assertion removed."
+            "wrong_change": "Delivery._advance drops numbered-window kwargs or restores bare base..head git diff.",
+            "evidence": "Head source pin exists. Mutation changes direct call kwargs. Own case must fail.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "            diff = render_diff(tree, d[\"base\"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)",
+              "new": "            diff = render_diff(tree, d[\"base\"], head, context=3, limit=1000)"
+            }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.C4Tests.test_c4_promote_review_calls_render_diff_not_bare_git_diff",
-            "wrong_change": "Promoter.review builds review diff with bare self.git diff, or drops the numbered-window kwargs.",
-            "evidence": "Registered at 737cb7d0. Head pins Promoter.review source. Base bare builder contradicts pin. Prior weak proof needs rerun."
+            "wrong_change": "Promoter.review uses wrong diff window or bound, or restores bare git diff.",
+            "evidence": "Head source pin exists. Mutation sets literal kwargs. Own case must fail.",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT",
+              "new": "context=3, limit=1000"
+            }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DiffFlowTests.test_worker_context_carries_the_rendered_diff",
-            "wrong_change": "Worker.context calls a renderer but never assigns its returned text to context[\"diff\"].",
-            "evidence": "Registered flow case. Marker reaches context at head. create=True avoids base patch error. Base value assertion fails."
+            "wrong_change": "Worker.context renders but leaves context diff empty instead of returned text.",
+            "evidence": "Head flow case exists. Mutation empties context diff. Marker assertion must fail.",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "                   scope_expansions=impl.get(\"scope_expansions\", []),\n                   base=base, head=head, diff=diff)",
+              "new": "                   scope_expansions=impl.get(\"scope_expansions\", []),\n                   base=base, head=head, diff=\"\")"
+            }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DiffFlowTests.test_worker_context_degrades_to_empty_diff_and_logs",
-            "wrong_change": "Worker.context render failure crashes the turn, hides the empty diff, omits the log event, or drops diff_error.",
-            "evidence": "Registered flow case. Head asserts empty diff and typed diff_error. create=True repairs base mechanics. Log assertion stays."
+            "wrong_change": "Worker.context render failure carries wrong or missing typed diff_error.",
+            "evidence": "Head degrade case exists. Mutation replaces typed error. diff_error assertion must fail.",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "            diff_error = (type(exc).__name__ + \": \" + str(exc))[:200]",
+              "new": "            diff_error = \"RenderError: different\""
+            }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DiffFlowTests.test_promote_review_carries_the_rendered_diff",
-            "wrong_change": "Promoter.review calls a renderer but never assigns its returned text to the review context diff.",
-            "evidence": "Registered flow case. Marker reaches review at head. create=True avoids base patch error. Base value assertion fails."
+            "wrong_change": "Promoter.review renders but leaves review context diff empty instead of returned text.",
+            "evidence": "Head flow case exists. Mutation empties review diff. Marker assertion must fail.",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "                       diff=diff,\n                       verification=impl.get(\"verification\")",
+              "new": "                       diff=\"\",\n                       verification=impl.get(\"verification\")"
+            }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DiffFlowTests.test_promote_review_degrades_to_empty_diff_and_logs",
-            "wrong_change": "Promoter.review render failure aborts review, hides the empty diff, omits the log event, or drops diff_error.",
-            "evidence": "Registered flow case. Head asserts empty diff and typed diff_error. create=True repairs base mechanics. Log assertion stays."
+            "wrong_change": "Promoter.review render failure carries wrong or missing typed diff_error.",
+            "evidence": "Head degrade case exists. Mutation replaces typed error. diff_error assertion must fail.",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "            diff_error = (type(exc).__name__ + \": \" + str(exc))[:200]",
+              "new": "            diff_error = \"RenderError: different\""
+            }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_carries_the_rendered_diff",
-            "wrong_change": "Delivery._advance keeps the render call but drops or empties the context diff assignment.",
-            "evidence": "Registered flow case. Drive now patches missing base attribute cleanly. Marker assertion reaches context. Prior weak proof needs rerun."
+            "wrong_change": "Delivery._advance keeps render call but drops returned text from context diff.",
+            "evidence": "Head flow case exists. Mutation empties context diff. Marker assertion must fail.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "                       relationships=m[\"required_links\"], previous=d[\"history\"][-4:], diff=diff)",
+              "new": "                       relationships=m[\"required_links\"], previous=d[\"history\"][-4:], diff=\"\")"
+            }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_degrades_and_records_the_failure",
-            "wrong_change": "Delivery._advance render failure loses the empty diff, the bounded typed error, or the durable history note.",
-            "evidence": "Registered flow case. Head asserts note and previous slice. create=True repairs base mechanics. Error bound assertion stays."
+            "wrong_change": "Delivery._advance render failure history note loses typed bounded error.",
+            "evidence": "Head degrade case exists. Mutation replaces note error. Typed-error assertion must fail.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "                                     error=(type(exc).__name__ + \": \" + str(exc))[:200]))",
+              "new": "                                     error=\"RenderError: different\"))"
+            }
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_diff_render.py",
+            "case": "tests.sofa.test_diff_render.DiffFlowTests.test_delivery_render_diff_or_empty_returns_the_numbered_diff",
+            "wrong_change": "render_diff_or_empty drops char bound and returns truncated or empty text.",
+            "evidence": "Head numbering case registered. Limit-one mutation truncates render. Own assertion must fail.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "        return render_diff(tree, base, head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)",
+              "new": "        return render_diff(tree, base, head, context=DIFF_CONTEXT_LINES, limit=1)"
+            }
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_diff_render.py",
+            "case": "tests.sofa.test_diff_render.DiffFlowTests.test_delivery_fallback_returns_empty_and_notes_the_error",
+            "wrong_change": "render_diff_or_empty returns empty without rendering or noting exception.",
+            "evidence": "Head fallback case registered. No-call mutation skips note. Own assertion must fail.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "        return render_diff(tree, base, head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)",
+              "new": "        return \"\""
+            }
           }
         ],
         "implement_head": "b0c633c7ff591baef782a9e840efb6e5156f58a6",
@@ -4016,10 +4085,11 @@
           }
         ],
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "C4",
-              "evidence": "Head satisfies C4. src/sofa/implement.py Worker.context: render_diff(tree, self.diff_base(tree, base, head), head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT); bare self.git(tree, \"diff\", gone; degrade sets ctx[\"diff_error\"]. src/sofa/delivery.py Delivery._advance: render_diff(tree, d[\"base\"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT) and helper render_diff_or_empty carries same kwargs; note_unrenderable records history note \"diff unrenderable\"; bare git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head) gone. src/sofa/promote.py Promoter.review: same guarded render_diff call with both kwargs; bare self.git(tree, \"diff\", gone; context[\"diff_error\"] set. tests/sofa/test_diff_render.py C4Tests.test_c4_worker_context..., test_c4_delivery_advance..., test_c4_promote_review... assert render_diff plus both kwargs via assert_numbered_window and absence of bare builds; DiffFlowTests and DeliveryAdvanceFlowTests pin flow and degrade."
+              "path": "tests/sofa/test_diff_render.py",
+              "excerpt": "self.assert_numbered_window(source)"
             }
           ]
         },
@@ -4323,7 +4393,7 @@
           {
             "id": "C4",
             "path": "tests/sofa/test_diff_render.py",
-            "excerpt": "        self.assertIn(\"render_diff\", source)\n        self.assertIn(\"context=DIFF_CONTEXT_LINES\", source)\n        self.assertIn(\"limit=DIFF_CHAR_LIMIT\", source)"
+            "excerpt": "self.assert_numbered_window(source)"
           }
         ],
         "referee_questions": [
@@ -4351,8 +4421,7 @@
         "guard_repair_seen": [
           "d5ce37618362b9a4e44b2eb1265ab37d2efe2516ba2ce3cb06ce246af9b52951",
           "48a352b2042b7bb07af778de26da103a7095ca8a95c1e205e2fad8de41e72b51"
-        ],
-        "last_correction": "guard proof failed: C4 (tests.sofa.test_diff_render.C4Tests.test_c4_worker_context_calls_render_diff_not_bare_git_diff, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 8 more line(s)"
+        ]
       },
       "step_carry": {
         "adversarial-review": {
@@ -4399,6 +4468,6 @@
   },
   "acceptance_criteria": "`inspect.getsource` on `Worker.context` (`implement.py:888`), `Delivery._advance` (`delivery.py:521`), `Promote.review` (`promote.py:116`) asserts each calls `render_diff` -> Three assertions pass; no site keeps a bare `git diff`",
   "master_sha256": "27bc05b45af8256aa1a9e267d0481f81c740e5dad48a8d141a4a8c14ec993e29",
-  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged\nPlanning paused: Refused: git -c exited 1: error: cannot lock ref 'refs/remotes/origin/main': is at 99470e6094b139c1ec254185400a2ab6173653ae but expected 65285f920dde0ef64c921a75be2761bae369fb70; deferred 1; no retry charged\nPlanning paused: Refused: edit preimage is missing or ambiguous: src/sofa/implement.py; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: the proposed edit preimage for tests/sofa/test_review_delta_guards.py is missing; copy the supplied source lines exactly. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: budget-exhausted; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned a noop block that is not a nonempty array; return noop as a JSON array of {id, path, excerpt} objects covering every linked criterion. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block (a JSON array of {id, path, excerpt} objects) alone, or the edits the criteria require. Return the whole answer again.; deferred 2; no retry charged",
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged\nPlanning paused: Refused: git -c exited 1: error: cannot lock ref 'refs/remotes/origin/main': is at 99470e6094b139c1ec254185400a2ab6173653ae but expected 65285f920dde0ef64c921a75be2761bae369fb70; deferred 1; no retry charged\nPlanning paused: Refused: edit preimage is missing or ambiguous: src/sofa/implement.py; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: the proposed edit preimage for tests/sofa/test_review_delta_guards.py is missing; copy the supplied source lines exactly. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: budget-exhausted; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned a noop block that is not a nonempty array; return noop as a JSON array of {id, path, excerpt} objects covering every linked criterion. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block (a JSON array of {id, path, excerpt} objects) alone, or the edits the criteria require. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 5; no retry charged",
   "description": "Replace bare builds with render_diff: Worker.context implement.py:888, Delivery._advance delivery.py:521, Promote.review promote.py:116. Same context[\"diff\"] string key, same base/head, add diff_context=12 key only if needed. Keep sources/base_sources/files_at untouched. Add C4 assertions (inspect.getsource) to tests/sofa/test_diff_render.py. No bare git diff base head remains at those sites.\n\nOperator-approved scope expansion (2026-12-17): touchpoints include tests/sofa/test_implement.py, tests/sofa/test_review_delta_guards.py, tests/sofa/test_review_delta_execution.py to update protected test pins for the rendered-diff change."
 }
