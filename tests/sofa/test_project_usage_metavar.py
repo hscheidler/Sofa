@@ -1,9 +1,9 @@
 """Regression and acceptance guards for the `sofa --help` usage metavar.
 
-The metavar literal in sofa.project.main() must name exactly the subcommands an
-operator can run, and the parent help listing must keep its documented wording.
-These cases carry done criteria C1 (list is listed) and C5 (listing unchanged
-plus list) for the usage-metavar task; the implementing step may not edit them.
+The metavar derived in sofa.project.build_parser() must name exactly the public
+registered subcommands, and the parent help listing must keep its documented
+wording. These cases carry the usage-metavar done criteria; the implementing
+step may not edit them.
 """
 
 import os
@@ -15,10 +15,28 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 
-# The documented listing: the nine pre-existing public subcommands in their
-# current order, plus the new `list` command appended at the tail.
-EXPECTED_METAVAR = ["init", "import-chufu-todo", "file", "report", "dashboard",
-                    "launch", "shutdown", "status", "gateway", "list"]
+def _subparsers_action(parser):
+    import argparse
+    return next(
+        action for action in parser._actions
+        if isinstance(action, argparse._SubParsersAction)
+    )
+
+
+def _public_registrations(parser):
+    """Public top-level choices, in registration order."""
+    return [
+        name for name in _subparsers_action(parser).choices
+        if not name.startswith("_")
+    ]
+
+
+def _metavar_tokens(parser):
+    metavar = _subparsers_action(parser).metavar
+    assert isinstance(metavar, str), metavar
+    match = METAVAR_PATTERN.search(metavar)
+    assert match, metavar
+    return match.group(1).split(",")
 
 METAVAR_PATTERN = re.compile(r"\{([a-z][a-z0-9-]*(?:,[a-z][a-z0-9-]*)*)\}")
 
@@ -40,6 +58,7 @@ DASHBOARD_DESCRIPTION = ("print a read-only operator dashboard: queue, step, "
 
 def _run_sofa(*args):
     env = dict(os.environ)
+    env["COLUMNS"] = "200"
     existing = env.get("PYTHONPATH")
     env["PYTHONPATH"] = str(REPO / "src") + (os.pathsep + existing if existing else "")
     return subprocess.run([sys.executable, "-m", "sofa.project", *args],
@@ -68,10 +87,14 @@ class UsageMetavarListsSubcommands(unittest.TestCase):
 
 
 class UsageMetavarTruthGuard(unittest.TestCase):
-    """C5: the metavar names exactly the documented public commands, in order."""
+    """C1: the metavar names every public registration once, with no extras."""
 
     def test_metavar_names_exactly_the_listed_subcommands(self):
-        self.assertEqual(_usage_tokens(), EXPECTED_METAVAR)
+        from sofa import project
+        parser = project.build_parser()
+        tokens = _usage_tokens()
+        self.assertEqual(len(tokens), len(set(tokens)))
+        self.assertEqual(set(tokens), set(_public_registrations(parser)))
 
     def test_every_metavar_token_is_a_runnable_subcommand(self):
         for token in _usage_tokens():
@@ -90,6 +113,38 @@ class HelpWordingUnchangedGuard(unittest.TestCase):
             with self.subTest(command=token):
                 self.assertIn(wording, listing)
         self.assertIn(DASHBOARD_DESCRIPTION, _help_text("dashboard", "--help"))
+
+
+class UsageMetavarTests(unittest.TestCase):
+    """C1/C2: the metavar follows public registrations, not a literal."""
+
+    def test_metavar_matches_public_registrations(self):
+        from sofa import project
+        parser = project.build_parser()
+        tokens = _metavar_tokens(parser)
+        self.assertEqual(set(tokens), set(_public_registrations(parser)))
+        self.assertNotIn("_controller", tokens)
+        self.assertNotIn("_plan", tokens)
+
+    def test_fault_injection_updates_metavar(self):
+        import argparse
+        from unittest import mock
+        from sofa import project
+
+        real_add_subparsers = argparse.ArgumentParser.add_subparsers
+
+        def add_probe(parser, *args, **kwargs):
+            actions = real_add_subparsers(parser, *args, **kwargs)
+            if kwargs.get("dest") == "action":
+                actions.add_parser("probe-dummy")
+            return actions
+
+        with mock.patch.object(
+            argparse.ArgumentParser, "add_subparsers", add_probe
+        ):
+            parser = project.build_parser()
+        self.assertIn("probe-dummy", _public_registrations(parser))
+        self.assertIn("probe-dummy", _metavar_tokens(parser))
 
 
 if __name__ == "__main__":

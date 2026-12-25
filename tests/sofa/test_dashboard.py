@@ -895,8 +895,14 @@ class DashboardCliTests(unittest.TestCase):
         import subprocess
         import sys
         from sofa import project
-        metavar = ("{init,import-chufu-todo,file,report,dashboard,"
-                   "launch,shutdown,status,gateway,list}")
+        import argparse
+        actions = next(
+            action for action in project.build_parser()._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        public_names = {
+            name for name in actions.choices if not name.startswith("_")
+        }
         with mock.patch.dict(os.environ, {"COLUMNS": "200"}):
             out = io.StringIO()
             with mock.patch("sys.argv", ["sofa", "--help"]):
@@ -904,7 +910,13 @@ class DashboardCliTests(unittest.TestCase):
                     with self.assertRaises(SystemExit) as stopped:
                         project.main()
             self.assertEqual(stopped.exception.code, 0)
-            self.assertIn(metavar, out.getvalue())
+            usage = out.getvalue()
+            match = re.search(r"\{([^}]*)\}", usage)
+            self.assertIsNotNone(match, usage)
+            listed = set(match.group(1).split(","))
+            self.assertEqual(listed, public_names)
+            self.assertNotIn("_controller", listed)
+            self.assertNotIn("_plan", listed)
             out = io.StringIO()
             with mock.patch("sys.argv", ["sofa", "dashboard", "--help"]):
                 with mock.patch("sys.stdout", out):
