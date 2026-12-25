@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-b331c87a98b5bd567313b8a04639a0e8",
-  "rev": 25,
+  "rev": 30,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a0dbacb18821cc1ed4dcbf1e",
+    "expires": 1798176412.4686213
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b331c87a98b5bd567313b8a04639a0e8",
     "sofa:deferred:operations-planning.classify:1",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-24T21:13:50Z",
+  "updated": "2026-12-25T04:26:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -85,7 +88,7 @@
         "src/sofa/promote.py",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "parked",
       "released_by": "064e7effd52f4252abccdc1a9e4b9c52",
       "approval_required": false,
       "source": {
@@ -133,10 +136,10 @@
       "disposition": "assessed",
       "design": "Design:\n- Keep `Promoter.review_convergence` signature unchanged.\n- Keep its `(reason, survived)` return shape.\n- Count newcomers by signature-key membership.\n- Exclude keys present in prior open findings.\n- Group newcomers under existing `SEVERITY` values.\n- Append nonzero `N severity` counts to growth reason.\n- Add five `newcomer_*` fields to escalation log.\n- Reuse identical counts at `Promoter.review` log call.\n- Touch `src/sofa/promote.py` and `tests/sofa/test_promote.py`.\n- Rejected: routing changes or restatement deduplication.\n- Rejected: changing convergence returns or adding APIs.\n- Boundaries: growth condition and survival routing unchanged.\n- Boundaries: existing `grew from N to M` substring remains.\n- Boundaries: survived-reason text and existing log keys remain.\n- Existing criterion IDs retained; check/expected/artifact refined.\n- Corrected example: one newcomer major, not two.\n- Low risk: local diagnostic change; no public API.\n- Cost S: two files; commit revert restores behavior.\n- Low effect: pre-implementation acceptance tests disabled.\n- No tests added; existing promote module ran green.\n- Reason/log criteria bind implementation; guards/build bind end-state.\n- Task binding pending `plan-and-tasks`; no tasks exist yet.\n- No criterion lacks a check; no human question needed.\n- No item-owned reproduction sensor exists.\n- Parent routing sensor stays with `sofa-rcszqlhmfnvni3t5`.\n- Parent growth test module is absent here.",
       "impl": {
-        "base": "b3f0e067ce2217963272909e0a2799f947d418c4",
+        "base": "96af40074eb3c14c31a2cf20569df300c33705db",
         "branch": "sofa/task-sofa-b331c87a98b5bd567313b8a04639a0e8",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-b331c87a98b5bd567313b8a04639a0e8",
-        "head": "b3f0e067ce2217963272909e0a2799f947d418c4",
+        "head": "96af40074eb3c14c31a2cf20569df300c33705db",
         "candidate_ids": [
           "sofa-00ff5297c495e86580c62cbbe1b04e08",
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
@@ -389,8 +392,65 @@
           "sofa-taacsu5w444lndkw",
           "sofa-tkhutgyfeck3etgu"
         ],
-        "related": []
-      }
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
+              "counts": null,
+              "failures": [],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
+              "counts": null,
+              "failures": [],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "remediation": {
+        "actions": [
+          "protect-tests"
+        ],
+        "last": "protect-tests"
+      },
+      "park_reason": "baseline checks failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
     }
   },
   "acceptance_criteria": "Test builds previous={decision:rework, open:{a: major}} and open={a: major, b: major, c: minor, d: trivial}; calls Promoter.review_convergence(previous, open). -> Reason escalates and states newcomer counts by severity, e.g. includes \"2 major\" and \"1 minor\"; not counts alone.\nTest captures the log sink (injected log at src/sofa/implement.py:329) during the rework review call with previous 1 major and open = same major + 1 major + 2 minor. -> Record implement.review_escalated carries newcomer counts by severity alongside reason and now.",

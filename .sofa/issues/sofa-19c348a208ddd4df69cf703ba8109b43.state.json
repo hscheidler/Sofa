@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-19c348a208ddd4df69cf703ba8109b43",
-  "rev": 29,
+  "rev": 34,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5e755d5b56ee2b8f08eb1e9e",
+    "expires": 1798177189.4011927
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-19c348a208ddd4df69cf703ba8109b43",
     "sofa:deferred:operations-planning.group-operations:1",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-24T21:13:47Z",
+  "updated": "2026-12-25T04:39:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -133,7 +136,7 @@
         "tests/diwan/test_settle_headroom_event.py",
         "tests/sofa/test_report.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "parked",
       "released_by": "862d43a558ba475b95678581dc7eb08a",
       "approval_required": false,
       "source": {
@@ -315,10 +318,10 @@
       "disposition": "assessed",
       "design": "Design: carry catalog max_price as diagnostic route metadata; settle compares booked caps against declared rates.\nRejected: report-only comparison; no first-settlement event.\nRejected: diwan reading strata.yaml; creates layer cycle.\nEmit settle.reservation_no_headroom once on first clean settlement when either cap <= rate*1e6.\nPayload: request, run, alias, both caps, both rates*1e6.\nReplay adds nothing; refused mismatches add no headroom event.\nAdd settle.usage_mismatch for route-identity, input-bound and output-bound refusals.\nPayload: request, run, route identity, booked maxima, reported tokens, ratio.\nRefusal names failed field, compared values and token unit.\nCharging, quarantine and pool-pause reason stay unchanged.\nAdd request.priced after worst computation in begin_request.\nPayload: run, model, route rates, max bounds, worst, classifier_slot.\nFree classifier reservations become visible at reserve time.\nReport _ledger reads new events; build/render show headroom notice beside relabelled cost rows.\nUnknown event kinds stay ignored; report remains read-only.\nBoundary: no persistent schema migration; additive event rows only.\nUnresolved plumbing: route construction and gateway matching need cap-metadata inspection.\nPlan must resolve that code fact and re-estimate risk if public API changes.\nMedium/m retained from item meanwhile; rollback removes additive calls.\nTask binding pending plan-and-tasks; report and full-suite criteria are end-state checks.\nBuild: python -m ruff check . enables pinned E4/E9/F rules.\nBuild: python -m mypy src/sofa src/ottoman src/diwan uses pyproject.toml settings.\nBuild: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' runs full unfiltered suite.\nEvery task requires exit zero, zero failures and no new lint/type diagnostic.\nCoverage: source and existing report tests inspected; planned test modules absent.\nAsk Human: none; remaining questions are source-inspectable.",
       "impl": {
-        "base": "b3f0e067ce2217963272909e0a2799f947d418c4",
+        "base": "96af40074eb3c14c31a2cf20569df300c33705db",
         "branch": "sofa/task-sofa-19c348a208ddd4df69cf703ba8109b43",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-19c348a208ddd4df69cf703ba8109b43",
-        "head": "b3f0e067ce2217963272909e0a2799f947d418c4",
+        "head": "96af40074eb3c14c31a2cf20569df300c33705db",
         "candidate_ids": [
           "sofa-00ff5297c495e86580c62cbbe1b04e08",
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
@@ -577,8 +580,65 @@
           "sofa-taacsu5w444lndkw",
           "sofa-tkhutgyfeck3etgu"
         ],
-        "related": []
-      }
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
+              "counts": null,
+              "failures": [],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 1,
+              "diagnostics": [
+                "src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
+              ],
+              "counts": null,
+              "failures": [],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "remediation": {
+        "actions": [
+          "protect-tests"
+        ],
+        "last": "protect-tests"
+      },
+      "park_reason": "baseline checks failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
     }
   },
   "acceptance_criteria": "Test admits and settles a request on a route whose cap equals rate*1e6 and asserts a ledger event row of the new kind exists with alias, cap and rate-derived value. -> Exactly one event recorded per settled request; payload names the alias and both prices.\nTest settles a request on a route with strict headroom and asserts no such event, and a conflicting-usage settlement still raises Refused unchanged. -> No event for headroomed route; existing Refused path untouched.\nTest builds sofa.report over a ledger holding the new event and asserts the cost section shows it. -> Report renders the zero-headroom notice with alias and prices.",
