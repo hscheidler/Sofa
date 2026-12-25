@@ -1610,6 +1610,10 @@ def _drive_launch_recovery(repo, record, marker, events, legs=None):
 
     from sofa import controller as controller_module
 
+    for seam in ("recover_interrupted_deploy", "confirm_recovered_deploy"):
+        if not callable(getattr(controller_module, seam, None)):
+            raise AssertionError("C7 recovery seam missing: " + seam)
+
     def fake_log_path(path, _flag):
         candidate = Path(path)
         candidate.parent.mkdir(parents=True, exist_ok=True)
@@ -1750,6 +1754,10 @@ class RecoveryTests(unittest.TestCase):
             self.assertTrue(starts, "the launch must still start the controller")
             self.assertLess(reinstalls[0], starts[0],
                             "the reinstall must run before the controller starts")
+            writes = [i for i, event in enumerate(events) if event[0] == "write"]
+            self.assertTrue(writes, "the confirmed record must be written")
+            self.assertLess(starts[0], writes[-1],
+                            "the confirmation must follow controller readiness")
 
     def test_without_the_target_installed_the_record_is_not_confirmed(self):
         """C7: state=deploying, target=T, .revision behind => the recovery
