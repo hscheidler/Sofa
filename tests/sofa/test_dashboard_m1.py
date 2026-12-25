@@ -291,6 +291,7 @@ class DashboardM1RebuildTests(unittest.TestCase):
         data = dashboard.build(Store(), "ledger.db", "logs", {"name": "proj"})
         self.assertEqual(data["items"], [{
             "id": "sofa-a", "title": "Map issue", "status": "open", "type": "defect",
+            "kind": "task", "work_class": "unclassified",
             "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
             "waiting_count": 0, "created_at": "", "execution_order": 0, "model": "",
         }])
