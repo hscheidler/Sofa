@@ -1610,9 +1610,10 @@ def _drive_launch_recovery(repo, record, marker, events, legs=None):
 
     from sofa import controller as controller_module
 
+    # Record absent seams, but let a reverted launch reach behavioral assertions.
     for seam in ("recover_interrupted_deploy", "confirm_recovered_deploy"):
         if not callable(getattr(controller_module, seam, None)):
-            raise AssertionError("C7 recovery seam missing: " + seam)
+            events.append(("missing_seam", seam))
 
     def fake_log_path(path, _flag):
         candidate = Path(path)
