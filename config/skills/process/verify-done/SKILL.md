@@ -111,3 +111,7 @@ runner executed and what it produced, and what you could not reach. The runner-a
 retrospective and hand-over blocks follow your result: the hand-over names the
 criterion the next round's implementer must act on and the evidence it was
 given.
+11. A referee directive is a mandatory prompt for this step, not optional metadata.
+    Follow its instruction and root_cause exactly rather than restating the same
+    verdict. A repeated failure or repeated referee question is a process failure
+    and will be escalated for process review.

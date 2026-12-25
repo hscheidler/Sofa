@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import uuid
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from pathlib import Path
 
 from .baseline import ANSI, APPLICATION, CHECKS, CRC_CASE, CRC_PATH, allowed_crc_skip, evidence, save
@@ -242,3 +243,62 @@ def checks_pass(report, head, phase):
     return bool(n > 0 and unit.get("inventory_exit") == 0 and unit.get("selection") == "unfiltered"
                 and (counts == {"total": n, "passed": n} or (report.get("allow_crc_skip") is True
                 and unit.get("allowed_skip") == CRC_CASE and counts == {"total": n, "passed": n-1, "skipped": 1})))
+
+
+@dataclass(frozen=True)
+class TestInventory:
+    """Parsed Catch2 case inventory; artifact layout stays private to this module."""
+
+    cases: tuple[tuple[object, str], ...]
+
+    @property
+    def names(self) -> set[object]:
+        return {name for name, _ in self.cases}
+
+
+@dataclass(frozen=True)
+class CheckEvidence:
+    """Written check manifest parsed behind the artifact boundary."""
+
+    manifest: dict[str, object]
+
+
+@dataclass(frozen=True)
+class ProofEvidence:
+    """Validated guard proof counts and diagnostic location for one check report."""
+
+    proven: bool
+    counts: dict[str, object]
+    probe_counts: dict[str, object]
+    location: str
+
+
+def inventory_evidence(report):
+    """Read the unit-test inventory without exposing its file layout to delivery."""
+    path = Path(report["directory"]) / "unit-inventory.xml"
+    cases = tuple((case.findtext("Name"), case.findtext("SourceInfo/File") or "")
+                  for case in ET.parse(path).getroot().findall("TestCase"))
+    return TestInventory(cases)
+
+
+def check_evidence(report):
+    """Read the written check report manifest as structured evidence."""
+    path = Path(report["directory"]) / "manifest.json"
+    return CheckEvidence(json.loads(path.read_text(encoding="utf8")))
+
+
+def proof_evidence(report):
+    """Validate mutation proof rows and return the counts and log location."""
+    rows = report.get("checks") or []
+    unit = rows[-1] if rows else {}
+    probe = unit.get("guard_probe") or {}
+    counts = unit.get("counts") or {}
+    probe_counts = probe.get("counts") or {}
+    unit_exit, probe_exit = unit.get("exit"), probe.get("exit")
+    proven = (len(rows) == 3 and all(row.get("exit") == 0 and not row.get("diagnostics") for row in rows[:2])
+              and unit_exit is not None and unit_exit not in (0, 124, 137)
+              and counts.get("failed", 0) > 0
+              and probe_counts == {"total": 1, "failed": 1}
+              and probe_exit is not None and probe_exit not in (0, 124, 137))
+    return ProofEvidence(proven, counts, probe_counts,
+                         str(Path(report["directory"]) / "unit-tests.log"))

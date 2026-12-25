@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "sofa-ddf0360f1ccf8e00c545893ea58b1823",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-ddf0360f1ccf8e00c545893ea58b1823",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T13:57:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "65945c6b1bd14aae947c1c8471483fdd",
+      "parent": "sofa-szren4556iwekzdf",
+      "base": "e7efaa2122bc721f5bf82e3d0d0cda22d33e3afe",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Reported behavior confirmed in code. src/sofa/runner.py:tracker_for ranked branch calls outline with limit=8 and returns total=len(found), truncated=False (runner.py:912-919). Filtered branch returns matching[:100], description cut at SEARCH_TEXT_CAP=800 in src/sofa/runner.py:search_row (runner.py:718-732), no offset arg, query ignored on filtered branch (runner.py:935-949). src/sofa/research.py:SEARCH schema and search() (research.py:56-158) allow only {query,path,labels,closed,closed_within_seconds}; no text/offset/limit/description_limit. Tests tests/sofa/test_research_search_filters.py pin exact envelope set(result)=={matches,total,truncated,window_seconds} (ArgumentGuards test at line 143), exact nine row keys and description<=800 (Envelope at line 81). Existing items sofa-7yxswncpy6ufu2ft (closed, path/label/closed-window) and sofa-ec5m3i2d55yszfhv (open, truncated bodies) overlap; this item adds text filter, offset/limit, description_limit, repeat dedupe. Impact: primary dedupe/classify workflow reads many unusable candidates, workaround is manual scanning. Likelihood: affects every research/dedupe run per grouped memories (dozens of runs, 106-151 candidates). Severity major: primary use case degraded with workaround, regular occurrence. Change risk high: public tool schema and return envelope change; filtered/ranked contracts pinned by tests; tests in tests/sofa/test_research_search_filters.py must be updated; rollback is code revert only (no store/on-disk change), but coordinated across research.py, runner.py, planning.py and tests. Cost L: 3+ modules, test updates, API-compatible schema additions. Priority normal: documented benefit for supported workflow, no blocked workflow or urgent dependency; not performance-only (new filters/paging/context capability, not making existing workload faster). Rejected: clarification-needed for envelope additive vs breaking \u2014 repository tests show additive fields can preserve existing keys, so design decision, not operator intent.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "measurement": ":Runner value_threshold median_cost_usd 0.038614 from 1113 completed items; benefit exceeds overhead floor based on repeated 100+ candidate manual scans reported in grouped memories. No benchmark run; measure at implementation.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Make dedupe issue search filterable and return complete candidate evidence",
+        "reversibility": "readily-reversible",
+        "rollback": ":revert the change; no store or on-disk state touched, no migration. Evidence: design in metadata states no store or on-disk change; search is in-memory over context['_pool'] in src/sofa/runner.py:tracker_for and src/sofa/research.py:search. Residual: cached repeat results are per-step only and vanish with process.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Search-time improvement to search_issues for every research step (RESEARCH_STEPS in src/sofa/research.py). Missing path/text filter and paging force repeated broad queries and manual scanning of 20-151 candidate descriptions per run. No data loss; workflow degraded with workaround."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/planning.py:shortlist (or new ranked helper); src/sofa/runner.py:tracker_for ranked branch",
+          "check": "New test ::PagingRanked: pool of 12 rows sharing wording with query; search query only with limit=5 offset=0 and offset=5; assert first page 5 rows, second page 5 rows, total==12, truncated True; offset=10 returns 2 rows truncated False; assert shortlist monkeypatch called once per distinct call; existing tests/sofa/test_shortlist_guards.py still passes.",
+          "expected": "exit 0; ranked total is full positive-score count (not 8), ranked paging by offset/limit works, truncated reflects remaining rows.",
+          "id": "C5-ranked-paging-total",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py; tests/sofa/test_shortlist_guards.py; all tests/sofa",
+          "check": "Run `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"` plus `python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan`; include tests/sofa/test_research_search_filters.py (PathFilter, ClosedWindow, PoolSeam, ArgumentGuards), tests/sofa/test_research_search_description_guard.py, tests/sofa/test_search_dedupe_pool_description_guard.py, tests/sofa/test_search_description_pool_claim_guard.py, tests/sofa/test_research_search_bad_json_args.py, tests/sofa/test_shortlist_guards.py, tests/sofa/test_pool_never_open_only_guard.py, tests/sofa/test_research_issue_detail.py, tests/sofa/test_research_refusal.py, tests/sofa/test_implement.py.",
+          "expected": "exit 0; full unfiltered suite zero failures; ruff and mypy zero new diagnostics; existing path/label/closed/window/pool-metadata guards green (only envelope exact-key assertion updated for added offset/limit).",
+          "id": "C9-regression-guards",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-szren4556iwekzdf",
+          "parent-child"
+        ],
+        [
+          "sofa-9097d143c631cad1871832c413363771",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/planning.py:shortlist",
+        "src/sofa/runner.py:tracker_for",
+        "tests/sofa/test_research_search_dedupe_contract.py"
+      ],
+      "next_step": "referee",
+      "released_by": "65945c6b1bd14aae947c1c8471483fdd",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for expose full ranked score order and ranked paging? rollback: :revert the change; no store or on-disk state touched, no migration. evidence: design in metadata states no store or on-disk change; search is in-memory over context['_pool'] in src/sofa/runner.py:tracker_for and src/sofa/research.py:search. residual: cached repeat results are per-step only and vanish with process."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Expose full ranked score order and ranked paging? Rollback: :revert the change; no store or on-disk state touched, no migration. Evidence: design in metadata states no store or on-disk change; search is in-memory over context['_pool'] in src/sofa/runner.py:tracker_for and src/sofa/research.py:search. Residual: cached repeat results are per-step only and vanish with process.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "New test ::PagingRanked: pool of 12 rows sharing wording with query; search query only with limit=5 offset=0 and offset=5; assert first page 5 rows, second page 5 rows, total==12, truncated True; offset=10 returns 2 rows truncated False; assert shortlist monkeypatch called once per distinct call; existing tests/sofa/test_shortlist_guards.py still passes. -> exit 0; ranked total is full positive-score count (not 8), ranked paging by offset/limit works, truncated reflects remaining rows.\nRun `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"` plus `python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan`; include tests/sofa/test_research_search_filters.py (PathFilter, ClosedWindow, PoolSeam, ArgumentGuards), tests/sofa/test_research_search_description_guard.py, tests/sofa/test_search_dedupe_pool_description_guard.py, tests/sofa/test_search_description_pool_claim_guard.py, tests/sofa/test_research_search_bad_json_args.py, tests/sofa/test_shortlist_guards.py, tests/sofa/test_pool_never_open_only_guard.py, tests/sofa/test_research_issue_detail.py, tests/sofa/test_research_refusal.py, tests/sofa/test_implement.py. -> exit 0; full unfiltered suite zero failures; ruff and mypy zero new diagnostics; existing path/label/closed/window/pool-metadata guards green (only envelope exact-key assertion updated for added offset/limit).",
+  "master_sha256": "91793c2c48e6aecbf7371494c215bdecae57eed76864a1f736aa10e2b71db2a2"
+}

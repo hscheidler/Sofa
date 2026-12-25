@@ -725,8 +725,23 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
         research_left -= 1
         msg = choice["message"]
         calls = msg.get("tool_calls")
-        if (choice.get("finish_reason") != "tool_calls" or msg.get("role") != "assistant"
-                or not isinstance(calls, list) or not 1 <= len(calls) <= 8):
+        structured = (choice.get("finish_reason") == "tool_calls" and msg.get("role") == "assistant"
+                      and isinstance(calls, list) and 1 <= len(calls) <= 8)
+        if not structured:
+            # Some providers ignore tool_choice and return the final JSON with finish_reason stop while the
+            # research window is still open. Accept it only if it is a valid step answer; leaked tool text or
+            # an invalid reply still fails instead of executing anything from assistant text.
+            content = msg.get("content")
+            if (choice.get("finish_reason") == "stop" and msg.get("role") == "assistant"
+                    and isinstance(content, str) and answer_problem(content, schema) is None):
+                valid = True
+                if validate is not None:
+                    try:
+                        validate(content)
+                    except ValueError:
+                        valid = False
+                if valid:
+                    return request, tin, tout, msg
             raise Refused("classification research requires structured inspect_source tool_calls; "
                           "no command from assistant text was executed. Check the model's tool-call template.")
         messages = [*messages, _assistant_turn(msg)]

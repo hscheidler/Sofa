@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "id": "sofa-f37dim42p6o2pwr7",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
+  ],
+  "updated": "2026-12-24T23:30:23Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9f41962db5524a4beb238d4aa960ff40b62cfffa738e60af177c4904664bdc3b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.connection / Ledger.transaction",
+        "finding_key": "ledger-deferred-tx-busy-race"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.connection / Ledger.transaction",
+        "finding_key": "ledger-deferred-tx-busy-race",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Deferred transactions with a 30s implicit busy timeout and no retry or immediate-lock discipline.",
+        "expected": "Mutating ledger transactions acquire the write lock up front, classify and retry SQLITE_BUSY/LOCKED within a bounded policy, and keep budget/pending read-modify-write atomic.",
+        "evidence": "Ledger.__init__ and Ledger.connection both pass `timeout=30` to sqlite3.connect (smell observation: 'SQLite `timeout=30` is repeated in the probe connection and per-thread connection'); the module has no BEGIN IMMEDIATE, no retry wrapper, and no busy/locked error handling. The unique concurrency guards are partial indexes (`CONCURRENCY_INDEXES` active_item/active_model) plus Python-side checks in admit/begin_request/settle that run inside ledger transactions. Tests in scope (test_ledger_wedge_sweep.py, test_ledger_max_input_units.py) exercise only single-threaded ledgers.",
+        "sensor": "A concurrent test spawning N threads that each call Ledger.admit/begin_request/settle against one ledger file and asserting zero unhandled sqlite3.OperationalError 'database is locked' and that spend never exceeds the hard cap.",
+        "suggested_change": "Replace the bare `with self.connection` usage for mutating paths with an explicit immediate transaction helper (`BEGIN IMMEDIATE`), add a small retry loop around sqlite3.OperationalError for busy/locked, and introduce named module constants for the connection timeout and busy backoff.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.connection / Ledger.transaction",
+        "expected": "Mutating ledger transactions acquire the write lock up front, classify and retry SQLITE_BUSY/LOCKED within a bounded policy, and keep budget/pending read-modify-write atomic.",
+        "observed": "Deferred transactions with a 30s implicit busy timeout and no retry or immediate-lock discipline.",
+        "command": "A concurrent test spawning N threads that each call Ledger.admit/begin_request/settle against one ledger file and asserting zero unhandled sqlite3.OperationalError 'database is locked' and that spend never exceeds the hard cap.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Ledger.connection/transaction rely on sqlite3's implicit deferred transaction and a hard-coded `timeout=30` for lock waiting, with no explicit BEGIN IMMEDIATE or retry/backoff and no busy error classification. Under concurrent workers, a deferred transaction that reads (e.g. the pending-request or spend check in admit/begin_request/settle) and then writes can fail with SQLITE_BUSY/SQLITE_LOCKED that is not retried, and any long-running report or hold scan holds the same lock. Tokens, budget headroom and pending-request uniqueness are enforced by read-then-write sequences inside these transactions, so a busy failure or a mis-scoped transaction turns into either a silent crash or a lost admission decision. Fix: take the write lock up front for mutating transactions (BEGIN IMMEDIATE), wrap busy/locked errors in a bounded retry with jitter, name the 30-second timeout as a constant, and make the read-modify-write budget/pending checks operate under that immediate transaction."
+      },
+      "disposition": "not-worth-it",
+      "evidence": "src/diwan/__init__.py Ledger.transaction already runs db.execute(\"BEGIN IMMEDIATE\") (present since d8e90a7, root-commit move). Finding's main claim \u2014 deferred transactions, no BEGIN IMMEDIATE \u2014 is stale wrong. Verified: all mutating methods (admit, begin_request, settle, hold, remaining) use self.transaction(), so read-modify-write is under immediate lock. Also WAL journal mode set in __init__ best-effort, isolation_level=None, PRAGMA synchronous=NORMAL. True remnants: timeout=30 hard-coded in two places (__init__ probe and connection()); no busy/locked OperationalError classification or retry/backoff; no concurrent-thread tests under tests/diwan (only __init__.py, test_ledger_max_input_units.py; test_ledger_wedge_sweep.py absent from tests/diwan). Under BEGIN IMMEDIATE, sqlite3 timeout=30 already waits on busy; retry wrapper only matters after 30s wait or for LOCKED, so residual is structural hardening, behavior prescribed by item is unchanged contract -> refactoring class as reported. Unknown: whether 30s wait insufficient under real worker contention; no concurrent stress test run.",
+      "step_runs": [
+        "b9e666645d3c430a992d95f31c009efa",
+        "cdc5000f0813433db07c286013f0aa5f",
+        "4ac83c0d791c43bd93f968c0dfc3f554"
+      ],
+      "last_step_run": "69b17a767c5747f8ac6933de9f85ff78",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "low-value-candidates",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "src/diwan/__init__.py Ledger.transaction already executes db.execute(\"BEGIN IMMEDIATE\") and commit/rollback; finding's deferred-transaction claim is wrong. Out of candidates, only sofa-wrs5f6xjcfnbvpxk and sofa-elm6oyt2ge2dbaqs touch Ledger.connection/transaction, but wrs5f6 is connection lifetime leak and elm6oyt is raw SQL/metering bypass; neither is 30s timeout/busy-retry hardening. sofa-eqefqhu7wnbfg27r is Delivery.claim in sofa/delivery.py, different component. No candidate names timeout=30, sqlite busy/locked retry, or concurrent-ledger busy handling.",
+        "compared": [
+          "sofa-3tze65btaa765g36",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-auonacxh7ajveprx",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-jhdp6rh6c6gxogfr",
+          "sofa-nhqsntj2qrmjdbrp",
+          "sofa-ook3rydx3kxtfjdd",
+          "sofa-spabfqykuyior4xi",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-wrs5f6xjcfnbvpxk",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-ynpsxabtg2kjkdj4",
+          "sofa-yqk67vgpnz34owrc",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.connection / Ledger.transaction",
+          "sensor": "A concurrent test spawning N threads that each call Ledger.admit/begin_request/settle against one ledger file and asserting zero unhandled sqlite3.OperationalError 'database is locked' and that spend never exceeds the hard cap.",
+          "expected": "Mutating ledger transactions acquire the write lock up front, classify and retry SQLITE_BUSY/LOCKED within a bounded policy, and keep budget/pending read-modify-write atomic.",
+          "observed": "Deferred transactions with a 30s implicit busy timeout and no retry or immediate-lock discipline.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Ledger.connection/transaction rely on sqlite3's implicit deferred transaction and a hard-coded `timeout=30` for lock waiting, with no explicit BEGIN IMMEDIATE or retry/backoff and no busy error classification. Under concurrent workers, a deferred transaction that reads (e.g. the pending-request or spend check in admit/begin_request/settle) and then writes can fail with SQLITE_BUSY/SQLITE_LOCKED that is not retried, and any long-running report or hold scan holds the same lock. Tokens, budget headroom and pending-request uniqueness are enforced by read-then-write sequences inside these transactions, so a busy failure or a mis-scoped transaction turns into either a silent crash or a lost admission decision. Fix: take the write lock up front for mutating transactions (BEGIN IMMEDIATE), wrap busy/locked errors in a bounded retry with jitter, name the 30-second timeout as a constant, and make the read-modify-write budget/pending checks operate under that immediate transaction."
+        }
+      },
+      "assessment": {
+        "basis": "- Stale claim: src/diwan/__init__.py:Ledger.transaction already runs db.execute(\"BEGIN IMMEDIATE\"). Present since d8e90a7, verified via git show.\n- isolation_level=None. WAL set best-effort at Ledger.__init__:118.\n- All mutating methods route through self.transaction(): admit, begin_request, settle, hold, remaining. Read-modify-write is under the immediate lock.\n- Real remnants: hard-coded timeout=30 at src/diwan/__init__.py:113 and :179. No sqlite3 busy/locked classification or retry. No concurrency stress test in tests/diwan.\n- Under BEGIN IMMEDIATE, SQLite's own busy timeout waits up to 30 s. A retry loop only matters after that or on SQLITE_LOCKED. Contract behaviour stays unchanged; refactoring class stands.\n- Cost: both edits live in Ledger.connection/transaction; no caller code touched.\n- Rejected: scheduling as a defect with high impact. The finding's core premise is wrong.\n- Rejected: skipping via clarification. All facts are in code.\n- Not-worth-it because residual value is a low-level retry policy below runner value_threshold 0.022 USD / 17 req.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the helper edit. No data migration. Ledger DB file untouched. Consumers see unchanged methods. No recovery evidence needed; patch is additive.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Low.\nLocal reasoning: at most micro. BEGIN IMMEDIATE, commit, rollback fit one function (src/diwan/__init__.py:Ledger.transaction). Only the timeout literal repeats.\nCheaper later work: minimal. Two literals (Ledger.__init__:113, Ledger.connection:179) become constants. Busy wait is already delegated to SQLite's 30 s timeout. A retry loop changes almost no behaviour.\nDevelopment weight: high. Ledger has 65 call sites across 14 src/sofa modules (controller, implement, backup, chufu, recovery, gateway_admin).\nConfusion cost: very low. Transaction helper is explicit and already documented. No deferred read-modify-write reads to mislead edits.\nSpread: low. Two hard-coded literals only; no duplicated transaction logic to copy.\nFix risk: low. One helper wrapper; no public signature change. But concurrent retry semantics in a money ledger are subtle to verify without a stress test.\nResidual benefit sits below the 0.022 USD measured floor."
+      }
+    }
+  },
+  "master_sha256": "970a87da0bb380b9cd4de40092d5a9ccc2bba206e0b3e30540da8f398ca18dfa"
+}

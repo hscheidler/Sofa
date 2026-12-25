@@ -1,17 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
-  "rev": 7,
+  "rev": 15,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-54b61a3bcfeca0f3b0545ba7ac210522",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:18Z",
+  "updated": "2026-12-24T01:39:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,26 +22,26 @@
       "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
       "work_class": "operations",
       "assessment": {
-        "basis": ":432 compares 'expires' to str clock; _now returns str (:31-32); safe_load returns datetime.date (:53); no try/except in scan (:428-437); callers src/sofa/storage.py:341,346; my run: TypeError on datetime.date < str; item reproduction status reproduced, test_ref tests/ottoman/test_memory_search_bad_expires.py; tests/ottoman/test_store.py:155-158 covers well-formed notes only.",
+        "basis": "Confirmed in /source at ab8c54ba: src/ottoman/store.py:432 `front[\"expires\"] < _now()` has no try/except; _now() returns str (:37-38); _split_master safe_loads front matter (:45-53), so unquoted YAML dates become datetime.date. Executed a temp Tracker with a hand-written note containing `expires: 2025-01-01`: memory_search raised TypeError '<' not supported between instances of 'datetime.date' and 'str'; Store.memory_keys and Store.memory_linked (src/sofa/storage.py:341,346) raised the same TypeError; reconcile() returned [] because its notes loop (src/ottoman/store.py:525-542) checks only links. Existing tests cover only well-formed notes (tests/ottoman/test_store.py:155-158, 398-407, 495-510). No test file for this item exists. Private read guard only; writer memory_put (:408-419) is unchanged, so no on-disk format change. Cost is one isinstance check per note in memory_search and one in reconcile's existing notes sweep. Operations diagnostic value: narrow, rare hand-edited condition, small fix, no blocked normal path. Rejected high/extreme risk: no public API/wire contract change, one component (src/ottoman/store.py), rollback is revert.",
         "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
-        "measurement": ":428-437",
+        "measurement": "src/ottoman/store.py:428-437",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert commit; no on-disk format change; memory files untouched; signatures unchanged.",
+        "rollback": "Revert the change commit. No on-disk format or memory note files change; memory_put output is unchanged; memory_search signature and dict return shape unchanged. Verify by rerunning tests/ottoman/test_store.py and the new test module.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Next bad note named at scan; scan keeps returning later notes."
+        "value": "Non-string memory expires is named and skipped; memory search and reconcile continue. Prevents one hand-edited note from aborting memory scan."
       },
       "pool": "chufu",
-      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
       "done_criteria": [
         {
           "artifact": "tests/ottoman/test_store.py",
@@ -62,6 +63,20 @@
           "expected": "ruff exit 0; no new failures against the checkout baseline.",
           "id": "c3",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "New test writes memory/bad.md with 'expires: 2025-01-01' plus one dangling-link note, calls tracker.reconcile(); run PYTHONPATH=src python -m unittest tests.ottoman.test_store",
+          "expected": "One problem names memory/bad.md and the expires value; dangling-link problem still returned; no exception.",
+          "id": "7355bad2-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/",
+          "check": "python -m ruff check . and PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "ruff exit 0; no new failures.",
+          "id": "7355bad2-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -70,15 +85,103 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "dedupe",
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "tests/ottoman/test_store.py"
+      ],
+      "next_step": "define-done",
       "released_by": "f4f3c112564647d48fb7bafc325a313d",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
         "entry_sha256": "06bf19774d94b8fa684338cd10b7461d5e458e2bca5194b9ff8e811c2dcd4696"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "memory_search in src/ottoman/store.py:428-437 compares expires to _now() str without try/except; callers in src/sofa/storage.py:341,346. Candidate sofa-020dc3923af626672bab9c657355bad2 is same root issue (non-string memory expires) but different fix point and output: reconcile sweep report vs memory_search skip/continue behavior. Each fix does not resolve both; related, not duplicate.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2"
+        ]
+      },
+      "step_runs": [
+        "1a0d7ac177964afc961638b9a3fbdd56",
+        "ed05dd29dc4c4e5c906ced26de0cdaf6",
+        "30342803f6fa47fb97e723b33ab5b3cf"
+      ],
+      "last_step_run": "4df9f41fc08a42a98e62572e19454ae8",
+      "grouped_tasks": [
+        {
+          "id": "sofa-020dc3923af626672bab9c657355bad2",
+          "title": "Report a non-string memory expires in the reconcile sweep",
+          "description": "- reconcile names malformed memory notes (:528-547).\n- It checks parse and links; expires unchecked.\n- Add isinstance(str) check beside links checks; append 'memory/<name> has non-string expires <repr>'.\n- Earliest operator-visible point; no scan abort needed.\n- Cost: one isinstance per note in existing sweep; no extra read.",
+          "parent": "sofa-rwytkzpzqnxtteaj",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "New test writes memory/bad.md with 'expires: 2025-01-01' plus one dangling-link note, calls tracker.reconcile(); run PYTHONPATH=src python -m unittest tests.ottoman.test_store",
+              "expected": "One problem names memory/bad.md and the expires value; dangling-link problem still returned; no exception.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/",
+              "check": "python -m ruff check . and PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "ruff exit 0; no new failures.",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ":528-547 names malformed front matter and links, expires unchecked; my read of sweep; reconcile returns list[str] pinned by tests/ottoman/test_store.py:176-177; grep: no logging in src/ottoman.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ":528-547",
+            "performance_only": false,
+            "priority": "low",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert commit; reconcile output is strings only; nothing persisted; shape test stays green.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Operator sweep names bad note before a scan aborts."
+          },
+          "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7"
+        }
+      ],
+      "grouping": {
+        "evidence": "Both tasks add non-string `expires` validation for memory notes in src/ottoman/store.py. memory_search compares `front[\"expires\"] < _now()` unguarded; reconcile's notes loop checks `front[\"links\"]` with `isinstance` but not `expires`. Both write tests in tests/ottoman/test_store.py and share fixture `memory/bad.md`.",
+        "members": [
+          "sofa-020dc3923af626672bab9c657355bad2"
+        ],
+        "run": "4a70a99ba59846fc89f42fb946227479"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "New test writes memory/bad.md with 'expires: 2025-01-01' and memory/good.md, calls Tracker.memory_search(); run PYTHONPATH=src python -m unittest tests.ottoman.test_store -> No TypeError; report contains 'corrupt memory note bad.md'; result keys contain good; bad absent.\nSame test calls memory_search(link='ledger') and memory_search(include_expired=True), plus one quoted 'expires: 2020-01-01T00:00:00Z' note -> Bad note reported on link and include_expired paths; quoted expired note still excluded by default, included with include_expired=True.\npython -m ruff check . and PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> ruff exit 0; no new failures against the checkout baseline.",

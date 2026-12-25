@@ -16,6 +16,7 @@ starts "referee:") or whose next question repeats an earlier one are left for th
 from __future__ import annotations
 
 import re
+import subprocess
 
 from .implement import REFEREE_HISTORY, referee_question, referee_question_repeats
 from .planning import cursor_labels
@@ -57,11 +58,31 @@ def _requeue(store, item, m, labels, action):
         add = {PULL, "sofa:next-merge"}
     elif action == "protect-tests":
         add = {READY, "sofa:next-protect-tests"}
+    elif action == "check-build":
+        add = {READY, "sofa:next-check-build"}
     else:
         add = {READY, "sofa:next-referee"}
     remove -= add
     store.update(item["id"], metadata={"sofa": m}, add=sorted(add), remove=sorted(remove),
                  set={"assignee": None, "status": "open"})
+
+
+def _stale_against_main(repo, branch):
+    """Return origin/main when the parked task branch does not contain it yet."""
+    if not branch:
+        return None
+    def git(*args):
+        result = subprocess.run(["git", "-C", str(repo), *args],
+                                capture_output=True, text=True, check=False)
+        return result.returncode, result.stdout.strip()
+    code, latest = git("rev-parse", "--verify", "origin/main")
+    if code != 0 or not latest:
+        return None
+    code, _ = git("rev-parse", "--verify", "refs/heads/" + branch)
+    if code != 0:
+        return None
+    code, _ = git("merge-base", "--is-ancestor", latest, "refs/heads/" + branch)
+    return None if code == 0 else latest
 
 
 def triage_parked(store, repo, *, limit=5, now=None):
@@ -78,10 +99,17 @@ def triage_parked(store, repo, *, limit=5, now=None):
         impl = m.get("impl") or {}
         reason = str(m.get("park_reason") or "")
         lower = reason.lower()
-        rem = m.get("remediation") or {}
+        rem = m.setdefault("remediation", {})
         if reason.startswith("referee:") or "unprotected" in lower or not isinstance(impl, dict):
             continue
         if not impl.get("branch"):
+            continue
+        stale_main = _stale_against_main(repo, str(impl.get("branch") or ""))
+        if stale_main and rem.get("stale_main_retry") != stale_main:
+            rem["stale_main_retry"] = stale_main
+            _requeue(store, item, m, item.get("labels") or [], "check-build")
+            taken.append({"issue": item["id"], "action": "check-build",
+                          "cause": "stale task branch behind main"})
             continue
         if "cannot open a pull request" in lower:
             continue
@@ -119,3 +147,35 @@ def triage_parked(store, repo, *, limit=5, now=None):
         taken.append({"issue": item["id"], "action": "referee",
                       "kind": request["kind"], "resume": request["resume"]})
     return taken
+
+def triage_held(store, repo, *, limit=5):
+    """Release stale inspection holds once and clear closed-item hold labels.
+
+    A held item carries ``sofa:needs-inspection`` plus the exhausted ``sofa:retry:*`` counter that
+    caused it.  Clearing the hold and its retry counters gives the item a fresh attempt under the
+    current code/config; the marker prevents an automatic loop if the failure is still real.
+    Closed items never remain in the controller's alarm list once their stale hold label is gone.
+    """
+    actions = []
+    for item in store.list(status="open"):
+        labels = set(item.get("labels") or [])
+        if "sofa:needs-inspection" not in labels or len(actions) >= limit:
+            continue
+        m = (item.get("metadata") or {}).get("sofa") or {}
+        rem = m.setdefault("remediation", {})
+        if rem.get("held_release"):
+            continue
+        release = {"issue": item["id"], "cause": "stale inspection hold released",
+                   "at": item.get("updated")}
+        rem["held_release"] = release
+        remove = ["sofa:needs-inspection", *[l for l in labels if l.startswith("sofa:retry:")]]
+        store.update(item["id"], metadata={"sofa": m}, remove=sorted(set(remove)),
+                     set={"assignee": None, "status": "open"})
+        actions.append({"issue": item["id"], "action": "release-hold"})
+    for item in store.list(status="closed"):
+        labels = set(item.get("labels") or [])
+        if "sofa:needs-inspection" in labels and len(actions) < limit:
+            store.update(item["id"], remove=["sofa:needs-inspection"])
+            actions.append({"issue": item["id"], "action": "clear-closed-hold"})
+    return actions
+

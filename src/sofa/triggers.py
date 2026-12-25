@@ -23,7 +23,7 @@ import os
 import threading
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -612,3 +612,137 @@ class TriggersState:
         # The write is what makes the tombstone superfluous: the file no longer
         # holds the deleted key, so a later merge cannot resurrect it.
         self._forgotten.clear()
+
+def _schedule_label(trigger: Trigger) -> str:
+    if trigger.kind == "interval":
+        return "every " + str(trigger.every or "")
+    at = str(trigger.at or "")
+    return ("monthly day 1 at " if str(trigger.name or "").startswith("monthly-") else "daily at ") + at + " UTC"
+
+
+def _next_run(trigger: Trigger, now: datetime) -> datetime:
+    if trigger.kind == "interval":
+        seconds = _interval_seconds(trigger.every)
+        return datetime.fromtimestamp((int(now.timestamp()) // seconds + 1) * seconds, timezone.utc)
+    parts = str(trigger.at or "00:00").split(":", 1)
+    try:
+        hour, minute = int(parts[0]), int(parts[1])
+    except (ValueError, IndexError):
+        return now
+    if str(trigger.name or "").startswith("monthly-"):
+        candidate = now.replace(day=1, hour=hour, minute=minute, second=0, microsecond=0)
+        if candidate <= now:
+            candidate = (candidate.replace(day=28) + timedelta(days=4)).replace(
+                day=1, hour=hour, minute=minute, second=0, microsecond=0)
+        return candidate
+    candidate = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if candidate <= now:
+        candidate += timedelta(days=1)
+    return candidate
+
+
+def scheduled_task_rows(profile: Mapping[str, Any], issues: Iterable[Any], *, now: float | None = None) -> list[dict[str, Any]]:
+    """Configured schedule/interval tasks with their schedule, latest fire and next fire."""
+    scheduling = profile.get("scheduling") if isinstance(profile, Mapping) else None
+    if not isinstance(scheduling, Mapping):
+        return []
+    entries: list[Mapping[str, Any]] = []
+    for block in (scheduling.get("triggers"), scheduling.get("retrospectives")):
+        if isinstance(block, list):
+            entries.extend(entry for entry in block if isinstance(entry, Mapping) and entry.get("kind") in ("schedule", "interval"))
+    try:
+        parsed, _diagnostics = parse_triggers(entries)
+    except TriggerConfigError:
+        return []
+    processes = {str(proc.get("name")): proc for proc in (profile.get("processes") or [])
+                 if isinstance(proc, Mapping)}
+    now_dt = datetime.fromtimestamp(float(now if now is not None else __import__("time").time()), timezone.utc)
+    rows = []
+    for trigger in parsed:
+        if trigger.kind not in ("schedule", "interval") or trigger.inert:
+            continue
+        if not trigger.name:
+            continue
+        for process_name in trigger.processes:
+            proc = processes.get(process_name)
+            if not isinstance(proc, Mapping):
+                continue
+            graph = str(proc.get("graph") or "")
+            first_step = graph.split("->")[0].strip() if graph else ""
+            last_run = ""
+            for issue in issues:
+                if not isinstance(issue, Mapping):
+                    continue
+                sofa = ((issue.get("metadata") or {}).get("sofa") or {}) if isinstance(issue.get("metadata"), Mapping) else {}
+                origin = sofa.get("origin") if isinstance(sofa, Mapping) else None
+                if not isinstance(origin, Mapping) or str(origin.get("process") or "") != process_name:
+                    continue
+                stamp = str(issue.get("updated") or issue.get("created") or issue.get("created_at") or "")
+                if stamp > last_run:
+                    last_run = stamp
+            rows.append({
+                "name": trigger.name,
+                "step": (process_name + "." + first_step) if first_step else process_name,
+                "process": process_name,
+                "schedule": _schedule_label(trigger),
+                "last_run": last_run,
+                "next_run": _next_run(trigger, now_dt).isoformat(),
+            })
+    return rows
+
+
+def run_scheduled_task_now(store: Any, repo: Any, profile: Mapping[str, Any], revision: str, name: str, *, now: float | None = None) -> dict[str, Any]:
+    """Create the run item for one configured scheduled task without changing its schedule state."""
+    import hashlib
+    import time
+    scheduling = profile.get("scheduling") if isinstance(profile, Mapping) else None
+    if not isinstance(scheduling, Mapping):
+        raise Refused("no scheduled tasks configured")
+    entries: list[Mapping[str, Any]] = []
+    for block in (scheduling.get("triggers"), scheduling.get("retrospectives")):
+        if isinstance(block, list):
+            entries.extend(entry for entry in block
+                           if isinstance(entry, Mapping) and entry.get("kind") in ("schedule", "interval"))
+    parsed, _diagnostics = parse_triggers(entries)
+    trigger = next((item for item in parsed if item.name == name and item.kind in ("schedule", "interval") and not item.inert), None)
+    if trigger is None:
+        raise Refused("unknown scheduled task: " + str(name))
+    processes = {str(proc.get("name")): proc for proc in (profile.get("processes") or [])
+                 if isinstance(proc, Mapping)}
+    created = []
+    stamp = float(now if now is not None else time.time())
+    for process_name in trigger.processes:
+        proc = processes.get(process_name)
+        if not isinstance(proc, Mapping):
+            continue
+        graph = str(proc.get("graph") or "")
+        first_step = graph.split("->")[0].strip() if graph else ""
+        if not first_step:
+            continue
+        title = "Scheduled task (run now): " + process_name
+        body = "Manual run of scheduled task %s for process %s at revision %s." % (name, process_name, revision)
+        if isinstance(proc.get("in"), str):
+            labels = ["sofa:q-" + proc["in"], "sofa:next-" + first_step, "sofa:step-pending"]
+        else:
+            labels = ["sofa:step:" + process_name + "." + first_step]
+        fire = Trigger(kind="manual", name=name, action="run-now")
+        item_id = fire_key(str(Path(repo).resolve()), fire, stamp, key="%s:%d" % (name, time.time_ns()))
+        metadata = {"sofa": {
+            "schema_version": 1,
+            "source": {"path": "internal", "revision": revision,
+                       "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
+            "next_step": first_step,
+            "origin": {"kind": "scheduled-manual", "process": process_name,
+                       "trigger": name},
+        }}
+        try:
+            store.issue(item_id)
+        except Exception:
+            store.create(id=item_id, title=title, description=body, issue_type="chore",
+                         external_ref="sofa:scheduled-manual:" + item_id, labels=labels,
+                         metadata=metadata)
+            created.append(item_id)
+    if not created:
+        raise Refused("scheduled task produced no runnable step: " + str(name))
+    return {"scheduled": name, "items": created}
+

@@ -62,6 +62,17 @@ def _serve_error(stream):
     return (": " + tail) if tail else ""
 
 
+def stored_digest(body):
+    """Digest of the body as the store persists it, not as the caller passed it in.
+
+    The store strips surrounding whitespace (ottoman Store.create), so a digest of the raw input never
+    matched the stored record and dispatch refused the item as "claim or source changed". Computed once
+    before the single create so a crash after the write still leaves a correct digest -- no corrective
+    second write hides it.
+    """
+    return hashlib.sha256(body.strip().encode()).hexdigest()
+
+
 def declared_profile(template):
     """The profile name a workflow template declares, or a refusal naming `profile`.
 
@@ -115,7 +126,7 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
     revision = command(repo, env, "git", "rev-parse", "HEAD^{commit}")
     sofa = {"schema_version": 1, "source": {
         "path": source, "revision": revision,
-        "entry_sha256": hashlib.sha256(description.encode("utf-8")).hexdigest()}}
+        "entry_sha256": stored_digest(description)}}
     if intake_evidence is not None:
         from .improvements import evidence_from_metadata
         if evidence_from_metadata({"intake_evidence": intake_evidence}) is None:
@@ -135,13 +146,6 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
                     "source": source, "revision": revision, "reused": True}
         saved = store.create(title=title, description=description, issue_type="chore",
                              labels=["sofa:q-internal-issues"], metadata=metadata)
-        # The store persists the body with its surrounding whitespace stripped, so the digest must be of the
-        # stored body, not the raw input, or dispatch refuses the record as "claim or source changed".
-        stored = store.issue(saved["id"]).get("description") or ""
-        digest = hashlib.sha256(stored.encode("utf-8")).hexdigest()
-        if digest != metadata["sofa"]["source"]["entry_sha256"]:
-            store.update(saved["id"], metadata={"sofa": {"source": {**metadata["sofa"]["source"],
-                                                                 "entry_sha256": digest}}})
     return {"id": saved["id"], "title": title, "source": source, "revision": revision}
 
 
@@ -403,6 +407,9 @@ def dashboard_context(repo):
     return project, ledger, repo/".sofa"/"logs"
 
 
+
+
+
 def dashboard_command(repo: Path, env: dict[str, str], as_json: bool) -> int:
     """Print the read-only operator dashboard for the project at repo; return the exit code.
 
@@ -521,6 +528,12 @@ def build_parser():
     # metavar task added `list` without it, so `sofa list` crashed (the dispatch reads args.project) and
     # `sofa list .` was an argparse error - a guard that only checked the usage metavar passed.
     _add_project_argument(listing, documented=True)
+    # The table can be capped without a second global flag: --count only shortens the rows the
+    # controller's own ordering produced, so the scheduler and the listing still agree on which
+    # task comes first. Default zero keeps `sofa list` printing every claimable task, and the
+    # subparser help text and the parent usage metavar stay exactly what the guards pin.
+    listing.add_argument("--count", type=int, default=0, metavar="N",
+                         help="cap the listed rows (default: every claimable task)")
     # No help= on purpose: see the subparsers comment above, where listing a new name in the usage
     # metavar would break the pinned help contract. description= still reaches `reconcile-prs --help`.
     reconciling = actions.add_parser("reconcile-prs",
@@ -641,14 +654,30 @@ def main():
             from . import dashboard_runtime
             project_view, ledger, logs = dashboard_context(repo)
 
-            def snapshot_provider():
+            def snapshot_provider(timezone_name="UTC"):
                 with serving(repo, env) as store:
-                    return dashboard_module.build(store, ledger, logs, project_view, repo=repo)
+                    return dashboard_module.build(store, ledger, logs, project_view, repo=repo,
+                                                  timezone_name=timezone_name)
 
             control = control_module.ControlSurface(repo, env, ledger)
-            agent = agent_module.DashboardAgent(control=control, repo=repo).start()
+            agent = agent_module.DashboardAgent(control=control, repo=repo,
+                                                ledger_path=ledger).start()
+
+            def restart_dashboard():
+                argv = list(getattr(sys, "orig_argv", [sys.executable, *sys.argv]))
+                os.execv(sys.executable, [sys.executable, *argv[1:]])
+
+            def item_detail_provider(item_id):
+                try:
+                    with serving(repo, env) as store:
+                        return dashboard_module.item_detail_from_store(store, item_id, repo=repo)
+                except Exception:
+                    return None
+
             try:
                 with dashboard_runtime.claim(repo, args.port) as state_file:
+                    from .provider_budget import refresh as refresh_provider_budget
+                    refresh_provider_budget(repo)
                     dashboard_module.serve(
                         dashboard_module.SnapshotProvider(
                             snapshot_provider,
@@ -659,6 +688,8 @@ def main():
                         control=control,
                         agent=agent,
                         state_path=state_file,
+                        restart=restart_dashboard,
+                        item_detail=item_detail_provider,
                     )
             finally:
                 agent.stop()
@@ -667,8 +698,29 @@ def main():
             # Read-only listing: initialize=False refuses a missing store instead of creating one,
             # so `sofa list` cannot mutate a project it only reports on.
             project_store(repo, env, initialize=False)
-            for path in sorted((repo/".sofa"/"issues").glob("*.md")):
-                print(path.stem)
+            # Lazy imports: a repo with no workflow must fall back to the bare stem listing without
+            # dragging the controller and the table renderer in, and a workflow that cannot be
+            # resolved degrades to that listing instead of refusing a read-only command.
+            try:
+                from . import controller, project_config, tasklist
+                try:
+                    # selection resolves the whole project configuration, so a checkout that carries only
+                    # .sofa/project.json refuses there - that refusal is not a missing workflow. The
+                    # declared name still reaches controller.workflow, and that call alone decides
+                    # between the claimable table and the bare-id fallback.
+                    name = str(project_config.selection(repo)[1])
+                except (ValueError, OSError, IndexError, KeyError, AttributeError):
+                    declared = json.loads((repo/".sofa"/"project.json").read_text(encoding="utf-8"))
+                    name = str(declared.get("workflow") or "") if isinstance(declared, dict) else ""
+                steps = controller.workflow(name, repo)
+            except (ValueError, OSError):
+                print("no workflow configured; listing issue ids", file=sys.stderr)
+                for path in sorted((repo/".sofa"/"issues").glob("*.md")):
+                    print(path.stem)
+                return 0
+            # The rows come from tasklist.build_queue, the controller's own claim order, so the
+            # listing and the scheduler cannot disagree about what would run next.
+            print(tasklist.render_table(tasklist.build_queue(Store(repo), steps, args.count)), end="")
             return 0
         if args.action == "reconcile-prs":
             result = reconcile_prs(repo, env)

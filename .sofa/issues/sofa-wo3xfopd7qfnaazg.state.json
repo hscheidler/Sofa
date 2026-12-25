@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "id": "sofa-wo3xfopd7qfnaazg",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T23:44:35Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "52e7eee2d3ec98d0b6c8b72f1e6afe26b02a0702e4bf2c7f85ffc30f34d3be2d"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:decode_prior_runs / Ledger.admit / Ledger.settle / Ledger.retire_local_attempt",
+        "finding_key": "ledger-unbounded-pin-parse"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:decode_prior_runs / Ledger.admit / Ledger.settle / Ledger.retire_local_attempt",
+        "finding_key": "ledger-unbounded-pin-parse",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Unbounded, unvalidated pin and receipt JSON is persisted and repeatedly re-parsed; malformed members are handled ad hoc per call site.",
+        "expected": "One typed pin record with length and type validation at admission, capped receipt payloads at settle, and a single decoder reused by admit/settle/retire/prior_runs.",
+        "evidence": "`decode_prior_runs` does `json.loads(row[\"pin\"])` per row across up to 8 rows per query; the object-responsibility observation 'primitive obsession' lists ~12 ad-hoc `pin.get(...)`/`pin[...]`/`json_extract(pin,...)` sites with no type validating the field set; the 'message chain' observation shows `json.loads(db.execute(\"SELECT pin FROM runs WHERE id=?\").fetchone()[0])` repeated at ~7 sites. `test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep` (test_ledger_wedge_sweep.py) confirms malformed pin members reach the sweep unvalidated. There is no size or type bound on stored pin, receipt or actual JSON in the supplied module.",
+        "sensor": "A test that admits a pin with a multi-megabyte or wrong-typed field and asserts Refused/ValueError at admission, plus a test asserting one decoder is used (e.g. patching json.loads count or the typed accessor).",
+        "suggested_change": "Introduce a Pin/Reservation value type (or a `decode_pin`/`validate_pin` pair) that enforces required fields, types and a size cap at admit; store and re-read through it; cap settle's receipt/actual JSON length and reject oversize input.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:decode_prior_runs / Ledger.admit / Ledger.settle / Ledger.retire_local_attempt",
+        "expected": "One typed pin record with length and type validation at admission, capped receipt payloads at settle, and a single decoder reused by admit/settle/retire/prior_runs.",
+        "observed": "Unbounded, unvalidated pin and receipt JSON is persisted and repeatedly re-parsed; malformed members are handled ad hoc per call site.",
+        "command": "A test that admits a pin with a multi-megabyte or wrong-typed field and asserts Refused/ValueError at admission, plus a test asserting one decoder is used (e.g. patching json.loads count or the typed accessor).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Pins are attacker-influenced in the sense that they carry model route options, step_log references and free-form metadata that the ledger json.loads on admission, settlement, retirement and prior-run decoding (`decode_prior_runs`, `json.loads(row['pin'])`, `json.loads(q['pin'])`). `retire_local_attempt` additionally reads and trims a worker transcript and manufactures error_class text; `MAX_ERROR_CHARS` bounds text the ledger did not produce. Nothing in the module caps the size of the pin JSON, the receipt/actual JSON, the number of routed entries, or the model names stored in `requests`, and every report/usage read materialises full rows. A malformed or oversized pin is parsed repeatedly (admit, settle, retire, prior_runs, reserved_with_pending consumers), so a single large pin is re-decoded on every sweep and can be amplified in memory. Fix: validate pin shape and length at admission (reject oversized/non-dict pins), cap receipt/actual payload sizes at settle, and provide one typed, "
+      },
+      "disposition": "assessed",
+      "evidence": "Checkout is at the item revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. The ledger has no size or type bound on stored pin or receipt/actual JSON: `Ledger.admit` checks only that tokens/iterations are positive ints, and the pin is persisted via `encode(pin)` with `INSERT INTO runs(...)`, while `Ledger.settle` bounds only the metering receipt string length (receipt.strip) and not the receipt or actual JSON size. There is no `decode_prior_runs` symbol in src/diwan/__init__.py; the repeated decode pattern is `json.loads(...)` on the pin in `Ledger.admit` (active lookup), `Ledger.defer_local_attempt`, `Ledger.retire_local_attempt`, `Ledger.begin_request`, `Ledger.settle`, `Ledger.reserved_with_pending`, and `report()`. In `Ledger.retire_local_attempt`, the pre-read catches TypeError/ValueError around `json.loads(row[\"pin\"])`, but the later read is deliberately unguarded (`pin = json.loads(r[\"pin\"]) if r else {}`), and malformed pin members reach the sweep: `tests/sofa/test_ledger_wedge_sweep.py::test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep` mutates stored pin item/family to non-strings and the sweep tolerates them. `MAX_ERROR_CHARS` is imported from src/sofa/failure.py, but only text from `clean()` is bounded; pin, route, receipt and actual JSON have no cap. Not verified: no test was run, and `decode_prior_runs` named in metadata does not exist at this revision.",
+      "step_runs": [
+        "ca6ce6565ce945199bd305cda698f95f",
+        "6156448bd6d4463fb774c0103c57b92a",
+        "67ea6b5711864fed9e683beb6d5b2218",
+        "f4dd74a2f70b403a94c84a91128e1c34"
+      ],
+      "last_step_run": "23291e5bf2a14a4d897b3d19d7fe15cd",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate covers the core work: size/type bounds on persisted pin JSON and receipt/actual JSON, plus rejection of oversize pin at admission. Closest candidates cover only decode centralization or validation boundaries, not payload caps.\n- sofa-2ht2c5dnx4uukbde: scope is one shared pin decode/accessor avoiding repeated json.loads; no size cap or admission type/shape rejection of pin/receipt/actual JSON.\n- sofa-pukvp4juahhb46mr: scope is guarded pin decode in Ledger.settle raising controlled refusal instead of raw ValueError; no multi-megabyte length cap at admit, no receipt/actual cap, no rejection of wrong-typed pin fields at admission.\n- sofa-zedvkaez6qp2t7jq: scope is json_extract SQL predicates and state literals; only touches write-time JSON validity, not size bounds on pin/receipt/actual.\n- Evidence in source at revision: src/diwan/__init__.py Ledger.admit validates only tokens/iterations as positive ints then persists encode(pin) with no pin length/shape cap; Ledger.settle requires non-empty receipt str but never caps receipt or encode(identity(actual_route)) size; only MAX_ERROR_CHARS (src/sofa/failure.py:17=2000) bounds error text. A distinct fix (add admission/receipt size caps and reject oversized input) resolves this item and none of the candidates.",
+        "compared": [
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-2bziu5u3clcajqkx",
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-2jhxfummpczobqlu",
+          "sofa-2zaumhj7hcahfd5v",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-czjwej6zrpkemxvz",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-gi2qradecz3dmace",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-lyeg3qih2nowkfeb",
+          "sofa-m2x4tvab4ac7e2id",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-spabfqykuyior4xi",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zedvkaez6qp2t7jq",
+          "sofa-zqjmf4n6bugclg6a",
+          "sofa-zt3wz7z5aidgsumc"
+        ]
+      },
+      "classification_referee_rounds": 1,
+      "classification_referee_question": "Does bounded-size work (pin/receipt/actual length caps) belong to sofa-2ht2c5dnx4uukbde or sofa-pukvp4juahhb46mr, or is it distinct from their decode-centralization scope?",
+      "classification_referee_resume": "dedupe",
+      "classification_referee_history": [
+        "Does bounded-size work (pin/receipt/actual length caps) belong to sofa-2ht2c5dnx4uukbde or sofa-pukvp4juahhb46mr, or is it distinct from their decode-centralization scope?"
+      ],
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:decode_prior_runs / Ledger.admit / Ledger.settle / Ledger.retire_local_attempt",
+          "sensor": "A test that admits a pin with a multi-megabyte or wrong-typed field and asserts Refused/ValueError at admission, plus a test asserting one decoder is used (e.g. patching json.loads count or the typed accessor).",
+          "expected": "One typed pin record with length and type validation at admission, capped receipt payloads at settle, and a single decoder reused by admit/settle/retire/prior_runs.",
+          "observed": "Unbounded, unvalidated pin and receipt JSON is persisted and repeatedly re-parsed; malformed members are handled ad hoc per call site.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Pins are attacker-influenced in the sense that they carry model route options, step_log references and free-form metadata that the ledger json.loads on admission, settlement, retirement and prior-run decoding (`decode_prior_runs`, `json.loads(row['pin'])`, `json.loads(q['pin'])`). `retire_local_attempt` additionally reads and trims a worker transcript and manufactures error_class text; `MAX_ERROR_CHARS` bounds text the ledger did not produce. Nothing in the module caps the size of the pin JSON, the receipt/actual JSON, the number of routed entries, or the model names stored in `requests`, and every report/usage read materialises full rows. A malformed or oversized pin is parsed repeatedly (admit, settle, retire, prior_runs, reserved_with_pending consumers), so a single large pin is re-decoded on every sweep and can be amplified in memory. Fix: validate pin shape and length at admission (reject oversized/non-dict pins), cap receipt/actual payload sizes at settle, and provide one typed,"
+        }
+      },
+      "assessment": {
+        "basis": "Referee: unique, not duplicate. sofa-2ht2c5dnx4uukbde asks only one shared pin decode/accessor to avoid repeated parsing; no size cap, no admission type/shape rejection, no receipt/actual cap. sofa-pukvp4juahhb46mr asks only guarded pin decode in Ledger.settle raising controlled refusal instead of raw exception; no length bounds at admit or settle, no rejection of wrong-typed pin fields. Current source: Ledger.admit checks only tokens/iterations positive ints then persists encode(pin) (src/diwan/__init__.py:214-245); Ledger.settle requires non-empty str receipt, never caps receipt or encode(identity(actual_route)) (src/diwan/__init__.py:510-514); only MAX_ERROR_CHARS (src/sofa/failure.py:17=2000) bounds clean() text. No decode_prior_runs symbol exists at superseded f80fa52; the repeated decode sites are json.loads on pin at admit:229, defer_local_attempt:367, retire_local_attempt:399,410, begin_request:468,472,487, settle:532, report:680. A fix adding admission/receipt/actual caps resolves this item and neither candidate.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert src/diwan/__init__.py and any added tests; rows already written stay, tightened validation could refuse previously admissible oversized pins (residual effect, recoverable by revert).",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Bounds memory use from attacker-influenced ledger JSON."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One typed pin record with length and type validation at admission, capped receipt payloads at settle, and a single decoder reused by admit/settle/retire/prior_runs.\",\"location\":\"src/diwan/__init__.py:decode_prior_runs / Ledger.admit / Ledger.settle / Ledger.retire_local_attempt\",\"observed\":\"Unbounded, unvalidated pin and receipt JSON is persisted and repeatedly re-parsed; malformed members are handled ad hoc per call site.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Pins are attacker-influenced in the sense that they carry model route options, step_log references and free-form metadata that the ledger json.loads on admission, settlement, retirement and prior-run decoding (`decode_prior_runs`, `json.loads(row['pin'])`, `json.loads(q['pin'])`). `retire_local_attempt` additionally reads and trims a worker transcript and manufactures error_class text; `MAX_ERROR_CHARS` bounds text the ledger did not produce. Nothing in the module caps the size of the pin JSON, the receipt/actual JSON, the number of routed entries, or the model names stored in `requests`, and every report/usage read materialises full rows. A malformed or oversized pin is parsed repeatedly (admit, settle, retire, prior_runs, reserved_with_pending consumers), so a single large pin is re-decoded on every sweep and can be amplified in memory. Fix: validate pin shape and length at admission (reject oversized/non-dict pins), cap receipt/actual payload sizes at settle, and provide one typed,\",\"sensor\":\"A test that admits a pin with a multi-megabyte or wrong-typed field and asserts Refused/ValueError at admission, plus a test asserting one decoder is used (e.g. patching json.loads count or the typed accessor).\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "A test that admits a pin with a multi-megabyte or wrong-typed field and asserts Refused/ValueError at admission, plus a test asserting one decoder is used (e.g. patching json.loads count or the typed accessor).",
+          "expected": "One typed pin record with length and type validation at admission, capped receipt payloads at settle, and a single decoder reused by admit/settle/retire/prior_runs. (observed: Unbounded, unvalidated pin and receipt JSON is persisted and repeatedly re-parsed; malformed members are handled ad hoc per call site.)",
+          "artifact": "A"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Bound the amount of attacker-influenced data the ledger parses and persists (pin JSON, error text, receipt/actual JSON, request rows)",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component ledger \u00b7 class level\nLocation: src/diwan/__init__.py:decode_prior_runs / Ledger.admit / Ledger.settle / Ledger.retire_local_attempt\nObserved: Unbounded, unvalidated pin and receipt JSON is persisted and repeatedly re-parsed; malformed members are handled ad hoc per call site.\nExpected: One typed pin record with length and type validation at admission, capped receipt payloads at settle, and a single decoder reused by admit/settle/retire/prior_runs.\nEvidence: `decode_prior_runs` does `json.loads(row[\"pin\"])` per row across up to 8 rows per query; the object-responsibility observation 'primitive obsession' lists ~12 ad-hoc `pin.get(...)`/`pin[...]`/`json_extract(pin,...)` sites with no type validating the field set; the 'message chain' observation shows `json.loads(db.execute(\"SELECT pin FROM runs WHERE id=?\").fetchone()[0])` repeated at ~7 sites. `test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep` (test_ledger_wedge_sweep.py) confirms malformed pin members reach the sweep unvalidated. There is no size or type bound on stored pin, receipt or actual JSON in the supplied module.\nSuggested change: Introduce a Pin/Reservation value type (or a `decode_pin`/`validate_pin` pair) that enforces required fields, types and a size cap at admit; store and re-read through it; cap settle's receipt/actual JSON length and reject oversize input.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: A test that admits a pin with a multi-megabyte or wrong-typed field and asserts Refused/ValueError at admission, plus a test asserting one decoder is used (e.g. patching json.loads count or the typed accessor).\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nPins are attacker-influenced in the sense that they carry model route options, step_log references and free-form metadata that the ledger json.loads on admission, settlement, retirement and prior-run decoding (`decode_prior_runs`, `json.loads(row['pin'])`, `json.loads(q['pin'])`). `retire_local_attempt` additionally reads and trims a worker transcript and manufactures error_class text; `MAX_ERROR_CHARS` bounds text the ledger did not produce. Nothing in the module caps the size of the pin JSON, the receipt/actual JSON, the number of routed entries, or the model names stored in `requests`, and every report/usage read materialises full rows. A malformed or oversized pin is parsed repeatedly (admit, settle, retire, prior_runs, reserved_with_pending consumers), so a single large pin is re-decoded on every sweep and can be amplified in memory. Fix: validate pin shape and length at admission (reject oversized/non-dict pins), cap receipt/actual payload sizes at settle, and provide one typed, bounded pin decoder.\nFinding key: ledger-unbounded-pin-parse\n\nPinned intake evidence: {\"expected\":\"One typed pin record with length and type validation at admission, capped receipt payloads at settle, and a single decoder reused by admit/settle/retire/prior_runs.\",\"location\":\"src/diwan/__init__.py:decode_prior_runs / Ledger.admit / Ledger.settle / Ledger.retire_local_attempt\",\"observed\":\"Unbounded, unvalidated pin and receipt JSON is persisted and repeatedly re-parsed; malformed members are handled ad hoc per call site.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Pins are attacker-influenced in the sense that they carry model route options, step_log references and free-form metadata that the ledger json.loads on admission, settlement, retirement and prior-run decoding (`decode_prior_runs`, `json.loads(row['pin'])`, `json.loads(q['pin'])`). `retire_local_attempt` additionally reads and trims a worker transcript and manufactures error_class text; `MAX_ERROR_CHARS` bounds text the ledger did not produce. Nothing in the module caps the size of the pin JSON, the receipt/actual JSON, the number of routed entries, or the model names stored in `requests`, and every report/usage read materialises full rows. A malformed or oversized pin is parsed repeatedly (admit, settle, retire, prior_runs, reserved_with_pending consumers), so a single large pin is re-decoded on every sweep and can be amplified in memory. Fix: validate pin shape and length at admission (reject oversized/non-dict pins), cap receipt/actual payload sizes at settle, and provide one typed,\",\"sensor\":\"A test that admits a pin with a multi-megabyte or wrong-typed field and asserts Refused/ValueError at admission, plus a test asserting one decoder is used (e.g. patching json.loads count or the typed accessor).\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0a5628ef8970c606753d874551eb47f0"
+      ]
+    }
+  },
+  "master_sha256": "26b85c201205febaaf2ccd1c6a05845f8aa19e98e2b7b35d901828fc91b1963f"
+}

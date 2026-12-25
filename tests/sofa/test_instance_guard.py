@@ -178,6 +178,12 @@ class ControllerClaimRefreshReleaseTest(unittest.TestCase):
                     break
                 time.sleep(0.05)
             self.assertEqual(state, "live", "serve() never claimed the instance marker")
+            # notify() runs inside serve() on its own schedule; poll instead of racing it.
+            # A serve() that notifies before claiming never records "live", so the guard
+            # still fails after the bounded wait.
+            observed_deadline = time.monotonic() + 10
+            while time.monotonic() < observed_deadline and observed.get("state") != "live":
+                time.sleep(0.05)
             self.assertEqual(observed.get("state"), "live",
                              "notify() did not observe a live marker: claim ran after notify or never ran")
             advanced = False

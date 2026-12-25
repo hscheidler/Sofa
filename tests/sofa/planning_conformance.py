@@ -240,11 +240,14 @@ class PlanningCase(unittest.TestCase):
                         g = store.issue(denied)["metadata"]["sofa"]["decision"]["id"]
                         decide(store, denied, g, "denied", "operator", "Restore not rehearsed")
                         self.assertEqual(store.issue(denied)["metadata"]["sofa"]["park_reason"], "Restore not rehearsed")
-                        wait = intake(10, "enhancement")
-                        m = run(wait, "internal-enhancements", "classify", {"assessment": {
-                            **rating("enhancement"), "scope_changes_cost": True, "question": "Local or shared?"}})
-                        self.assertEqual(m["assessment"]["cost_band"], "unknown")
-                        deadline = datetime.fromisoformat(m["decision"]["deadline"])
+                        wait_item = intake(10, "enhancement")
+                        m = run(wait_item, "internal-enhancements", "classify", {"assessment": {
+                            **rating("enhancement"), "scope_changes_cost": True}})
+                        self.assertEqual((m["assessment"]["disposition"], m["assessment"]["cost_band"]),
+                                         ("assessed", "s"))
+                        wait, = finish(wait_item, "internal-enhancements", "enhancement", high=True)
+                        wait_gate = store.issue(wait)["metadata"]["sofa"]["decision"]
+                        deadline = datetime.fromisoformat(wait_gate["deadline"])
                     with serving(repo, token) as store:
                         expired, = tick(store, deadline + timedelta(seconds=1))
                         self.assertEqual(expired["state"], "expired")
