@@ -1520,7 +1520,7 @@ class ModelTurnTests(unittest.TestCase):
         import sofa.implement as impl
         w = worker()
         w.p["steps"] = {"protect-tests": {"cost": w.bands[0]["name"]}}
-        events = []
+        events, seen = [], {}
 
         class Gateway:
             def __init__(self, *args, **kwargs):
@@ -1530,6 +1530,7 @@ class ModelTurnTests(unittest.TestCase):
                 pass
 
             def infer(self, request, route, messages, cap, **kw):
+                seen["messages"] = messages
                 reply = {"verdict": "protected", "guards": [], "evidence": "e", "edits": []}
                 return "receipt", route, 37, 5, [{"finish_reason": "stop",
                                                   "message": {"role": "assistant",
@@ -1561,8 +1562,66 @@ class ModelTurnTests(unittest.TestCase):
             w.model_turn(task_, "protect-tests", {})
         requests = [fields for event, fields in events if event == "implement.request"]
         self.assertEqual(1, len(requests))
+        bound = sum(len(m["content"].encode()) + 64 for m in seen["messages"]) + 64
+        self.assertEqual(bound, requests[0]["input_bound"])
         self.assertEqual(37, requests[0]["input_tokens"])
-        self.assertIn("input_bound", requests[0])
+
+    def test_non_timeout_infer_failure_logs_request_and_reraises(self):
+        from unittest import mock
+
+        import sofa.implement as impl
+        w = worker()
+        w.p["steps"] = {"implement": {"cost": w.bands[0]["name"]}}
+        events, seen = [], {}
+        original = ValueError("provider refused the request")
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap, **kw):
+                seen["messages"] = messages
+                raise original
+
+        class Ledger:
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, max_input, cap):
+                return "req-1"
+
+            def settle(self, *args):
+                pass
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def cancel(self, run, reason):
+                pass
+
+        w.ledger = Ledger()
+        w.log = lambda event, **fields: events.append((event, fields))
+        task_ = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
+        with mock.patch("sofa.project_planner.StaticModel", Gateway), \
+                mock.patch.object(impl, "bundle_for_step",
+                                  lambda *a, **k: {"prompt": "do the step", "step": "implement",
+                                                   "delivery": True}):
+            with self.assertRaises(ValueError) as caught:
+                w.model_turn(task_, "implement", {})
+        self.assertIs(caught.exception, original)
+        requests = [fields for event, fields in events if event == "implement.request"]
+        self.assertEqual(1, len(requests))
+        fields = requests[0]
+        bound = sum(len(m["content"].encode()) + 64 for m in seen["messages"]) + 64
+        self.assertEqual("run-1", fields["run"])
+        self.assertEqual("implement", fields["step"])
+        self.assertEqual(bound, fields["input_bound"])
+        self.assertIsNone(fields["input_tokens"])
+        timeout_events = [payload for event, payload in events if event == "implement.request_timeout"]
+        self.assertEqual([], timeout_events)
 
 
 class VerifyDoneRecordHeadTests(unittest.TestCase):
