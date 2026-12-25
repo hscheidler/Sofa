@@ -540,6 +540,82 @@ class Ledger:
                 raise CorrectionLimit("task correction limit")
             db.execute("INSERT INTO corrections VALUES(?,?,?)", (item, round_id, limit))
 
+    def record_assistant_turn(self, session, provider, model, usages, *,
+                              input_usd_per_token=0, output_usd_per_token=0,
+                              item="dashboard-assistant", step="assistant"):
+        """Record provider-reported dashboard-assistant usage as settled ledger requests.
+
+        The assistant runs through OpenCode directly rather than the controller gateway, so its
+        provider-reported per-step cost and tokens arrive after the fact. Each usage entry is one
+        settled request under one completed run for the turn; receipts are idempotent by message id.
+        """
+        if not isinstance(usages, list):
+            raise ValueError("assistant usages must be a list")
+        if not isinstance(provider, str) or not provider.strip() or not isinstance(model, str) or not model.strip():
+            raise ValueError("assistant usage needs provider and model")
+        if not isinstance(session, str) or not session.strip():
+            raise ValueError("assistant usage needs a session")
+        route = {
+            "provider": provider.strip(),
+            "model": model.strip(),
+            "version": model.strip(),
+            "options": {},
+            "input_usd_per_token": input_usd_per_token or 0,
+            "output_usd_per_token": output_usd_per_token or 0,
+            "max_output_tokens": 0,
+        }
+        actual = encode(identity(route))
+        clean = []
+        for usage in usages:
+            if not isinstance(usage, dict):
+                raise ValueError("assistant usage entry must be an object")
+            receipt = usage.get("receipt")
+            if not isinstance(receipt, str) or not receipt.strip():
+                raise ValueError("assistant usage needs a receipt")
+            tokens = usage.get("tokens") if isinstance(usage.get("tokens"), dict) else {}
+            raw_input, raw_output = tokens.get("input"), tokens.get("output")
+            if any(type(v) is not int or v < 0 for v in (raw_input, raw_output)):
+                raise ValueError("assistant usage tokens must be nonnegative integers")
+            raw_cost = usage.get("cost_usd", 0)
+            if isinstance(raw_cost, bool) or not isinstance(raw_cost, (int, float)):
+                raise ValueError("assistant usage cost must be a number")
+            amount = Decimal(str(raw_cost)) * 10**12
+            if not amount.is_finite() or amount < 0 or amount >= 2**62:
+                raise ValueError("assistant usage cost outside ledger range")
+            cost = int(amount.to_integral_value(rounding=ROUND_HALF_UP))
+            clean.append((receipt.strip(), raw_input, raw_output, cost))
+        if not clean:
+            return []
+        with self.transaction() as db:
+            pool = db.execute("SELECT period FROM pool LIMIT 1").fetchone()
+            if pool is None:
+                return []
+            pending = []
+            for receipt, tokens_in, tokens_out, cost in clean:
+                if db.execute("SELECT 1 FROM requests WHERE receipt=?", (receipt,)).fetchone():
+                    continue
+                pending.append((receipt, tokens_in, tokens_out, cost))
+            if not pending:
+                return []
+            run = "assistant-" + uuid.uuid4().hex
+            pin = {"step": step, "item": item, "family": item, "process": "dashboard",
+                   "session": session.strip(), "routes": [route]}
+            db.execute(
+                "INSERT INTO runs(id,item,family,step,pin,period,ceiling,tokens,iterations,state,trace,output)"
+                " VALUES(?,?,?,?,?,?,0,0,0,'done',?,?)",
+                (run, item, item, step, encode(pin), pool["period"], uuid.uuid4().hex,
+                 encode({"assistant_session": session.strip(), "requests": len(pending)})),
+            )
+            for receipt, tokens_in, tokens_out, cost in pending:
+                request = uuid.uuid4().hex
+                db.execute(
+                    "INSERT INTO requests(id,run,route,max_input,max_output,state,receipt,actual,input,"
+                    "output,cost,reported_cost) VALUES(?,?,?,?,?,'settled',?,?,?,?,?,?)",
+                    (request, run, encode(route), max(tokens_in, 1), max(tokens_out, 1),
+                     receipt, actual, tokens_in, tokens_out, cost, cost),
+                )
+            return [entry[0] for entry in pending]
+
     def begin_request(self, run, route, max_input, max_output):
         if type(max_input) is not int or max_input <= 0 or (
                 max_output is not None and (type(max_output) is not int or max_output <= 0)):
@@ -554,9 +630,18 @@ class Ledger:
             # A corrective re-ask is one more prompt in the same run, not a new iteration of the step. The pin's
             # allowance caps those extra prompts; every ordinary request still counts against `iterations`.
             allowance = json.loads(r["pin"]).get("allowance", 0)
-            # Options/effort are not a different model for independence purposes.
-            for past in db.execute("SELECT step,actual FROM requests JOIN runs ON runs.id=run "
-                                   "WHERE family=? AND actual IS NOT NULL", (r["family"],)):
+            # Options/effort are not a different model for independence purposes. A rerun define-done
+            # supersedes an older one: only the newest settled definition of done is the implementer's
+            # independence reference, so a task recovered onto the verifier route is not blocked forever
+            # by the implementer-model define-done recorded before that recovery.
+            latest_define_done = False
+            for past in db.execute(
+                    "SELECT r.step,q.actual FROM requests q JOIN runs r ON r.id=q.run "
+                    "WHERE r.family=? AND q.actual IS NOT NULL ORDER BY q.rowid DESC", (r["family"],)):
+                if past["step"] == "define-done":
+                    if latest_define_done:
+                        continue
+                    latest_define_done = True
                 other = json.loads(past["actual"])
                 if ({past["step"], r["step"]} & INDEPENDENT and "implement" in (past["step"], r["step"])
                         and route["model"] == other["model"]):

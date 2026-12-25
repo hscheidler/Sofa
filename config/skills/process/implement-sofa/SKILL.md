@@ -41,7 +41,12 @@ built with and how it is checked.
 2. Confirm what the workspace holds before you change anything: the base
    commit, the state of the test set, and that the guards are green here. A
    guard that is red in this workspace is the sensor being wrong: stop and
-   report it, because every later judgement depends on it.
+   report it, because every later judgement depends on it. Treat the baseline
+   as evidence: if the same test errors/fails on the base or on a clean head
+   and its files are outside this task's touchpoints, that is shared
+   repository breakage, not this task's defect. Report the exact test names
+   and file a linked item instead of spending correction rounds or editing
+   unrelated files; only scope-local failures are the implementer's to fix.
 
 3. Read the code the plan says the change touches, and its callers, before
    writing it. If the code or the criteria contradict the plan or the design,
@@ -123,3 +128,8 @@ keeps each, the items you filed with queue and link type, and the questions you
 could not answer from the code base. Report coverage: what you read, what you
 ran, and what you could not reach. Append the retrospective and hand-over block:
 the hand-over names what the verification steps must check, from the evidence.
+14. A referee directive is a mandatory prompt for this step, not optional metadata.
+    Follow its instruction and root_cause exactly in your reply. Do not repeat the
+    previous answer or leave the same failing state. If the same problem must be
+    sent to the referee again, that repetition is a process failure and will be
+    escalated for process review.

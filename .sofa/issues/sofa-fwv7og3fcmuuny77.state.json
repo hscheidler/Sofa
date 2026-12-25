@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-fwv7og3fcmuuny77",
-  "rev": 1,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-22T23:53:01Z",
-  "closed": null,
+  "updated": "2026-12-23T16:36:00Z",
+  "closed": {
+    "at": "2026-12-23T16:36:00Z",
+    "reason": "Duplicate of sofa-sfwjctutw4na4sku: Same root problem, same file, overlapping fix. Both report the two inline byte formulas in src/sofa/gateway.py:_completion (lines 603 and 613). Candidate sofa-sfwjctutw4na4sku quotes identical formulas verbatim: `sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64` and `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`, and both note `_window_size` (gateway.py:341) is bypassed at both sites. Candidate expected outcome 'One token/window accounting function used by admission, compaction, and booking' is resolved by the same single-estimator change this item proposes; candidate is component level, this item function level, same component gateway, same revision f80fa52c and heatmap score 30.4. Difference is depth, not work: this item adds per-message byte caching and running-total accounting (O(appended bytes) per round, linear compaction) atop the shared-estimator seam sofa-sfwjctutw4na4sku names. Rejected as duplicate: sofa-wkliv32a26dkcr2z (unit mismatch bytes vs tokens, already fixed and closed 2026-12-13, different root), sofa-wlqigdohbczpyhdo (split _completion into stages), sofa-be2m4wljfxzlndhq (test harness factoring), sofa-uib7r4mghn2goyix (missing assertion), sofa-z5gkk7nlcuhfdkmq (ledger re-read per round), sofa-jic4zlwglirz53im (undocumented params) \u2014 all touch _completion but different defects."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -59,8 +62,49 @@
         "command": "Profile `python -m cProfile -s cumtime -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request` and grep for json.dumps/encode frames above the inference call; keep tests.sofa.test_gateway_context green (bound equality assertions in test_over_threshold_research_is_compacted_before_the_request and test_compaction_stops_at_the_window_threshold must still hold).",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The per-round size accounting in _completion serializes the whole conversation to measure it. The caller's own messages are byte-identical across every request in a run (that invariant is documented and guarded by tests/sofa/test_gateway_context.py), and the earlier assistant/tool turns only grow by append, so the invariant per-message byte sizes are being recomputed from scratch each round. Inside the compaction branch the same sum is evaluated inside a while loop that drops one blurb line per pass, which makes compaction quadratic in the number of dropped lines. Two different inline formulas are used (one content-only shortcut when source is None, one full json.dumps of each message), both bypassing _window_size, so a future fix to the estimator would not reach either call site. Cost scales with research rounds x total payload (the tests already exercise 'x' * 6000 and 'x' * 20000 payloads), and the JSON encoding work is pure Python CPU on the critical path before each inference call"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (git rev-parse HEAD in /source). Observed code in src/sofa/gateway.py:_completion: line 603 `bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`, and inside the compaction `while True` loop (lines 613-616) `bound = sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64` re-summed after each single `_drop_oldest_blurb_line(messages)` / `_shrink_latest_round(messages)` step. Both sites bypass `_window_size(size_bytes, output)` (gateway.py:341), which only converts bytes to tokens via `token_estimate` (gateway.py:310); the two inline byte formulas diverge when `source is None` (content-only vs full json.dumps). Messages are only appended (`messages.append({...})` at gateway.py:702, `messages = [*messages, ...]` for timing/assistant turns) and rebuilt by copy in `compact_research` (gateway.py:358-412), `_drop_oldest_blurb_line` (gateway.py:415) and `_shrink_latest_round` (gateway.py:434), so per-message sizes are invariant and could be cached. Test evidence: tests/sofa/test_gateway_context.py docstring line 5 'stay byte-identical in every request'; payloads 'x' * 6000 (line 171-172) and 'x' * 20000 (lines 232, 369); `test_over_threshold_research_is_compacted_before_the_request` (line 181) recomputes raw with MESSAGE_SLACK=64; `test_compaction_stops_at_the_window_threshold` (line 468) pins exact-threshold stop. Ran `python -m unittest tests.sofa.test_gateway_context -v`: 18 tests OK; cProfile of the named test: 104813 calls, 0.003s test time. Reporter's claim of formula divergence and per-round re-serialization is confirmed. Note: a cache keyed by message id() is safe only if ids are not reused after messages are dropped; an explicit dict keyed by message object identity or caching during list rebuilds is the safer seam. Whether any other caller depends on the `source is None` content-only shortcut is not exercised by these tests, so preserve the bound equality assertions.",
+      "step_runs": [
+        "40dbe5ef7c5149bbb764e72f23fc8b9f",
+        "73046eabcc87448ea37b3033ea3ea0f3"
+      ],
+      "last_step_run": "5f364b760e5d43bea6baf9d8570631a5",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same file, overlapping fix. Both report the two inline byte formulas in src/sofa/gateway.py:_completion (lines 603 and 613). Candidate sofa-sfwjctutw4na4sku quotes identical formulas verbatim: `sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64` and `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`, and both note `_window_size` (gateway.py:341) is bypassed at both sites. Candidate expected outcome 'One token/window accounting function used by admission, compaction, and booking' is resolved by the same single-estimator change this item proposes; candidate is component level, this item function level, same component gateway, same revision f80fa52c and heatmap score 30.4. Difference is depth, not work: this item adds per-message byte caching and running-total accounting (O(appended bytes) per round, linear compaction) atop the shared-estimator seam sofa-sfwjctutw4na4sku names. Rejected as duplicate: sofa-wkliv32a26dkcr2z (unit mismatch bytes vs tokens, already fixed and closed 2026-12-13, different root), sofa-wlqigdohbczpyhdo (split _completion into stages), sofa-be2m4wljfxzlndhq (test harness factoring), sofa-uib7r4mghn2goyix (missing assertion), sofa-z5gkk7nlcuhfdkmq (ledger re-read per round), sofa-jic4zlwglirz53im (undocumented params) \u2014 all touch _completion but different defects.",
+        "compared": [
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-4fu6ih6wg4bghnjv",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-62a4wmnu46lbpkt7",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-7yxswncpy6ufu2ft",
+          "sofa-be2m4wljfxzlndhq",
+          "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+          "sofa-ewdsjxpnoiqhwpvy",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-jic4zlwglirz53im",
+          "sofa-nar4kawcwipppmue",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-uib7r4mghn2goyix",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-z5gkk7nlcuhfdkmq"
+        ]
+      },
+      "duplicate_of": "sofa-sfwjctutw4na4sku"
     }
   },
-  "master_sha256": "f61aaaf6795a53c76fffddfe6ca720c15d0e7f596f460b24605c90eef5d35a0c"
+  "master_sha256": "10b319d7c778c10861b1b3127675e051fd9b73102db62ccaa6278d81f4ee72bc"
 }

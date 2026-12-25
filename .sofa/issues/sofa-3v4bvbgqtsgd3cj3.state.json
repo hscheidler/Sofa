@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "id": "sofa-3v4bvbgqtsgd3cj3",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T18:40:32Z",
+  "closed": {
+    "at": "2026-12-23T18:40:32Z",
+    "reason": "Duplicate of sofa-m4kd7shnrskyjm7e: Same root problem: implicit snapshot dict contract. Item wants documented schema plus load validation and explicit compatibility. Candidate sofa-m4kd7shnrskyjm7e (\"Validate snapshot schema and required fields on read\") asks same reader validation (_validate_snapshot in _load_history/latest/report) and schema version check. Candidate sofa-6orqbenoq6mkk7ju covers only documentation of scoring version contract, a subset. In /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, src/sofa/quality.py: `_read_json` (line ~231) only checks JSON object; `_score_snapshot` (line ~1134) builds the 11-key component dict plus 9-key family dict with raw_density/relative_score nullable; `_load_history` (~1280) injects `_snapshot_path`; `_compatible` (~1294) compares `previous.get(\"scoring\") == current.get(\"scoring\")`; `_delta_section`/`_trend_section` chain `.get` access. tests/sofa/test_quality_html.py absent in checkout; only test_quality.py covers raw_density None (L194). Both items would be resolved by one change: documented, validated snapshot schema on load, including scoring/weights compatibility. Candidate other nearby items (cgmoucdkscryvmp2 refactor _score_snapshot internals; rabfciijpttqvdtk _snapshot_path injection; 6orqbenoq6mkk7ju doc-only) are related but different fixes."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "646266a1bbf56074ee84366adcf0fcb2fcdeabdc8916736e28a396c6817ec53e"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "finding_key": "snapshot-schema-implicit-scoring-compat"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "finding_key": "snapshot-schema-implicit-scoring-compat",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Field presence and nullability are undocumented and re-derived at each consumer; a FAMILY_WEIGHTS edit without a SCORING_VERSION bump makes old and new densities compare as like-for-like; schema drift surfaces only at render time.",
+        "expected": "A versioned, validating snapshot schema (with nullability documented per field) and a compatibility rule that cannot be satisfied by changing weights without invalidating numeric deltas.",
+        "evidence": "Smell evidence in _delta_section/_trend_section: `(old.get(\"families\") or {}).get(family).get(\"raw_density\")` and `next((c for c in snap.get(\"components\") or [] if c[\"id\"] == cid), None)`. tests/sofa/test_quality_html.py snapshot()/component() hand-build the schema including `\"raw_density\": None` for not_applicable and `scoring or {\"version\": 1, \"family_weights\": ...}`; test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas shows compatibility is judged from that block. SCORING_VERSION = 1 and FAMILY_WEIGHTS are independent module constants.",
+        "sensor": "python -m unittest tests.sofa.test_quality_html tests.sofa.test_quality -v, plus a test that changes FAMILY_WEIGHTS while keeping SCORING_VERSION and asserts deltas are reported as not comparable.",
+        "suggested_change": "Validate snapshots on load against a documented schema (required keys, nullable raw_density/relative_score), record a weights digest or bump SCORING_VERSION when FAMILY_WEIGHTS changes, and route renderers through accessor helpers rather than chained .get calls.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality_html.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "expected": "A versioned, validating snapshot schema (with nullability documented per field) and a compatibility rule that cannot be satisfied by changing weights without invalidating numeric deltas.",
+        "observed": "Field presence and nullability are undocumented and re-derived at each consumer; a FAMILY_WEIGHTS edit without a SCORING_VERSION bump makes old and new densities compare as like-for-like; schema drift surfaces only at render time.",
+        "command": "python -m unittest tests.sofa.test_quality_html tests.sofa.test_quality -v, plus a test that changes FAMILY_WEIGHTS while keeping SCORING_VERSION and asserts deltas are reported as not comparable.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The snapshot document is an implicit dict schema assembled in _score_snapshot and consumed by the Markdown/HTML renderers and review statistics. Consumers navigate it defensively ((old.get(\"families\") or {}).get(family).get(\"raw_density\"), next((c for c in snap.get(\"components\") or [] ...))) and tests rebuild the same 13-field component shape by hand. Numeric-delta compatibility is decided by comparing the `scoring` block, so changing FAMILY_WEIGHTS without bumping SCORING_VERSION silently keeps stale deltas 'comparable'."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, HEAD matches item revision. src/sofa/quality.py _score_snapshot builds an unvalidated dict schema: component fields id/name/kind/paths/test_paths/size_lines/status/score/rank/coverage/families (11 computed keys at the scored_components.append block) plus families fields status/observations/weighted_observations/raw_density/relative_score/files_total/files_inspected/lines_total/lines_inspected; raw_density and relative_score are nullable (`None` when lines<=0 or no reference; score None when status 'unscored'). No schema declaration or validator exists; _read_json only checks JSON-object shape, and _load_history attaches `_snapshot_path`. Consumers navigate defensively: _delta_section `(old.get(\"families\") or {}).get(family) or {}` / `old_f.get(\"raw_density\")`, _trend_section `next((c for c in snap.get(\"components\") or [] if c[\"id\"] == cid), None)`, render_report and _heatmap_cell chain `.get`. Compatibility: `_compatible(previous, current)` returns `previous.get(\"scoring\") == current.get(\"scoring\")`; snapshot[\"scoring\"] holds version=SCORING_VERSION (line 119, value 1), family_weights=FAMILY_WEIGHTS (line 110), confidence_weights. Note: my direct execution of _compatible with changed family_weights but same SCORING_VERSION returned False, and _delta_section printed 'Scoring basis changed ... not comparable' (because full scoring block is compared), so the item's claim that a weights edit without bump stays comparable did NOT reproduce in current code; however malformed scoring dict `{\"scoring\": new[\"scoring\"]}` returned True, and junk snapshots (`components` entries missing families, null families, no generated_at) silently produced 'No component score...' and 'Not enough comparable snapshots (2/3)' without validation error. So the core gap is lack of schema validation/documentation and non-explicit compatibility, not the specific weights-without-bump bug as stated. Tests cited by item (tests/sofa/test_quality_html.py, snapshot()/component(), test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas) do not exist in this checkout: only tests/sofa/test_quality.py, test_quality_schedule.py, test_absent_block_quality_scans_guard.py; grep finds no such symbols. Existing tests cover raw_density None (test_quality.py:194) and comparison (126-127, 216-217), not schema validation. docs/design/process-definition.md 654-671 describes the quality scheduler but no snapshot schema contract. Change is internal structure/documentation preserving behavior -> refactoring; intent is concrete and code facts verified -> assessed. Missing check: running `python -m unittest tests.sofa.test_quality_html tests.sofa.test_quality -v` impossible (first module absent); I did not run the test suite, only a direct python call of _compatible/_delta_section/_trend_section.",
+      "step_runs": [
+        "7991fe2e64524cb9930c1bdb3d6ed4aa",
+        "38792f3a500b4540b3418d7667354886"
+      ],
+      "last_step_run": "e305e7645c6542c98a0f7ac3dd425d5e",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem: implicit snapshot dict contract. Item wants documented schema plus load validation and explicit compatibility. Candidate sofa-m4kd7shnrskyjm7e (\"Validate snapshot schema and required fields on read\") asks same reader validation (_validate_snapshot in _load_history/latest/report) and schema version check. Candidate sofa-6orqbenoq6mkk7ju covers only documentation of scoring version contract, a subset. In /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, src/sofa/quality.py: `_read_json` (line ~231) only checks JSON object; `_score_snapshot` (line ~1134) builds the 11-key component dict plus 9-key family dict with raw_density/relative_score nullable; `_load_history` (~1280) injects `_snapshot_path`; `_compatible` (~1294) compares `previous.get(\"scoring\") == current.get(\"scoring\")`; `_delta_section`/`_trend_section` chain `.get` access. tests/sofa/test_quality_html.py absent in checkout; only test_quality.py covers raw_density None (L194). Both items would be resolved by one change: documented, validated snapshot schema on load, including scoring/weights compatibility. Candidate other nearby items (cgmoucdkscryvmp2 refactor _score_snapshot internals; rabfciijpttqvdtk _snapshot_path injection; 6orqbenoq6mkk7ju doc-only) are related but different fixes.",
+        "compared": [
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-ahfky3lf4jh4j3s7",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-jstqm42s6zbo6vry",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-xugtqqxffznnb2ya"
+        ]
+      },
+      "duplicate_of": "sofa-m4kd7shnrskyjm7e"
+    }
+  },
+  "master_sha256": "e73ffc8c4a5a8388dbde71cfcaac490c87372c6601d04a097c997e5ff31beed3"
+}

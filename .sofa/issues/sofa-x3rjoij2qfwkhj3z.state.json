@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-x3rjoij2qfwkhj3z",
-  "rev": 1,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-22T23:41:22Z",
+  "updated": "2026-12-23T17:06:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +60,70 @@
         "command": "Run `python -m unittest tests.sofa.test_gateway_price_headroom` against an empty or missing `config/gateway/strata.yaml`; current tests fail on read or skip/vacuous checks. After fixing, fixture-based tests should be independent of install state and contract tests should fail explicitly with a clear message.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The price-headroom tests read the installed catalog from disk through `catalog_text()` and `installed_catalog()`. A missing, stale, or operator-modified install changes test inputs without any visible fixture, causing failures or vacuous absence checks; this is a test determinism and mystery-guest issue."
+      },
+      "disposition": "not-worth-it",
+      "evidence": "Verified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. tests/sofa/test_gateway_price_headroom.py is explicitly a shipped-catalog contract guard, not behavior unit tests: module docstring says 'Price-headroom regression guards for the operator's LiteLLM gateway catalog. Written from the documented contract' and every case asserts installed catalog values/comment text. config/gateway/strata.yaml is a tracked repository file (git ls-files lists it), and in a source checkout sofa.project_config.SHARED = LIB.parent = repo root, so tests read the repo's own tracked catalog; only INSTALLED (LIB.parent.name == 'libexec') resolves SHARED to share/sofa. Reproduced the item's check by setting project_config.SHARED to an empty temp dir and running unittest on tests.sofa.test_gateway_price_headroom: 17 tests, 14 errors (all ValueError 'missing or linked configuration resource: .../config/gateway/strata.yaml' from project_config.local_file:68 via gateway_admin.installed_catalog or catalog_text), 0 failures, 3 pass. Those 3 are the fixture-based tests (test_module_docstring_names_the_confirmed_list_and_the_rederivation, test_zero_price_classifier_rule_stays_intact, test_openrouter_rates_read_both_declared_cost_fields), so no absence check passes vacuously: catalog_text() raises before every assertNotIn and glm_row fails explicitly. LedgerRateSourceTest already mocks project_config.gateway_rows; tests/sofa/test_gateway_admin.py already mocks gw.installed_catalog for build_config. With the real repo catalog: Ran 17 tests, OK. So the reported 'vacuous absence checks' and 'silent drift' mechanisms do not hold: missing file is loud (ValueError naming the path) and the shipped catalog is the declared subject of these guard tests. Only residual nit: catalog_text() reads local_file directly rather than installed_catalog, despite the docstring saying the loader stays under guard, and the missing-file error is a raw ValueError rather than a clearer message. Splitting these tests into fixture-based unit tests would remove the guards they exist to provide; the remaining helper cleanup is below the overhead of a standalone item.",
+      "step_runs": [
+        "58eeb75f2d064f03b659b342d7046882",
+        "e6389edd0fe447ee95084d2205c73fe7",
+        "159dad30f3314da2bb1880c972ea88fb"
+      ],
+      "last_step_run": "009bfdc55a354b72ade4b564441b397b",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "low-value-candidates",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item duplicated no candidate. Item alleges catalog_text/installed_catalog read host-mutated install and absence checks pass vacuously. Checked: sofa-6dlyzry4g3ut44pi and sofa-rpaesgvkkh7jytgc address silently-returning price-floor guards in test_gateway_admin.py and PriceFloorsMapGuardTest; their guards use .get() and return, unlike this item's catalog_text/installed_catalog dependency. Repository source and metadata show catalog_text uses project_config.local_file, which raises ValueError on missing path (project_config.py:68), and every absence assertion uses catalog_text, so it fails before assertNotIn. installed_catalog tests also fail on missing file. sofa-cxfboigl2je6facg is performance caching, not test determinism. sofa-e2f55268699277b204043d60447f6ee6 and sofa-17fdb17bc0b04f167da5d86665de0cdf concern pinning/invariant enforcement, not fixture isolation. No candidate matches same root problem and fix.",
+        "compared": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-6dlyzry4g3ut44pi",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-cxfboigl2je6facg",
+          "sofa-dewsgnmmdwj2hiab",
+          "sofa-e2f55268699277b204043d60447f6ee6",
+          "sofa-f4ua4pbnn6gcv5a5",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-nocwe7xr65ottj3l",
+          "sofa-p23spagvnjomfbqh",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-rpaesgvkkh7jytgc",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-txkiql4ft5ygkfox",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-xjgmjx5rnm63b577",
+          "sofa-zv5v5jjcaoxzdwhp"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/test_gateway_price_headroom.py:catalog_text / installed_catalog callers (VerifierRoutePriceHeadroomTest, DeepseekPriceRuleTest, CatalogBoundaryGuardTest)",
+          "sensor": "Run `python -m unittest tests.sofa.test_gateway_price_headroom` against an empty or missing `config/gateway/strata.yaml`; current tests fail on read or skip/vacuous checks. After fixing, fixture-based tests should be independent of install state and contract tests should fail explicitly with a clear message.",
+          "expected": "Keep a small explicit fixture for behavior tests, and have separate contract tests that assert the shipped catalog file exists and satisfies the documented invariants without treating missing data as ordinary test input.",
+          "observed": "Test outcomes depend on the host's installed gateway catalog rather than only on code under test; a missing or drifted installation can turn guarded assertions into failures or into absence checks that pass vacuously.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The price-headroom tests read the installed catalog from disk through `catalog_text()` and `installed_catalog()`. A missing, stale, or operator-modified install changes test inputs without any visible fixture, causing failures or vacuous absence checks; this is a test determinism and mystery-guest issue."
+        }
+      },
+      "assessment": {
+        "basis": "Direct check: `tests/sofa/test_gateway_price_headroom.py` is a shipped-catalog contract guard, declared in its module docstring ('Price-headroom regression guards for the operator's LiteLLM gateway catalog'). `config/gateway/strata.yaml` is tracked by git (`git ls-files config/gateway/strata.yaml`), and `src/sofa/project_config.py:26-27` sets `SHARED = LIB.parent` in a source checkout, so tests read the repository's own catalog. With `project_config.SHARED` pointed at an empty temp directory, `python -m unittest tests.sofa.test_gateway_price_headroom` gave 17 tests, 14 errors, 0 failures, 3 passed. Every error is `ValueError: missing or linked configuration resource: <temp>/config/gateway/strata.yaml` from `src/sofa/project_config.py:63-70` via `gateway_admin.installed_catalog` (`src/sofa/gateway_admin.py:40-48`) or `catalog_text`. No absence assertion passed vacuously: `catalog_text()` raises before any `assertNotIn`, and `glm_row` calls `testcase.fail` when absent. The 3 passing tests are the fixture-based ones (`LedgerRateSourceTest.test_openrouter_rates_read_both_declared_cost_fields`, `CatalogBoundaryGuardTest.test_zero_price_classifier_rule_stays_intact`, `DeepseekRoutePriceHeadroomTest.test_module_docstring_names_the_confirmed_list_and_the_rederivation`); the first two already monkeypatch `project_config.gateway_rows`, the third does not read the catalog. With the real catalog: Ran 17 tests, OK. Threshold/measurement: runner value_threshold median_cost_usd 0.034879, median_requests 19.0, median_runs 9.0, sample_items 1168. The item's proposed split would remove the shipped-catalog guards they exist to provide, and the residual cleanup (`catalog_text()` reading `project_config.local_file` directly rather than `installed_catalog`, and a raw `ValueError` message) is below that resolution overhead. Conversely, the item itself also says 'Keep ... separate contract tests', which already is the file's role. Alternative considered and rejected: schedule full split of fixture tests vs contract tests. Rejected because no behavior tests exist to isolate (only one test uses a fixture, two already patch `gateway_rows`, and 14 of 17 are direct catalog guards) and because missing-file already fails loudly with the path in the message. Per-factor value: local reasoning low gain (one 45-line test module, catalog contract is documented in the docstring); makes later work cheaper minimal (no defect or repeated edit evidenced); carries little development weight (component score 30.4 provisional, only one test file referenced, helpers `catalog_text`, `glm_row`, `block_text`); confusion cost low (docstring states the contract and the loader; `project_config.local_file` raises naming the path); spread low (test-local helper, not copied into production code); fix risk low but benefit below overhead.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "Runner value_threshold: median_cost_usd 0.034879, median_requests 19.0, median_runs 9.0, sample_items 1168 (basis ledger-median-completed-item, window_seconds 2592000)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Is the price-headroom test suite's dependency on the gateway catalog a real test-determinism defect worth fixing? Checked: missing catalog yields explicit ValueError naming the path, and the file is a tracked repo file; no vacuous absence checks pass. Remaining nit is below the resolution overhead.",
+        "reversibility": "readily-reversible",
+        "rollback": "edit tests/sofa/test_gateway_price_headroom.py; no data or consumer state affected; tests read tracked repository file; rollback is git checkout of that file",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "confirmed-in-code",
+        "value": "low: the reported vacuous-check and silent-drift mechanisms do not hold. The only residue is a local helper-consistency nit in one test file."
       }
     }
   },

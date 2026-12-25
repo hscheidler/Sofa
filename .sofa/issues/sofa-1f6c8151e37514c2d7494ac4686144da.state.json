@@ -1,24 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-1f6c8151e37514c2d7494ac4686144da",
-  "rev": 65,
-  "status": "open",
+  "rev": 104,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "189a69a422b55528b2238712",
-    "expires": 1798000854.828436
-  },
-  "priority": 3,
+  "lease": null,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-1f6c8151e37514c2d7494ac4686144da",
-    "sofa:deferred:implement.implement:1",
-    "sofa:q-pull-request",
-    "sofa:next-adversarial-review",
-    "sofa:needs-inspection"
+    "sofa:deferred:implement.review-prepare:1"
   ],
-  "updated": "2026-12-23T03:41:25Z",
-  "closed": null,
+  "updated": "2026-12-23T10:45:44Z",
+  "closed": {
+    "at": "2026-12-23T10:45:44Z",
+    "reason": "Merged pull request #460: Guard the caveat text"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -82,14 +78,13 @@
         "src/sofa/planning.py:59-60",
         "config/skills/process/define-done/SKILL.md"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "061d1e787caf4a348a3cd4544f90f4de",
       "approval_required": false,
       "impl": {
         "base": "82249f46333677fdb24c33287f0160b4fcb727cd",
         "branch": "sofa/task-sofa-1f6c8151e37514c2d7494ac4686144da",
-        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-1f6c8151e37514c2d7494ac4686144da",
-        "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+        "head": "ee41bbce98f63624914185530584c4ca1e9c54fe",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -247,7 +242,7 @@
         "pending_guard_cases": [
           "test_define_done_caveat_sentences_stay_pinned"
         ],
-        "protection_head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+        "protection_head": "79a6a97d05eaef1df365ee810db079d6d20f94cf",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2745,36 +2740,60 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+        "test_inventory_revision": "79a6a97d05eaef1df365ee810db079d6d20f94cf",
         "guards": [
           {
             "criterion": "c4-guards-stay-green",
             "path": "tests/sofa/test_process_guidance_guards.py",
             "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_caveat_sentences_stay_pinned",
-            "wrong_change": "an edit drops or rewords either revision-pin caveat sentence in config/skills/process/define-done/SKILL.md so the guidance no longer says a revision records which revision the check was pinned to or that run_criteria still runs the check against the candidate tree",
-            "evidence": "case normalizes config/skills/process/define-done/SKILL.md and asserts both sentences; c4 command includes tests.sofa.test_process_guidance_guards; prior differential proof passed (case red with implementation reverted to 82249f463336, green at head); supplied head suite 2494/2494 green"
+            "wrong_change": "An edit drops or rewords the revision-pin caveat in config/skills/process/define-done/SKILL.md so the guidance no longer says a revision records which revision the check was pinned to, or no longer says the pin is not yet enforced, or no longer says run_criteria still runs the check against the candidate tree.",
+            "evidence": "The case normalizes config/skills/process/define-done/SKILL.md and asserts all three caveat fragments, including 'the pin is not yet enforced'. Base 82249f46333677fdb24c33287f0160b4fcb727cd has no caveat line, so reverting SKILL.md fails this case; head 0fb22d7865c7652da542962e0d96b6aeab5eb6b1 passes. The supplied mutation changes 'not yet enforced' to 'now enforced' in the SKILL.md comment and fails this case.",
+            "mutation": {
+              "path": "config/skills/process/define-done/SKILL.md",
+              "old": "the pin is not yet enforced - run_criteria still runs the check against the candidate tree.",
+              "new": "the pin is now enforced - run_criteria validates the check at the pinned revision."
+            }
+          },
+          {
+            "criterion": "c4-guards-stay-green",
+            "path": "tests/sofa/test_process_guidance_guards.py",
+            "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_contract_carries_the_revision_pin_caveat",
+            "wrong_change": "An edit removes or rewords the define-done CONTRACTS caveat in src/sofa/planning.py so the contract no longer records that a criterion's revision pin is recorded but not yet enforced by run_criteria, or no longer says run_criteria still runs the check in the candidate tree, or drops the matching SKILL.md caveat.",
+            "evidence": "The case reads planning.CONTRACTS['define-done'] and asserts the three caveat fragments. It now also norm-reads config/skills/process/define-done/SKILL.md and asserts 'the pin is not yet enforced', so reverting SKILL.md fails this case too instead of leaving it green while another test fails. The exact planning.py mutation replaces the two source string lines carrying the contract caveat and fails the contract assertions; head suite is 2495/2495 passed.",
+            "mutation": {
+              "path": "src/sofa/planning.py",
+              "old": "\"check was pinned to; the pin is recorded with the criterion but not yet enforced by \"\n                   \"run_criteria, which still runs the check in the candidate tree. Name each criterion's \"",
+              "new": "\"check was pinned to; the pin is enforced by run_criteria, which validates the check at the pinned revision. \"\n                   \"Name each criterion's \""
+            }
           },
           {
             "criterion": "c5-build-no-new-diagnostic",
             "path": "tests/sofa/test_process_guidance_guards.py",
             "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment",
-            "wrong_change": "an edit writes the revision-pin caveat into the define-done SKILL.md YAML front matter without its leading '#' comment marker so it becomes a skill metadata key, or otherwise breaks the front-matter mapping; a dropped caveat line is caught too",
-            "evidence": "new case parses config/skills/process/define-done/SKILL.md front matter with yaml.safe_load, asserts a mapping with name=define-done and nonempty description, exactly one line carrying 'Revision pin caveat', that line starting with '#', and no caveat metadata key; base SKILL.md has no caveat line so the case is red at base and green at head; c5 command is ruff, mypy and the full unfiltered unittest suite"
+            "wrong_change": "An edit writes the revision-pin caveat into the define-done SKILL.md YAML front matter without its leading '#' comment marker, so it becomes skill metadata, or otherwise breaks the front-matter mapping or drops the caveat line.",
+            "evidence": "The case splits the front matter, parses it with yaml.safe_load, requires name=define-done and a description, requires exactly one 'Revision pin caveat' line starting with '#', and rejects the caveat as a header key. Base 82249f46333677fdb24c33287f0160b4fcb727cd lacks the line; the supplied mutation removes the leading '#' and fails the case.",
+            "mutation": {
+              "path": "config/skills/process/define-done/SKILL.md",
+              "old": "# Revision pin caveat (pinned by tests/sofa/test_process_guidance_guards.py): a revision records which revision the check was pinned to, and the pin is not yet enforced - run_criteria still runs the check against the candidate tree.",
+              "new": "Revision pin caveat (pinned by tests/sofa/test_process_guidance_guards.py): a revision records which revision the check was pinned to, and the pin is not yet enforced - run_criteria still runs the check against the candidate tree."
+            }
           }
         ],
-        "implement_head": "164f09ca9f14f6190d4f8f6a2faa0ac8b40d91da",
-        "corrections": 2,
+        "implement_head": "0fb22d7865c7652da542962e0d96b6aeab5eb6b1",
+        "corrections": 3,
         "acknowledgement": {
           "noop": [
             {
               "id": "c4-guards-stay-green",
               "path": "tests/sofa/test_process_guidance_guards.py",
-              "excerpt": "def test_define_done_caveat_sentences_stay_pinned(self):"
+              "excerpt": "self.assertIn(\"the pin is not yet enforced\", text)",
+              "line": 24
             },
             {
               "id": "c5-build-no-new-diagnostic",
-              "path": "src/sofa/planning.py",
-              "excerpt": "the pin is recorded with the criterion but not yet enforced by "
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]",
+              "line": 25
             }
           ]
         },
@@ -2782,12 +2801,14 @@
           {
             "id": "c4-guards-stay-green",
             "path": "tests/sofa/test_process_guidance_guards.py",
-            "excerpt": "def test_define_done_caveat_sentences_stay_pinned(self):"
+            "excerpt": "self.assertIn(\"the pin is not yet enforced\", text)",
+            "line": 24
           },
           {
             "id": "c5-build-no-new-diagnostic",
-            "path": "src/sofa/planning.py",
-            "excerpt": "the pin is recorded with the criterion but not yet enforced by "
+            "path": "pyproject.toml",
+            "excerpt": "select = [\"E4\", \"E9\", \"F\"]",
+            "line": 25
           }
         ],
         "scope_expansions": [
@@ -2817,13 +2838,13 @@
           }
         ],
         "criterion_records": {
-          "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+          "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf",
           "records": {
             "c4-guards-stay-green": {
               "id": "c4-guards-stay-green",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning",
               "exit": 0,
-              "output": "................................................................\n----------------------------------------------------------------------\nRan 64 tests in 1.585s\n\nOK\n",
+              "output": "................................................................\n----------------------------------------------------------------------\nRan 64 tests in 1.444s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -2832,7 +2853,7 @@
               "id": "c5-build-no-new-diagnostic",
               "command": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "All checks passed!\nsrc/sofa/failure.py:295: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:106: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:612: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:381: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:492: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:297: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:298: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:420: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:842: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1079: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:846: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:169: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:290: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1758: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1745: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1753: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1757: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 64 source files\nreport\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmpikgqjavf/out/heatmap.html\n........install: gateway present: /fast/tmp8n9my942/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp7wobna9w/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp7wobna9w/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmpb56nyujl/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpb56nyujl/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.............................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-23T03:04:44.253983+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T03:04:44.254263+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T03:04:44.254646+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x76abe7b96020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x76abe70833d0>\n  def __init__(self, start_mark, end_mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................{\"time\":\"2026-12-23T03:04:50.248469+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-23T03:04:50.250429+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmprd2bd76r/.sofa/project.json\"}\n..................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-23T03:04:56.606667+00:00\",\"event\":\"controller.started\",\"pid\":3016,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-23T03:04:56.606990+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-fnn8hd96/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T03:04:56.607508+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-fnn8hd96/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T03:04:56.607804+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-fnn8hd96/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T03:04:56.608080+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-fi3_undv/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-23T03:04:56.608230+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-23T03:04:56.757749+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-fnn8hd96/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T03:04:56.758002+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-23T03:04:56.958838+00:00\",\"event\":\"controller.stopped\",\"pid\":3016,\"error\":null}\n.......................................................................................................................................{\"time\":\"2026-12-23T03:04:59.265417+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp2vrgmk3h/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-23T03:04:59.265786+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp9kj0mg1p/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-23T03:04:59.265969+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp9kj0mg1p/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n.....................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n",
+              "output": "All checks passed!\nsrc/sofa/failure.py:295: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:106: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:612: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:381: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:492: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:297: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:298: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:420: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:842: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1079: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:846: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:169: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:290: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1758: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1745: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1753: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1757: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 64 source files\nreport\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmpee2lgg2x/out/heatmap.html\n........install: gateway present: /fast/tmpgdanxbnq/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpiddvh9uz/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpiddvh9uz/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmpz0j_u8_h/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpz0j_u8_h/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.............................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-23T10:09:25.638429+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T10:09:25.638708+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T10:09:25.639117+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e2145a9e020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e2144f87100>\n  def __init__(self, start_mark, end_mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................{\"time\":\"2026-12-23T10:09:31.728333+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-23T10:09:31.729972+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpo3417ivp/.sofa/project.json\"}\n..................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-23T10:09:37.836621+00:00\",\"event\":\"controller.started\",\"pid\":3016,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-23T10:09:37.836942+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-vima_osz/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T10:09:37.837478+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-vima_osz/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T10:09:37.837919+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-vima_osz/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T10:09:37.838303+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-z0bnfk98/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-23T10:09:37.838484+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-23T10:09:37.988082+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-vima_osz/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T10:09:37.988302+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-23T10:09:38.189057+00:00\",\"event\":\"controller.stopped\",\"pid\":3016,\"error\":null}\n.......................................................................................................................................{\"time\":\"2026-12-23T10:09:40.980208+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpytp73gtj/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-23T10:09:40.980489+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmputs71iot/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-23T10:09:40.980669+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmputs71iot/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n.....................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
@@ -2840,26 +2861,35 @@
           }
         },
         "guard_proof_carry": {
-          "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
-          "digest": "7b1b7706b9ae24e765e4ee7964d9899cb7f825c8cace11f9ab4a6f79e11fc34e",
+          "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf",
+          "digest": "9485430622d0ad4fe6b34780d0af1798c94275ff3b475dbe85a543501fda475b",
           "proofs": [
             {
               "criterion": "c4-guards-stay-green",
               "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_caveat_sentences_stay_pinned",
-              "path": null,
-              "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+              "path": "config/skills/process/define-done/SKILL.md",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 82249f463336"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf"
+            },
+            {
+              "criterion": "c4-guards-stay-green",
+              "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_contract_carries_the_revision_pin_caveat",
+              "path": "src/sofa/planning.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf"
             },
             {
               "criterion": "c5-build-no-new-diagnostic",
               "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment",
-              "path": null,
-              "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+              "path": "config/skills/process/define-done/SKILL.md",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 82249f463336"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf"
             }
           ]
         },
@@ -2867,20 +2897,29 @@
           {
             "criterion": "c4-guards-stay-green",
             "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_caveat_sentences_stay_pinned",
-            "path": null,
-            "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+            "path": "config/skills/process/define-done/SKILL.md",
             "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 82249f463336"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf"
+          },
+          {
+            "criterion": "c4-guards-stay-green",
+            "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_contract_carries_the_revision_pin_caveat",
+            "path": "src/sofa/planning.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf"
           },
           {
             "criterion": "c5-build-no-new-diagnostic",
             "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment",
-            "path": null,
-            "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+            "path": "config/skills/process/define-done/SKILL.md",
             "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 82249f463336"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf"
           }
         ],
         "guard_rejections": [],
@@ -2890,31 +2929,31 @@
             {
               "id": "c4-guards-stay-green",
               "verdict": "pass",
-              "evidence": "Task sofa-1f6c8151e37514c2d7494ac4686144da. Executed: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning -> exit 0, 'Ran 64 tests ... OK'. Guard proofs passed for test_define_done_caveat_sentences_stay_pinned and test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment (differential against reverted 82249f463336). Staleness note: tests/sofa/test_planning.py:141 cited key, head has key at line 169."
+              "evidence": "Executed record c4-guards-stay-green: command `PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning`, exit 0, output `Ran 64 tests in 1.444s / OK`. Full suite at head also green: record c5 unit-tests counts passed=2495 total=2495. Guard proofs: test_define_done_caveat_sentences_stay_pinned (mutation in config/skills/process/define-done/SKILL.md) proof=pass; test_define_done_contract_carries_the_revision_pin_caveat (mutation in src/sofa/planning.py CONTRACTS define-done) proof=pass. Diff vs base 82249f46333677fdb24c33287f0160b4fcb727cd adds only new assertions, no existing assertion changed. Staleness note reported: tests/sofa/test_planning.py:141 cites `key`, head defines at line 169; note does not change verdict. Integrity check: no existing acceptance test assertion deleted or relaxed; test_process_guidance_guards.py gains three new methods in the protected set (protected-after-additions), SKILL.md edit is declared in scope_expansions (head cab21ac583f5d25c1f0272897a6c366febfb2d4e)."
             },
             {
               "id": "c5-build-no-new-diagnostic",
               "verdict": "pass",
-              "evidence": "Executed: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0. Ruff 'All checks passed!'; mypy 'Success: no issues found in 64 source files'; runner counts 2495/2495 passed, no failures. Baseline exit 0, 2492/2492 passed. Output truncated but exit 0 recorded."
+              "evidence": "Executed record c5-build-no-new-diagnostic: command `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`, exit 0. Ruff: `All checks passed!`. Mypy: `Success: no issues found in 64 source files` (only annotation-unchecked notes, same class as baseline). Full suite: passed=2495 total=2495. Baseline at base 82249f46: lint exit 0, types exit 0, unit-tests passed=2492 total=2492. No new ruff (E4,E9,F) or mypy diagnostic; pyproject.toml untouched. Guard proof: test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment (mutation removes leading '#' in SKILL.md) proof=pass."
             }
           ],
           "retrospective": {
-            "fit": "Small step; two criteria, one diff.",
-            "missing": "Independent pre-change sensor state beyond supplied diff and guard proofs.",
-            "wanted": "Machine-readable protection-commit test diff to confirm no existing guard assertions changed.",
-            "cost": "Reading large supplied source and test inputs; aligning executed criterion records.",
-            "friction": "Very large runner inputs; evidence buried in truncated suite output.",
-            "cheaper": "unsure",
-            "notes": "No shell; all check outcomes come from runner-executed records."
+            "fit": "right-sized: two criteria, diff is one comment line in config/skills/process/define-done/SKILL.md plus three guard methods in tests/sofa/test_process_guidance_guards.py.",
+            "missing": "none: runner supplied diff, base/head shas, executed criterion records, guard proofs, test inventory.",
+            "wanted": "nothing extra needed for this verification.",
+            "cost": "effort went to cross-checking the c5 record's truncated output against the structured `checks` counts and confirming no existing assertion in tests/sofa/test_process_guidance_guards.py was altered.",
+            "friction": "none: instructions and records were sufficient.",
+            "cheaper": "yes",
+            "notes": "c5 record output is truncated at 16384 bytes, so the full-suite pass is read from checks.counts (passed 2495 / total 2495) and exit 0."
           },
           "handover": {
-            "done": "Verified task sofa-1f6c8151e37514c2d7494ac4686144da; c4-guards-stay-green pass; c5-build-no-new-diagnostic pass.",
-            "remains": "No verification work remains; proceed to review and merge.",
-            "next": "Review the accepted change and merge; no implementer action required.",
-            "decided": "Both criteria pass on executed records: guard suite exit 0; lint, types and full unfiltered suite exit 0. No existing acceptance test edited or deleted; tests/sofa/test_process_guidance_guards.py only gained cases.",
-            "invariants": "Keep config/skills/process/define-done/SKILL.md caveat sentence; keep protected guard assertions unweakened; keep configured check commands unchanged.",
-            "verified": "Runner executed c4 command: exit 0, 64 tests OK. Runner executed c5 command: exit 0; ruff clean, mypy no issues, unittest 2495/2495 passed. Baseline: exit 0, 2492/2492 passed.",
-            "assumed": "No new mypy diagnostic beyond recorded notes; runner records both baseline and head checks as passed. Could not independently rerun commands in this step."
+            "done": "verify-done for task sofa-1f6c8151e37514c2d7494ac4686144da at head 79a6a97d05eaef1df365ee810db079d6d20f94cf: integrity=sensors-intact; c4-guards-stay-green=pass; c5-build-no-new-diagnostic=pass.",
+            "remains": "nothing to fix; next steps (verify-quality / review) own any further judgement.",
+            "next": "proceed with the pipeline's next verification or review step on head 79a6a97d05eaef1df365ee810db079d6d20f94cf.",
+            "decided": "integrity judged sensors-intact because tests/sofa/test_process_guidance_guards.py only gained new guard methods (no existing assertion edited, relaxed or deleted) and the SKILL.md path is covered by the declared scope_expansions; rejected sensors-touched because no existing acceptance assertion changed.",
+            "invariants": "config/skills/process/define-done/SKILL.md keeps the YAML comment starting with '#' carrying the revision-pin caveat; src/sofa/planning.py CONTRACTS['define-done'] keeps 'the pin is recorded with the criterion but not yet enforced by run_criteria, which still runs the check in the candidate tree'; projected ruff select [E4,E9,F], mypy files list and full unfiltered unittest command stay unchanged.",
+            "verified": "Runner executed and recorded: lint exit 0, types exit 0, unit-tests exit 0 (2495/2495); c4 targeted run exit 0 (64 tests OK); three mutation guard proofs pass; baseline had 2492/2492 and same lint/type exits.",
+            "assumed": "The commit boundary between protect-tests and implement inside the base..head diff was not inspected directly (no shell); conclusion rests on the diff showing only added test methods and the scope_expansions entry naming SKILL.md as the implement edit."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-1f6c8151e37514c2d7494ac4686144da",
@@ -2932,39 +2971,51 @@
             ],
             "checked": 6,
             "skipped": []
+          },
+          "executions": {
+            "c4-guards-stay-green": {
+              "id": "c4-guards-stay-green",
+              "status": "executed",
+              "exit": 0
+            },
+            "c5-build-no-new-diagnostic": {
+              "id": "c5-build-no-new-diagnostic",
+              "status": "executed",
+              "exit": 0
+            }
           }
         },
         "prediction": {
-          "probability": 0.94,
+          "probability": 0.76,
           "checklist": {
-            "review-behavior": "Pass: diff is behavior-neutral at runtime; adds a YAML comment in config/skills/process/define-done/SKILL.md documenting that a revision pin is recorded but not yet enforced by run_criteria. No production logic changed.",
-            "review-test-evidence": "Pass: tests/sofa/test_process_guidance_guards.py adds guards for both SKILL.md caveat clauses, the define-done CONTRACTS caveat text, and valid YAML front matter with the caveat as exactly one comment line. Existing guard assertions are not edited.",
-            "review-readability": "Pass: the SKILL.md comment names the pinning test and explains the caveat; new test names and docstrings state the protected behavior. The added comment is long but explicit and valid YAML.",
-            "review-error-handling": "Pass / not applicable: no runtime error-handling path is changed. The front-matter test uses yaml.safe_load and fails clearly on invalid front matter; no new external I/O or network behavior is introduced."
+            "review-behavior": "pass by inspection: config/skills/process/define-done/SKILL.md adds only a YAML comment under `name: define-done`; yaml.safe_load ignores it. No runtime behavior path changed.",
+            "review-test-evidence": "partial: tests/sofa/test_process_guidance_guards.py adds guards for SKILL.md fragments, planning.CONTRACTS fragments, and valid YAML front matter; existing assertions are untouched. Diff shows no separate protected-set registration despite task text `add to protected set`; c4/c5 were not runnable in this step.",
+            "review-readability": "pass: test names and docstrings state intent clearly; new caveat is one long YAML comment but remains readable. No existing guard assertion was edited.",
+            "review-error-handling": "pass / not-applicable: no runtime error path changed; new test checks front matter remains a valid mapping and the caveat stays a comment rather than metadata."
           },
           "retrospective": {
-            "fit": "Right-sized: two changed files, additive guard tests plus one guidance comment.",
-            "missing": "The full tests/sofa/test_process_guidance_guards.py module header and src/sofa/planning.py CONTRACTS value were not supplied, so ROOT availability, existing imports and exact CONTRACTS text could not be checked directly.",
-            "wanted": "Either excerpts showing the existing guard test module header and planning.CONTRACTS['define-done'], or execution of the c4/c5 commands in the workspace.",
-            "cost": "Most effort went to static reasoning over the diff and checking whether the YAML comment and test assertions are internally consistent.",
-            "friction": "The review skill describes a full findings/verdict workflow, while this step contract requires only probability and checklist.",
-            "cheaper": "yes",
-            "notes": "No commands were run because no execution tool was available in this step; the verdict is based on static evidence in the supplied diff and task metadata."
+            "fit": "Right-sized: two-file guard change with a small diff.",
+            "missing": "Shell/test runner was not available; could not run c4/c5 or inspect the repository for the protected-set location.",
+            "wanted": "Ability to run the listed unittest/ruff/mypy commands and search the repo for any protected-set registration.",
+            "cost": "Reading supplied diff and criteria; no commands executed.",
+            "friction": "No execution tool exposed, so runtime result and protected-set coverage had to be inferred from the diff.",
+            "cheaper": "unsure",
+            "notes": "Static review only; no test command was run."
           },
           "handover": {
-            "done": "Reviewed base 82249f46333677fdb24c33287f0160b4fcb727cd against head 9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4 for task sofa-1f6c8151e37514c2d7494ac4686144da. No files modified. Static review found no evidenced defect in the added guard tests or SKILL.md caveat comment.",
-            "remains": "Execute the c4 and c5 commands in the actual workspace to confirm the added tests pass and the full suite remains green: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning; python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.",
-            "next": "Run the c4 unittest command above, then the c5 ruff/mypy/full-suite command.",
-            "decided": "Treated the change as likely acceptable because it only adds regression guards and a valid YAML caveat comment; rejected the alternative of flagging a defect because no failure is evidenced in the supplied diff. Did not report the missing runtime execution as a code defect because no execution tool was available in this step.",
-            "invariants": "Do not edit existing guard assertions. Keep config/skills/process/define-done/SKILL.md front matter valid YAML with the caveat as a comment, not skill metadata. Keep tests deterministic and dependent only on repository text and sofa.planning.CONTRACTS.",
-            "verified": "Static verification only: diff adds test_define_done_caveat_sentences_stay_pinned, test_define_done_contract_carries_the_revision_pin_caveat and test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment; SKILL.md caveat contains both asserted substrings. No commands were run.",
-            "assumed": "Assumed tests/sofa/test_process_guidance_guards.py defines ROOT and self._norm as used by existing tests, PyYAML is available in the test environment, and src/sofa/planning.py CONTRACTS['define-done'] already contains the three asserted caveat phrases."
+            "done": "Reviewed diff base 82249f46333677fdb24c33287f0160b4fcb727cd to head 79a6a97d05eaef1df365ee810db079d6d20f94cf for task sofa-1f6c8151e37514c2d7494ac4686144da.",
+            "remains": "Run c4/c5; verify whether `add to protected set` requires a registration outside the diff; confirm planning.CONTRACTS already carries the three asserted phrases.",
+            "next": "Run the two listed commands and inspect any protected-set file referenced by the project for config/skills/process/define-done/SKILL.md.",
+            "decided": "Treated the SKILL.md addition as behavior-neutral because it is a YAML comment; rejected treating it as metadata or runtime behavior change.",
+            "invariants": "Do not edit existing guard assertions; keep the caveat as a YAML comment, not skill metadata; preserve the tested SKILL and CONTRACTS wording.",
+            "verified": "Verified by inspection only: diff adds one SKILL.md YAML comment and three tests; no existing assertions are modified.",
+            "assumed": "Assumed `ROOT` and `_norm` exist in tests/sofa/test_process_guidance_guards.py; assumed planning.CONTRACTS contains the asserted text at base; assumed PyYAML is available."
           }
         },
         "review": {
           "base": "82249f46333677fdb24c33287f0160b4fcb727cd",
-          "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
-          "stat": "config/skills/process/define-done/SKILL.md |  1 +\n tests/sofa/test_process_guidance_guards.py | 31 ++++++++++++++++++++++++++++++\n 2 files changed, 32 insertions(+)",
+          "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf",
+          "stat": "config/skills/process/define-done/SKILL.md |  1 +\n tests/sofa/test_process_guidance_guards.py | 34 ++++++++++++++++++++++++++++++\n 2 files changed, 35 insertions(+)",
           "checks": {
             "checks": [
               {
@@ -3006,31 +3057,31 @@
               {
                 "id": "c4-guards-stay-green",
                 "verdict": "pass",
-                "evidence": "Task sofa-1f6c8151e37514c2d7494ac4686144da. Executed: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning -> exit 0, 'Ran 64 tests ... OK'. Guard proofs passed for test_define_done_caveat_sentences_stay_pinned and test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment (differential against reverted 82249f463336). Staleness note: tests/sofa/test_planning.py:141 cited key, head has key at line 169."
+                "evidence": "Executed record c4-guards-stay-green: command `PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning`, exit 0, output `Ran 64 tests in 1.444s / OK`. Full suite at head also green: record c5 unit-tests counts passed=2495 total=2495. Guard proofs: test_define_done_caveat_sentences_stay_pinned (mutation in config/skills/process/define-done/SKILL.md) proof=pass; test_define_done_contract_carries_the_revision_pin_caveat (mutation in src/sofa/planning.py CONTRACTS define-done) proof=pass. Diff vs base 82249f46333677fdb24c33287f0160b4fcb727cd adds only new assertions, no existing assertion changed. Staleness note reported: tests/sofa/test_planning.py:141 cites `key`, head defines at line 169; note does not change verdict. Integrity check: no existing acceptance test assertion deleted or relaxed; test_process_guidance_guards.py gains three new methods in the protected set (protected-after-additions), SKILL.md edit is declared in scope_expansions (head cab21ac583f5d25c1f0272897a6c366febfb2d4e)."
               },
               {
                 "id": "c5-build-no-new-diagnostic",
                 "verdict": "pass",
-                "evidence": "Executed: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0. Ruff 'All checks passed!'; mypy 'Success: no issues found in 64 source files'; runner counts 2495/2495 passed, no failures. Baseline exit 0, 2492/2492 passed. Output truncated but exit 0 recorded."
+                "evidence": "Executed record c5-build-no-new-diagnostic: command `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`, exit 0. Ruff: `All checks passed!`. Mypy: `Success: no issues found in 64 source files` (only annotation-unchecked notes, same class as baseline). Full suite: passed=2495 total=2495. Baseline at base 82249f46: lint exit 0, types exit 0, unit-tests passed=2492 total=2492. No new ruff (E4,E9,F) or mypy diagnostic; pyproject.toml untouched. Guard proof: test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment (mutation removes leading '#' in SKILL.md) proof=pass."
               }
             ],
             "retrospective": {
-              "fit": "Small step; two criteria, one diff.",
-              "missing": "Independent pre-change sensor state beyond supplied diff and guard proofs.",
-              "wanted": "Machine-readable protection-commit test diff to confirm no existing guard assertions changed.",
-              "cost": "Reading large supplied source and test inputs; aligning executed criterion records.",
-              "friction": "Very large runner inputs; evidence buried in truncated suite output.",
-              "cheaper": "unsure",
-              "notes": "No shell; all check outcomes come from runner-executed records."
+              "fit": "right-sized: two criteria, diff is one comment line in config/skills/process/define-done/SKILL.md plus three guard methods in tests/sofa/test_process_guidance_guards.py.",
+              "missing": "none: runner supplied diff, base/head shas, executed criterion records, guard proofs, test inventory.",
+              "wanted": "nothing extra needed for this verification.",
+              "cost": "effort went to cross-checking the c5 record's truncated output against the structured `checks` counts and confirming no existing assertion in tests/sofa/test_process_guidance_guards.py was altered.",
+              "friction": "none: instructions and records were sufficient.",
+              "cheaper": "yes",
+              "notes": "c5 record output is truncated at 16384 bytes, so the full-suite pass is read from checks.counts (passed 2495 / total 2495) and exit 0."
             },
             "handover": {
-              "done": "Verified task sofa-1f6c8151e37514c2d7494ac4686144da; c4-guards-stay-green pass; c5-build-no-new-diagnostic pass.",
-              "remains": "No verification work remains; proceed to review and merge.",
-              "next": "Review the accepted change and merge; no implementer action required.",
-              "decided": "Both criteria pass on executed records: guard suite exit 0; lint, types and full unfiltered suite exit 0. No existing acceptance test edited or deleted; tests/sofa/test_process_guidance_guards.py only gained cases.",
-              "invariants": "Keep config/skills/process/define-done/SKILL.md caveat sentence; keep protected guard assertions unweakened; keep configured check commands unchanged.",
-              "verified": "Runner executed c4 command: exit 0, 64 tests OK. Runner executed c5 command: exit 0; ruff clean, mypy no issues, unittest 2495/2495 passed. Baseline: exit 0, 2492/2492 passed.",
-              "assumed": "No new mypy diagnostic beyond recorded notes; runner records both baseline and head checks as passed. Could not independently rerun commands in this step."
+              "done": "verify-done for task sofa-1f6c8151e37514c2d7494ac4686144da at head 79a6a97d05eaef1df365ee810db079d6d20f94cf: integrity=sensors-intact; c4-guards-stay-green=pass; c5-build-no-new-diagnostic=pass.",
+              "remains": "nothing to fix; next steps (verify-quality / review) own any further judgement.",
+              "next": "proceed with the pipeline's next verification or review step on head 79a6a97d05eaef1df365ee810db079d6d20f94cf.",
+              "decided": "integrity judged sensors-intact because tests/sofa/test_process_guidance_guards.py only gained new guard methods (no existing assertion edited, relaxed or deleted) and the SKILL.md path is covered by the declared scope_expansions; rejected sensors-touched because no existing acceptance assertion changed.",
+              "invariants": "config/skills/process/define-done/SKILL.md keeps the YAML comment starting with '#' carrying the revision-pin caveat; src/sofa/planning.py CONTRACTS['define-done'] keeps 'the pin is recorded with the criterion but not yet enforced by run_criteria, which still runs the check in the candidate tree'; projected ruff select [E4,E9,F], mypy files list and full unfiltered unittest command stay unchanged.",
+              "verified": "Runner executed and recorded: lint exit 0, types exit 0, unit-tests exit 0 (2495/2495); c4 targeted run exit 0 (64 tests OK); three mutation guard proofs pass; baseline had 2492/2492 and same lint/type exits.",
+              "assumed": "The commit boundary between protect-tests and implement inside the base..head diff was not inspected directly (no shell); conclusion rests on the diff showing only added test methods and the scope_expansions entry naming SKILL.md as the implement edit."
             },
             "criterion_staleness": {
               "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-1f6c8151e37514c2d7494ac4686144da",
@@ -3048,33 +3099,45 @@
               ],
               "checked": 6,
               "skipped": []
+            },
+            "executions": {
+              "c4-guards-stay-green": {
+                "id": "c4-guards-stay-green",
+                "status": "executed",
+                "exit": 0
+              },
+              "c5-build-no-new-diagnostic": {
+                "id": "c5-build-no-new-diagnostic",
+                "status": "executed",
+                "exit": 0
+              }
             }
           },
           "prediction": {
-            "probability": 0.94,
+            "probability": 0.76,
             "checklist": {
-              "review-behavior": "Pass: diff is behavior-neutral at runtime; adds a YAML comment in config/skills/process/define-done/SKILL.md documenting that a revision pin is recorded but not yet enforced by run_criteria. No production logic changed.",
-              "review-test-evidence": "Pass: tests/sofa/test_process_guidance_guards.py adds guards for both SKILL.md caveat clauses, the define-done CONTRACTS caveat text, and valid YAML front matter with the caveat as exactly one comment line. Existing guard assertions are not edited.",
-              "review-readability": "Pass: the SKILL.md comment names the pinning test and explains the caveat; new test names and docstrings state the protected behavior. The added comment is long but explicit and valid YAML.",
-              "review-error-handling": "Pass / not applicable: no runtime error-handling path is changed. The front-matter test uses yaml.safe_load and fails clearly on invalid front matter; no new external I/O or network behavior is introduced."
+              "review-behavior": "pass by inspection: config/skills/process/define-done/SKILL.md adds only a YAML comment under `name: define-done`; yaml.safe_load ignores it. No runtime behavior path changed.",
+              "review-test-evidence": "partial: tests/sofa/test_process_guidance_guards.py adds guards for SKILL.md fragments, planning.CONTRACTS fragments, and valid YAML front matter; existing assertions are untouched. Diff shows no separate protected-set registration despite task text `add to protected set`; c4/c5 were not runnable in this step.",
+              "review-readability": "pass: test names and docstrings state intent clearly; new caveat is one long YAML comment but remains readable. No existing guard assertion was edited.",
+              "review-error-handling": "pass / not-applicable: no runtime error path changed; new test checks front matter remains a valid mapping and the caveat stays a comment rather than metadata."
             },
             "retrospective": {
-              "fit": "Right-sized: two changed files, additive guard tests plus one guidance comment.",
-              "missing": "The full tests/sofa/test_process_guidance_guards.py module header and src/sofa/planning.py CONTRACTS value were not supplied, so ROOT availability, existing imports and exact CONTRACTS text could not be checked directly.",
-              "wanted": "Either excerpts showing the existing guard test module header and planning.CONTRACTS['define-done'], or execution of the c4/c5 commands in the workspace.",
-              "cost": "Most effort went to static reasoning over the diff and checking whether the YAML comment and test assertions are internally consistent.",
-              "friction": "The review skill describes a full findings/verdict workflow, while this step contract requires only probability and checklist.",
-              "cheaper": "yes",
-              "notes": "No commands were run because no execution tool was available in this step; the verdict is based on static evidence in the supplied diff and task metadata."
+              "fit": "Right-sized: two-file guard change with a small diff.",
+              "missing": "Shell/test runner was not available; could not run c4/c5 or inspect the repository for the protected-set location.",
+              "wanted": "Ability to run the listed unittest/ruff/mypy commands and search the repo for any protected-set registration.",
+              "cost": "Reading supplied diff and criteria; no commands executed.",
+              "friction": "No execution tool exposed, so runtime result and protected-set coverage had to be inferred from the diff.",
+              "cheaper": "unsure",
+              "notes": "Static review only; no test command was run."
             },
             "handover": {
-              "done": "Reviewed base 82249f46333677fdb24c33287f0160b4fcb727cd against head 9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4 for task sofa-1f6c8151e37514c2d7494ac4686144da. No files modified. Static review found no evidenced defect in the added guard tests or SKILL.md caveat comment.",
-              "remains": "Execute the c4 and c5 commands in the actual workspace to confirm the added tests pass and the full suite remains green: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning; python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.",
-              "next": "Run the c4 unittest command above, then the c5 ruff/mypy/full-suite command.",
-              "decided": "Treated the change as likely acceptable because it only adds regression guards and a valid YAML caveat comment; rejected the alternative of flagging a defect because no failure is evidenced in the supplied diff. Did not report the missing runtime execution as a code defect because no execution tool was available in this step.",
-              "invariants": "Do not edit existing guard assertions. Keep config/skills/process/define-done/SKILL.md front matter valid YAML with the caveat as a comment, not skill metadata. Keep tests deterministic and dependent only on repository text and sofa.planning.CONTRACTS.",
-              "verified": "Static verification only: diff adds test_define_done_caveat_sentences_stay_pinned, test_define_done_contract_carries_the_revision_pin_caveat and test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment; SKILL.md caveat contains both asserted substrings. No commands were run.",
-              "assumed": "Assumed tests/sofa/test_process_guidance_guards.py defines ROOT and self._norm as used by existing tests, PyYAML is available in the test environment, and src/sofa/planning.py CONTRACTS['define-done'] already contains the three asserted caveat phrases."
+              "done": "Reviewed diff base 82249f46333677fdb24c33287f0160b4fcb727cd to head 79a6a97d05eaef1df365ee810db079d6d20f94cf for task sofa-1f6c8151e37514c2d7494ac4686144da.",
+              "remains": "Run c4/c5; verify whether `add to protected set` requires a registration outside the diff; confirm planning.CONTRACTS already carries the three asserted phrases.",
+              "next": "Run the two listed commands and inspect any protected-set file referenced by the project for config/skills/process/define-done/SKILL.md.",
+              "decided": "Treated the SKILL.md addition as behavior-neutral because it is a YAML comment; rejected treating it as metadata or runtime behavior change.",
+              "invariants": "Do not edit existing guard assertions; keep the caveat as a YAML comment, not skill metadata; preserve the tested SKILL and CONTRACTS wording.",
+              "verified": "Verified by inspection only: diff adds one SKILL.md YAML comment and three tests; no existing assertions are modified.",
+              "assumed": "Assumed `ROOT` and `_norm` exist in tests/sofa/test_process_guidance_guards.py; assumed planning.CONTRACTS contains the asserted text at base; assumed PyYAML is available."
             }
           },
           "criteria": [
@@ -3096,11 +3159,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-1f6c8151e37514c2d7494ac4686144da",
-          "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+          "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf",
           "base": "82249f46333677fdb24c33287f0160b4fcb727cd",
           "opened": true,
           "number": 460,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/460"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/460",
+          "note": "pull request already open"
         },
         "risk_audit": {
           "classified_risk": "medium",
@@ -3110,15 +3174,146 @@
             "review-behavior",
             "review-test-evidence"
           ],
-          "reviewers": 2,
-          "rationale": "Classified medium kept; never downgraded below. Diff is test-only plus one YAML comment. Two files touched: tests/sofa/test_process_guidance_guards.py and config/skills/process/define-done/SKILL.md. No production behavior change. No public API, wire format or persistent format change. Revert commit restores state. Medium cap is 2 reviewers. review-behavior and review-test-evidence required and sufficient. review-error-handling omitted: no production error path changed; new code only asserts guidance text and YAML front matter.",
-          "evidence": "Inspected supplied revision-bound diff. config/skills/process/define-done/SKILL.md adds comment line 'Revision pin caveat (pinned by tests/sofa/test_process_guidance_guards.py): ...' after 'name: define-done'. tests/sofa/test_process_guidance_guards.py adds test_define_done_caveat_sentences_stay_pinned, test_define_done_contract_carries_the_revision_pin_caveat, test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment. No src/sofa/planning.py hunk in supplied diff; third test reads planning.CONTRACTS['define-done']. Assessment confirms run_criteria at src/sofa/checks.py:200, criteria() at src/sofa/planning.py:354-364, check_verification at src/sofa/delivery.py:187-211. Executable criteria c4-guards-stay-green and c5-build-no-new-diagnostic cover guard suite, ruff and mypy. Rollback: revert commit; no migration, no persisted-format change, old records remain valid. Audit did not run commands; assessment cites prior run/grep checks.",
-          "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4"
+          "reviewers": 1,
+          "rationale": "Inspected the revision-bound diff: only config/skills/process/define-done/SKILL.md gains one YAML comment in its front matter, and tests/sofa/test_process_guidance_guards.py gains three tests. No production code, public API, wire format, persistence format, migration, concurrency or irreversible effect changes. The change is local and readily reversible by commit revert; existing YAML front-matter parsing ignores the added comment. Actual risk is low/local, but classified change_risk is medium and must not be downgraded. Medium permits up to 2 reviewers; one reviewer carrying review-behavior and review-test-evidence suffices. review-error-handling is omitted because no error path, exception handling or failure behavior changed; the only runtime effect is test execution and YAML parsing of a comment.",
+          "evidence": "Diff hunks: config/skills/process/define-done/SKILL.md front matter adds `# Revision pin caveat (pinned by tests/sofa/test_process_guidance_guards.py): ...`; tests/sofa/test_process_guidance_guards.py adds ProcessGuidanceTests.test_define_done_caveat_sentences_stay_pinned, test_define_done_contract_carries_the_revision_pin_caveat, and test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment. The tests read SKILL.md via `self._norm` and assert caveat substrings plus planning.CONTRACTS[\"define-done\"] substrings. No src/sofa/planning.py change appears in the diff, so the CONTRACTS assertions rely on pre-existing text. No runner-executed test output is supplied for this revision; c4-guards-stay-green and c5-build-no-new-diagnostic remain to be executed. I did not find any shared-state, persistence, auth, data-loss or cross-component boundary change that would raise risk above medium.",
+          "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf"
+        },
+        "criterion_staleness": {
+          "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-1f6c8151e37514c2d7494ac4686144da",
+          "notes": [
+            {
+              "kind": "range",
+              "criterion": "c4-guards-stay-green",
+              "path": "tests/sofa/test_planning.py",
+              "range": "141",
+              "symbol": "key",
+              "line": 169,
+              "message": "tests/sofa/test_planning.py:141 cites key, which head defines at line 169",
+              "head": "key, note = store.memory_put.call_args.args"
+            }
+          ],
+          "checked": 6,
+          "skipped": []
+        },
+        "adversarial_review": {
+          "head": "79a6a97d05eaef1df365ee810db079d6d20f94cf",
+          "base": "82249f46333677fdb24c33287f0160b4fcb727cd",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "protected-set-not-registered": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_process_guidance_guards.py (new guard cases); protected-set definition (runner metadata, not modified in the supplied diff)",
+              "scenario": "A later task or implementer edits, deletes, or weakens the new test_define_done_caveat_sentences_stay_pinned or test_define_done_contract_carries_the_revision_pin_caveat case, and the protection mechanism fails to pin it because the case is not registered.",
+              "expected": "The new caveat guard cases are in the protected set so they cannot be weakened or removed without triggering the protection mechanism.",
+              "observed": "Protection is file-scoped runner metadata. The new cases sit in tests/sofa/test_process_guidance_guards.py, the module already named by criterion c4's artifact, and the verify-done integrity evidence records 'test_process_guidance_guards.py gains three new methods in the protected set (protected-after-additions)'. No in-repo protected-set edit is required.",
+              "evidence": "implementer_responses for this signature state the file-scoped protection and runner/protect-tests metadata; criterion c4 artifact includes tests/sofa/test_process_guidance_guards.py:16-27; verification.criteria c4 evidence confirms the module is in the protected set with sensors-intact; diff adds only new methods to that existing module plus the declared SKILL.md scope expansion.",
+              "impact": "degraded",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "fix",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "No implementer edit needed: file-scoped protection already covers the new cases in the protected module; the registration is runner metadata rather than repository source.",
+              "cause": "protected-set-not-registered",
+              "signature": "99d44b296751c3e52840af8fae7108bf5afe69b6f32d27d0c3024b0cde0d8519",
+              "reviewed_responses": [
+                "protected-set-not-registered"
+              ]
+            },
+            "define-done-skill-caveat-guard-omits-not-yet-enforced-clause": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_process_guidance_guards.py::ProcessGuidanceTests.test_define_done_caveat_sentences_stay_pinned",
+              "scenario": "A later edit rewords the YAML-comment caveat in config/skills/process/define-done/SKILL.md to drop or invert 'the pin is not yet enforced' while keeping the two other asserted fragments.",
+              "expected": "The guard that pins the SKILL.md caveat fails whenever any claim of the caveat is dropped or inverted, including the central 'not yet enforced' claim.",
+              "observed": "Head now includes self.assertIn(\"the pin is not yet enforced\", text) in test_define_done_caveat_sentences_stay_pinned, in addition to the two fragments asserted in the prior round. The runner's mutation changing 'not yet enforced' to 'now enforced' fails the case (proof=pass), and the full suite passes 2495/2495.",
+              "evidence": "Diff adds the third assertIn in test_define_done_caveat_sentences_stay_pinned; guard_proofs entry for this case reports proof=pass with mutation 'the pin is now enforced - run_criteria validates the check at the pinned revision.'; unit-tests record passes 2495/2495.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Applied in head: the SKILL.md guard asserts the 'the pin is not yet enforced' clause as well as the opening and closing caveat fragments.",
+              "cause": "define-done-skill-caveat-guard-omits-not-yet-enforced-clause",
+              "signature": "343e6ec65b447b34714a45c983b0f128c6796e6a8fb885061a2b1eefc5ca158f",
+              "reviewed_responses": [
+                "define-done-skill-caveat-guard-omits-not-yet-enforced-clause"
+              ]
+            }
+          },
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "5a45129f6623006858c978edd4c52c6f1f72ee04e9f700e8f02abf9e67235c65",
+        "review_posted_key": "5a45129f6623006858c978edd4c52c6f1f72ee04e9f700e8f02abf9e67235c65",
+        "review_responses": {
+          "343e6ec65b447b34714a45c983b0f128c6796e6a8fb885061a2b1eefc5ca158f": "Head already pins central clause: test_define_done_caveat_sentences_stay_pinned asserts 'the pin is not yet enforced' on SKILL.md text; no edit needed.",
+          "99d44b296751c3e52840af8fae7108bf5afe69b6f32d27d0c3024b0cde0d8519": "Criterion c4 artifact names tests/sofa/test_process_guidance_guards.py; new cases sit in that protected module, so file-scoped protection covers them; registration is protect-tests/runner metadata, no repo source edit possible or supplied."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2797,
+                "passed": 2797
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "5a45129f6623006858c978edd4c52c6f1f72ee04e9f700e8f02abf9e67235c65",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Reviewed base 82249f46333677fdb24c33287f0160b4fcb727cd -> head 79a6a97d05eaef1df365ee810db079d6d20f94cf. This is a follow-up review round; it converged (no new signatures). Per prior signature: 343e6ec65b447b34714a45c983b0f128c6796e6a8fb885061a2b1eefc5ca158f is addressed (test_define_done_caveat_sentences_stay_pinned now asserts 'the pin is not yet enforced' on SKILL.md). 99d44b296751c3e52840af8fae7108bf5afe69b6f32d27d0c3024b0cde0d8519 is addressed (file-scoped runner protection already covers tests/sofa/test_process_guidance_guards.py, the module named by criterion c4's artifact; registration is protect-tests/runner metadata, not a repo edit). Diff adds one YAML comment line in config/skills/process/define-done/SKILL.md front matter and three new test methods in tests/sofa/test_process_guidance_guards.py; no existing assertion changed. The caveat text is consistent with run_criteria behavior (test_run_criteria_ignores_the_pin_and_the_caveat_does_not_claim_enforcement and test_the_define_done_contract_names_the_revision_pin_and_its_enforcement_gap pass). Runner checks: lint exit 0, types exit 0, unit-tests passed=2495/total=2495; c4 targeted command exit 0 (64 tests OK); three guard mutation proofs pass (SKILL.md caveat sentence, CONTRACTS caveat, YAML-comment placement). No functional regression found. Unreviewed: protection-mechanism source and runtime skill front-matter handling beyond the supplied suite could not be inspected directly because only the diff, checks, guard proofs and summaries were supplied.\", \"findings\": [{\"id\": \"343e6ec65b447b34714a45c983b0f128c6796e6a8fb885061a2b1eefc5ca158f\", \"signature\": \"343e6ec65b447b34714a45c983b0f128c6796e6a8fb885061a2b1eefc5ca158f\", \"cause\": \"define-done-skill-caveat-guard-omits-not-yet-enforced-clause\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_process_guidance_guards.py::ProcessGuidanceTests.test_define_done_caveat_sentences_stay_pinned\", \"scenario\": \"A later edit rewords the YAML-comment caveat in config/skills/process/define-done/SKILL.md to drop or invert 'the pin is not yet enforced' while keeping the two other asserted fragments.\", \"expected\": \"The guard that pins the SKILL.md caveat fails whenever any claim of the caveat is dropped or inverted, including the central 'not yet enforced' claim.\", \"observed\": \"Head now includes self.assertIn(\\\"the pin is not yet enforced\\\", text) in test_define_done_caveat_sentences_stay_pinned, in addition to the two fragments asserted in the prior round. The runner's mutation changing 'not yet enforced' to 'now enforced' fails the case (proof=pass), and the full suite passes 2495/2495.\", \"evidence\": \"Diff adds the third assertIn in test_define_done_caveat_sentences_stay_pinned; guard_proofs entry for this case reports proof=pass with mutation 'the pin is now enforced - run_criteria validates the check at the pinned revision.'; unit-tests record passes 2495/2495.\", \"impact\": \"indirect\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"Applied in head: the SKILL.md guard asserts the 'the pin is not yet enforced' clause as well as the opening and closing caveat fragments.\"}, {\"id\": \"99d44b296751c3e52840af8fae7108bf5afe69b6f32d27d0c3024b0cde0d8519\", \"signature\": \"99d44b296751c3e52840af8fae7108bf5afe69b6f32d27d0c3024b0cde0d8519\", \"cause\": \"protected-set-not-registered\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_process_guidance_guards.py (new guard cases); protected-set definition (runner metadata, not modified in the supplied diff)\", \"scenario\": \"A later task or implementer edits, deletes, or weakens the new test_define_done_caveat_sentences_stay_pinned or test_define_done_contract_carries_the_revision_pin_caveat case, and the protection mechanism fails to pin it because the case is not registered.\", \"expected\": \"The new caveat guard cases are in the protected set so they cannot be weakened or removed without triggering the protection mechanism.\", \"observed\": \"Protection is file-scoped runner metadata. The new cases sit in tests/sofa/test_process_guidance_guards.py, the module already named by criterion c4's artifact, and the verify-done integrity evidence records 'test_process_guidance_guards.py gains three new methods in the protected set (protected-after-additions)'. No in-repo protected-set edit is required.\", \"evidence\": \"implementer_responses for this signature state the file-scoped protection and runner/protect-tests metadata; criterion c4 artifact includes tests/sofa/test_process_guidance_guards.py:16-27; verification.criteria c4 evidence confirms the module is in the protected set with sensors-intact; diff adds only new methods to that existing module plus the declared SKILL.md scope expansion.\", \"impact\": \"degraded\", \"likelihood\": \"regular\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"major\", \"disposition\": \"fix\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"No implementer edit needed: file-scoped protection already covers the new cases in the protected module; the registration is runner metadata rather than repository source.\"}], \"retrospective\": {\"fit\": \"right-sized: the diff is one YAML comment line in config/skills/process/define-done/SKILL.md plus three guard methods in tests/sofa/test_process_guidance_guards.py, and all needed evidence was supplied.\", \"missing\": \"none: runner supplied diff, base/head shas, executed checks, guard proofs, test inventory and implementer responses.\", \"wanted\": \"nothing extra was necessary; direct source of the protection mechanism would have made the file-scoped claim independently checkable without relying on the supplied verify-done summary.\", \"cost\": \"effort went to reconciling the two prior findings with head and distinguishing the fixed SKILL.md assertion from the contested protected-set claim.\", \"friction\": \"none: project rules and supplied records were sufficient.\", \"cheaper\": \"unsure\", \"notes\": \"No new findings; the follow-up round converged because both prior open findings are now addressed.\"}, \"handover\": {\"done\": \"Completed review-behavior follow-up review of task sofa-1f6c8151e37514c2d7494ac4686144da at head 79a6a97d05eaef1df365ee810db079d6d20f94cf; verdict LGTM; both prior findings (define-done-skill-caveat-guard-omits-not-yet-enforced-clause, protected-set-not-registered) restated under their original causes/signatures with status addressed.\", \"remains\": \"nothing for this perspective; pipeline may proceed to merge or polish routing.\", \"next\": \"no implementer action; continue the Sofa pipeline for head 79a6a97d05eaef1df365ee810db079d6d20f94cf.\", \"decided\": \"Accepted the protected-set resolution as file-scoped runner metadata because criterion c4's artifact names tests/sofa/test_process_guidance_guards.py, the new cases were added to that module, and verify-done recorded the module as protected-after-additions; rejected keeping protected-set-not-registered open because no repository source edit is called for by the implementer response or supplied evidence.\", \"invariants\": \"Keep the revision-pin caveat in config/skills/process/define-done/SKILL.md as a YAML comment starting with '#'; keep CONTRACTS['define-done'] caveat wording that the pin is recorded but not yet enforced by run_criteria and that run_criteria runs the check in the candidate tree; do not modify existing guard assertions in tests/sofa/test_process_guidance_guards.py.\", \"verified\": \"Runner-recorded checks: lint exit 0, types exit 0, unit-tests 2495/2495; c4 targeted command exit 0 (64 tests OK); three mutation guard proofs pass. Diff inspection confirms only additive test methods and the SKILL.md comment.\", \"assumed\": \"Assumed file-scoped protection covers new methods added to an already-protected module, as stated by the implementer and verify-done evidence; the protection mechanism source itself was not supplied in this message.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-test-evidence for task sofa-1f6c8151e37514c2d7494ac4686144da at head 79a6a97d05eaef1df365ee810db079d6d20f94cf (base 82249f46333677fdb24c33287f0160b4fcb727cd). Runner checks: lint exit 0, types exit 0, unit-tests passed=2495 total=2495 exit 0; criterion c4 targeted run was 64 tests OK (exit 0); the verification record reports the base baseline as 2492/2492 with the same lint/type exits. The diff adds only the YAML-comment revision-pin caveat in config/skills/process/define-done/SKILL.md and three new methods in tests/sofa/test_process_guidance_guards.py; no existing assertion is deleted, relaxed or changed. Guard proofs all pass: the SKILL.md caveat mutation, the src/sofa/planning.py CONTRACTS mutation, and the front-matter comment-marker mutation each caused their guard case to fail. Both previous-round findings are now addressed: 343e6ec65b447b34714a45c983b0f128c6796e6a8fb885061a2b1eefc5ca158f pins the central 'the pin is not yet enforced' clause for SKILL.md text, and 99d44b296751c3e52840af8fae7108bf5afe69b6f32d27d0c3024b0cde0d8519 is satisfied by the new cases living in the criterion-named module under file-scoped protection, with protected-set registration being runner metadata rather than a repository file. No open findings remain. The only unreviewed detail is the runner's protected-set metadata itself, which is not part of the supplied repository diff.\", \"findings\": [{\"id\": \"define-done-skill-caveat-guard-omits-not-yet-enforced-clause\", \"cause\": \"define-done-skill-caveat-guard-omits-not-yet-enforced-clause\", \"signature\": \"343e6ec65b447b34714a45c983b0f128c6796e6a8fb885061a2b1eefc5ca158f\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_process_guidance_guards.py::ProcessGuidanceTests.test_define_done_caveat_sentences_stay_pinned\", \"scenario\": \"A later edit rewords the YAML-comment caveat in config/skills/process/define-done/SKILL.md to drop or invert 'the pin is not yet enforced' while keeping the opening and closing fragments.\", \"expected\": \"The guard that pins the SKILL.md caveat fails whenever any claim of the caveat is dropped or inverted, including the central 'not yet enforced' claim.\", \"observed\": \"At head test_define_done_caveat_sentences_stay_pinned asserts 'a revision records which revision the check was pinned to', 'the pin is not yet enforced', and 'run_criteria still runs the check against the candidate tree' against normalized SKILL.md text. The runner mutation changing 'not yet enforced' to 'now enforced' produced proof=pass because the guard case failed under the mutation. The full suite is 2495/2495.\", \"evidence\": \"The head diff adds self.assertIn(\\\"the pin is not yet enforced\\\", text) to test_define_done_caveat_sentences_stay_pinned. Runner guard proof tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_caveat_sentences_stay_pinned, method=mutation, path=config/skills/process/define-done/SKILL.md, detail='the guard case failed under the mutation', proof=pass. This was the missing assertion in the previous round.\", \"impact\": \"indirect\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"Already present in head: test_define_done_caveat_sentences_stay_pinned now asserts the central 'the pin is not yet enforced' clause on SKILL.md text, and the mutation proof confirms the guard fails when that clause is inverted. No further action.\"}, {\"id\": \"protected-set-not-registered\", \"cause\": \"protected-set-not-registered\", \"signature\": \"99d44b296751c3e52840af8fae7108bf5afe69b6f32d27d0c3024b0cde0d8519\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_process_guidance_guards.py (new guard cases); protected-set definition (not modified in the supplied diff)\", \"scenario\": \"A later task or implementer edits, deletes, or weakens the new caveat guard cases in tests/sofa/test_process_guidance_guards.py without triggering the protection mechanism.\", \"expected\": \"The new caveat guard cases are protected from later weakening or removal, as the task requires.\", \"observed\": \"At head the new cases are in tests/sofa/test_process_guidance_guards.py, the module named by criterion c4 (tests/sofa/test_process_guidance_guards.py:16-27) and included in the c4 command as tests.sofa.test_process_guidance_guards. The implementer states protection is file-scoped, so placing the cases in that protected module covers them, and that protected-set registration is protect-tests/runner metadata rather than a repository source edit; the supplied diff therefore contains no protected-set file change to make.\", \"evidence\": \"Criterion c4 is scoped to tests.sofa.test_process_guidance_guards and its artifact names tests/sofa/test_process_guidance_guards.py. The new guard cases appear in the runner's test_inventory and in guard_proofs, confirming the runner recognizes and executes them. The implementer response explicitly states: 'Criterion c4 artifact names tests/sofa/test_process_guidance_guards.py; new cases sit in that protected module, so file-scoped protection covers them; registration is protect-tests/runner metadata, no repo source edit possible or supplied.' No repository protected-set file was supplied or changed.\", \"impact\": \"degraded\", \"likelihood\": \"regular\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"major\", \"disposition\": \"fix\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"No further implementer action: the new guard cases are in the criterion-named protected module tests/sofa/test_process_guidance_guards.py, and protected-set registration is runner metadata rather than a repository file edit. The previous round's concern is resolved by file-scoped protection of that module.\"}], \"retrospective\": {\"fit\": \"right-sized: the change is one YAML-comment caveat plus three guard methods, and the review stayed confined to test evidence and the two previous findings.\", \"missing\": \"none: the diff, base and head shas, executed checks, guard proofs, test inventory and previous findings were supplied.\", \"wanted\": \"nothing extra was required; direct visibility of the runner protected-set metadata would have removed the one inferential step.\", \"cost\": \"effort went to matching each previous finding to head, checking the exact asserted fragments, and confirming the mutation proofs and full-suite counts.\", \"friction\": \"none: the instructions and supplied records were sufficient.\", \"cheaper\": \"unsure\", \"notes\": \"The full-suite result is read from the structured checks counts (passed=2495, total=2495) rather than truncated prose. F2's resolution rests on the criterion-named module and the implementer's statement that protection is file-scoped, since runner metadata is not in the repository diff.\"}, \"handover\": {\"done\": \"Completed review-test-evidence review for task sofa-1f6c8151e37514c2d7494ac4686144da at head 79a6a97d05eaef1df365ee810db079d6d20f94cf; verdict LGTM; both previous findings re-stated under their original causes and signatures and marked addressed.\", \"remains\": \"No blocking or polish work remains for this review perspective; the runner may proceed to the next pipeline step or merge.\", \"next\": \"Proceed with the pipeline's next step on head 79a6a97d05eaef1df365ee810db079d6d20f94cf; do not re-open define-done-skill-caveat-guard-omits-not-yet-enforced-clause or protected-set-not-registered without new evidence.\", \"decided\": \"Marked define-done-skill-caveat-guard-omits-not-yet-enforced-clause addressed because head's test_define_done_caveat_sentences_stay_pinned now asserts 'the pin is not yet enforced' against SKILL.md and the supplied mutation proof passes; rejected leaving it open because the previously missing assertion is literally present. Marked protected-set-not-registered addressed because the new cases are inside the c4-named protected module tests/sofa/test_process_guidance_guards.py and the implementer identifies protected-set registration as runner metadata; rejected keeping it open because no repository protected-set change is possible or required under file-scoped protection.\", \"invariants\": \"config/skills/process/define-done/SKILL.md retains the YAML comment starting with '#' carrying the revision-pin caveat; src/sofa/planning.py CONTRACTS['define-done'] retains 'the pin is recorded with the criterion but not yet enforced by run_criteria, which still runs the check in the candidate tree'; existing guard assertions are not edited, relaxed or removed; the full unfiltered unit-test command remains the configured test command.\", \"verified\": \"Runner-executed checks: lint exit 0; types exit 0; unit-tests exit 0 with passed=2495 total=2495; criterion c4 targeted run exit 0 with 64 tests OK. Runner guard proofs: SKILL.md caveat mutation proof=pass, planning.py CONTRACTS mutation proof=pass, SKILL.md front-matter comment mutation proof=pass.\", \"assumed\": \"Protection of the new cases is file-scoped through tests/sofa/test_process_guidance_guards.py, as stated in the implementer response; the runner's protected-set metadata itself was not present in the supplied repository diff to inspect.\"}}"
+          },
+          "complete": false
         }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning -> exit 0: seven-key maybe-absent record shape, define-done guidance pins and planning criteria behaviour all still green\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0 on all three, no new ruff (E4,E9,F) or mypy diagnostic, full unfiltered suite passes",
   "master_sha256": "807b0b6b7a800615baf0b60f1f1b061e79cddf8f06de65855644bbafef301a8e",
-  "notes": "Planning paused: model unavailable before inference: cannot reach http://127.0.0.1:4123/v1/models: <urlopen error [Errno 111] Connection refused>; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
+  "notes": "Planning paused: model unavailable before inference: cannot reach http://127.0.0.1:4123/v1/models: <urlopen error [Errno 111] Connection refused>; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

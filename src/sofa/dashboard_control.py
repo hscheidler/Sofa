@@ -35,6 +35,7 @@ class ControlSurface:
         record_guidance: Any = None,
         request_retrospective: Any = None,
         deploy_latest: Any = None,
+        file_issue: Any = None,
     ) -> None:
         self.repo = Path(repo)
         self.env = dict(env or {})
@@ -48,6 +49,7 @@ class ControlSurface:
         self._record_guidance = record_guidance
         self._request_retrospective = request_retrospective
         self._deploy_latest = deploy_latest
+        self._file_issue = file_issue
 
     def _ledger(self) -> Any:
         if self._ledger_factory is not None:
@@ -143,10 +145,41 @@ class ControlSurface:
         return result if isinstance(result, dict) else {
             "soft_usd": float(amount), "hard_usd": float(amount)}
 
+    def set_pool_parallel_tasks(self, pool: str, tasks: Any, actor: str = "operator") -> dict[str, Any]:
+        """Persist one editable model pool's parallel task setting in today's operator binding."""
+        from . import pool_settings
+        result = pool_settings.set_parallel_tasks(self.repo, pool, tasks)
+        return result if isinstance(result, dict) else {"pool": pool, "parallel_tasks": result}
+
     def set_gateway_optimizer(self, optimizer: Any, actor: str = "operator") -> dict[str, Any]:
         """Persist the project's speed/cost gateway optimizer setting."""
         from . import gateway_optimizer
         return gateway_optimizer.set_optimizer(self.repo, optimizer)
+
+    def run_scheduled_task(self, name: Any, actor: str = "operator") -> dict[str, Any]:
+        """Queue one configured scheduled task immediately without touching its schedule state."""
+        import subprocess
+        from .profile import declared_profile_name, load_profile
+        from .project_config import load_workflow
+        from .triggers import run_scheduled_task_now
+        task_name = self._operator_text(name, "scheduled task")
+        _cfg, template, _shared = load_workflow(self.repo)
+        profile, _versions = load_profile(name=declared_profile_name(template))
+        revision = subprocess.check_output(
+            ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
+        with self._store() as store:
+            return run_scheduled_task_now(store, self.repo, profile, revision, task_name)
+
+    def create_issue(self, title: Any, description: Any, actor: str = "operator") -> dict[str, Any]:
+        """File one trusted internal issue for intake through the CLI's filing entry point."""
+        issue_title = self._operator_text(title, "title").strip()
+        issue_description = self._operator_text(description, "description").strip()
+        if self._file_issue is not None:
+            result = self._file_issue(self.repo, self.env, issue_title, issue_description)
+        else:
+            from . import project as project_module
+            result = project_module.file_issue(self.repo, self.env, issue_title, issue_description)
+        return result if isinstance(result, dict) else {"id": str(result)}
 
     def start(self, reason: str) -> dict[str, Any]:
         self._controller_reason(reason)
@@ -253,3 +286,23 @@ class ControlSurface:
         writer = self._request_retrospective or decisions_module.request_operator_retrospective
         with self._store() as store:
             return writer(store, item, reason, human, actor)
+
+    def set_priority(self, item: str, priority: Any, actor: str = "operator") -> dict[str, Any]:
+        """Update one work item's fixed 0..4 priority from the item popup."""
+        raw = str(priority or "").strip().split("-", 1)[0]
+        if raw not in {"0", "1", "2", "3", "4"}:
+            raise ValueError("priority must be 0-urgent, 1-high, 2-normal, 3-low or 4-backlog")
+        with self._store() as store:
+            store.issue(item)
+            updated = store.update(item, priority=int(raw))
+        return {"id": item, "priority": int(raw), "state": str(updated.get("status") or "")}
+
+    def reopen(self, item: str, reason: str = "", actor: str = "operator") -> dict[str, Any]:
+        """Reopen a closed item, preserving its worktree and metadata for the next step."""
+        with self._store() as store:
+            current = store.issue(item)
+            if str(current.get("status") or "") != "closed":
+                raise Refused("item is not closed")
+            updated = store.reopen(item, actor)
+        return {"id": item, "state": str(updated.get("status") or "open"),
+                "reason": self._operator_text(reason, "reason") if reason else ""}

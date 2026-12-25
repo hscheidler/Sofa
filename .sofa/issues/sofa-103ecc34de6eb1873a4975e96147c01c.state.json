@@ -1,23 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-103ecc34de6eb1873a4975e96147c01c",
-  "rev": 39,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "5b2838122fea51316ec401fb",
-    "expires": 1798002292.2985725
-  },
+  "rev": 81,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-103ecc34de6eb1873a4975e96147c01c",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:13"
+    "sofa:deferred:implement.implement:23",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T04:04:52Z",
+  "updated": "2026-12-23T07:12:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,16 +59,23 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/delivery.py"
+        "src/sofa/delivery.py",
+        "tests/sofa/test_delivery_records.py",
+        "tests/sofa/test_delivery_accept_receipts.py",
+        "tests/sofa/test_delivery_sources.py",
+        "tests/sofa/test_review_delta_guards.py",
+        "tests/sofa/test_review_delta_execution.py",
+        "tests/sofa/test_c4_artifacts_carry_head.py",
+        "tests/sofa/test_c4_stored_head_labels.py"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "cb7bc6d340b6472bbdae63d515b15b1c",
       "approval_required": false,
       "impl": {
         "base": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
         "branch": "sofa/task-sofa-103ecc34de6eb1873a4975e96147c01c",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-103ecc34de6eb1873a4975e96147c01c",
-        "head": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
+        "head": "cf237172db0a4c8bc53fbe10c003f324bc3c3531",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -2904,7 +2907,7 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
+        "test_inventory_revision": "cf237172db0a4c8bc53fbe10c003f324bc3c3531",
         "guards": [
           {
             "criterion": "c1",
@@ -2918,11 +2921,133 @@
               "new": "            d[\"criterion_records\"] = {\"head\": d[\"base\"], \"records\": {r[\"id\"]: r for r in rows}}"
             }
           }
+        ],
+        "implement_head": "cf237172db0a4c8bc53fbe10c003f324bc3c3531",
+        "corrections": 2,
+        "last_correction": "guard proof failed: c1 (tests.sofa.test_delivery_records.AdvanceConformance.test_check_build_stores_records_bound_to_the_verified_head, src/sofa/delivery.py): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken",
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_delivery_records.py",
+            "reason": "Source-text pins in VerifyDoneWiring, AcceptWiring and receipt equality assert old one-letter locals d/m/r; updated to renamed delivery/task_meta/receipt. Assertion strength and coverage unchanged.",
+            "step": "implement",
+            "head": "2ffb03446545e84dd75e7acd9fea222e72e4da0e",
+            "at": "2026-12-23T05:17:19Z"
+          },
+          {
+            "path": "src/sofa/delivery.py",
+            "reason": "referee exception: Incomplete identifier rename plus stale source-text test pins. src/sofa/delivery.py renamed m/d/b/p/r to task_meta/delivery/bundle/policy/report in Delivery._claim, model, correct, accept and _advance, but kept `d = delivery  # pinned write-site spelling for stored-head guards` and changed lines that existing tests pin literally. Only tests/sofa/test_delivery_records.py was scope-expanded and updated; other source-pinning tests still assert the old one-letter literals. Evidence from the failed unit-tests check: tests/sofa/test_delivery_accept_receipts.py fails on missing `d[\"verification\"][\"head\"] == head` and `json.loads(r[\"output\"])`; tests/sofa/test_delivery_sources.py fails on missing `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; tests/sofa/test_review_delta_execution.py fails on missing `diff=git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)`; tests/sofa/test_review_delta_guards.py fails on missing `d[\"history\"].append(dict(step=name, head=head, round=d[\"round\"], run=run))`, `previous=d[\"history\"][-4:]` and `d[\"history\"]`; meta tests test_the_full_unfiltered_suite_command_stays_green, test_the_review_delta_source_pins_collect_and_run_green and test_the_three_existing_delivery_modules_run_green fail as a consequence. lint and mypy passed; no product behavior is broken. The original touchpoints cover only src/sofa/delivery.py and tests/sofa/test_delivery_records.py, so completing the rename needs a visible scope exception for the remaining pinning test files, preserving every assertion's strength.",
+            "step": "referee",
+            "head": "11a98bdfb6e7c47ea5ffe9c1a84d57a6f5947000",
+            "at": "2026-12-23T06:07:41Z"
+          },
+          {
+            "path": "tests/sofa/test_delivery_records.py",
+            "reason": "referee exception: Incomplete identifier rename plus stale source-text test pins. src/sofa/delivery.py renamed m/d/b/p/r to task_meta/delivery/bundle/policy/report in Delivery._claim, model, correct, accept and _advance, but kept `d = delivery  # pinned write-site spelling for stored-head guards` and changed lines that existing tests pin literally. Only tests/sofa/test_delivery_records.py was scope-expanded and updated; other source-pinning tests still assert the old one-letter literals. Evidence from the failed unit-tests check: tests/sofa/test_delivery_accept_receipts.py fails on missing `d[\"verification\"][\"head\"] == head` and `json.loads(r[\"output\"])`; tests/sofa/test_delivery_sources.py fails on missing `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; tests/sofa/test_review_delta_execution.py fails on missing `diff=git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)`; tests/sofa/test_review_delta_guards.py fails on missing `d[\"history\"].append(dict(step=name, head=head, round=d[\"round\"], run=run))`, `previous=d[\"history\"][-4:]` and `d[\"history\"]`; meta tests test_the_full_unfiltered_suite_command_stays_green, test_the_review_delta_source_pins_collect_and_run_green and test_the_three_existing_delivery_modules_run_green fail as a consequence. lint and mypy passed; no product behavior is broken. The original touchpoints cover only src/sofa/delivery.py and tests/sofa/test_delivery_records.py, so completing the rename needs a visible scope exception for the remaining pinning test files, preserving every assertion's strength.",
+            "step": "referee",
+            "head": "11a98bdfb6e7c47ea5ffe9c1a84d57a6f5947000",
+            "at": "2026-12-23T06:07:41Z"
+          },
+          {
+            "path": "tests/sofa/test_delivery_accept_receipts.py",
+            "reason": "referee exception: Incomplete identifier rename plus stale source-text test pins. src/sofa/delivery.py renamed m/d/b/p/r to task_meta/delivery/bundle/policy/report in Delivery._claim, model, correct, accept and _advance, but kept `d = delivery  # pinned write-site spelling for stored-head guards` and changed lines that existing tests pin literally. Only tests/sofa/test_delivery_records.py was scope-expanded and updated; other source-pinning tests still assert the old one-letter literals. Evidence from the failed unit-tests check: tests/sofa/test_delivery_accept_receipts.py fails on missing `d[\"verification\"][\"head\"] == head` and `json.loads(r[\"output\"])`; tests/sofa/test_delivery_sources.py fails on missing `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; tests/sofa/test_review_delta_execution.py fails on missing `diff=git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)`; tests/sofa/test_review_delta_guards.py fails on missing `d[\"history\"].append(dict(step=name, head=head, round=d[\"round\"], run=run))`, `previous=d[\"history\"][-4:]` and `d[\"history\"]`; meta tests test_the_full_unfiltered_suite_command_stays_green, test_the_review_delta_source_pins_collect_and_run_green and test_the_three_existing_delivery_modules_run_green fail as a consequence. lint and mypy passed; no product behavior is broken. The original touchpoints cover only src/sofa/delivery.py and tests/sofa/test_delivery_records.py, so completing the rename needs a visible scope exception for the remaining pinning test files, preserving every assertion's strength.",
+            "step": "referee",
+            "head": "11a98bdfb6e7c47ea5ffe9c1a84d57a6f5947000",
+            "at": "2026-12-23T06:07:41Z"
+          },
+          {
+            "path": "tests/sofa/test_delivery_sources.py",
+            "reason": "referee exception: Incomplete identifier rename plus stale source-text test pins. src/sofa/delivery.py renamed m/d/b/p/r to task_meta/delivery/bundle/policy/report in Delivery._claim, model, correct, accept and _advance, but kept `d = delivery  # pinned write-site spelling for stored-head guards` and changed lines that existing tests pin literally. Only tests/sofa/test_delivery_records.py was scope-expanded and updated; other source-pinning tests still assert the old one-letter literals. Evidence from the failed unit-tests check: tests/sofa/test_delivery_accept_receipts.py fails on missing `d[\"verification\"][\"head\"] == head` and `json.loads(r[\"output\"])`; tests/sofa/test_delivery_sources.py fails on missing `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; tests/sofa/test_review_delta_execution.py fails on missing `diff=git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)`; tests/sofa/test_review_delta_guards.py fails on missing `d[\"history\"].append(dict(step=name, head=head, round=d[\"round\"], run=run))`, `previous=d[\"history\"][-4:]` and `d[\"history\"]`; meta tests test_the_full_unfiltered_suite_command_stays_green, test_the_review_delta_source_pins_collect_and_run_green and test_the_three_existing_delivery_modules_run_green fail as a consequence. lint and mypy passed; no product behavior is broken. The original touchpoints cover only src/sofa/delivery.py and tests/sofa/test_delivery_records.py, so completing the rename needs a visible scope exception for the remaining pinning test files, preserving every assertion's strength.",
+            "step": "referee",
+            "head": "11a98bdfb6e7c47ea5ffe9c1a84d57a6f5947000",
+            "at": "2026-12-23T06:07:41Z"
+          },
+          {
+            "path": "tests/sofa/test_review_delta_guards.py",
+            "reason": "referee exception: Incomplete identifier rename plus stale source-text test pins. src/sofa/delivery.py renamed m/d/b/p/r to task_meta/delivery/bundle/policy/report in Delivery._claim, model, correct, accept and _advance, but kept `d = delivery  # pinned write-site spelling for stored-head guards` and changed lines that existing tests pin literally. Only tests/sofa/test_delivery_records.py was scope-expanded and updated; other source-pinning tests still assert the old one-letter literals. Evidence from the failed unit-tests check: tests/sofa/test_delivery_accept_receipts.py fails on missing `d[\"verification\"][\"head\"] == head` and `json.loads(r[\"output\"])`; tests/sofa/test_delivery_sources.py fails on missing `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; tests/sofa/test_review_delta_execution.py fails on missing `diff=git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)`; tests/sofa/test_review_delta_guards.py fails on missing `d[\"history\"].append(dict(step=name, head=head, round=d[\"round\"], run=run))`, `previous=d[\"history\"][-4:]` and `d[\"history\"]`; meta tests test_the_full_unfiltered_suite_command_stays_green, test_the_review_delta_source_pins_collect_and_run_green and test_the_three_existing_delivery_modules_run_green fail as a consequence. lint and mypy passed; no product behavior is broken. The original touchpoints cover only src/sofa/delivery.py and tests/sofa/test_delivery_records.py, so completing the rename needs a visible scope exception for the remaining pinning test files, preserving every assertion's strength.",
+            "step": "referee",
+            "head": "11a98bdfb6e7c47ea5ffe9c1a84d57a6f5947000",
+            "at": "2026-12-23T06:07:41Z"
+          },
+          {
+            "path": "tests/sofa/test_review_delta_execution.py",
+            "reason": "referee exception: Incomplete identifier rename plus stale source-text test pins. src/sofa/delivery.py renamed m/d/b/p/r to task_meta/delivery/bundle/policy/report in Delivery._claim, model, correct, accept and _advance, but kept `d = delivery  # pinned write-site spelling for stored-head guards` and changed lines that existing tests pin literally. Only tests/sofa/test_delivery_records.py was scope-expanded and updated; other source-pinning tests still assert the old one-letter literals. Evidence from the failed unit-tests check: tests/sofa/test_delivery_accept_receipts.py fails on missing `d[\"verification\"][\"head\"] == head` and `json.loads(r[\"output\"])`; tests/sofa/test_delivery_sources.py fails on missing `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; tests/sofa/test_review_delta_execution.py fails on missing `diff=git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)`; tests/sofa/test_review_delta_guards.py fails on missing `d[\"history\"].append(dict(step=name, head=head, round=d[\"round\"], run=run))`, `previous=d[\"history\"][-4:]` and `d[\"history\"]`; meta tests test_the_full_unfiltered_suite_command_stays_green, test_the_review_delta_source_pins_collect_and_run_green and test_the_three_existing_delivery_modules_run_green fail as a consequence. lint and mypy passed; no product behavior is broken. The original touchpoints cover only src/sofa/delivery.py and tests/sofa/test_delivery_records.py, so completing the rename needs a visible scope exception for the remaining pinning test files, preserving every assertion's strength.",
+            "step": "referee",
+            "head": "11a98bdfb6e7c47ea5ffe9c1a84d57a6f5947000",
+            "at": "2026-12-23T06:07:41Z"
+          },
+          {
+            "path": "tests/sofa/test_c4_artifacts_carry_head.py",
+            "reason": "referee exception: Incomplete identifier rename plus stale source-text test pins. src/sofa/delivery.py renamed m/d/b/p/r to task_meta/delivery/bundle/policy/report in Delivery._claim, model, correct, accept and _advance, but kept `d = delivery  # pinned write-site spelling for stored-head guards` and changed lines that existing tests pin literally. Only tests/sofa/test_delivery_records.py was scope-expanded and updated; other source-pinning tests still assert the old one-letter literals. Evidence from the failed unit-tests check: tests/sofa/test_delivery_accept_receipts.py fails on missing `d[\"verification\"][\"head\"] == head` and `json.loads(r[\"output\"])`; tests/sofa/test_delivery_sources.py fails on missing `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; tests/sofa/test_review_delta_execution.py fails on missing `diff=git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)`; tests/sofa/test_review_delta_guards.py fails on missing `d[\"history\"].append(dict(step=name, head=head, round=d[\"round\"], run=run))`, `previous=d[\"history\"][-4:]` and `d[\"history\"]`; meta tests test_the_full_unfiltered_suite_command_stays_green, test_the_review_delta_source_pins_collect_and_run_green and test_the_three_existing_delivery_modules_run_green fail as a consequence. lint and mypy passed; no product behavior is broken. The original touchpoints cover only src/sofa/delivery.py and tests/sofa/test_delivery_records.py, so completing the rename needs a visible scope exception for the remaining pinning test files, preserving every assertion's strength.",
+            "step": "referee",
+            "head": "11a98bdfb6e7c47ea5ffe9c1a84d57a6f5947000",
+            "at": "2026-12-23T06:07:41Z"
+          },
+          {
+            "path": "tests/sofa/test_c4_stored_head_labels.py",
+            "reason": "referee exception: Incomplete identifier rename plus stale source-text test pins. src/sofa/delivery.py renamed m/d/b/p/r to task_meta/delivery/bundle/policy/report in Delivery._claim, model, correct, accept and _advance, but kept `d = delivery  # pinned write-site spelling for stored-head guards` and changed lines that existing tests pin literally. Only tests/sofa/test_delivery_records.py was scope-expanded and updated; other source-pinning tests still assert the old one-letter literals. Evidence from the failed unit-tests check: tests/sofa/test_delivery_accept_receipts.py fails on missing `d[\"verification\"][\"head\"] == head` and `json.loads(r[\"output\"])`; tests/sofa/test_delivery_sources.py fails on missing `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; tests/sofa/test_review_delta_execution.py fails on missing `diff=git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)`; tests/sofa/test_review_delta_guards.py fails on missing `d[\"history\"].append(dict(step=name, head=head, round=d[\"round\"], run=run))`, `previous=d[\"history\"][-4:]` and `d[\"history\"]`; meta tests test_the_full_unfiltered_suite_command_stays_green, test_the_review_delta_source_pins_collect_and_run_green and test_the_three_existing_delivery_modules_run_green fail as a consequence. lint and mypy passed; no product behavior is broken. The original touchpoints cover only src/sofa/delivery.py and tests/sofa/test_delivery_records.py, so completing the rename needs a visible scope exception for the remaining pinning test files, preserving every assertion's strength.",
+            "step": "referee",
+            "head": "11a98bdfb6e7c47ea5ffe9c1a84d57a6f5947000",
+            "at": "2026-12-23T06:07:41Z"
+          }
+        ],
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : ad diff instead of the delivery step crashing on a git error.\\n reachable = subprocess.run([\"git\", \"-c\", str(tree), \"cat-file\", \"-e\", prior + \"^{commit}\"],\\n"
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Incomplete identifier rename plus stale source-text test pins. src/sofa/delivery.py renamed m/d/b/p/r to task_meta/delivery/bundle/policy/report in Delivery._claim, model, correct, accept and _advance, but kept `d = delivery  # pinned write-site spelling for stored-head guards` and changed lines that existing tests pin literally. Only tests/sofa/test_delivery_records.py was scope-expanded and updated; other source-pinning tests still assert the old one-letter literals. Evidence from the failed unit-tests check: tests/sofa/test_delivery_accept_receipts.py fails on missing `d[\"verification\"][\"head\"] == head` and `json.loads(r[\"output\"])`; tests/sofa/test_delivery_sources.py fails on missing `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; tests/sofa/test_review_delta_execution.py fails on missing `diff=git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)`; tests/sofa/test_review_delta_guards.py fails on missing `d[\"history\"].append(dict(step=name, head=head, round=d[\"round\"], run=run))`, `previous=d[\"history\"][-4:]` and `d[\"history\"]`; meta tests test_the_full_unfiltered_suite_command_stays_green, test_the_review_delta_source_pins_collect_and_run_green and test_the_three_existing_delivery_modules_run_green fail as a consequence. lint and mypy passed; no product behavior is broken. The original touchpoints cover only src/sofa/delivery.py and tests/sofa/test_delivery_records.py, so completing the rename needs a visible scope exception for the remaining pinning test files, preserving every assertion's strength.",
+            "instruction": "Complete the rename in src/sofa/delivery.py by removing the leftover `d = delivery` alias and consistently naming every domain local in _claim, model, correct, accept and _advance, then update every stale source-pinning assertion in tests/sofa/test_delivery_records.py, test_delivery_accept_receipts.py, test_delivery_sources.py, test_review_delta_guards.py, test_review_delta_execution.py, test_c4_artifacts_carry_head.py and test_c4_stored_head_labels.py to the renamed spelling (for example `delivery[\"verification\"][\"head\"] == head`, `source_bodies(tree, delivery[\"base\"], touched_src)`, `diff=git(tree, \"diff\", \"--no-ext-diff\", delivery[\"base\"], head)`, `delivery[\"history\"].append(dict(step=name, head=head, round=delivery[\"round\"], run=run))`, `previous=delivery[\"history\"][-4:]`, `json.loads(receipt[\"output\"])`) without weakening any assertion, and rerun the full unit suite.",
+            "allowed_paths": [
+              "src/sofa/delivery.py",
+              "tests/sofa/test_delivery_records.py",
+              "tests/sofa/test_delivery_accept_receipts.py",
+              "tests/sofa/test_delivery_sources.py",
+              "tests/sofa/test_review_delta_guards.py",
+              "tests/sofa/test_review_delta_execution.py",
+              "tests/sofa/test_c4_artifacts_carry_head.py",
+              "tests/sofa/test_c4_stored_head_labels.py"
+            ],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : ad diff instead of the delivery step crashing on a git error.\\n                reachable = subprocess.run([\"git\", \"-C\", str(tree), \"cat-file\", \"-e\", prior + \"^{commit}\"],\\n                   ",
+            "at": "2026-12-23T06:07:41Z"
+          }
+        ],
+        "criterion_records": {
+          "head": "cf237172db0a4c8bc53fbe10c003f324bc3c3531",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_delivery_records.AdvanceConformance.test_check_build_stores_records_bound_to_the_verified_head",
+            "path": "src/sofa/delivery.py",
+            "head": "cf237172db0a4c8bc53fbe10c003f324bc3c3531",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          }
+        ],
+        "guard_rejections": [],
+        "guard_repair_seen": [
+          "4ee686d9a312dfee45e27e9e2f535ab0f98004ec44e87a343e01b95d5e9e9445"
         ]
       }
     }
   },
   "acceptance_criteria": "Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift -> Locals named for their role, so a branch can be read without a legend. (observed: Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.)",
   "master_sha256": "8eb7f1d702122f954d83ece72b0f359e8ac4741e3f1791d87060664046c53d7b",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 8; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 9; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 10; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 11; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 12; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 13; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 8; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 9; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 10; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 11; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 12; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 13; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 14; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 15; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 16; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 17; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 18; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 19; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 20; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 21; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 22; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 23; no retry charged"
 }

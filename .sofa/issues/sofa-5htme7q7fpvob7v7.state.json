@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-5htme7q7fpvob7v7",
-  "rev": 12,
+  "rev": 15,
   "status": "closed",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:step-pending"
   ],
-  "updated": "2026-12-23T03:22:57Z",
+  "updated": "2026-12-23T14:36:43Z",
   "closed": {
     "at": "2026-12-23T03:22:57Z",
     "reason": "Duplicate of sofa-sratxb3h6zzotvgg: Same root problem, same component, same files. Current item = admin ConfigTests early `if floors is None: return` and conditional `if deepseek_floor is not None`; headroom PriceFloorsMapGuardTest conditional `if restored is not None`. sofa-sratxb3h6zzotvgg has identical location, observed, expected, and evidence (`tests/sofa/test_gateway_admin.py` + `tests/sofa/test_gateway_price_headroom.py`). sofa-rpaesgvkkh7jytgc and sofa-6dlyzry4g3ut44pi are the same finding from other perspectives; one fix (assert presence/fail or explicit skipTest) resolves all. Caveat: headroom test already calls `self.assertIsNotNone(floors, ...)`; only its deepseek branch is conditional. config/gateway/strata.yaml:74 comment says deepseek price_floors entry dropped, so unconditional presence assert must respect documented contract."
@@ -97,9 +97,9 @@
           "sofa-xjgmjx5rnm63b577"
         ]
       },
-      "duplicate_of": "sofa-sratxb3h6zzotvgg"
+      "duplicate_of": "sofa-rpaesgvkkh7jytgc"
     }
   },
-  "master_sha256": "3f6630432aeca7e544b775fa9f1535b4fdf3b9ff1757402f718ce93beea24a6f",
+  "master_sha256": "c45f4b219b7fe410795c4b4b61863465dfa7eacd20cdc98db922acb7840d6c0c",
   "notes": "Re-observed by quality daily review (review-state-resources) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates\nObserved: A missing or renamed price_floors map makes the guard vacuously green.\nExpected: The guard asserts price_floors is present and the deepseek entry is pinned, or uses subTest/explicit expected failure.\nEvidence: floors = gw.installed_catalog().get('price_floors'); if floors is None: return and deepseek_floor = floors.get(...); if deepseek_floor is not None: self.assertEqual(...). The test's title promises floor-vs-rate assertions but the early return skips them.\nSuggested change: Remove the early return; assert the map and deepseek entry exist; use self.fail with a clear message when absent.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Temporarily remove price_floors from the installed catalog and confirm the test goes red; run python -m unittest tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates.\nAffected paths: tests/sofa/test_gateway_admin.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe test named for the price-floor invariant returns early when price_floors is absent and conditionally skips the deepseek pin. It can report pass while never exercising the floor-vs-rate checks.\nFinding key: price-floor-conditional-test\nSofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

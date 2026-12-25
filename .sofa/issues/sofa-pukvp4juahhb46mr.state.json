@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "id": "sofa-pukvp4juahhb46mr",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T22:52:44Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9ed696f104b8d811ba33e07fb6d0350a2f8bfb3b7edaf7b1fd8017edb60d5e27"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "ledger-pin-json-decode-unguarded"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "function",
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "finding_key": "ledger-pin-json-decode-unguarded",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Raw JSON exceptions and unvalidated dict fields are consumed directly in request lifecycle paths.",
+        "expected": "A bounded failure on corrupt pin data and a typed accessor for pin fields.",
+        "evidence": "Smell observation: `json.loads(db.execute(\"SELECT pin FROM runs WHERE id=?\", (q[\"run\"],)).fetchone()[0])` walks Ledger -> transaction connection -> cursor -> row -> JSON text -> dict; similar decoding sites appear in begin_request, admit, defer_local_attempt, retire_local_attempt.",
+        "sensor": "tests/diwan/test_ledger_prior_runs.py; add a ledger test inserting malformed pin into runs and asserting Refused rather than ValueError.",
+        "suggested_change": "Centralize pin decoding in a Ledger accessor returning a typed object/validated dict, treating malformed JSON and missing fields as a refusal, and reuse it at all 7 sites.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.settle",
+        "expected": "A bounded failure on corrupt pin data and a typed accessor for pin fields.",
+        "observed": "Raw JSON exceptions and unvalidated dict fields are consumed directly in request lifecycle paths.",
+        "command": "tests/diwan/test_ledger_prior_runs.py; add a ledger test inserting malformed pin into runs and asserting Refused rather than ValueError.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Settle fetches a run's pin from the DB and json.loads it directly, so malformed or corrupt pin text propagates ValueError instead of a controlled refusal. It also uses PIN data to decide rates without validating limits."
+      },
+      "disposition": "assessed",
+      "evidence": "Settle (src/diwan/__init__.py:532) does json.loads(runs.pin) with no guard; malformed pin text raises ValueError after UPDATE requests commits, so run stays reserved. Same unguarded parse in begin_request (line 468, 472), admit (line 229), defer_local_attempt (367), retire_local_attempt (410). retire_local_attempt already has defensive pattern around lines 399-401 (try json.loads except -> stored={}), so guard exists elsewhere; settle lacks it. Also pin.get(\"recovery_event\") at 533 uses field without validation; pin routes used for rate checks at 53, 67, 487. Test files: tests/diwan/test_ledger_prior_runs.py does not exist; only tests/diwan/test_ledger_max_input_units.py exists and tests Refused on over-budget settle. No test covers malformed pin. src/sofa/implement.py:1269 and gateway.py:648 call settle; occurrences of except Refused in callers (runner.py, implement) do not catch ValueError, so raw ValueError propagates. Reporter claims 7 sites; verified sites in src/diwan/__init__.py: 229, 367, 399, 410, 468, 472, 487, 532. Disposition assessed: clear contract of bounded refusal vs raw exception, missing test is work to add. Retrospective: fit small, read two files, no missing; cheaper yes. Handover: done inspected diwan __init__; next add accessor and wrap settle decode into Refused, test inserting malformed pin.",
+      "step_runs": [
+        "50097afc1e204b28a5a9ab2426e7dfe7",
+        "f99417547ad843c1860660500b689022",
+        "70dab162b5624092aecf6a60850856e3"
+      ],
+      "last_step_run": "1df6f7caf489459cabfe94c4c6c69457",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest is sofa-2ht2c5dnx4uukbde (performance refactor asking a shared pin accessor). It states the same ~7 parse sites, but its observed problem is repeated JSON parsing/allocations with no validation requirement; nothing there asks for bounded Refused on corrupt pin text. This item is the security/error-contract requirement: settle at src/diwan/__init__.py does `pin = json.loads(...)` after `UPDATE requests SET state='settled'` with no guard, so malformed pin raises ValueError leaving the transaction state; retire_local_attempt has an explicit note at the second parse that malformed pin aborts (line ~409), and defer_local_attempt's guarded parse at ~399 catches (TypeError, ValueError). No existing test inserts malformed pin for settle; tests/diwan has only test_ledger_max_input_units.py. sofa-wo3xfopd7qfnaazg is a size/type bounding refactor across pin/receipt/actual, broader and not the malformed-JSON-refusal contract. sofa-zedvkaez6qp2t7jq targets json_extract SQL predicates and state literals, different component behavior. sofa-xryzhxfw4mtkmjmc is settle reported_cost ValueError vs Refused, a different input path. sofa-car7a4jgq4lwallw is reader API naming. None requires exactly this bounded-refusal fix in settle.",
+        "compared": [
+          "sofa-14fa196566005151fe5eb07621adbf00",
+          "sofa-2ht2c5dnx4uukbde",
+          "sofa-3ghszalzl6jifaxs",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-car7a4jgq4lwallw",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-eyhlrb644dlivfta",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-tzgqqcwpr3lpzvik",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-wo3xfopd7qfnaazg",
+          "sofa-xryzhxfw4mtkmjmc",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zedvkaez6qp2t7jq"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.settle",
+          "sensor": "tests/diwan/test_ledger_prior_runs.py; add a ledger test inserting malformed pin into runs and asserting Refused rather than ValueError.",
+          "expected": "A bounded failure on corrupt pin data and a typed accessor for pin fields.",
+          "observed": "Raw JSON exceptions and unvalidated dict fields are consumed directly in request lifecycle paths.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Settle fetches a run's pin from the DB and json.loads it directly, so malformed or corrupt pin text propagates ValueError instead of a controlled refusal. It also uses PIN data to decide rates without validating limits."
+        }
+      },
+      "assessment": {
+        "basis": "One rollout returns the full graph.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch to restore prior unguarded decode.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Guarded pin decode converts corrupt pin text into bounded Refused instead of raw ValueError."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A bounded failure on corrupt pin data and a typed accessor for pin fields.\",\"location\":\"src/diwan/__init__.py:Ledger.settle\",\"observed\":\"Raw JSON exceptions and unvalidated dict fields are consumed directly in request lifecycle paths.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Settle fetches a run's pin from the DB and json.loads it directly, so malformed or corrupt pin text propagates ValueError instead of a controlled refusal. It also uses PIN data to decide rates without validating limits.\",\"sensor\":\"tests/diwan/test_ledger_prior_runs.py; add a ledger test inserting malformed pin into runs and asserting Refused rather than ValueError.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "tests/diwan/test_ledger_prior_runs.py; add a ledger test inserting malformed pin into runs and asserting Refused rather than ValueError.",
+          "expected": "A bounded failure on corrupt pin data and a typed accessor for pin fields. (observed: Raw JSON exceptions and unvalidated dict fields are consumed directly in request lifecycle paths.)",
+          "artifact": "tests/diwan/test_ledger_prior_runs.py;"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Ledger.settle decodes untrusted run pin via json.loads without guard and raises raw exceptions",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component ledger \u00b7 function level\nLocation: src/diwan/__init__.py:Ledger.settle\nObserved: Raw JSON exceptions and unvalidated dict fields are consumed directly in request lifecycle paths.\nExpected: A bounded failure on corrupt pin data and a typed accessor for pin fields.\nEvidence: Smell observation: `json.loads(db.execute(\"SELECT pin FROM runs WHERE id=?\", (q[\"run\"],)).fetchone()[0])` walks Ledger -> transaction connection -> cursor -> row -> JSON text -> dict; similar decoding sites appear in begin_request, admit, defer_local_attempt, retire_local_attempt.\nSuggested change: Centralize pin decoding in a Ledger accessor returning a typed object/validated dict, treating malformed JSON and missing fields as a refusal, and reuse it at all 7 sites.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: tests/diwan/test_ledger_prior_runs.py; add a ledger test inserting malformed pin into runs and asserting Refused rather than ValueError.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nSettle fetches a run's pin from the DB and json.loads it directly, so malformed or corrupt pin text propagates ValueError instead of a controlled refusal. It also uses PIN data to decide rates without validating limits.\nFinding key: ledger-pin-json-decode-unguarded\n\nPinned intake evidence: {\"expected\":\"A bounded failure on corrupt pin data and a typed accessor for pin fields.\",\"location\":\"src/diwan/__init__.py:Ledger.settle\",\"observed\":\"Raw JSON exceptions and unvalidated dict fields are consumed directly in request lifecycle paths.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Settle fetches a run's pin from the DB and json.loads it directly, so malformed or corrupt pin text propagates ValueError instead of a controlled refusal. It also uses PIN data to decide rates without validating limits.\",\"sensor\":\"tests/diwan/test_ledger_prior_runs.py; add a ledger test inserting malformed pin into runs and asserting Refused rather than ValueError.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-dc9506abf72ebb6febb67e681ab77be5"
+      ]
+    }
+  },
+  "master_sha256": "d89659ebc9d479c6e45d561121fd47a232adfd49a14f9a0fec4357dc12c82d54"
+}

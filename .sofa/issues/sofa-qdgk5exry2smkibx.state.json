@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-qdgk5exry2smkibx",
-  "rev": 2,
-  "status": "open",
+  "rev": 14,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:1"
   ],
-  "updated": "2026-12-23T03:14:07Z",
-  "closed": null,
+  "updated": "2026-12-23T16:15:11Z",
+  "closed": {
+    "at": "2026-12-23T16:15:11Z",
+    "reason": "Duplicate of sofa-z7z5av7dmzaciwet: Candidate sofa-z7z5av7dmzaciwet same root problem.\nBoth target src/sofa/gateway.py:bridge/Handler.do_POST.\nBoth name shared state dict passed to _completion.\nBoth cover nested Handler/Server/heartbeat closures.\nBoth want explicit per-request state object.\nItem adds do_POST helper split; same refactor resolves both.\nRejected sofa-iockeiwhhaw2vn4n: error propagation contract focus, distinct expected.\nRejected sofa-5h3rycazlflewkrh: cross-thread synchronization requirement.\nRejected sofa-fs7qpeyakk7all3t: whole-module split, broader scope.\nRejected sofa-wlqigdohbczpyhdo: _completion body extraction."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -62,8 +66,40 @@
       "duplicate_sources": {
         "sofa-kypzox7u2qlxkyvz": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:bridge/Handler.do_POST\nObserved: Seven responsibilities in one request method and an unconstrained state dictionary shared across three scopes.\nExpected: Handler only translates HTTP requests and responses; a RequestContext owns used/charged/error; a service owns completion and response framing.\nEvidence: do_POST enforces capability-path/turn refusal (self.path != path + '/chat/completions', state['used']), validates body size and alias, strips tools from messages, starts an SSE heartbeat thread, delegates to _completion, builds OpenAI/SSE envelopes and usage chunks, and captures state['error'] with a 400 fallback; it also sets self.response_started. The state dict {'used','charged','error'} is initialized in bridge, written by do_POST and _completion, and read by bridge's finally.\nSuggested change: Introduce a RequestContext dataclass for lifecycle state and a BridgeService for completion/envelope framing; keep Handler.do_POST as a thin parse/validate/delegate/write adapter.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Add handler tests for refused path, oversized body, streaming setup, and error propagation; current gateway tests do not exercise bridge.\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe request handler carries path/turn refusal, body validation, message sanitization, streaming heartbeat setup, completion delegation, OpenAI/SSE envelope framing, and error capture. Lifecycle state is a bare string-keyed dict shared across bridge, do_POST, and _completion. This obscures the HTTP contract and makes response/state changes risky.\nFinding key: gateway-bridge-handler-state",
         "sofa-qm2dqhzjbmqv3v7u": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:bridge.Handler.do_POST\nObserved: A provider error or failure after response start is represented by unconstrained shared-dict keys rather than an explicit request outcome, so callers and tests cannot distinguish validation, streaming, and completion failures reliably.\nExpected: A request object owns used/charged/error/response_started transitions; validation, streaming, provider delegation, and response framing are separable units with explicit outcomes.\nEvidence: `do_POST` performs turn-reuse refusal, body/alias validation, tool-stripping message sanitization, SSE heartbeat thread setup, `_completion` delegation, OpenAI/SSE response framing, and error capture into `state['error']`; `bridge` shares `state = {'used': False, 'charged': False, 'error': None}` across nested scopes, and `self.response_started` is informal per-request state.\nSuggested change: Extract a per-request state object and split `do_POST` into validation, streaming setup, completion delegation, and response framing functions; have `bridge` propagate an explicit outcome rather than a shared error key.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Add focused bridge tests for reused turn, invalid body, streaming success, and provider error after headers; assert the request-state transitions and error type without driving the full provider loop.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe bridge request path mixes validation, streaming, provider delegation, response framing, and mutable lifecycle state, making failure modes hard to classify and test.\nFinding key: gateway-bridge-state-and-request-path"
-      }
+      },
+      "research_carry": "- `git rev-parse HEAD; git log --oneline -3; wc -l src/sofa/gateway.py; ls tests/sofa/ | grep gateway` -> f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 f80fa52 Save the live work-item store 6f45107 Open human gates for operator-judgment work 3cc8e12 Report active quality scans in status and reconcile README guards 859 src/sofa/gateway.py test_gateway_admin.py test_gateway_context.py test_gateway_contract_text_guard.py test_gateway_deepseek_headroom.py test_gateway_local_json.py test_gateway_price_headroom.\n- `grep -n \"^def \\|^    def \\|^class \\|state\\b\\|response_started\\|Thread\\|bridge(\" src/sofa/gateway.py | head -120` -> 30:class NotDispatched(RuntimeError): 34:class CredentialsExpired(NotDispatched): 38:def next_utc_midnight(now): 42:def daily_budget_reset(exc, now=None): 66:def daily_budget_reason(reset): 71:def reset_in_reason(reason): 77:def local_origin(url): 85:def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False, method=None): 112:class LiteLLM: 118: def __init__(self, origin, \n- `sed -n '538,560p;640,660p;709,840p' src/sofa/gateway.py` -> def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0, tracker=None, memory=None, schema=None, validate=None, read_issue=None): from .research import (INSPECT, MEMORY, READ_ISSUE, SEARCH, inspect, memory_call, read_issue as read_issue_call, search) tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else []), \n- `grep -rn \"bridge(\" src/sofa/ tests/sofa/ | head -20; grep -rn \"response_started\\|\\\"charged\\\"\\|\\['charged'\\]\\|\\\"used\\\"\" src/sofa/ tests/sofa/ | head -20; grep -rn \"bridge\\|do_POST\" tests/sofa/test_gateway_context.py tests/sofa/test_gateway_local_json.py | head` -> src/sofa/runner.py:1091: with bridge(ledger, run, route, alias, gateway, cap, record=record, src/sofa/gateway.py:709:def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0, src/sofa/delivery.py:642: with bridge(self.ledger, run, route, \"local\", self.gateway, cap) as (url, turn): tests/sofa/test_runner.py:1717: with bridge(self.ledger, run, F\n- `sed -n '1091,1115p' src/sofa/runner.py; sed -n '640,655p' src/sofa/delivery.py` -> with bridge(ledger, run, route, alias, gateway, cap, record=record, source=answer_tree, deadline=deadline, tracker=tracker_for(context), memory=memory, schema=schema, validate=validate, read_issue=read_issue, final_reserve=bundle.get(\"final_answer_reserve_seconds\", 0)) as (url, turn): if candidate: session, home_dir, prior = candidate if record: record(\"opencode.resumed\", run=run, session=session,\n- `read_memory` -> ",
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/gateway.py: soil `bridge()` (line 709) takes 15 params, defines nested `Handler(BaseHTTPRequestHandler)` (line 715), nested `Server(HTTPServer)` (line 817), heartbeat closure (line 771), and shared `state = {\"used\": False, \"charged\": False, \"error\": None}` (line 713), yielded to callers. `Handler.do_POST` (line 737) performs path check, `state[\"used\"]` refusal, body size/alias validation, message sanitisation, streaming/SSE heartbeat setup, `_completion(...)` delegation, OpenAI/SSE envelope construction, and `state[\"error\"]` capture; `self.response_started` set in `start_response` (line 730) and `do_POST` (line 738). `_completion` (line 538) writes `state[\"charged\"] = True` (line 649); `bridge`'s finally reads `state[\"error\"]` (lines 831-832). Callers: src/sofa/runner.py:1091, src/sofa/delivery.py:642, tests/sofa/test_runner.py:1717. Requested change is structural/readability with no behavior change.",
+      "step_runs": [
+        "f691449f1a724e9ebcd1790300169332",
+        "3ab576f006e748e280062e4d9a4d790a"
+      ],
+      "last_step_run": "21d444dde4854d1cbfae4684d1223112",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-z7z5av7dmzaciwet same root problem.\nBoth target src/sofa/gateway.py:bridge/Handler.do_POST.\nBoth name shared state dict passed to _completion.\nBoth cover nested Handler/Server/heartbeat closures.\nBoth want explicit per-request state object.\nItem adds do_POST helper split; same refactor resolves both.\nRejected sofa-iockeiwhhaw2vn4n: error propagation contract focus, distinct expected.\nRejected sofa-5h3rycazlflewkrh: cross-thread synchronization requirement.\nRejected sofa-fs7qpeyakk7all3t: whole-module split, broader scope.\nRejected sofa-wlqigdohbczpyhdo: _completion body extraction.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-3fdsalwgivv7vsel",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-jic4zlwglirz53im",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-tgjyxmw7lr5im6ui",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-z7z5av7dmzaciwet",
+          "sofa-zbqgq3sbajrpb6c3"
+        ]
+      },
+      "duplicate_of": "sofa-z7z5av7dmzaciwet"
     }
   },
-  "master_sha256": "36542890aa8c58c56589130b902cb5f8151223491f36a6f6fedf5e843bcded89"
+  "master_sha256": "7cb0e3c30996d019ccf3cc4a601c636ddb4d51a66e9e0e3e85b4a58401f4791d",
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

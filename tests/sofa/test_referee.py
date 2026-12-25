@@ -1,5 +1,6 @@
 """Referee adjudication and automatic parked-task triage."""
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -150,8 +151,144 @@ class RefereeDecisionTests(unittest.TestCase):
                "evidence": "the documented contract needs a production hook not in this task"}
         self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, None), "referee")
         self.assertEqual(m["impl"]["referee_request"]["kind"], "unprotected_criteria")
-        self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, None), "human-gate")
+        self.assertIsNone(w.apply_model_step(t, m, "protect-tests", out, None))
+        self.assertIn("process_review", m["impl"])
+        self.assertNotIn("decision", m)
+
+
+class RiskApprovalRefereeTests(unittest.TestCase):
+    POLICY = {"owner": "operator", "gate_seconds": 3600,
+              "risk": {"low": {"human_gate": "none"}, "medium": {"human_gate": "none"},
+                       "high": {"human_gate": "required"}, "extreme": {"human_gate": "required"}},
+              "severity": {"minor": {"human_gate": "none"}, "critical": {"human_gate": "required"}}}
+
+    def assessment(self):
+        return {"disposition": "assessed", "cost_band": "l", "change_risk": "high",
+                "priority": "normal", "severity": "minor", "rollback": "revert commit"}
+
+    def test_release_task_queues_high_risk_for_the_referee_instead_of_the_operator(self):
+        from sofa.decisions import release_task
+        from sofa.storage import Store
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            created = store.create(title="Risky change", issue_type="task", metadata={"sofa": {
+                "schema_version": 1, "origin_run": "run-1", "assessment": self.assessment()}})
+            release_task(store, store.issue(created["id"]), "run-1", self.POLICY,
+                         "ready-for-implementation")
+            task = store.issue(created["id"])
+            m = task["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "referee")
+            self.assertTrue(m["approval_required"])
+            self.assertIn("sofa:q-ready-for-implementation", task["labels"])
+            self.assertIn("sofa:next-referee", task["labels"])
+            self.assertNotIn("sofa:waiting", task["labels"])
+            self.assertNotIn("decision", m)
+            request = m["impl"]["referee_request"]
+            self.assertEqual(request["kind"], "risk_approval")
+            self.assertEqual(request["resume"], "worktree")
+            self.assertIn("Approve high risk for Risky change?", request["reason"])
+
+    def test_legacy_waiting_risk_approval_gate_moves_to_referee(self):
+        from sofa.decisions import open_decision, route_risk_approvals
+        from sofa.planning import persist
+        from sofa.storage import Store
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            item = store.create(title="Legacy risky task", issue_type="task", labels=["sofa:step-pending"],
+                                metadata={"sofa": {"schema_version": 1, "origin_run": "run-1",
+                                                   "assessment": self.assessment(),
+                                                   "approval_required": True, "next_step": "worktree"}})
+            task = store.issue(item["id"])
+            open_decision(store, task, "run-1", "Approve high risk for Legacy risky task? Rollback: revert commit",
+                          self.POLICY, "ready-for-implementation", "worktree")
+            task["metadata"]["sofa"]["next_step"] = "human-gate"
+            persist(store, task, add=["sofa:waiting"])
+            gate_id = store.issue(item["id"])["metadata"]["sofa"]["decision"]["id"]
+            moved = route_risk_approvals(store)
+            self.assertEqual(moved, [{"id": item["id"], "state": "referee", "gates": [gate_id]}])
+            after = store.issue(item["id"])
+            m = after["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "referee")
+            self.assertNotIn("decision", m)
+            self.assertIn("sofa:q-ready-for-implementation", after["labels"])
+            self.assertIn("sofa:next-referee", after["labels"])
+            self.assertNotIn("sofa:waiting", after["labels"])
+            self.assertEqual(store.issue(gate_id)["status"], "closed")
+            self.assertEqual(m["impl"]["referee_request"]["kind"], "risk_approval")
+            self.assertEqual(m["decisions"][-1]["state"], "superseded")
+
+    def test_decisions_tick_routes_legacy_risk_approval_gates(self):
+        from sofa.decisions import open_decision, tick
+        from sofa.planning import persist
+        from sofa.storage import Store
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            item = store.create(title="Legacy tick task", issue_type="task", labels=["sofa:step-pending"],
+                                metadata={"sofa": {"schema_version": 1, "origin_run": "run-1",
+                                                   "assessment": self.assessment(),
+                                                   "approval_required": True, "next_step": "worktree"}})
+            task = store.issue(item["id"])
+            open_decision(store, task, "run-1", "Approve high risk for Legacy tick task? Rollback: revert commit",
+                          self.POLICY, "ready-for-implementation", "worktree")
+            task["metadata"]["sofa"]["next_step"] = "human-gate"
+            persist(store, task, add=["sofa:waiting"])
+            results = tick(store)
+            self.assertEqual(results, [{"id": item["id"], "state": "referee",
+                                        "gates": [task["metadata"]["sofa"]["decision"]["id"]]}])
+            after = store.issue(item["id"])
+            self.assertEqual(after["metadata"]["sofa"]["next_step"], "referee")
+            self.assertIn("sofa:next-referee", after["labels"])
+
+    def test_referee_allow_exception_clears_risk_approval_without_touching_correction_budget(self):
+        w = worker()
+        t = task(assessment={"change_risk": "high"}, approval_required=True,
+                 impl={"referee_request": {"kind": "risk_approval", "reason": "Approve high risk",
+                                           "resume": "worktree", "round": 1}})
+        m = t["metadata"]["sofa"]
+        out = {"decision": "allow_exception", "root_cause": "scope and rollback are concrete",
+               "allowed_paths": [], "instruction": "Proceed with the planned implementation."}
+        self.assertEqual(w.apply_model_step(t, m, "referee", out, "."), "worktree")
+        self.assertFalse(m["approval_required"])
+        self.assertEqual(m["risk_approval"]["decision"], "allow_exception")
+        self.assertNotIn("corrections", m["impl"])
+        self.assertEqual(m["impl"]["referee_history"][-1]["kind"], "risk_approval")
+        self.assertIsNone(m["impl"].get("referee_request"))
+
+    def test_referee_park_for_risk_approval_keeps_worktree_resume_for_the_operator(self):
+        w = worker()
+        t = task(assessment={"change_risk": "high"}, approval_required=True,
+                 impl={"referee_request": {"kind": "risk_approval", "reason": "Approve high risk",
+                                           "resume": "worktree", "round": 1}})
+        m = t["metadata"]["sofa"]
+        out = {"decision": "park", "root_cause": "product owner must choose a migration",
+               "allowed_paths": [], "instruction": "Choose whether to migrate existing rows."}
+        self.assertEqual(w.apply_model_step(t, m, "referee", out, "."), "human-gate")
         self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertEqual(m["decision"]["resume"], "worktree")
+        self.assertTrue(m["decision"]["question"].startswith("Referee requests an operator decision"))
+
+    def test_approved_risk_returns_to_worktree_as_the_first_step_without_a_cursor(self):
+        w = worker()
+        t = task(assessment={"change_risk": "high"}, approval_required=True,
+                 impl={"referee_request": {"kind": "risk_approval", "reason": "Approve high risk",
+                                           "resume": "worktree", "round": 1}})
+        m = t["metadata"]["sofa"]
+        updates = []
+
+        class Store:
+            def update(self, iid, **changes):
+                updates.append(changes)
+
+            def issue(self, iid):
+                raise KeyError(iid)
+
+        w.store = Store()
+        out = {"decision": "allow_exception", "root_cause": "bounded and reversible",
+               "allowed_paths": [], "instruction": "Proceed with implementation."}
+        self.assertEqual(w.apply_model_step(t, m, "referee", out, "."), "worktree")
+        self.assertEqual(w.project(t, m, "worktree"), "worktree")
+        self.assertIn("sofa:q-ready-for-implementation", updates[-1]["add"])
+        self.assertNotIn("sofa:next-worktree", updates[-1]["add"])
 
 
 class ScopeExpansionGlobTests(unittest.TestCase):
@@ -180,18 +317,32 @@ class CorrectionRoutingTests(unittest.TestCase):
         self.assertEqual(m["impl"]["referee_rounds"], 1)
         self.assertNotIn("park_reason", m)
 
-    def test_same_referee_question_twice_opens_a_human_gate(self):
+    def test_same_referee_question_twice_escalates_process_review_instead_of_task_gate(self):
+        created = []
+
+        class ProcessStore:
+            def list(self, *, status=None, **kwargs):
+                return []
+
+            def create(self, **fields):
+                created.append(fields)
+                return {"id": "sofa-process-1"}
+
         w = worker()
+        w.store = ProcessStore()
         t = task(assessment={"change_risk": "low"}, impl={"corrections": 2})
         m = t["metadata"]["sofa"]
         self.assertEqual(w.correct(t, m, "check-build failed: x"), "referee")
         m["impl"]["corrections"] = 2
         m["impl"].pop("referee_request", None)
-        self.assertEqual(w.correct(t, m, "check-build failed: x"), "human-gate")
-        self.assertNotIn("park_reason", m)
-        self.assertEqual(m["decision"]["state"], "waiting")
-        self.assertEqual(m["decision"]["resume"], "implement")
-        self.assertIn("Correction limit 2 reached", m["decision"]["question"])
+        self.assertIsNone(w.correct(t, m, "check-build failed: x"))
+        self.assertNotIn("decision", m)
+        self.assertIn("process review requested", m["park_reason"])
+        self.assertEqual(m["impl"]["process_review"]["issue"], "sofa-process-1")
+        self.assertEqual(len(created), 1)
+        self.assertIn("Process review: repeated referee loop", created[0]["title"])
+        self.assertIn("sofa:q-internal-issues", created[0]["labels"])
+        self.assertIn("Do not make a decision on the original task", created[0]["description"])
 
     def test_distinct_referee_questions_are_not_capped_by_lifetime_rounds(self):
         w = worker()
@@ -423,6 +574,40 @@ class RemediationTests(unittest.TestCase):
         self.assertEqual(req["paths"], ["tests/sofa/test_x.py"])
         self.assertEqual(rows["sofa-r"]["metadata"]["sofa"]["next_step"], "referee")
         self.assertTrue(rows["sofa-r"]["metadata"]["sofa"]["impl"]["referee_rounds"])
+
+    def test_triage_requeues_parked_task_whose_branch_lags_main_once_per_main_revision(self):
+        def git(repo, *args):
+            subprocess.run(["git", "-C", str(repo), *args], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            git(repo, "init", "-q", "-b", "main")
+            git(repo, "config", "user.email", "test@example.com")
+            git(repo, "config", "user.name", "Test")
+            (repo / "a.txt").write_text("a\n", encoding="utf-8")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "base")
+            git(repo, "branch", "sofa/task-sofa-stale")
+            (repo / "a.txt").write_text("main fix\n", encoding="utf-8")
+            git(repo, "commit", "-q", "-am", "main fix")
+            git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+            item = parked("sofa-stale", "process review requested: repeated referee question: old failure")
+            store = FakeStore([item])
+            actions = triage_parked(store, repo, limit=10)
+            self.assertEqual(actions, [{"issue": "sofa-stale", "action": "check-build",
+                                        "cause": "stale task branch behind main"}])
+            row = store.rows[0]
+            self.assertIn("sofa:next-check-build", row["labels"])
+            self.assertNotIn("sofa:q-failed-work", row["labels"])
+            self.assertEqual(row["metadata"]["sofa"]["next_step"], "check-build")
+            self.assertTrue(row["metadata"]["sofa"]["remediation"]["stale_main_retry"])
+            # Same main revision again: no repeated automatic stale-main requeue loop.
+            item["metadata"]["sofa"]["next_step"] = "parked"
+            item["labels"] = ["sofa:q-failed-work", "sofa:next-check-build"]
+            actions = triage_parked(store, repo, limit=10)
+            self.assertNotIn("check-build", [a["action"] for a in actions])
 
 
 if __name__ == "__main__":

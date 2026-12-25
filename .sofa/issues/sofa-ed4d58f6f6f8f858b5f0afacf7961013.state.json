@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "id": "sofa-ed4d58f6f6f8f858b5f0afacf7961013",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-ed4d58f6f6f8f858b5f0afacf7961013",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-24T04:35:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "ca33f32fe5764a8da6c8cb070b6c7428",
+      "parent": "sofa-aganeuzzvn2altue",
+      "base": "7cce62714f02fd8a6337b445ab99a1d398e76ea8",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Work class enhancement: new capability (structured candidate previews, filters, batched summaries), not a defect. Existing contracts confirmed: search_row (runner.py:925) has exactly 9 keys with description[:800], labels/links[:20]; POOL_KEYS (planning.py:333) is frozenset of 7 keys and test_pool_row pins pool_row==POOL_KEYS (prior evidence). Design in metadata.sofa rejects adding keys to POOL_KEYS and changing truncation, instead extending search_row additively (symbol, touchpoints, parent) and adding optional filter args to search() and research SEARCH schema, with compact summary opt-in. Severity not-applicable: enhancement, no observed defect. Likelihood always: metadata scanning happens in every search/dedupe over a large pool. Reversibility readily-reversible: in-memory read-only projection/args; no persisted data, schema or on-disk change; revert restores prior tool output. Change risk medium: several files in one component (runner.py, planning.py, research.py) plus tests extended not rewritten; additive keys with no break to existing key set or caps; tests pin pool_row and search filters (test_pool_row.py, test_research_search_filters.py) so behavior is well protected. Cost band m: one component, tests extended, no API break; touchpoints runner.py search_row/search, planning.py pool_row/step_context, research.py SEARCH schema/validation, and related tests exceeds 3 files but stays within one component and no test rewrite. Priority normal: documented benefit to a supported workflow (search/dedupe), medium cost, medium risk; not high because no workflow is blocked and no other high-impact work depends on it; not low because every search/dedupe over 80-190 candidates benefits. performance_only=false: the benefit is new filtering/preview capability, not making an existing workload faster. Measurement null: no runner observation applies to an enhancement; value_threshold (median 0.026624 USD, 18 requests) is well below the multi-file change so not-worth-it does not apply.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "always",
+        "measurement": "Observation: search_issues requires at least one of query, path, labels, closed or closed_within_seconds; the pool currently carries only 7 POOL_KEYS plus type/links copied in step_context, so symbol/touchpoints/parent are absent from existing records and must be read from metadata.sofa tolerantly. All other research questions resolved from source; no missing check.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the commit touching src/sofa/runner.py (search_row, search), src/sofa/planning.py (pool_meta, step_context _pool entries), src/sofa/research.py (SEARCH schema/validation) and tests. No persisted state or stored records change; the only contract is the tool JSON output, which returns to the 9-key rows and existing args.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "search_issues/pool candidates expose only id,title,description,path,labels,status,closed_at,type,links (SEARCH_LIST_CAP=20, SEARCH_TEXT_CAP=800 in src/sofa/runner.py:921-935; pool_row/POOL_KEYS in src/sofa/planning.py:333-346). Agents must scan 80-190 descriptions to find symbol/touchpoint/parent overlap. Adding structured previews and optional filters gives direct benefit to Sofa's own search/dedupe workflow."
+      },
+      "pool": "chufu",
+      "process_version": "d224f02169e2c154f041a30979ef61b1929d73510a61f59fb2a5e9fc281db204",
+      "done_criteria": [
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa commands (lint: 'python -m ruff check .', types: 'python -m mypy src/sofa src/ottoman src/diwan', unit-tests: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\")",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0: ruff lint and mypy type-check pass, full unfiltered unittest suite passes with zero failures and no new ruff/mypy diagnostic (project checks from config/process/process.sofa.yaml project_checks.sofa commands).",
+          "id": "C1-build-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (Envelope, PathFilter, PoolSeam, ClosedWindowSemanticsSurvive) and src/sofa/runner.py search_row/tracker_for",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters -v",
+          "expected": "Exit 0, all tests pass. Existing 9 match fields remain (id,title,description,path,labels,status,closed_at,type,links); description <= SEARCH_TEXT_CAP (800); labels/links <= SEARCH_LIST_CAP (20); envelope total/truncated/window_seconds, path/labels/closed filters and _shown behaviour unchanged.",
+          "id": "C3-existing-search-contract",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py tracker_for.search filter predicates; src/sofa/research.py SEARCH schema/validation; new tests/sofa/test_candidate_preview.py class MetadataFilters",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.MetadataFilters -v",
+          "expected": "Exit 0. Calling research.search (via tracker_for) with touchpoint='src/sofa/planning.py' selects rows whose path or touchpoints contain that path; symbol='pool_row' matches case-insensitively on the symbol field; non-matching values return matches=[] total=0 truncated=false; results stay sorted by id and _shown includes returned ids.",
+          "id": "C6-touchpoint-symbol-filter",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py tracker_for.search; new tests/sofa/test_candidate_preview.py class ParentLinkFilters",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.ParentLinkFilters -v",
+          "expected": "Exit 0. parent=<id> selects rows with that parent or a link targeting the id; link_target=<id> selects rows with a link whose target is the id; related_to=<id> selects rows linked to/from the id or sharing the id's parent; filters combine with AND and respect the 100-row cap and total/truncated envelope.",
+          "id": "C7-parent-link-filter",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py SEARCH; new tests/sofa/test_candidate_preview.py class SearchSchemaDocumentsArgs",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.SearchSchemaDocumentsArgs -v",
+          "expected": "Exit 0. SEARCH['function']['parameters']['properties'] names summary, touchpoint, symbol, parent, link_target, related_to; existing query/path/labels/closed/closed_within_seconds/then_answer remain present and required semantics unchanged.",
+          "id": "C11-schema-documents-args",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-aganeuzzvn2altue",
+          "parent-child"
+        ],
+        [
+          "sofa-c6f5750605d55165b04c80d7a41a9577",
+          "blocks"
+        ],
+        [
+          "sofa-be10d4b05490733581df5ac6c89c01a4",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/runner.py tracker_for.search filter predicates",
+        "src/sofa/research.py SEARCH schema/dispatch/allowed",
+        "src/sofa/research.py _refuse validation",
+        "tests/sofa/test_candidate_preview.py MetadataFilters/ParentLinkFilters/ArgumentValidation",
+        "tests/sofa/test_research_search_filters.py ArgumentGuards",
+        "tests/sofa/test_research_refusal.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "ca33f32fe5764a8da6c8cb070b6c7428",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Exit 0: ruff lint and mypy type-check pass, full unfiltered unittest suite passes with zero failures and no new ruff/mypy diagnostic (project checks from config/process/process.sofa.yaml project_checks.sofa commands).\nPYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters -v -> Exit 0, all tests pass. Existing 9 match fields remain (id,title,description,path,labels,status,closed_at,type,links); description <= SEARCH_TEXT_CAP (800); labels/links <= SEARCH_LIST_CAP (20); envelope total/truncated/window_seconds, path/labels/closed filters and _shown behaviour unchanged.\nPYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.MetadataFilters -v -> Exit 0. Calling research.search (via tracker_for) with touchpoint='src/sofa/planning.py' selects rows whose path or touchpoints contain that path; symbol='pool_row' matches case-insensitively on the symbol field; non-matching values return matches=[] total=0 truncated=false; results stay sorted by id and _shown includes returned ids.\nPYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.ParentLinkFilters -v -> Exit 0. parent=<id> selects rows with that parent or a link targeting the id; link_target=<id> selects rows with a link whose target is the id; related_to=<id> selects rows linked to/from the id or sharing the id's parent; filters combine with AND and respect the 100-row cap and total/truncated envelope.\nPYTHONPATH=src python -m unittest tests.sofa.test_candidate_preview.SearchSchemaDocumentsArgs -v -> Exit 0. SEARCH['function']['parameters']['properties'] names summary, touchpoint, symbol, parent, link_target, related_to; existing query/path/labels/closed/closed_within_seconds/then_answer remain present and required semantics unchanged.",
+  "master_sha256": "4d1d5dd21fa0a2b3ec0f900d71302faf4aa33c7d45119fd0c27551f40aee0e22"
+}

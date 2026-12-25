@@ -630,6 +630,37 @@ class QualitySchedulingTests(unittest.TestCase):
         self.assertTrue(str(spec["command"][-2]).endswith("quality_scan.py"))
         self.assertEqual(spec["command"][-1], "--scan")
 
+    def test_smell_skills_cover_metrics_loops_seams_and_coverage(self):
+        root = Path(__file__).resolve().parents[2]
+        smell_dir = root / "config" / "skills" / "smell"
+
+        def normalized(path):
+            return " ".join(path.read_text(encoding="utf-8").split()).lower()
+
+        implementation = normalized(smell_dir / "map-implementation-smells" / "SKILL.md")
+        coordinator = normalized(smell_dir / "map-code-smells" / "SKILL.md")
+        reliability = normalized(smell_dir / "map-test-reliability-smells" / "SKILL.md")
+        catalog = normalized(root / "docs" / "reference" / "code-smells.md")
+        for needle in ("cyclomatic complexity", "ccn", "function length", "parameter count", "nesting depth",
+                       "raw loop", "extract-function", "static-analysis warning", "comments should explain why"):
+            self.assertIn(needle, implementation)
+        for needle in ("test coverage", "compiler", "cyclomatic complexity", "function length",
+                       "blast radius", "measured", "unknown"):
+            self.assertIn(needle, coordinator)
+        for needle in ("behavior coverage", "coverage", "characterization", "unknown"):
+            self.assertIn(needle, reliability)
+        for needle in ("high cyclomatic complexity", "loops / raw loops", "comment as deodorant",
+                       "unverified behavior", "small behavior-preserving"):
+            self.assertIn(needle, catalog)
+        prompt = quality._smell_prompt(
+            "implementation", "map-implementation-smells", implementation, coordinator,
+            "component alpha", [{"path": "alpha.py", "lines": 1, "text": "def a():\n    return 1\n"}])
+        self.assertIn("cyclomatic complexity/ccn", prompt.lower())
+        refactor = normalized(root / "config" / "skills" / "process" / "generate-refactoring" / "SKILL.md")
+        for needle in ("behavior-preserving", "blast radius", "migration path", "characterization",
+                       "prevent the old pattern"):
+            self.assertIn(needle, refactor)
+
     def test_default_workflow_enables_heatmap_for_init(self):
         resolved = resolve_workflow(Path(__file__).resolve().parents[2] / "config" / "workflows" /
                                     "default.json")
@@ -776,3 +807,47 @@ class QualitySchedulingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelJsonRecoveryTests(unittest.TestCase):
+    def test_literal_control_character_in_string_is_recovered(self):
+        value = quality._parse_model_json('{"summary": "line one\nline two", "score": 7}')
+        self.assertEqual(value, {"summary": "line one\nline two", "score": 7})
+
+    def test_default_model_call_reasks_same_conversation_after_malformed_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            state = repo / ".sofa"
+            state.mkdir()
+            (state / "operator.json").write_text("{}", encoding="utf-8")
+            responses = [
+                {"choices": [{"message": {"content": '{"summary": "ok" "missing": }'}}]},
+                {"choices": [{"message": {"content": '{"summary": "repaired"}'}}]},
+            ]
+            calls = []
+
+            def fake_json(url, headers, payload, timeout):
+                calls.append(payload)
+                return responses.pop(0), {}
+
+            with mock.patch("sofa.project_config.load_workflow",
+                            return_value=({"models": {}}, None, None)), \
+                    mock.patch("sofa.project_config.project_models",
+                                return_value={"planner": "deepseek/deepseek-v4.1-flash-1214"}), \
+                    mock.patch("sofa.project_config.state_dir", return_value=state), \
+                    mock.patch("sofa.project_config.local_file", side_effect=lambda root, *parts: root.joinpath(*parts)), \
+                    mock.patch("sofa.project_config.read_json",
+                                return_value={"model": "deepseek/deepseek-v4.1-flash-1214",
+                                              "base": "https://gateway.example/v1"}), \
+                    mock.patch("sofa.gateway_optimizer.current", return_value="speed"), \
+                    mock.patch("sofa.quality.local_json", side_effect=fake_json):
+                call = quality.default_model_call(repo)
+                result = call("Return JSON")
+
+            self.assertEqual(result, {"summary": "repaired"})
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[1]["messages"][0]["content"], "Return JSON")
+            self.assertEqual(calls[1]["messages"][1]["role"], "assistant")
+            self.assertIn("not valid JSON", calls[1]["messages"][2]["content"])
+            self.assertIn("Restate", calls[1]["messages"][2]["content"])

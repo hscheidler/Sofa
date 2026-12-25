@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "id": "sofa-lhv6iksb66blolkh",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T18:42:55Z",
+  "closed": {
+    "at": "2026-12-23T18:42:55Z",
+    "reason": "Duplicate of sofa-orc3fm6gezbjvvjy: sofa-orc3fm6gezbjvvjy covers the same code work. Both items target the same symbols: src/sofa/quality.py _explicit_owner, _owner_map, _validate_partition, _fill_unowned. Both expect one ownership matcher shared by resolution, validation and residual filling. Both cite the same dead duplicate `matches = [c for c in components if any(_matches(pattern, path) ...)]` test_paths comprehension and the stale comment `# A component path prefix may include its mirrored test tree.`. Source confirms the duplicate block at src/sofa/quality.py `_explicit_owner` and the re-walk in `_validate_partition`. One fix resolves both. The other candidate, sofa-kyz5mgtitzh2sqf5, wants only the comment fix and is narrower; it does not fully match the shared-matcher contract."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "4fff563a821d583d6ca294d3736c6f4e974ae0ddbf4647cd69b75ce56aa27e6a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_explicit_owner",
+        "finding_key": "ownership-contract-three-matchers"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_explicit_owner",
+        "finding_key": "ownership-contract-three-matchers",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The same map can be accepted by validation under one rule and resolved differently by the scanner; the selected ownership rule is obscured by a dead branch and misleading comment; two parallel coercion branches must be kept in sync.",
+        "expected": "One exported matcher used by ownership resolution, partition validation and residual fill, with validation raising on any ambiguity the matcher cannot decide, and one normalization path with one error message.",
+        "evidence": "The matching comprehension `matches = [c for c in components if any(_matches(pattern, path) for pattern in c.get(\"test_paths\") or [])]` appears twice in _explicit_owner, the second copy only reachable when the first found nothing, so `return matches[0]` there is dead, under the stale comment \"# A component path prefix may include its mirrored test tree.\". _validate_partition re-implements the same test_paths loop then paths loop with a redundant `if _is_owned(path)` guard; _fill_unowned uses _owner_map; _normalize_component has mirrored `if isinstance(..., str)` coercion blocks for paths and tests.",
+        "sensor": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests -v, plus a property-style test over overlapping globs asserting _explicit_owner and _validate_partition agree.",
+        "suggested_change": "Extract match_owners(path, components) returning all matching owners with specificity; have _explicit_owner take the unique best, _validate_partition raise when >1, delete the dead trailing block and stale comment, and collapse the two coercion branches in _normalize_component into one helper.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_explicit_owner",
+        "expected": "One exported matcher used by ownership resolution, partition validation and residual fill, with validation raising on any ambiguity the matcher cannot decide, and one normalization path with one error message.",
+        "observed": "The same map can be accepted by validation under one rule and resolved differently by the scanner; the selected ownership rule is obscured by a dead branch and misleading comment; two parallel coercion branches must be kept in sync.",
+        "command": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests -v, plus a property-style test over overlapping globs asserting _explicit_owner and _validate_partition agree.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The persisted component map is a public artifact read by the scanner, the validator and the residual fill, yet 'which component owns this path' is answered by three independent implementations with different tie-breaking and error rules. _explicit_owner picks max _pattern_specificity over paths then test_paths and contains an unreachable trailing duplicate `if test:` block; _validate_partition re-walks test_paths then paths and raises on overlap; _fill_unowned derives ownership again through _owner_map. _normalize_component also coerces paths and test_paths with two parallel branches and two near-identical error messages."
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected src/sofa/quality.py at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. _explicit_owner (src/sofa/quality.py:379-398) first matches test_paths, then paths, then repeats the identical test_paths comprehension under '# A component path prefix may include its mirrored test tree.'; the trailing block is unreachable because a test path with matching test_paths already returned earlier, so `return matches[0]` there is dead. _validate_partition (src/sofa/quality.py:648-675) independently re-walks `comp.get(\"test_paths\") or []` and `comp.get(\"paths\") or []` with `_is_owned(path)` re-checked inside the paths loop; it raises `overlapping component ownership for {path}` when the union of matching component ids exceeds one, which is stricter than _explicit_owner's max-specificity pick, so no map accepted by validation resolves differently, but the rules are duplicated. _owner_map (src/sofa/quality.py:438-446) calls _explicit_owner and is reused by _fill_unowned (src/sofa/quality.py:677-679) and scan paths at lines 1493 and 2185, so residual fill shares the resolver rather than being a third matcher; the item's 'three independent implementations' wording overstates this. _normalize_component (src/sofa/quality.py:353-373) has mirrored `if isinstance(paths, str)` / `if isinstance(tests, str)` coercion blocks and separate messages `invalid paths for component {cid}` / `invalid test_paths for component {cid}`. Existing tests/sofa/test_quality.py ComponentDiscoveryTests (lines 74-123) cover only happy-path structural/model maps and import quality._owner_map; no test asserts overlap or invalid paths/test_paths errors. All described code structure matches the item; requested change is consolidation of internal structure without changing valid-map behavior.",
+      "step_runs": [
+        "1b257a9acfc747b4a00e06c1c97a6e4d",
+        "c33035e0dc894323be0b66b5c554200e"
+      ],
+      "last_step_run": "ba0874ed90da4db3bf98ec3c27a7671b",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "sofa-orc3fm6gezbjvvjy covers the same code work. Both items target the same symbols: src/sofa/quality.py _explicit_owner, _owner_map, _validate_partition, _fill_unowned. Both expect one ownership matcher shared by resolution, validation and residual filling. Both cite the same dead duplicate `matches = [c for c in components if any(_matches(pattern, path) ...)]` test_paths comprehension and the stale comment `# A component path prefix may include its mirrored test tree.`. Source confirms the duplicate block at src/sofa/quality.py `_explicit_owner` and the re-walk in `_validate_partition`. One fix resolves both. The other candidate, sofa-kyz5mgtitzh2sqf5, wants only the comment fix and is narrower; it does not fully match the shared-matcher contract.",
+        "compared": [
+          "sofa-5h3rycazlflewkrh",
+          "sofa-aabwnsxf7hogcq62",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-kyz5mgtitzh2sqf5",
+          "sofa-nmix7bzxpkzzfb4y",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-orc3fm6gezbjvvjy",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-v5cdt476u6l6dyqd",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-xcfidnlzjjbhckxy",
+          "sofa-ygfqglkpshd2fla6"
+        ]
+      },
+      "duplicate_of": "sofa-orc3fm6gezbjvvjy"
+    }
+  },
+  "master_sha256": "0c918151d52e6f6267ca8f4df5e095db096985e9f3adbdd1315d5376a0b00286"
+}

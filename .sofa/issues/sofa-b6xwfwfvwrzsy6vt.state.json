@@ -1,22 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-b6xwfwfvwrzsy6vt",
-  "rev": 15,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "554bd263cfa7112cabace423",
-    "expires": 1798002313.328073
-  },
+  "rev": 17,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect",
     "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-23T04:05:13Z",
+  "updated": "2026-12-23T05:06:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,11 +69,12 @@
       "evidence": "Verified src/sofa/gateway.py at revision. LiteLLM.__init__ takes a read-only DB-API connection (`self.db`). LiteLLM.health (class LiteLLM, def health) runs `SELECT request_id, model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" LIMIT 0` inside `with self.db.cursor() as cur`; LiteLLM.infer runs `SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s` and reads `cur.fetchone()` to check `row[0] != deployment` and take `row[1:]` as tokens. `grep -rn \"LiteLLM_SpendLogs\" src tests --include=*.py` shows the table literal only at src/sofagateway.py:130 and :197 in src, plus test fixture schema/inserts in tests/sofa/step_conformance.py:30,70,165,194. Constructor callers include src/sofa/chufu.py:213, tests/sofa/test_runner.py:1283, tests/sofa/step_conformance.py:140,215. This is internal structure change without behavior change: extract a SpendLog adapter owning schema readiness and receipt lookup; no scope question. Severity/effort belong to assessment.",
       "step_runs": [
         "e5890a667aad4c448c7c4e291f9a2fa3",
-        "7ec415381c62471492c62293a14a7802"
+        "7ec415381c62471492c62293a14a7802",
+        "9f221804d48e44dcb653f4c1453f630a"
       ],
-      "last_step_run": "5f931084999048eabfd4417bed04c345",
+      "last_step_run": "9874990cc7834f2c918876398609c122",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool (30-day window, 3 text queries): broad matches mostly unrelated. Candidate descriptions match current item: sofa-cyqnah7m456b5afk and sofa-efkncu4mpyydgyxe both cite \"src/sofa/gateway.py\" health/infer raw SQL against \"LiteLLM_SpendLogs\"; read_issue shows each closed with links type \"duplicates\", target \"sofa-b6xwfwfvwrzsy6vt\". Thus they are duplicate filings of current item, not original to merge into. Inspect_source confirms current literal at gateway.py health and infer. Other gateway candidates (contracts, reported_costs, local_json, module split) differ in root problem. No same-work candidate remains.",
@@ -224,7 +219,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "LiteLLM.health and LiteLLM.infer embed raw SQL against the proxy's internal spend table, so the gateway client knows the ledger/store persistence schema in two places. A table or column rename breaks the inbound HTTP client."
         }
-      }
+      },
+      "assessment": {
+        "basis": "Verified src/sofa/gateway.py LiteLLM.health runs SELECT request_id, model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" LIMIT 0 and LiteLLM.infer runs SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s. No threshold statistic named the item; quality review named it. Callers: src/sofa/chufu.py:213, tests/sofa/test_runner.py:1283, tests/sofa/test_recovery.py:20, tests/sofa/test_experiment.py:54, tests/sofa/step_conformance.py:140 and :215. Existing integration fixture tests/sofa/step_conformance.py FixtureDB and fixture_server pin gateway spend DB behavior, but no unit test directly targets SpendLog SQL/row-shape logic.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "runner-observation: value_threshold ledger-median-completed-item median_cost_usd=0.040919 median_requests=19.5 median_runs=10.0 sample_items=1060 window_seconds=2592000",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert gateway adapter change; restore direct LiteLLM.health/infer SQL and prior constructor usage in src/sofa/chufu.py and tests. No data migration or external state.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect maintenance value: removes duplicated spend-table schema knowledge from LiteLLM.health and LiteLLM.infer. Low local-reasoning win and moderate future-change simplification; no measured defects or blocked work."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A SpendLog adapter owns schema readiness and receipt lookup; LiteLLM calls typed methods.\",\"location\":\"src/sofa/gateway.py:LiteLLM.health / LiteLLM.infer\",\"observed\":\"The same table/column shape is duplicated across two methods; row-shape checks couple the gateway to ledger storage.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"LiteLLM.health and LiteLLM.infer embed raw SQL against the proxy's internal spend table, so the gateway client knows the ledger/store persistence schema in two places. A table or column rename breaks the inbound HTTP client.\",\"sensor\":\"Add unit tests for the adapter with a fake cursor; assert LiteLLM.health/infer no longer contain SQL literals via grep -R \\\"LiteLLM_SpendLogs\\\" src/sofa/gateway.py (should be adapter-only or empty).\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add unit tests for the adapter with a fake cursor; assert LiteLLM.health/infer no longer contain SQL literals via grep -R \"LiteLLM_SpendLogs\" src/sofa/gateway.py (should be adapter-only or empty).",
+          "expected": "A SpendLog adapter owns schema readiness and receipt lookup; LiteLLM calls typed methods. (observed: The same table/column shape is duplicated across two methods; row-shape checks couple the gateway to ledger storage.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Move LiteLLM_SpendLogs schema knowledge behind a spend-log adapter",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:LiteLLM.health / LiteLLM.infer\nObserved: The same table/column shape is duplicated across two methods; row-shape checks couple the gateway to ledger storage.\nExpected: A SpendLog adapter owns schema readiness and receipt lookup; LiteLLM calls typed methods.\nEvidence: health runs SELECT request_id, model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" LIMIT 0; infer runs SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s.\nSuggested change: Extract SpendLogDB with ensure_schema() and receipt(request_id); inject it into LiteLLM.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add unit tests for the adapter with a fake cursor; assert LiteLLM.health/infer no longer contain SQL literals via grep -R \"LiteLLM_SpendLogs\" src/sofa/gateway.py (should be adapter-only or empty).\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nLiteLLM.health and LiteLLM.infer embed raw SQL against the proxy's internal spend table, so the gateway client knows the ledger/store persistence schema in two places. A table or column rename breaks the inbound HTTP client.\nFinding key: spendlog-adapter\n\nPinned intake evidence: {\"expected\":\"A SpendLog adapter owns schema readiness and receipt lookup; LiteLLM calls typed methods.\",\"location\":\"src/sofa/gateway.py:LiteLLM.health / LiteLLM.infer\",\"observed\":\"The same table/column shape is duplicated across two methods; row-shape checks couple the gateway to ledger storage.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"LiteLLM.health and LiteLLM.infer embed raw SQL against the proxy's internal spend table, so the gateway client knows the ledger/store persistence schema in two places. A table or column rename breaks the inbound HTTP client.\",\"sensor\":\"Add unit tests for the adapter with a fake cursor; assert LiteLLM.health/infer no longer contain SQL literals via grep -R \\\"LiteLLM_SpendLogs\\\" src/sofa/gateway.py (should be adapter-only or empty).\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/gateway.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0ce266d8e26a52013d51a0656998cb94"
+      ]
     }
   },
   "master_sha256": "ba2dda2cd8585f3c9a040f82d3b8143dd013f8ef198c71a95afe20190040a1a1",

@@ -2,18 +2,15 @@
 
 The original sensor looked the entry up by a name the catalog never carried, so it
 failed on the lookup ("deepseek-v4.1-flash-1017 entry not found") before it reached
-any price. The lookup here uses the catalog's real `model_name`, and the assertion
-pins the rule the operator-confirmed change applied:
+any price. The lookup here uses the catalog's real `model_name` (the historical
+`deepseek/deepseek-v4.1-flash-1214` alias), and the assertion pins the rule the
+operator-confirmed change applied:
 
-- the declared rate x1e6 equals the routing cap on both sides (5.0e-8 -> 0.05,
-  3.0e-7 -> 0.30), so a request priced above the cap is refused rather than settled
+- the route dispatches to DeepSeek V4.1 Flash 1214 on OpenRouter;
+- the declared rate x1e6 equals the routing cap on both sides (3.4e-8 -> 0.034,
+  6.0e-7 -> 0.60), so a request priced above the cap is refused rather than settled
   at a rate the ledger did not reserve;
 - a cap below the declared rate is the defect the pairing prevents.
-
-The list price was NOT re-derived: no operator-confirmed OpenRouter figure exists
-for this route, so a strict `cap > rate` assertion would pin an unverified number.
-The equality assertion is the strengthened guard, and the missing list price is
-routed from intake as its own defect rather than asserted here.
 """
 
 import unittest
@@ -21,7 +18,7 @@ from decimal import Decimal
 
 from sofa.gateway_admin import installed_catalog
 
-MODEL = "deepseek/deepseek-v4.1-flash-1017"
+MODEL = "deepseek/deepseek-v4.1-flash-1214"
 PER_MILLION = Decimal(1000000)
 
 
@@ -36,7 +33,8 @@ def deepseek_params():
 class CatalogDeepseekHeadroomTest(unittest.TestCase):
 
     def test_entry_is_looked_up_by_catalog_name(self):
-        self.assertEqual(deepseek_params()["model"], "openrouter/" + MODEL)
+        self.assertEqual(deepseek_params()["model"],
+                         "openrouter/deepseek/deepseek-v4.1-flash-1214")
 
     def test_max_price_strictly_above_declared_rate(self):
         """Name carried over from the original sensor; the confirmed rule is equality.

@@ -32,6 +32,43 @@ class ClassifierOpTests(unittest.TestCase):
         self.assertEqual(classifier_op(op, "separate-defects")["model"], op["model"])
 
 
+class DefineDoneIndependenceTests(unittest.TestCase):
+    def test_define_done_rebases_onto_the_verifier_model_and_rates(self):
+        op = {"model": "deepseek/implementer", "verifier_model": "z-ai/verifier",
+              "input_usd_per_token": 2e-8, "output_usd_per_token": 2e-7,
+              "verifier_input_usd_per_token": 5e-8, "verifier_output_usd_per_token": 3e-7,
+              "output": 1024, "verifier_output": 4096}
+        got = project_planner.define_done_op(op)
+        self.assertEqual(got["model"], "z-ai/verifier")
+        self.assertEqual((got["input_usd_per_token"], got["output_usd_per_token"]), (5e-8, 3e-7))
+        self.assertEqual(got["output"], 4096)
+        self.assertEqual(op["model"], "deepseek/implementer")
+        self.assertEqual(project_planner.define_done_op({**op, "verifier_model": None}), {**op, "verifier_model": None})
+
+    def test_steps_and_health_name_the_verifier_for_define_done(self):
+        p = {"project": "sofa",
+             "processes": [{"name": "operations-planning", "in": "operations",
+                            "graph": "define-done", "out": "ready-for-implementation"}],
+             "steps": {"define-done": {"mechanism": "model", "skill": "define-done"}}}
+        op = {"model": "deepseek/implementer", "verifier_model": "z-ai/verifier", "timeout": 60}
+        files = {"x/define-done/SKILL.md": Path("a")}
+        versions = {key: "v" for key in files}
+        template = {"processes": ["operations-planning"], "profile": "sofa"}
+        with patch.object(project_planner, "bindings",
+                          lambda *a: (op, p, files, versions, "stamp", "sofa", "sofa")), \
+                patch.object(project_planner, "project_models", lambda *a: {}):
+            got = project_planner.steps(Path("/repo"), {"models": {}}, template)
+        self.assertEqual(got["operations-planning.define-done"]["model"], "z-ai/verifier")
+        with patch.object(project_planner, "state_dir", lambda repo: Path("/state")), \
+                patch.object(project_planner, "read_json", lambda path: op), \
+                patch.object(project_planner, "local_file", lambda folder, name: Path("/state") / name), \
+                patch.object(project_planner, "select_model", lambda private, operator, slot: operator), \
+                patch.object(project_planner, "check_model", lambda op: None), \
+                patch.object(project_planner, "check_research", lambda op: None), \
+                patch.object(project_planner, "ledger_status", lambda repo: (None, None, None)):
+            self.assertEqual(project_planner.health(Path("/repo"), step="define-done")[0], "z-ai/verifier")
+
+
 class SelectModelRefusalTests(unittest.TestCase):
     """select_model driven directly: other suite callers patch it away, so the approved-slot contract had no sensor."""
 

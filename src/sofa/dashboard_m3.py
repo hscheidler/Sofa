@@ -13,7 +13,8 @@ import os
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from typing import Any, Mapping, Sequence
 
 from . import report
 
@@ -202,28 +203,24 @@ def _git_remote(repo: Path | str | None) -> str:
 
 def _gateway_catalog() -> dict[str, tuple[Any, Any, Any, str]]:
     """Alias to (billing provider, input rate, output rate, upstream model) from the catalog."""
-    try:
-        from .project_config import gateway_rows, model_entry
-        rows = gateway_rows()
-    except Exception:
-        return {}
-    catalog: dict[str, tuple[Any, Any, Any, str]] = {}
-    for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, Mapping):
-            continue
-        name = row.get("model_name")
-        params = row.get("litellm_params")
-        if isinstance(name, str) and isinstance(params, Mapping):
-            try:
-                provider = model_entry(row)[0]
-            except Exception:
-                provider = None
-            route = params.get("model")
-            upstream = str(route).split("/", 1)[1] if isinstance(route, str) and "/" in route else (
-                str(route) if isinstance(route, str) else "")
-            catalog[name] = (provider, params.get("input_cost_per_token"),
-                             params.get("output_cost_per_token"), upstream)
-    return catalog
+    from .project_config import gateway_catalog
+    return gateway_catalog()
+
+
+def display_model(
+    model: Any,
+    catalog: Mapping[str, tuple[Any, Any, Any, str]] | None = None,
+) -> str:
+    """Return the configured upstream model name for a model id.
+
+    Current model ids are canonical provider model names. The gateway catalog can
+    still resolve a legacy recorded id when present; an unknown or retired model is
+    left unchanged so it renders literally.
+    """
+    from .project_config import display_model as resolve_display_model
+    if catalog is None:
+        catalog = _gateway_catalog()
+    return resolve_display_model(model, catalog)
 
 
 def _model_pool_rows(repo: Path | str | None,
@@ -274,6 +271,12 @@ def _model_pool_rows(repo: Path | str | None,
                 if isinstance(value, str) and value:
                     overrides.setdefault(role, value)
     catalog = _gateway_catalog()
+    try:
+        from .project_config import route_parallel_caps
+        route_caps = route_parallel_caps()
+    except Exception:
+        route_caps = {}
+    from . import pool_settings
     rows: list[dict[str, Any]] = []
     for name, members in table.items():
         chosen = overrides.get(name)
@@ -305,6 +308,13 @@ def _model_pool_rows(repo: Path | str | None,
         for member in members:
             info = catalog.get(member)
             display_members.append(str(info[3]) if info is not None and info[3] else str(member))
+        max_parallel = route_caps.get(chosen)
+        if type(max_parallel) is not int or max_parallel <= 0:
+            max_parallel = record.get("max_parallel_requests")
+        if type(max_parallel) is not int or max_parallel <= 0:
+            max_parallel = 1
+        parallel_tasks = (pool_settings.configured_tasks(repo, name, max_parallel)
+                          if repo is not None else pool_settings.default_tasks(repo, name, max_parallel))
         rows.append({
             "pool": name,
             "model": chosen,
@@ -313,6 +323,9 @@ def _model_pool_rows(repo: Path | str | None,
             "provider": provider,
             "upstream": record.get("upstream"),
             "members": display_members,
+            "max_parallel_requests": max_parallel,
+            "parallel_tasks": parallel_tasks,
+            "parallel_tasks_editable": pool_settings.editable(name),
             "input_usd_per_million": input_rate * 1e6 if isinstance(input_rate, (int, float))
             and not isinstance(input_rate, bool) else None,
             "output_usd_per_million": output_rate * 1e6 if isinstance(output_rate, (int, float))
@@ -381,10 +394,19 @@ def _quality_summary(repo: Path | str | None) -> dict[str, Any]:
     }
 
 
-def _intake_series(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """Daily intake counts for the last seven days, split by queue and by work type."""
+def _display_zone(name):
+    """Return the requested IANA zone, or UTC when it is absent or invalid."""
+    try:
+        return ZoneInfo(str(name)) if name else timezone.utc
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        return timezone.utc
+
+
+def _intake_series(items: list[dict[str, Any]], timezone_name: str = "UTC") -> dict[str, Any]:
+    """Daily intake counts for the last seven local days, split by queue and by work type."""
     from datetime import timedelta
-    now = datetime.now(timezone.utc)
+    zone = _display_zone(timezone_name)
+    now = datetime.now(zone)
     days = [(now - timedelta(days=6 - offset)).strftime("%Y-%m-%d") for offset in range(7)]
     index = {day: idx for idx, day in enumerate(days)}
     queues: dict[str, list[int]] = {}
@@ -393,7 +415,7 @@ def _intake_series(items: list[dict[str, Any]]) -> dict[str, Any]:
         created = _parse_time(row.get("created_at"))
         if created is None:
             continue
-        day = created.astimezone(timezone.utc).strftime("%Y-%m-%d")
+        day = created.astimezone(zone).strftime("%Y-%m-%d")
         if day not in index:
             continue
         pos = index[day]
@@ -420,10 +442,131 @@ def _item_ages(issues: list[Any]) -> dict[str, Any]:
             "max_age_days": round(max(ages), 1)}
 
 
+PRIORITY_LABELS = {
+    "0": "0-urgent",
+    "1": "1-high",
+    "2": "2-normal",
+    "3": "3-low",
+    "4": "4-backlog",
+}
+PRIORITY_RANKS = {int(key): label for key, label in PRIORITY_LABELS.items()}
+
+
+def priority_key(value: Any) -> str:
+    """The numeric prefix of a priority value or label, or the stripped raw value."""
+    raw = str(value or "").strip()
+    prefix = raw.split("-", 1)[0]
+    return prefix if prefix in PRIORITY_LABELS else raw
+
+
+def priority_label(value: Any) -> str:
+    """Canonical display label: ``0-urgent`` through ``4-backlog``; unknown stays literal."""
+    raw = str(value or "").strip()
+    key = priority_key(raw)
+    if key in PRIORITY_LABELS:
+        return PRIORITY_LABELS[key]
+    return raw or "unassigned"
+
+
+def priority_rank(value: Any) -> int:
+    """Numeric sort rank for a raw priority or display label; unknown values sort last."""
+    key = priority_key(value)
+    try:
+        return int(key)
+    except (TypeError, ValueError):
+        return 10**9
+
+
 def _priority_label(row: Mapping[str, Any]) -> str:
-    value = str(row.get("priority") or "").strip()
-    known = {"0": "urgent", "1": "high", "2": "normal", "3": "low", "4": "backlog"}
-    return known.get(value, value or "unset")
+    return priority_label(row.get("priority"))
+
+
+def _runtime_alarm_rows(ledger: Mapping[str, Any], health: Mapping[str, Any],
+                        pool: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Alarms visible from current runtime health and the active ledger pause.
+
+    Historical ledger alarm events are not open alarms: once the pause clears they disappear
+    instead of keeping the Alarms widget red forever.
+    """
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    paused = str((pool or {}).get("paused") or "") if isinstance(pool, Mapping) else ""
+    if paused:
+        matching_at = ""
+        for event in ledger.get("events") or []:
+            if isinstance(event, Mapping) and str(event.get("kind") or "") == "alarm":
+                detail = str(event.get("detail") or "")
+                if detail and (detail in paused or paused in detail):
+                    matching_at = str(event.get("at") or "")
+                    break
+        title = _short(paused, 180)
+        rows.append({
+            "title": title,
+            "severity": "major",
+            "kind": "provider_budget" if "budget" in paused.lower() else "provider_configuration",
+            "key": "ledger-pause",
+            "occurrences": 1,
+            "first_seen": matching_at,
+            "last_seen": matching_at,
+            "silenced_until": "",
+            "state": "open",
+        })
+        seen.add(("ledger", title))
+    for name, check in health.items():
+        if not isinstance(check, Mapping) or check.get("ok") is not False:
+            continue
+        key = ("health", str(name))
+        if key in seen:
+            continue
+        seen.add(key)
+        if str(name) == "interrupted_or_failed":
+            raw_items = check.get("items")
+            items = ([item for item in raw_items if isinstance(item, Mapping)]
+                     if isinstance(raw_items, Sequence) and not isinstance(raw_items, (str, bytes)) else [])
+            if not items:
+                items = [{"id": str(i), "title": str(i), "reason": ""}
+                         for i in (check.get("issues") or []) if i]
+            if items:
+                details = []
+                for item in items[:3]:
+                    label = str(item.get("title") or item.get("id") or "item")
+                    ident = str(item.get("id") or "")
+                    reason = str(item.get("reason") or "")
+                    entry = f"{label} [{ident}]" if ident and ident != label else label
+                    details.append(entry + (f": {reason}" if reason else ""))
+                if len(items) > 3:
+                    details.append(f"and {len(items) - 3} more")
+                rows.append({
+                    "title": f"{len(items)} item(s) held for inspection after repeated failures",
+                    "description": "These items stopped retrying and need inspection: " + "; ".join(details),
+                    "severity": "major", "kind": "health", "key": str(name), "occurrences": len(items),
+                    "first_seen": "", "last_seen": "", "silenced_until": "", "state": "open",
+                })
+                continue
+        detail = _short(check.get("error") or check.get("note") or name, 240)
+        rows.append({
+            "title": f"{name}: {detail}" if detail else str(name),
+            "description": _short(check.get("error") or check.get("note") or "", 600),
+            "severity": "major",
+            "kind": "health",
+            "key": str(name),
+            "occurrences": 1,
+            "first_seen": "",
+            "last_seen": "",
+            "silenced_until": "",
+            "state": "open",
+        })
+    return rows
+
+
+def _rate_equal(left: Any, right: Any) -> bool:
+    if left is None or right is None:
+        return False
+    try:
+        a, b = float(left), float(right)
+    except (TypeError, ValueError):
+        return False
+    return abs(a - b) <= max(abs(a), abs(b), 1e-18) * 1e-9
 
 
 def build_extras(
@@ -435,9 +578,11 @@ def build_extras(
     project: Any,
     logs: Any,
     ledger_figures: Mapping[str, Any],
+    health: Mapping[str, Any] | None = None,
+    timezone_name: str = "UTC",
 ) -> dict[str, Any]:
     """Build the M3 snapshot sections from one issues list and one bounded ledger read."""
-    ledger = report.ledger_dashboard(ledger_path)
+    ledger = report.ledger_dashboard(ledger_path, timezone_name=timezone_name)
     titles = {str(row.get("id")): str(row.get("title") or "") for row in items if row.get("id")}
     steps = [{**row, "title": row.get("step") or ""} for row in ledger.get("steps") or []]
     cost_items = [{**row, "title": titles.get(str(row.get("item")), "(untitled)")}
@@ -472,8 +617,14 @@ def build_extras(
     active_days = [day for day in series if day.get("runs") or day.get("cost_usd")]
     throughput = (sum(d.get("done", 0) for d in active_days) / max(1, len(active_days))
                   if active_days else 0.0)
+    ordered_priorities = {PRIORITY_RANKS[rank]: priorities.get(PRIORITY_RANKS[rank], 0)
+                          for rank in sorted(PRIORITY_RANKS)
+                          if priorities.get(PRIORITY_RANKS[rank])}
+    for label, count in sorted(priorities.items()):
+        if label not in ordered_priorities:
+            ordered_priorities[label] = count
     metrics = {
-        "priorities": dict(priorities),
+        "priorities": ordered_priorities,
         "types": dict(types),
         "statuses": dict(statuses),
         "queues": dict(queues),
@@ -488,6 +639,11 @@ def build_extras(
                              int(ledger_figures.get("done") or 1)),
     }
     catalog = _gateway_catalog()
+    try:
+        from .project_config import model_history
+        history = model_history()
+    except Exception:
+        history = {}
     local_ids: set[str] = set()
     try:
         from . import model_pools
@@ -503,14 +659,44 @@ def build_extras(
         item = dict(row)
         raw_provider = str(item.get("provider") or "")
         raw_model = str(item.get("model") or "")
-        info = catalog.get(raw_model)
-        if info is not None:
-            provider = info[0] or raw_provider
-            model = info[3] or raw_model
-        elif raw_provider == "strata" and "/" in raw_model and raw_model not in local_ids:
-            provider, model = hosted_provider, raw_model
-        else:
-            provider, model = raw_provider, raw_model
+        # Resolve a retargeted shared id through its recorded route history (matched by the settled
+        # route rates) when available; the historical row keeps the model that actually served it,
+        # where an alias like `strata` is a provider/gateway id rather than a model name. Otherwise
+        # preserve the settled model id instead of rewriting it to the alias's current upstream model,
+        # so retired-model spend remains visible. Billing provider still comes from the catalog so old
+        # gateway-local rows are labelled by the provider that billed them.
+        provider = model = None
+        entries = history.get(raw_model) or []
+        input_rate = item.get("input_usd_per_token")
+        output_rate = item.get("output_usd_per_token")
+        has_rates = input_rate is not None and output_rate is not None
+        if entries:
+            for entry in entries:
+                if (has_rates and isinstance(entry, Mapping)
+                        and _rate_equal(entry.get("input_rate"), input_rate)
+                        and _rate_equal(entry.get("output_rate"), output_rate)):
+                    provider, model = str(entry.get("provider") or ""), str(entry.get("upstream") or "")
+                    break
+            if provider is None and not has_rates:
+                # The legacy aggregate row carries no per-route rates: zero cost is the unmetered
+                # local entry; positive cost picks the metered hosted entry of the shared id.
+                zero_cost = float(item.get("cost_usd") or 0) == 0
+                for entry in entries:
+                    if not isinstance(entry, Mapping):
+                        continue
+                    local = entry.get("provider") == raw_provider and entry.get("input_rate") == 0
+                    if local == zero_cost:
+                        provider, model = str(entry.get("provider") or ""), str(entry.get("upstream") or "")
+                        break
+        if provider is None or model is None:
+            info = catalog.get(raw_model)
+            if info is not None:
+                provider = info[0] or raw_provider
+            elif raw_provider == "strata" and "/" in raw_model and raw_model not in local_ids:
+                provider = hosted_provider
+            else:
+                provider = raw_provider
+            model = raw_model
         key = (str(provider), str(model))
         target = merged.get(key)
         if target is None:
@@ -521,10 +707,38 @@ def build_extras(
             target["cost_usd"] = float(target.get("cost_usd") or 0) + float(item.get("cost_usd") or 0)
             if "pico_usd" in target or "pico_usd" in item:
                 target["pico_usd"] = int(target.get("pico_usd") or 0) + int(item.get("pico_usd") or 0)
+    for row in merged.values():
+        row.pop("input_usd_per_token", None)
+        row.pop("output_usd_per_token", None)
     providers = sorted(merged.values(), key=lambda row: (-float(row.get("cost_usd") or 0),
                                                          str(row.get("provider") or ""),
                                                          str(row.get("model") or "")))
+    alarms = collect_alarms(issues)
+    existing = {(str(row.get("kind") or ""), str(row.get("key") or "")) for row in alarms["items"]}
+    extra = [row for row in _runtime_alarm_rows(ledger, health or {}, pool)
+             if (str(row.get("kind") or ""), str(row.get("key") or "")) not in existing]
+    if extra:
+        rows = [*alarms.get("items", []), *extra]
+        rows.sort(key=lambda row: (0 if row["state"] == "open" else 1,
+                                   ALARM_SEVERITY_ORDER.get(row["severity"], 9),
+                                   row["last_seen"]), reverse=False)
+        counts = Counter(row["severity"] for row in rows if row["state"] == "open")
+        alarms = {"items": rows[:30],
+                  "open": sum(1 for row in rows if row["state"] == "open"),
+                  "silenced": sum(1 for row in rows if row["state"] == "silenced"),
+                  "counts": {name: counts.get(name, 0) for name in
+                             ("critical", "major", "minor", "trivial")}}
     settings = _collect_settings(repo, project, ledger_path, logs)
+    try:
+        from .project_config import load_workflow
+        from .profile import declared_profile_name, load_profile
+        from .triggers import scheduled_task_rows
+        if repo is not None:
+            _cfg, template, _shared = load_workflow(repo)
+            profile, _versions = load_profile(name=declared_profile_name(template))
+            settings["scheduled_tasks"] = scheduled_task_rows(profile, issues)
+    except Exception:
+        settings.setdefault("scheduled_tasks", [])
     settings["budgets"] = {"pool": pool, "provider": budget, "forecast": forecast}
     settings["providers"] = providers
     return {
@@ -534,10 +748,10 @@ def build_extras(
         "ledger_items": cost_items,
         "cost_by_provider": providers,
         "budget": {"provider": budget, "pool": pool, "forecast": forecast},
-        "alarms": collect_alarms(issues),
+        "alarms": alarms,
         "experiments": collect_experiments(repo),
         "settings": settings,
         "metrics": metrics,
         "quality": _quality_summary(repo),
-        "intake_series": _intake_series(items),
+        "intake_series": _intake_series(items, timezone_name),
     }
