@@ -215,14 +215,15 @@ def install_gateway(prefix):
     try:
         probe = subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
                                capture_output=True, timeout=60)
-    except subprocess.TimeoutExpired as exc:
-        _log(f"gateway probe failed ({exc}); repairing")
-        probe = None
-    except OSError as exc:
-        # A venv python that lost its execute bit or vanished raises at exec time. Degrade like a
-        # failed venv create, never reroute to a pip repair, and never abort the whole install.
-        _log(f"gateway probe failed ({exc}); remove {target} and reinstall with --gateway")
-        return None
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        if isinstance(exc, subprocess.TimeoutExpired):
+            _log(f"gateway probe failed ({exc}); repairing")
+            probe = None
+        else:
+            # Exec-time OSError degrades like a failed venv create: never reroute to a pip
+            # repair, never abort the whole install.
+            _log(f"gateway probe failed ({exc}); remove {target} and reinstall with --gateway")
+            return None
     if probe is not None and probe.returncode == 0:
         _log(f"gateway present: {binary}")
         return target
