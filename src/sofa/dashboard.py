@@ -1049,8 +1049,8 @@ def _workflow_activity(ledger_path: Path | str) -> list[dict[str, Any]]:
         if process_name:
             step_name = f"{process_name}.{step_name}"
         model_name = str(model or "unknown")
-        group = groups.get((step_name, model_name))
-        if group is None:
+        recent_group = groups.get((step_name, model_name))
+        if recent_group is None:
             continue
         start = None
         if isinstance(stamp, str) and stamp.strip():
@@ -1074,7 +1074,7 @@ def _workflow_activity(ledger_path: Path | str) -> list[dict[str, Any]]:
             except OSError:
                 continue
             if finished >= start:
-                group["durations"].append(finished - start)
+                recent_group["durations"].append(finished - start)
     result = []
     for group in groups.values():
         count = group["executions"]
@@ -1159,7 +1159,7 @@ def _render_workflow_activity_card(snapshot: Mapping[str, Any],
         model = dashboard_m3.display_model(row.get("model"), catalog)
         success = row.get("success_pct")
         try:
-            success_text = f"{float(success):.1f}%"
+            success_text = f"{float(success if success is not None else 0.0):.1f}%"
         except (TypeError, ValueError):
             success_text = "—"
         lines.append(
