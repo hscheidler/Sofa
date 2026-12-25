@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "sofa-24ia2wso7oft4lbj",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-25T10:03:24Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "28c8ce822496d0d176d9273930a83de278d6b23bf27afa9cc170ca2272aaa515"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS; tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract; tests/sofa/test_delivery_blob_helper_guard.py:test_blob_text_is_the_single_cat_file_recipe",
+        "finding_key": "delivery-conditional-source-tests"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS; tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract; tests/sofa/test_delivery_blob_helper_guard.py:test_blob_text_is_the_single_cat_file_recipe",
+        "finding_key": "delivery-conditional-source-tests",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A test can pass when the required contract is absent, and a source/comment change can fail a test with no behavioral regression.",
+        "expected": "Each guard should fail unconditionally when its public behavior regresses: use real temporary repositories or explicit fakes and assert observable outcomes. Keep any implementation-layout guard separate and clearly secondary.",
+        "evidence": "`ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` gates four VerifyRecords cases, with an `else` branch asserting the pre-change behavior. `_candidate_checks_has_new_contract()` discovers module callables by name and conditionally runs the strongest part of the replay test. `test_blob_text_is_the_single_cat_file_recipe` asserts `source.count('\"cat-file\"') == 1`. Other guards assert regexes over `inspect.getsource(Delivery._advance)` rather than driving behavior.",
+        "sensor": "Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_blob_helper_guard`; then remove or mutate the corresponding public contract and verify the named test fails without relying on signature detection or source-text matching.",
+        "suggested_change": "Delete runtime feature-detection branches and source-text assertions; express each contract through public API calls and observable results, using shared fakes or small repositories only where needed.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_records.py",
+          "tests/sofa/test_delivery_accept_replay.py",
+          "tests/sofa/test_delivery_blob_helper_guard.py",
+          "tests/sofa/test_delivery_records_guards.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS; tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract; tests/sofa/test_delivery_blob_helper_guard.py:test_blob_text_is_the_single_cat_file_recipe",
+        "expected": "Each guard should fail unconditionally when its public behavior regresses: use real temporary repositories or explicit fakes and assert observable outcomes. Keep any implementation-layout guard separate and clearly secondary.",
+        "observed": "A test can pass when the required contract is absent, and a source/comment change can fail a test with no behavioral regression.",
+        "command": "Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_blob_helper_guard`; then remove or mutate the corresponding public contract and verify the named test fails without relying on signature detection or source-text matching.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Several delivery guards either conditionally assert the old behavior when a contract is missing or assert on implementation source text. This can leave regressions green or make harmless refactors fail. The tests are supposed to pin safety contracts but currently depend on runtime signature introspection, module-local callable discovery, and literal/source-string counts."
+      },
+      "duplicate_sources": {
+        "sofa-mx3awpeqpiccyd2n": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records.py:VerifyRecords\nObserved: If check_verification stops accepting or honoring records, these tests pass by switching to the pre-change assertion instead of failing.\nExpected: Regression tests should assert the tightened contract unconditionally; missing API support should be an immediate failure.\nEvidence: ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters. Four cases branch on it; test_pass_contradicted_by_nonzero_exit asserts assertTrue(check_verification(out, {\"c1\"})) in the else branch, i.e. it expects the contradicted pass to be accepted when records are unavailable.\nSuggested change: Delete ACCEPTS_RECORDS feature detection and all else branches; make every VerifyRecords case call the current records contract and assert the strict result.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run tests/sofa/test_delivery_records.py:VerifyRecords after removing records handling from check_verification; it should fail, but currently falls into the old-behavior branch.\nAffected paths: tests/sofa/test_delivery_records.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nVerifyRecords gates its assertions on runtime signature inspection and, when records support is absent, asserts the old behavior the tests are supposed to replace. The suite therefore stays green on the exact regression it names.\nFinding key: records-conditional-tests"
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected cited test files at checkout. `tests/sofa/test_delivery_records.py` defines `ACCEPTS_RECORDS` via `inspect.signature(check_verification).parameters`; four `VerifyRecords` cases branch on it and assert pre-change behavior when false. Same file uses `inspect.getsource` over `Delivery._advance` and `Worker.advance`/`apply_model_step`. `tests/sofa/test_delivery_accept_replay.py:_candidate_checks_has_new_contract` discovers module-local callables and gates artifact-name checks on it. `tests/sofa/test_delivery_blob_helper_guard.py:test_blob_text_is_the_single_cat_file_recipe` asserts `source.count('\"cat-file\"') == 1`. `tests/sofa/test_delivery_records_guards.py:_ADVANCE` applies regexes to `inspect.getsource(Delivery._advance)`. This confirms implementation-coupled and conditional guards. Intent clear: replace with behavior-based assertions. No tests run; mutation check remains for implementation. Classified refactoring because change targets test internal structure/quality while preserving intended contracts; defect would overstate product behavior change. Not clarification: no operator scope choice.",
+      "step_runs": [
+        "43bbad894fe04bb5aa544c5b4990ee08"
+      ],
+      "last_step_run": "88ae2976c7534154a3bf28411bb9c799",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "95aafcfd3fc5d8242c97fd09d63e1a5504f692a77ef246749132b31f0a1a2735",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

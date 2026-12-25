@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "sofa-aiqxujfpmzkzm4lp",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-25T11:05:16Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "4285a5ec6fc8ae518b6be2d3ee3195954daa701e5f0e0b79ec2f84c47a0c9722"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/promote.py:Promoter.record_observation",
+        "finding_key": "record-observation-duck-storage"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/promote.py:Promoter.record_observation",
+        "finding_key": "record-observation-duck-storage",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Storage destination and durability semantics are selected by duck-typing at call time, and a missing capability silently degrades instead of reporting an incompatible store.",
+        "expected": "The store exposes a declared observation-writing protocol or adapter chosen at construction; production stores that lack the required capability fail fast, while test-only legacy behavior is confined to an explicit test adapter.",
+        "evidence": "The method switches among the Ottoman memory API and file_note by hasattr(self.store, 'memory_put') and hasattr(self.store, 'memory_keys'); the comment says lightweight test doubles without the memory API keep the legacy follow-up filing path.",
+        "sensor": "Add a unit test with a store that implements memory_put but not memory_keys; assert a configuration/protocol error and that file_note is not called. Run the relevant promote/delivery test module after wiring the adapter.",
+        "suggested_change": "Define an explicit observation-store interface or adapter factory, inject the selected implementation, and remove runtime hasattr-based fallback from record_observation.",
+        "affected_paths": [
+          "src/sofa/promote.py",
+          "tests/sofa/test_delivery.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/promote.py:Promoter.record_observation",
+        "expected": "The store exposes a declared observation-writing protocol or adapter chosen at construction; production stores that lack the required capability fail fast, while test-only legacy behavior is confined to an explicit test adapter.",
+        "observed": "Storage destination and durability semantics are selected by duck-typing at call time, and a missing capability silently degrades instead of reporting an incompatible store.",
+        "command": "Add a unit test with a store that implements memory_put but not memory_keys; assert a configuration/protocol error and that file_note is not called. Run the relevant promote/delivery test module after wiring the adapter.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Promoter.record_observation chooses its persistence path with hasattr checks for memory_put and memory_keys and falls back to file_note when either is missing. A partially configured or version-skewed store therefore silently writes observations through a different, legacy path instead of failing, so the same operation may persist to different stores depending on which methods happen to exist."
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter: Promoter.record_observation duck-types store; missing capability silently uses legacy file_note; expected fail-fast incompatibility. Verified at revision: src/sofa/promote.py Promoter.record_observation checks hasattr(self.store, 'memory_put') and hasattr(self.store, 'memory_keys'), else returns file_note(); docstring says test doubles without memory API keep legacy follow-up path. src/sofa/improvements.py record_review_finding delegates to record_file_observation, so path choice lives in promoter. No existing test asserts protocol error for partial store; tests/sofa/test_delivery.py on disk has no record_observation/memory references; relevant tests live in tests/sofa/test_promote.py (FakeStore etc.), so affected-paths hint partly stale. Behavior change for partially configured stores: silent legacy filing becomes error, so defect rather than pure refactoring; rejected label 'refactoring' because expected contract changes observable behavior. Not run: tests. Unknown: whether production store adapters can catch missing capability at construction without other callers.",
+      "step_runs": [
+        "13f1f97ecff34873b60c0e6b619b4ba2"
+      ],
+      "last_step_run": "b8185b1c6c7e4d17bf2e130a0e6b129b",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "3a29971a0551eb1f4aa509fe6c126449bbeee7762bf8118ce732cbb4ffcc77a8"
+}

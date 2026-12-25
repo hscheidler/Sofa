@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-rsm32j7sgf747nt3",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-25T06:52:29Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "6d230a5ce9016c57eb1d9f6fedb144e85a08233c670eb99443d219d198099c39"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/promote.py:Promoter.file_followup/_review_head",
+        "finding_key": "promote-stale-review-head-context"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/promote.py:Promoter.file_followup/_review_head",
+        "finding_key": "promote-stale-review-head-context",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Review evidence and follow-up filing can depend on ambient mutable worker state, making revision/probe binding order-dependent and potentially stale.",
+        "expected": "Every finding/follow-up operation receives an explicit immutable review context containing head and probes; no fallback to shared mutable worker attributes that can bind to a previous review.",
+        "evidence": "Smell observations record `file_followup` reading mutable worker attributes `self._review_head` and `self._review_probes` as fallbacks, together with `_accepts` signature probing and implicit call-order coupling.",
+        "sensor": "Add a unit test that sets a stale `_review_head`, invokes the finding/follow-up helper with an explicit current head, and asserts the explicit head is recorded or the call refuses. Run the relevant delivery/promote unit test module.",
+        "suggested_change": "Introduce a review context value (head and probes) passed explicitly through review, finding, and follow-up helpers, and remove mutable `_review_head`/`_review_probes` fallbacks.",
+        "affected_paths": [
+          "src/sofa/promote.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/promote.py:Promoter.file_followup/_review_head",
+        "expected": "Every finding/follow-up operation receives an explicit immutable review context containing head and probes; no fallback to shared mutable worker attributes that can bind to a previous review.",
+        "observed": "Review evidence and follow-up filing can depend on ambient mutable worker state, making revision/probe binding order-dependent and potentially stale.",
+        "command": "Add a unit test that sets a stale `_review_head`, invokes the finding/follow-up helper with an explicit current head, and asserts the explicit head is recorded or the call refuses. Run the relevant delivery/promote unit test module.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Finding/follow-up paths can fall back to mutable per-worker `_review_head`/`_review_probes` attributes. Because these values are shared review state rather than explicit inputs, a finding can be attributed to a stale revision or stale probes if the review context changes or a helper call omits the optional arguments."
+      }
+    }
+  },
+  "master_sha256": "a3046a659594af7e4ebab21d6d2681cd26662edfd517bb8163df816e6de329e6"
+}

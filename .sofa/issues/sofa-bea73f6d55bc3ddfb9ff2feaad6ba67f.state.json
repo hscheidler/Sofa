@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
-  "rev": 52,
+  "rev": 88,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.verify-done:1",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.protect-tests:2",
+    "sofa:next-check-build",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-24T02:19:39Z",
+  "updated": "2026-12-25T07:06:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,14 +66,14 @@
         "src/sofa/decisions.py",
         "tests/sofa/test_stalled_dependents.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "0f6ad9d9990f43cf8a0318844c634f25",
       "approval_required": false,
       "impl": {
         "base": "95b4ad5289973531650a06b44333dfb1f943003b",
         "branch": "sofa/task-sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
-        "head": "d8c0bd81e7398393527eef4c721ba16ab1c9a915",
+        "head": "3c1b543b7540a3058dc14a36904a98343fb24591",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -238,30 +239,13 @@
             {
               "name": "types",
               "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": null,
-              "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 1,
               "diagnostics": [
-                "ERROR: test_offers_reason_names_parked_prerequisite (tests.sofa.test_stalled_dependents.StalledDependentsTests.test_offers_reason_names_parked_prerequisite)",
-                "ImportError: cannot import name 'prerequisite_state' from 'sofa.report' (/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f/src/sofa/report.py)",
-                "FAILED (errors=1)",
-                "Traceback (most recent call last):"
+                "src/sofa/dashboard.py:1052: error: Incompatible types in assignment (expression has type \"dict[str, Any] | None\", variable has type \"dict[str, Any]\")  [assignment]",
+                "src/sofa/dashboard.py:1162: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]"
               ],
-              "counts": {
-                "total": 1560,
-                "passed": 1559,
-                "failed": 1
-              },
-              "failures": [
-                "test_offers_reason_names_parked_prerequisite"
-              ],
+              "counts": null,
+              "failures": [],
               "passed": false
             }
           ],
@@ -306,7 +290,7 @@
         "pending_guard_cases": [
           "test_offers_reason_names_parked_prerequisite"
         ],
-        "protection_head": "cfd5195e2c65907fc95a61a08a009ec6708315fb",
+        "protection_head": "d8c0bd81e7398393527eef4c721ba16ab1c9a915",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1869,22 +1853,17 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "cfd5195e2c65907fc95a61a08a009ec6708315fb",
+        "test_inventory_revision": "d8c0bd81e7398393527eef4c721ba16ab1c9a915",
         "guards": [
           {
             "criterion": "C4",
             "path": "tests/sofa/test_stalled_dependents.py",
             "case": "tests.sofa.test_stalled_dependents.StalledDependentsTests.test_offers_reason_names_parked_prerequisite",
-            "wrong_change": "offers() blocker reason for a ready-queue dependent withheld by an open blocks prerequisite regresses to the bare sorted open-blocker id list, dropping the prerequisite id + park_reason / 'held' citation that _prerequisite_reason supplies (src/sofa/decisions.py, ready-queue branch of offers).",
-            "mutation": {
-              "path": "src/sofa/decisions.py",
-              "old": "_blocking_reasons(store, item) or item[\"status\"]})",
-              "new": "sorted(i for i, k in edges(store, item[\"id\"]) if k == \"blocks\" and store.issue(i)[\"status\"] != \"closed\") or item[\"status\"]})"
-            },
-            "evidence": "Case already registered in head inventory (revision cfd5195e), so no duplicate test added and edits stay empty. Old preimage is the head call site in the ready-queue branch of offers() and matches exactly once: the def line lacks the ' or item[\"status\"]})' suffix and the upstream branch uses sorted(...), not the helper. Mutation restores the exact pre-change bare-list arm; then reasons[d_parked_id] == [parked_id], so assertNotEqual fails (held arm fails the same way). Case red at base 95b4ad5 where the bare list was the status quo, green at head, red again under the mutation; revert leaves the tree unchanged."
+            "wrong_change": "offers() blocker reason regresses to bare sorted open-prerequisite ids. It drops park_reason or held state (src/sofa/decisions.py:offers).",
+            "evidence": "Case registered in d8c0 inventory. No duplicate added. Base diff returns bare ids; assertNotEqual rejects them. Head contract needs prerequisite id plus parked reason or held state. Prior cfd mutation proof passed; head moved. Mutation omitted; fresh differential proof required."
           }
         ],
-        "implement_head": "d8c0bd81e7398393527eef4c721ba16ab1c9a915",
+        "implement_head": "8bfe494d29e4495cf510dcbd9c9c661c8cb7c0c7",
         "guard_proofs": [
           {
             "criterion": "C4",
@@ -1897,22 +1876,22 @@
           }
         ],
         "guard_rejections": [],
-        "corrections": 3,
-        "referee_rounds": 0,
+        "corrections": 4,
+        "referee_rounds": 6,
         "acknowledgement": {
           "noop": [
             {
               "id": "C4",
-              "path": "tests/sofa/test_stalled_dependents.py",
-              "excerpt": "def test_offers_reason_names_parked_prerequisite(self):"
+              "path": "src/sofa/decisions.py",
+              "excerpt": "from .report import prerequisite_reason, prerequisite_state"
             }
           ]
         },
         "noop": [
           {
             "id": "C4",
-            "path": "tests/sofa/test_stalled_dependents.py",
-            "excerpt": "def test_offers_reason_names_parked_prerequisite(self):"
+            "path": "src/sofa/decisions.py",
+            "excerpt": "from .report import prerequisite_reason, prerequisite_state"
           }
         ],
         "criterion_records": {
@@ -1984,14 +1963,109 @@
             }
           }
         },
-        "last_correction": "check-build failed: unit-tests: ERROR: test_offers_reason_names_parked_prerequisite (tests.sofa.test_stalled_dependents.StalledDependentsTests.test_offers_reason_names_parked_prerequisite) | ImportError: cannot import name 'prerequisite_state' from 'sofa.report' (/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f/src/so",
         "guard_repair_seen": [
           "09d67783740808c63a271e24c837e4f6ce5cf3d6f594ec9fb19abb5e64d580d2"
-        ]
+        ],
+        "referee_questions": [
+          "correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "correction_limit | implement | correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1052: error: incompatible types in assignment (expression has type \"dict[str, any] | none\", variable has type \"dict[str, any]\") [assignment] | src/sofa/dashboard.py:1162: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
+          "correction_limit | implement | process review requested: repeated referee question: round two repeats prior loop. mypy fails `src/sofa/dashboard.py:1052,1162`. diff touches decisions and test only. prior rebase retry brought no progress. base mypy status remains unsupplied. escalate process review for the repeated dashboard.py type-check loop; keep c4 and dashboard files unchanged in this task.",
+          "correction_limit | implement | process review requested: repeated referee question: round three repeats prior loop. mypy fails `src/sofa/dashboard.py:1052,1162`. diff excludes dashboard.py. prior rebase brought no progress. round two already requested process review. escalate repeated dashboard.py loop for process review; keep task diff unchanged.",
+          "correction_limit | implement | process review requested: repeated referee question: round four repeats prior referee question. mypy fails src/sofa/dashboard.py:1052 and :1162. task diff excludes dashboard.py. round-one rebase brought no progress. rounds two and three already requested process review. escalate referee_history rounds one through four directly to process review and stop further task correction rounds; keep c4 and dashboard.py unchanged.",
+          "correction_limit | implement | process review requested: repeated referee question: round five repeats the same referee question. mypy fails src/sofa/dashboard.py:1052 and :1162. task diff excludes dashboard.py. round-one rebase and rounds 2-4 parks brought no progress. process escalation is required. escalate referee_history rounds 1-5 to process review, stop further task correction rounds, and keep c4 and src/sofa/dashboard.py unchanged."
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Build failure sits outside task diff. `src/sofa/dashboard.py:1070` passes `Any | None` to `float`. Diff touches decisions and tests only. Base mypy status not supplied.",
+            "instruction": "Rebase onto current main and rerun mypy plus full tests; if `dashboard.py:1070` persists, escalate shared breakage instead of editing C4 or dashboard files.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T05:47:28Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Round two repeats prior loop. Mypy fails `src/sofa/dashboard.py:1052,1162`. Diff touches decisions and test only. Prior rebase retry brought no progress. Base mypy status remains unsupplied.",
+            "instruction": "Escalate process review for the repeated dashboard.py type-check loop; keep C4 and dashboard files unchanged in this task.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: types: src/sofa/dashboard.py:1052: error: Incompatible types in assignment (expression has type \"dict[str, Any] | None\", variable has type \"dict[str, Any]\")  [assignment] | src/sofa/dashboard.py:1162: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+            "at": "2026-12-25T05:55:31Z"
+          },
+          {
+            "round": 3,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Round three repeats prior loop. Mypy fails `src/sofa/dashboard.py:1052,1162`. Diff excludes dashboard.py. Prior rebase brought no progress. Round two already requested process review.",
+            "instruction": "Escalate repeated dashboard.py loop for process review; keep task diff unchanged.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Round two repeats prior loop. Mypy fails `src/sofa/dashboard.py:1052,1162`. Diff touches decisions and test only. Prior rebase retry brought no progress. Base mypy status remains unsupplied. Escalate process review for the repeated dashboard.py type-check loop; keep C4 and dashboard files unchanged in this task.",
+            "at": "2026-12-25T05:58:58Z"
+          },
+          {
+            "round": 4,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Round four repeats prior referee question. Mypy fails src/sofa/dashboard.py:1052 and :1162. Task diff excludes dashboard.py. Round-one rebase brought no progress. Rounds two and three already requested process review.",
+            "instruction": "Escalate referee_history rounds one through four directly to process review and stop further task correction rounds; keep C4 and dashboard.py unchanged.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Round three repeats prior loop. Mypy fails `src/sofa/dashboard.py:1052,1162`. Diff excludes dashboard.py. Prior rebase brought no progress. Round two already requested process review. Escalate repeated dashboard.py loop for process review; keep task diff unchanged.",
+            "at": "2026-12-25T06:01:30Z"
+          },
+          {
+            "round": 5,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Round five repeats the same referee question. Mypy fails src/sofa/dashboard.py:1052 and :1162. Task diff excludes dashboard.py. Round-one rebase and rounds 2-4 parks brought no progress. Process escalation is required.",
+            "instruction": "Escalate referee_history rounds 1-5 to process review, stop further task correction rounds, and keep C4 and src/sofa/dashboard.py unchanged.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Round four repeats prior referee question. Mypy fails src/sofa/dashboard.py:1052 and :1162. Task diff excludes dashboard.py. Round-one rebase brought no progress. Rounds two and three already requested process review. Escalate referee_history rounds one through four directly to process review and stop further task correction rounds; keep C4 and dashboard.py unchanged.",
+            "at": "2026-12-25T06:03:41Z"
+          },
+          {
+            "round": 6,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Round six repeats prior loop. Mypy fails dashboard.py:1052,1162. Diff excludes dashboard.py. Five prior rounds made no progress.",
+            "instruction": "Escalate rounds 1-6 for process review; stop task corrections.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "process review requested: repeated referee question: Round five repeats the same referee question. Mypy fails src/sofa/dashboard.py:1052 and :1162. Task diff excludes dashboard.py. Round-one rebase and rounds 2-4 parks brought no progress. Process escalation is required. Escalate referee_history rounds 1-5 to process review, stop further task correction rounds, and keep C4 and src/sofa/dashboard.py unchanged.",
+            "at": "2026-12-25T06:05:29Z"
+          }
+        ],
+        "last_correction": "check-build failed: types: src/sofa/dashboard.py:1052: error: Incompatible types in assignment (expression has type \"dict[str, Any] | None\", variable has type \"dict[str, Any]\")  [assignment] | src/sofa/dashboard.py:1162: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
+        "process_review": {
+          "task": "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
+          "title": "offers reason names parked/held prerequisite",
+          "question": "referee park: Escalate rounds 1-6 for process review; stop task corrections.",
+          "reason": "Round six repeats prior loop. Mypy fails dashboard.py:1052,1162. Diff excludes dashboard.py. Five prior rounds made no progress. Escalate rounds 1-6 for process review; stop task corrections.",
+          "resume": "implement",
+          "issue": "sofa-sqikbu7dinmqnmzl"
+        }
+      },
+      "remediation": {
+        "actions": [
+          "referee",
+          "referee",
+          "referee",
+          "referee",
+          "check-build"
+        ],
+        "last": "check-build",
+        "stale_main_retry": "95648d8145654a3108d1188ec6bf70854b76d9b7"
       }
     }
   },
   "acceptance_criteria": "unittest: decisions.offers(store) blockers entry for dependent -> reason cites the prerequisite id and its park_reason (or 'held'), not a bare id list",
   "master_sha256": "116379bf4f38405b1359cd272f774f55b99b2c46fed8251f1b831dadba58820c",
-  "notes": "Sofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step implement.implement exited 1; attempt 2/3, queued for retry\nSofa step implement.implement exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared old needs-inspection hold and stale retry/deferral labels; retry under 75cc5d2e reliability handling with worktree/branch preserved.\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
+  "notes": "Sofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step implement.implement exited 1; attempt 2/3, queued for retry\nSofa step implement.implement exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared old needs-inspection hold and stale retry/deferral labels; retry under 75cc5d2e reliability handling with worktree/branch preserved.\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 2; no retry charged"
 }

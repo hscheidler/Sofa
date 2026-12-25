@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-dwrdhx73t3jtxvt4",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "100f9d21e2dc044a6e142e74",
+    "expires": 1798200499.5401287
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-25T11:09:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "78dca40f1b42b6da10316356d85e1854a9b64b0891919e587afb2911de555450"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:review_result",
+        "finding_key": "review-result-promote-circular-boundary"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:review_result",
+        "finding_key": "review-result-promote-circular-boundary",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "review_result's behavior depends on a function-local import from a higher-level module that itself imports review_result, and two modules encode the same finding-status selection rule.",
+        "expected": "A shared pure finding/status module (or a single owner in model_values/review) exposing finding_status, severity normalization, and open-vs-addressed aggregation; delivery and promote import that module without a circular runtime edge.",
+        "evidence": "promote.py imports `from .delivery import review_result` at module load; review_result imports `finding_status` from `.promote` mid-function and re-selects open items/findings by reading finding keys and grouping by status. The observation identifies this as feature envy: the open/addressed rule belongs to the promote module, but the aggregator reimplements the selection alongside its own severity ordering.",
+        "sensor": "Add a dependency/contract test that calls `review_result` without importing `sofa.promote`, and run `python -m unittest tests.sofa.test_delivery` plus the delivery conformance review scenarios.",
+        "suggested_change": "Move finding status classification and open/addressed aggregation into a shared pure module and have review_result and promote consume it; remove the function-local promote import and duplicate selection logic.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/promote.py",
+          "tests/sofa/test_delivery.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:review_result",
+        "expected": "A shared pure finding/status module (or a single owner in model_values/review) exposing finding_status, severity normalization, and open-vs-addressed aggregation; delivery and promote import that module without a circular runtime edge.",
+        "observed": "review_result's behavior depends on a function-local import from a higher-level module that itself imports review_result, and two modules encode the same finding-status selection rule.",
+        "command": "Add a dependency/contract test that calls `review_result` without importing `sofa.promote`, and run `python -m unittest tests.sofa.test_delivery` plus the delivery conformance review scenarios.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "delivery.review_result lazily imports finding_status from promote, while promote imports review_result from delivery, and review_result re-derives the open/addressed selection rule. The review aggregation contract therefore spans two modules and duplicates status logic owned elsewhere."
+      },
+      "disposition": "assessed",
+      "evidence": "Component review asks for behavior-preserving restructuring; work_class refactoring confirmed.\nsrc/sofa/promote.py imports `from .delivery import review_result` at module load.\nsrc/sofa/delivery.py:review_result imports `finding_status` from .promote mid-function (around line 703 in checked file).\nCircular runtime edge is real; function-local import is the workaround.\nDuplicate selection: review_result builds `open_items = [f for f in items if finding_status(f) == \"open\"]`, while promote.py:632 and promote.py:993 filter `in_scope` with `finding_status(f) == \"open\"`.\nfinding_status itself lives in promote.py around line 117; no existing shared pure module was checked further.\nsev_rank is imported in tests/sofa/test_delivery.py from sofa.delivery, so severity ordering already lives in delivery.\nNo dependency/contract test calling review_result without importing sofa.promote was found in the tests/sofa/test_delivery.py outline inspected.\nBehavior change none; no product-scope question; model can decide module placement. Router sees clear refactoring intent and concrete duplication evidence.",
+      "step_runs": [
+        "9e2da9ae946c492d96812993c35fe5c6"
+      ],
+      "last_step_run": "07c86414b4f44fdb9eae5a124509146d",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "2e576eed80b52ac54c5eec653533e057316d9ee75ecce30ffd1d239233542afd"
+}

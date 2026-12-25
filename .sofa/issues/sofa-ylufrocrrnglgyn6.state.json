@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "sofa-ylufrocrrnglgyn6",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1fac3defb58dd010ca45c636",
+    "expires": 1798198284.5856953
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-25T11:04:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "e73fcf9194d9098f5fe663552ed333b6cfc9a1d6092993728fdbb421c8a32011"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "check-verification-dual-channel"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "check-verification-dual-channel",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Two parallel record parameters and a set-shaped `defined` fallback produce different acceptance/refusal behavior for the same verification payload.",
+        "expected": "One documented, typed records/executions parameter with one strict validation semantics. Any compatibility support should be an explicit adapter or deprecation wrapper outside the core validator, not a second branch whose failure behavior differs.",
+        "evidence": "The observation records a strict path when keyword `executions` is supplied and a lenient legacy path when positional `records` is used; the docstring states the positional slot exists so 'an existing three-argument call keeps working' and 'an older positional caller still sees a contradiction as False instead of a raised refusal'. The implementation also has `legacy = not isinstance(defined, dict)` to skip kind checks. Existing tests call `check_verification(output, DEFINED, records)` in tests/sofa/test_delivery_verify_parser_guard.py, exercising the weaker positional channel.",
+        "sensor": "`python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records`; add a contract test that rejects positional `records` (or asserts identical behavior for both channels) and rejects non-dict `defined`.",
+        "suggested_change": "Replace `records`/`executions` with one keyword-only records parameter and a single strict implementation; migrate callers and, if needed, keep a clearly named deprecated wrapper for the old signature.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_verify_parser_guard.py",
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification",
+        "expected": "One documented, typed records/executions parameter with one strict validation semantics. Any compatibility support should be an explicit adapter or deprecation wrapper outside the core validator, not a second branch whose failure behavior differs.",
+        "observed": "Two parallel record parameters and a set-shaped `defined` fallback produce different acceptance/refusal behavior for the same verification payload.",
+        "command": "`python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records`; add a contract test that rejects positional `records` (or asserts identical behavior for both channels) and rejects non-dict `defined`.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "check_verification accepts the same execution data through both positional `records` and keyword `executions`, and treats a non-dict `defined` argument as a legacy mode that skips kind checks. The same verdict can therefore be validated under different rules depending on how a caller supplies records, so the public contract is not inferable from the signature and older callers silently receive weaker validation."
+      },
+      "duplicate_sources": {
+        "sofa-uuv7uxua7dk2eklo": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:check_verification\nObserved: Two calling conventions encode different acceptance semantics for the same candidate verification, making it easy for a legacy call site to accept or downgrade a verdict that the strict path would refuse.\nExpected: One strict, typed verification contract for all callers, with a single named record map; any compatibility adapter should normalize inputs before validation rather than changing strictness.\nEvidence: The recorded smell shows signature (output, defined, records=None, *, executions=None) with strict handling when keyword executions is supplied, lenient handling for positional records, and legacy = not isinstance(defined, dict) bypassing kind checks. The docstring says an older positional caller sees a contradiction as False instead of a raised refusal.\nSuggested change: Keep one canonical keyword-only records/executions parameter, reject or explicitly convert set-shaped defined, and remove the legacy behavior switch after updating callers.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a parameterized test running the same contradicted-pass and mismatched-kind cases through both call forms; both must produce the same result and the same refusal behavior.\nAffected paths: src/sofa/delivery.py, src/sofa/implement.py, tests/sofa/test_delivery_records.py, tests/sofa/test_delivery_verify_parser_guard.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\ncheck_verification accepts the same execution-record information through positional records and keyword executions, and a set-shaped defined value selects a legacy path that skips kind checks and returns False instead of a strict refusal. A caller can therefore get silently weaker validation depending on call shape.\nFinding key: check-verification-dual-api",
+        "sofa-kjcdbekvxbakv466": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:check_verification\nObserved: The same verification decision has two caller-visible strategies controlled by which argument slot is used, with different refusal and strictness behavior.\nExpected: One strict verification contract for all callers, with a compatibility adapter at the boundary if legacy callers must remain; normalize inputs first, then perform one identical validation and error-reporting path.\nEvidence: Signature is `check_verification(output, defined, records=None, *, executions=None)`. The observations record `legacy = not isinstance(defined, dict)`, a strict path when keyword `executions` is supplied, and comments saying the positional slot exists so an existing three-argument call keeps working and an older positional caller sees a contradiction as `False` instead of a raised refusal. Existing tests also inspect `ACCEPTS_RECORDS` to branch between old and new behavior.\nSuggested change: Collapse the two paths behind a single strict verifier. If backward compatibility is required, expose a separate adapter that converts legacy calls and documents the weaker behavior, rather than branching inside the core verifier.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_verify_parser_guard` and add a test asserting that positional and keyword record inputs produce identical strict outcomes for a contradicted pass.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_records.py, tests/sofa/test_delivery_verify_parser_guard.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\n`check_verification` accepts the same run-record information through a positional `records` parameter and a keyword-only `executions` parameter, but these paths have different semantics: the legacy positional path returns `False` for contradictions while the strict path raises `Refused`, and the legacy path also skips kind checks when `defined` is not a dict. The docstring explicitly preserves two caller populations with different expected behavior. A caller using the positional path can therefore receive weaker checking for the same safety-critical verdict.\nFinding key: check-verification-dual-contract"
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/delivery.py:check_verification takes both positional `records` and keyword-only `executions`.\nDocstring states positional `records` keeps legacy contradiction-only check; `legacy = not isinstance(defined, dict)` skips kind checks.\nStrict path (`strict = not legacy and required is not None`) raises Refused on missing executed-zero record; positional path returns False.\nTests/sofa/test_delivery.py:test_failed_criterion_or_prediction_cannot_stand_in_for_review asserts False for set-shaped defined with one id vs refusal for two ids, pinning legacy set path.\ntests/sofa/test_delivery_verify_parser_guard.py and tests/sofa/test_delivery_verify_single_parse_guard.py call 3-argument positional form.\ntests/sofa/test_criterion_execution.py and tests/sofa/test_criterion_execution_polish.py pin strict `executions=` refusal behavior.\nInternal callers pass both channels: src/sofa/delivery.py line ~960/1226 and src/sofa/implement.py line ~3219 use `records=records, executions=executions`.\nTyped dict contract exists via `defined.get(\"kind\") == \"executable\"`; set shape cannot express kind, so two rules are genuinely different.\nSingle strict semantics requires migrating legacy callers (delivery.py, implement.py) and re-pinning tests.\nNo behavior change intended; internal contract cleanup => refactoring.\nNot run: `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records`; read only.",
+      "step_runs": [
+        "2d4612a8c43942ba86653c18c3e29690"
+      ],
+      "last_step_run": "04926254ce2f40f5b127566bb497cee1",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "54f1d622f7584b1e96dd0eb74da1a2c0dcc18418002a4b05eca234d2596a3594",
+  "notes": "Re-observed by quality daily review (review-readability) at revision 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nWork class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/delivery.py:check_verification\nObserved: The same verification result can be strict or lenient depending on the caller's argument shape, and the docstring spends space reconciling compatibility behavior.\nExpected: One explicit verification contract with one execution-record parameter and one failure policy.\nEvidence: Signature is `check_verification(output, defined, records=None, *, executions=None)`. Observation records `legacy = not isinstance(defined, dict)` skipping kind checks, and docstring notes an older positional caller sees a contradiction as False instead of a raised refusal. The function contains several isinstance/ternary branches and a nested `all(...)` comprehension.\nSuggested change: Choose one typed execution-record argument and one strict/lenient policy, migrate all callers and tests, and delete the positional/keyword compatibility branch and `legacy` detection.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_verify_one_reader_guard tests.sofa.test_delivery_records`; inspect that check_verification has one execution-record parameter and no legacy-shape branch.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\ncheck_verification accepts two representations of executed records (positional `records` and keyword-only `executions`) with different failure semantics, plus a set-shaped fallback for `defined`. New and old callers therefore get different strictness from the same verdict.\nFinding key: check-verification-one-contract"
+}

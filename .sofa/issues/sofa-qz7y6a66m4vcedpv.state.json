@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-qz7y6a66m4vcedpv",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "24eb87d19bd142bdcffe2362",
+    "expires": 1798199940.403829
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-25T11:01:41Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "44efbc20bd16626418587138ac2d6e70a1051df7ffed3fbd14da26f4e9763a46"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__ / Delivery.for_task",
+        "finding_key": "delivery-ports-contract"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__ / Delivery.for_task",
+        "finding_key": "delivery-ports-contract",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Required collaborators can be absent without an immediate error, unknown or misspelled port names are silently accepted as None, and callers must know two shapes.",
+        "expected": "One explicit ports type (for example a dataclass or protocol-backed object) that names mandatory and optional collaborators, validates required members at construction, and rejects unknown fields rather than deferring failure to invocation.",
+        "evidence": "`Delivery.__init__(self, state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)` has 12 parameters excluding self. `for_task` resolves four port names with `getattr(..., None)` defaults, leaving omitted ports as None, while tests/sofa/test_delivery_construction_guard.py explicitly exercise both Mapping and object ports.",
+        "sensor": "`python -m unittest tests.sofa.test_delivery_construction_guard`; add a test that omitting gateway/traces/transport/select_route raises immediately and that an unknown port name is rejected.",
+        "suggested_change": "Introduce a DeliveryPorts/ports dataclass with required fields and one factory path; keep __init__ private or accept the typed object, and fail fast on missing required collaborators.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_construction_guard.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.__init__ / Delivery.for_task",
+        "expected": "One explicit ports type (for example a dataclass or protocol-backed object) that names mandatory and optional collaborators, validates required members at construction, and rejects unknown fields rather than deferring failure to invocation.",
+        "observed": "Required collaborators can be absent without an immediate error, unknown or misspelled port names are silently accepted as None, and callers must know two shapes.",
+        "command": "`python -m unittest tests.sofa.test_delivery_construction_guard`; add a test that omitting gateway/traces/transport/select_route raises immediately and that an unknown port name is rejected.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "Delivery.__init__ takes a large collaborator list, while Delivery.for_task accepts ports as either a Mapping or an attribute object and resolves missing names to None. A caller can therefore construct a partially initialized Delivery whose collaborators fail only later, and there are two different ways to provide the same dependency set."
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/delivery.py:Delivery.__init__ takes 12 args (gateway, traces, transport, select_route, allow_crc_skip, approval_paths, approval_lines, output_cap plus state/ledger/store/bundles) and validates only output_cap/approval_lines. Delivery.for_task accepts object or Mapping ports via local port() with getattr(...,None)/ports.get(name), coercing unknown or missing names to None. tests/sofa/test_delivery_construction_guard.py test_ports_object_reaches_collaborator_attributes explicitly asserts partial Mapping yields None traces/transport/select_route, and for_task docstring says omitted ports stay None for local-transition consumers. Other callers construct Delivery directly: src/sofa/chufu.py:231 and tests/sofa/delivery_conformance.py, experiment_conformance.py, recovery_conformance.py, test_recovery.py. So current lenient omission is documented intent, not a defect; typed ports contract can keep those fields optional and reject unknown names without changing behavior.",
+      "step_runs": [
+        "c719eec7a2224b518cd44787e7954886"
+      ],
+      "last_step_run": "bec07537871f4f66b4dc52505744bf5e",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "579fcba0c2fe292a44e8a469dd5e30559498b6ad5d09e60265ff87872a193cd7"
+}
