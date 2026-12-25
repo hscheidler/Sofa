@@ -24,5 +24,5 @@ class ToolTextTruthIsolatedGuardTests(unittest.TestCase):
         self.assertIs(params["additionalProperties"], False)
 
 
-        if __name__ == "__main__":
-            unittest.main()
+if __name__ == "__main__":
+    unittest.main()
