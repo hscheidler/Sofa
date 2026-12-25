@@ -63,6 +63,56 @@ class CandidateEvidence(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(Refused):
                 check_verification(bad, {"a"})
 
+    def test_criterion_artifact_gaps_name_id_and_path(self):
+        # B1: an artifact naming a missing module or case is reported with its criterion id and path.
+        from sofa.delivery import criterion_artifact_gaps
+        from sofa.planning import criteria
+
+        defined = criteria([
+            {"id": "B1-missing-module", "kind": "executable", "check": "check", "expected": "exit 0",
+             "artifact": "tests/sofa/test_missing_module.py:MissingCase.test_case"},
+            {"id": "B1-missing-case", "kind": "executable", "check": "check", "expected": "exit 0",
+             "artifact": "tests/sofa/test_delivery.py:MissingCase.test_case"},
+            {"id": "B2-present", "kind": "executable", "check": "check", "expected": "exit 0",
+             "artifact": "tests/sofa/test_delivery.py:CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal"},
+        ])
+        blobs = {"tests/sofa/test_delivery.py": ["100644", "blob"]}
+        cases = [("CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal",
+                  "tests/sofa/test_delivery.py")]
+        gaps = criterion_artifact_gaps(defined, blobs, cases)
+        self.assertEqual(len(gaps), 2, gaps)
+        self.assertTrue(any("B1-missing-module" in g and "tests/sofa/test_missing_module.py" in g
+                            and "absent from tree" in g for g in gaps), gaps)
+        self.assertTrue(any("B1-missing-case" in g and "tests/sofa/test_delivery.py" in g
+                            and "absent from inventory" in g for g in gaps), gaps)
+
+    def test_present_criterion_artifact_is_silent(self):
+        # B2: an artifact present in both the tree and the inventory produces no absence report.
+        from sofa.delivery import criterion_artifact_gaps
+        from sofa.planning import criteria
+
+        path = "tests/sofa/test_delivery.py"
+        defined = criteria([
+            {"id": "B2-present", "kind": "executable", "check": "check", "expected": "exit 0",
+             "artifact": path + ":CandidateEvidence.test_criterion_artifact_gaps_name_id_and_path"},
+        ])
+        gaps = criterion_artifact_gaps(defined, {path: ["100644", "blob"]},
+                                       [("CandidateEvidence.test_criterion_artifact_gaps_name_id_and_path", path)])
+        self.assertEqual(gaps, [])
+
+    def test_non_path_artifact_is_ignored(self):
+        # B3: non-path artifact prose is not a file, so no gap is reported and criteria handling is unchanged.
+        from sofa.delivery import criterion_artifact_gaps
+        from sofa.planning import criteria
+
+        defined = criteria([
+            {"id": "B3-prose", "kind": "executable", "check": "check", "expected": "exit 0",
+             "artifact": "Delivery._advance criterion handling remains unchanged"},
+        ])
+        self.assertEqual(criterion_artifact_gaps(defined, {}, []), [])
+        # criteria() still keeps the record's identity unchanged for a prose artifact.
+        self.assertIn("B3-prose", defined)
+
 
 class RecordingStore:
     def __init__(self):

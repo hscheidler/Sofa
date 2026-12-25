@@ -260,9 +260,16 @@ def touchpoint_path(raw):
     return value.split(":", 1)[0].removeprefix("./").rstrip("/")
 
 
-def criterion_artifact_gaps(defined, blobs, cases, tree=None, *, text_of=None):
-    """Criterion artifacts that name no file in the tree or inventory, with id and path."""
-    case_set = {c[1] for c in (cases or ())}
+def criterion_artifact_gaps(defined, blobs, cases):
+    """Criterion artifacts that name no file in the tree or collected case set, with criterion id and path.
+
+    An artifact naming a module or case absent from the candidate tree, or absent from the inventory that
+    protect-tests received, would send verification after a check that cannot run. Non-path artifact prose
+    (no slash or a space) names no file, so it is left alone. Returns one report per criterion, naming both
+    the criterion id and the path, so a correction can address either.
+    """
+    case_files = {c[1] for c in (cases or ())}
+    case_names = {c[0] for c in (cases or ())}
     reported: list[str] = []
     for cid in sorted(defined, key=str):
         artifact = defined[cid].get("artifact")
@@ -272,9 +279,17 @@ def criterion_artifact_gaps(defined, blobs, cases, tree=None, *, text_of=None):
         if not path or "/" not in path or " " in path:
             continue
         if path not in blobs:
-            reported.append("%s: %s absent from tree and inventory" % (cid, path))
-        elif text_of is not None and path not in case_set:
+            reported.append("%s: %s absent from tree" % (cid, path))
             continue
+        # A ``:Case.test_case`` suffix names a case inside the module: the file presence alone must not
+        # silence a criterion bound to a case the inventory never collected. A bare module path (no
+        # suffix, or only a ``:line`` hint) is satisfied by the file being in the collected file set.
+        suffix = artifact.split(":", 1)[1] if ":" in artifact else ""
+        case = suffix if re.fullmatch(r"[A-Za-z_]\w*(?:\.\w+)+", suffix) else ""
+        if case and case not in case_names:
+            reported.append("%s: %s absent from inventory" % (cid, path))
+        elif path not in case_files:
+            reported.append("%s: %s absent from inventory" % (cid, path))
     return reported
 
 
@@ -1148,12 +1163,19 @@ class Delivery:
                 m.update(next_step="parked", park_reason="Pre-implementation base checks failed: " + baseline["directory"])
                 persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=["sofa:q-failed-work"])
                 return "parked"
+            collected_cases = inventory_evidence(baseline).cases
             context["unit_cases"] = [(name, source.removeprefix(str(tree) + "/"))
-                                     for name, source in inventory_evidence(baseline).cases]
+                                     for name, source in collected_cases]
             for c in defined.values():
                 path = c["artifact"]
                 if path in blobs and builtin_sensor(path):
                     context["sources"][path] = blob_text(tree, blobs[path][1])
+            # A criterion artifact naming a test module or case no inventory or tree holds cannot be checked:
+            # report each by criterion id and path in durable history so the gap is visible, never silent.
+            d["artifact_gaps"] = criterion_artifact_gaps(defined, blobs, collected_cases)
+            if d["artifact_gaps"]:
+                d["history"].append(dict(step=step, head=head, round=d["round"],
+                                         artifact_gaps=d["artifact_gaps"]))
             out = invoke(step)
             expansions = parse_scope_expansion(out)
             expanded_paths = {entry["path"] for entry in expansions}
