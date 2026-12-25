@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-RUFF_SUPPRESSION_KEYS = ("ignore", "exclude", "extend-exclude", "per-file-ignores")
+RUFF_SUPPRESSION_KEYS = ("ignore", "exclude", "extend-exclude", "extend-ignore", "per-file-ignores")
 MYPY_SUPPRESSION_KEYS = ("ignore_errors", "disable_error_code")
 
 FIXTURE_CASES = (
@@ -159,6 +159,16 @@ class GreenBuildProtection(unittest.TestCase):
             mypy_hits = _walk_parsed(second)
             self.assertEqual(len(mypy_hits), 1, mypy_hits)
             self.assertIn("ignore_errors", mypy_hits[0])
+        # A later edit could silence a diagnostic with extend-ignore under
+        # [tool.ruff.lint] while leaving select unchanged. Both walks must see it.
+        extend = ("[tool.ruff]\nselect = [\"E4\"]\n"
+                  "[tool.ruff.lint]\nextend-ignore = [\"F401\"]\n")
+        self.assertEqual(_suppressions_in(extend),
+                         [("[tool.ruff.lint]", "extend-ignore")])
+        parsed_extend = _parsed(extend)
+        if parsed_extend is not None:
+            self.assertEqual(_walk_parsed(parsed_extend),
+                             ["tool.ruff.lint.extend-ignore"])
 
     def test_self_improvement_fixture_bodies_and_guard_cases_stay_intact(self):
         # c10: the fixture bodies are the differential oracle. Blanking a
