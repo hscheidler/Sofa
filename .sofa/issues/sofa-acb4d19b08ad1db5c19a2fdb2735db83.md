@@ -10,8 +10,8 @@ external_ref: sofa:task:sofa-acb4d19b08ad1db5c19a2fdb2735db83
 links:
 - type: parent-child
   target: sofa-nqnxb2doox5y5uwq
-- type: validates
-  target: sofa-150b7c6d3734d9cf3ee516190547e5b1
+- type: blocks
+  target: sofa-2ec2qhgvuyndkpyk
 attachments: []
 ---
 

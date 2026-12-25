@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "id": "sofa-wrs5f6xjcfnbvpxk",
+  "rev": 10,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-25T00:03:04Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "dbd51bc10b4f1f82f2ae926ebdce16c1a41a74b8dd7796495cff25c7a080537d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.connection / Ledger.close / Ledger.__del__",
+        "finding_key": "ledger-threadlocal-lifetime"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "class",
+        "location": "src/diwan/__init__.py:Ledger.connection / Ledger.close / Ledger.__del__",
+        "finding_key": "ledger-threadlocal-lifetime",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Per-thread connections are created on demand, untracked, and only the creating thread's handle is closed by close()/__del__.",
+        "expected": "Connection handles are tracked and deterministically closed, with an explicit error when closing mid-transaction, and no reliance on __del__ for release.",
+        "evidence": "The object-hierarchy observation records `self.local = threading.local()` populated with `self.local.db` only inside `connection()` and cleared by `close()`/`__del__`, 'so the attribute is meaningful only between first connection and close on a given thread'. `test_ledger_max_output_units.py` comments 'the reused connection holds the file until it is closed', confirming the handle pins the file. Threads are used by the controller/sweep paths that share one Ledger instance (test_ledger_wedge_sweep.py constructs one Ledger for the Controller).",
+        "sensor": "A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error.",
+        "suggested_change": "Record each `threading.local` connection in a set guarded by a lock, close all on `close()`, refuse close while a transaction is active, and remove `__del__`-based cleanup in favour of explicit close.",
+        "affected_paths": [
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/diwan/__init__.py:Ledger.connection / Ledger.close / Ledger.__del__",
+        "expected": "Connection handles are tracked and deterministically closed, with an explicit error when closing mid-transaction, and no reliance on __del__ for release.",
+        "observed": "Per-thread connections are created on demand, untracked, and only the creating thread's handle is closed by close()/__del__.",
+        "command": "A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`Ledger.local` is a `threading.local()` populated only inside `connection()` and cleared by `close()` / `__del__`. There is no close for connections created on other threads, no tracking of which threads hold handles, and `__del__` runs cleanup from a possibly different thread than the one that opened `self.local.db`. Combined with the per-thread connection design this is a lifetime hazard: a worker thread's connection outlives the Ledger object, can keep the file locked, and `close()` on the creating thread does not release it. `retire_local_attempt`/`settle`/`admit` all reach `self.local.db` through `connection()` so the lifetime assumption is implicit. Fix: track opened connections (or use a connection-per-use context with explicit close for mutating short transactions) and make `close()` deterministically close every thread's handle with a documented error if called while a transaction is open."
+      },
+      "disposition": "assessed",
+      "evidence": "Ledger.connection() creates sqlite3.connect per thread via self.local.db, untracked; close()/__del__ only close current thread. Confirmed src/diwan/__init__.py:Ledger.connection/Ledger.close/Ledger.__del__. Per-thread design documented rationale; no evidence yet of actual multi-thread Ledger sharing leaks from grep (gateway heartbeat thread doesn't call ledger; controller one thread). Behavior otherwise preserved; scope is internal lifetime structure. Sensor test is clear.",
+      "step_runs": [
+        "663b51a8518d437cb9198d3dd9e415a8",
+        "09fc533b204f419b93d9945adfd41abd",
+        "2327ba164a334fc4bcaf11c16798cebf"
+      ],
+      "last_step_run": "36bfebab5e94424980af2c2d1617f989",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "planned",
+      "duplicate_sources": {
+        "sofa-vmr4usizv3skugzn": "Work class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component ledger \u00b7 component level\nLocation: src/diwan/__init__.py:Ledger.connection / Ledger.__del__\nObserved: Connection ownership is implicit and per-thread; dropping a Ledger does not deterministically release the SQLite handle, and read-then-admit sequences run without holding a transaction, so two processes or threads can pass the budget check on the same spent total.\nExpected: Connection lifetime should be explicit (context manager on Ledger or one-shot helper), with a single writer serialized via `BEGIN IMMEDIATE` around the read-check-write of `admit`/`settle`, and `close()` should release every thread's handle or be unnecessary.\nEvidence: `Ledger.local = threading.local()`; `close()` / `__del__` clear `self.local.db` only for the calling thread. Smell observation: 'the attribute is meaningful only between first connection and close on a given thread'. Tests explicitly `addCleanup(self.ledger.close)` with the comment 'the reused connection holds the file until it is closed'. `tests/diwan/test_ledger_max_output_units.py:setUp` and others create a Ledger per test and rely on cleanup.\nSuggested change: Make `Ledger` a context manager with explicit `close()` closing the connection for all threads or owning one connection per Ledger; wrap `admit` and `settle` in `BEGIN IMMEDIATE` so the budget read and the insert/update are atomic across processes.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a test that opens a Ledger, runs an `admit` while another `Ledger` on the same file has a pending read, and asserts exactly one succeeds at the hard cap; run `python -m unittest tests.diwan` under `sqlite3` WAL and check no leftover `-wal`/`-shm` after cleanup.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`Ledger.local = threading.local()` holds a per-thread SQLite connection that is only opened in `connection()` and cleared by `close()`/`__del__`. Every `Ledger` opened for one operation (as the tests and controller create and drop them) closes only the current thread's handle; a connection opened in another thread, or a `Ledger` whose `__del__` runs after a fork/thread exit, may keep the file open and the WAL lock held. Because the ledger is the authority on spend and admissions, a stale writer connection means a second process can still write while the first believes it owns the database, so the budget/admission checks are not serialized across processes. The classes' methods are also used without a transaction for reads, so a caller can read pool state, then admit, based on stale values; the uniqueness indexes mitigate concurrent runs but not concurrent spend checks.\nFinding key: ledger-threadlocal-connection-leak"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item: Ledger ThreadLocal lifetime (track all per-thread sqlite handles, deterministic close, error for mid-transaction close, stop relying on __del__). Confirmed in src/diwan/__init__.py: `self.local = threading.local()`; `Ledger.connection` creates sqlite3.connect on demand into self.local.db; `Ledger.close` closes only current-thread db; `Ledger.__del__` calls close. Checked candidates: sofa-jhdp6rh6c6gxogfr (stale comment `(see _connection/transaction)`) \u2014 doc-only, same lifecycle area but different fix; rejected. sofa-3tze65btaa765g36 (file permissions/trust boundary, symlink, 0600) \u2014 separate fix (path validation), rejected. sofa-f37dim42p6o2pwr7 (explicit BEGIN IMMEDIATE, busy retry in connection/transaction) \u2014 transaction serialization, not handle tracking/lifetime, rejected. sofa-ynpsxabtg2kjkdj4 (read-only report connection) \u2014 different concern, rejected. sofa-5h3rycazlflewkrh (gateway SSE threading) \u2014 different component, rejected. sofa-elm6oyt2ge2dbaqs / sofa-jukh2vun5kr5qbu7 (raw access/actor auth) \u2014 access control, rejected. sofa-om6mouzokbz74par (report probing cost) \u2014 performance, rejected. sofa-ttdk2hyszt2am44y (module split) \u2014 architectural, rejected. sofa-spabfqykuyior4xi (partial writes) \u2014 error handling, rejected. sofa-b3d4rmvt6q2s2lr2 (retire_local_attempt refactor) \u2014 failure classification, rejected. sofa-pukvp4juahhb46mr (pin JSON decoding) \u2014 input handling, rejected. sofa-u3ziftrgz7lfqumt (cross-component tables) \u2014 schema ownership, rejected. No candidate proposes tracking all thread connections in a locked set, closing them all, or refusing close mid-transaction.",
+        "compared": [
+          "sofa-3tze65btaa765g36",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-f37dim42p6o2pwr7",
+          "sofa-jhdp6rh6c6gxogfr",
+          "sofa-jukh2vun5kr5qbu7",
+          "sofa-om6mouzokbz74par",
+          "sofa-pukvp4juahhb46mr",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-spabfqykuyior4xi",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-ynpsxabtg2kjkdj4"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/diwan/__init__.py:Ledger.connection / Ledger.close / Ledger.__del__",
+          "sensor": "A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error.",
+          "expected": "Connection handles are tracked and deterministically closed, with an explicit error when closing mid-transaction, and no reliance on __del__ for release.",
+          "observed": "Per-thread connections are created on demand, untracked, and only the creating thread's handle is closed by close()/__del__.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`Ledger.local` is a `threading.local()` populated only inside `connection()` and cleared by `close()` / `__del__`. There is no close for connections created on other threads, no tracking of which threads hold handles, and `__del__` runs cleanup from a possibly different thread than the one that opened `self.local.db`. Combined with the per-thread connection design this is a lifetime hazard: a worker thread's connection outlives the Ledger object, can keep the file locked, and `close()` on the creating thread does not release it. `retire_local_attempt`/`settle`/`admit` all reach `self.local.db` through `connection()` so the lifetime assumption is implicit. Fix: track opened connections (or use a connection-per-use context with explicit close for mutating short transactions) and make `close()` deterministically close every thread's handle with a documented error if called while a transaction is open."
+        }
+      },
+      "assessment": {
+        "basis": "Source reads confirm item. src/diwan/__init__.py:Ledger.__init__ sets self.local = threading.local(); connection() creates sqlite3.connect into self.local.db; close() closes only getattr(self.local, 'db'); __del__ calls close() inside try/except Exception. Controller creates Ledger per operation (e.g. src/sofa/controller.py:751, 1310, 2568) and a responder thread exists at controller.py:2414 without confirmed Ledger use. Production multithread sharing not confirmed. Severity minor matches indirect criterion 'recurring extra work confined to one component with a known workaround': workaround is to call close() on each thread. No measured defect or lock failure in this step. Risk medium: one component and file, no API change, tests exist over Ledger but don't pin multi-thread close, so behavior-preservation relies on extended tests. Rollback readily-reversible: single file patch, tests re-run, no schema change. Cost m: one component, extended tests, no API change. Priority low: localized lifecycle cleanup with no confirmed current multi-thread beneficiary; rejected normal because no measured lock failure. Disposition assessed; expected benefit may exceed $0.022 median overhead but value is unmeasured concurrency hardening.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert src/diwan/__init__.py connection/close/__del__ changes. No schema or data change. Re-run ledger tests. Consumers unaffected if no external API. Residual: connections opened under patched tracking code will close on revert's __del__.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: Ledger.local.db set in Ledger.connection(), cleared in close()/__del__ (src/diwan/__init__.py). Handle trackable only by implicit thread state. Unknown thread count per Ledger in production. Later work cheaper: one close() releases all per-thread handles. Fewer residual -wal/-shm locks. Touchpoints: one file, src/diwan/__init__.py, plus one sensor test. Development weight: Ledger has 33 references outside src/diwan/__init__.py, including 9 controller sites (src/sofa/controller.py:751,1310,1337,1381,1399,1635,2568); 193 Ledger references in tests. Estimated measure: controller ledger_gate calls share a Ledger only in tests (tests/sofa/test_ledger_wedge_sweep.py) and production uses per-call Ledger(...). No observed concurrent multi-thread Ledger in this step. Confusion cost: moderate. close() docstring says 'Release this thread's connection'; __del__ silently swallows close() errors. Much of code never calls close(), relying on __del__. Spread: pattern per-thread local in Ledger is single site. No other component copies this pattern. Fix risk: medium. No test alive pins multi-thread close behavior. One test relies on close() releasing the file (tests/sofa/test_runner.py:651)."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Connection handles are tracked and deterministically closed, with an explicit error when closing mid-transaction, and no reliance on __del__ for release.\",\"location\":\"src/diwan/__init__.py:Ledger.connection / Ledger.close / Ledger.__del__\",\"observed\":\"Per-thread connections are created on demand, untracked, and only the creating thread's handle is closed by close()/__del__.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`Ledger.local` is a `threading.local()` populated only inside `connection()` and cleared by `close()` / `__del__`. There is no close for connections created on other threads, no tracking of which threads hold handles, and `__del__` runs cleanup from a possibly different thread than the one that opened `self.local.db`. Combined with the per-thread connection design this is a lifetime hazard: a worker thread's connection outlives the Ledger object, can keep the file locked, and `close()` on the creating thread does not release it. `retire_local_attempt`/`settle`/`admit` all reach `self.local.db` through `connection()` so the lifetime assumption is implicit. Fix: track opened connections (or use a connection-per-use context with explicit close for mutating short transactions) and make `close()` deterministically close every thread's handle with a documented error if called while a transaction is open.\",\"sensor\":\"A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error.",
+          "expected": "Connection handles are tracked and deterministically closed, with an explicit error when closing mid-transaction, and no reliance on __del__ for release. (observed: Per-thread connections are created on demand, untracked, and only the creating thread's handle is closed by close()/__del__.)",
+          "artifact": "A"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Guard the SQLite connection lifetime and close ordering so per-thread handles cannot leak or be used after close",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component ledger \u00b7 class level\nLocation: src/diwan/__init__.py:Ledger.connection / Ledger.close / Ledger.__del__\nObserved: Per-thread connections are created on demand, untracked, and only the creating thread's handle is closed by close()/__del__.\nExpected: Connection handles are tracked and deterministically closed, with an explicit error when closing mid-transaction, and no reliance on __del__ for release.\nEvidence: The object-hierarchy observation records `self.local = threading.local()` populated with `self.local.db` only inside `connection()` and cleared by `close()`/`__del__`, 'so the attribute is meaningful only between first connection and close on a given thread'. `test_ledger_max_output_units.py` comments 'the reused connection holds the file until it is closed', confirming the handle pins the file. Threads are used by the controller/sweep paths that share one Ledger instance (test_ledger_wedge_sweep.py constructs one Ledger for the Controller).\nSuggested change: Record each `threading.local` connection in a set guarded by a lock, close all on `close()`, refuse close while a transaction is active, and remove `__del__`-based cleanup in favour of explicit close.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error.\nAffected paths: src/diwan/__init__.py\nHeatmap context: component score 33.77 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`Ledger.local` is a `threading.local()` populated only inside `connection()` and cleared by `close()` / `__del__`. There is no close for connections created on other threads, no tracking of which threads hold handles, and `__del__` runs cleanup from a possibly different thread than the one that opened `self.local.db`. Combined with the per-thread connection design this is a lifetime hazard: a worker thread's connection outlives the Ledger object, can keep the file locked, and `close()` on the creating thread does not release it. `retire_local_attempt`/`settle`/`admit` all reach `self.local.db` through `connection()` so the lifetime assumption is implicit. Fix: track opened connections (or use a connection-per-use context with explicit close for mutating short transactions) and make `close()` deterministically close every thread's handle with a documented error if called while a transaction is open.\nFinding key: ledger-threadlocal-lifetime\n\nPinned intake evidence: {\"expected\":\"Connection handles are tracked and deterministically closed, with an explicit error when closing mid-transaction, and no reliance on __del__ for release.\",\"location\":\"src/diwan/__init__.py:Ledger.connection / Ledger.close / Ledger.__del__\",\"observed\":\"Per-thread connections are created on demand, untracked, and only the creating thread's handle is closed by close()/__del__.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`Ledger.local` is a `threading.local()` populated only inside `connection()` and cleared by `close()` / `__del__`. There is no close for connections created on other threads, no tracking of which threads hold handles, and `__del__` runs cleanup from a possibly different thread than the one that opened `self.local.db`. Combined with the per-thread connection design this is a lifetime hazard: a worker thread's connection outlives the Ledger object, can keep the file locked, and `close()` on the creating thread does not release it. `retire_local_attempt`/`settle`/`admit` all reach `self.local.db` through `connection()` so the lifetime assumption is implicit. Fix: track opened connections (or use a connection-per-use context with explicit close for mutating short transactions) and make `close()` deterministically close every thread's handle with a documented error if called while a transaction is open.\",\"sensor\":\"A test that opens a Ledger, performs a call on a second thread, then calls close() and asserts the file can be removed/unlocked and that a later call on the closed Ledger raises a defined error.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/diwan/__init__.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-4c233d64bbca17420face928731edb5f"
+      ]
+    }
+  },
+  "master_sha256": "30eeb06a85de5014b04271111f69ad3c63c735fc42f0795233c507dc80eff851"
+}

@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "id": "sofa-43smlzwqo2i2yasr",
+  "rev": 13,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T14:52:14Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c5bd4a96b8363bfc40d0d96dd47c142e1f73d1a4fa3ae2c7903cb08f0ed0f714"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:LiteLLM.infer and _completion",
+        "finding_key": "infer-tuple-contract"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:LiteLLM.infer and _completion",
+        "finding_key": "infer-tuple-contract",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The provider result contract is encoded only in tuple order.",
+        "expected": "A NamedTuple/dataclass such as InferenceResult and CompletionResult with named fields; callers use attribute access.",
+        "evidence": "Observations record LiteLLM.infer returning receipt, actual, *tokens, data.get('choices') and _completion returning request, tin, tout, choice['message']; tests/sofa/test_gateway_optimizer.py unpacks (receipt, actual, tin, tout) and choices positionally.",
+        "sensor": "Update tests/sofa/test_gateway_optimizer.py to assert named fields rather than tuple unpacking; add a type/signature check that the public result is not a bare tuple.",
+        "suggested_change": "Introduce named result types for infer and completion, return them from the gateway client and _completion, and migrate call sites and tests to attribute access.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_optimizer.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:LiteLLM.infer and _completion",
+        "expected": "A NamedTuple/dataclass such as InferenceResult and CompletionResult with named fields; callers use attribute access.",
+        "observed": "The provider result contract is encoded only in tuple order.",
+        "command": "Update tests/sofa/test_gateway_optimizer.py to assert named fields rather than tuple unpacking; add a type/signature check that the public result is not a bare tuple.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "LiteLLM.infer returns a five-element positional tuple and _completion returns a four-element positional tuple. Callers unpack by order; inserting or reordering a field silently misbinds receipt, token and message values."
+      },
+      "research_carry": "- `cd /source && git rev-parse HEAD && grep -n \"def infer\\|def _completion\\|return \" src/sofa/gateway.py | head -80` -> f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 39: return (int(now) // 86400 + 1) * 86400 54: return None 56: return None 63: return reset if now < reset <= now + 86400 else next_utc_midnight(now) 67: return (\"classification gateway refused request: HTTP 429; free daily budget exhausted; resets \" 74: return int(datetime.strptime(m[1], \"%Y-%m-%dT%H:%M:%S\").replace(tzinfo=timezone.utc).timestamp()) if m e\n- `cd /source && grep -n \"receipt\\|actual\\|tin\\|tout\\|infer(\\|_completion(\" tests/sofa/test_gateway_optimizer.py | head -80` -> grep: tests/sofa/test_gateway_optimizer.py: No such file or directory\n- `cd /source && ls && find . -name \"test_gateway*\" -o -name \"*gateway*\" | head -30` -> README.md config docs pyproject.toml requirements.txt src tests ./.sofa/memory/component-gateway.md ./config/gateway ./tests/sofa/test_gateway_context.py ./tests/sofa/test_gateway_price_headroom.py ./tests/sofa/test_gateway_contract_text_guard.py ./tests/sofa/test_gateway_deepseek_headroom.py ./tests/sofa/test_gateway_local_json.py ./tests/sofa/test_gateway_admin.py ./tests/install/test_gateway_pr\n- `cd /source && sed -n '140,210p' src/sofa/gateway.py && sed -n '630,680p' src/sofa/gateway.py` -> # A model-specific timestamp alone does not renew the whole shared Chufu key. data, _ = local_json(self.origin + \"/key/info\", self.auth, None, self.timeout) raw = data[\"info\"].get(\"budget_reset_at\") if raw is None: return None timestamp = datetime.fromisoformat(raw.replace(\"Z\", \"+00:00\")) if timestamp.tzinfo is None: raise ValueError(\"gateway reset timestamp has no timezone\") return int(timestamp.\n- `cd /source && grep -rn \"gateway.infer\\|\\.infer(\\|_completion(\" src tests | head -40; echo ---; ls tests/sofa` -> src/sofa/gateway.py:538:def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0, src/sofa/gateway.py:636: receipt, actual, tin, tout, choices = gateway.infer( src/sofa/gateway.py:780: request, tin, tout, reply = _completion(ledger, run, route, gateway, messages, output, src/sofa/implement.py:1268: receipt, actual, tin, tout, choices = gateway\n- `read_memory` -> \n- `cd /source && sed -n '1,80p' tests/sofa/test_bindings_named_fields.py; echo ---; grep -rn \"NamedTuple\\|@dataclass\" src/sofa | head -30; echo ---; sed -n '760,800p' src/sofa/gateway.py` -> '''Pin the Bindings NamedTuple field names and order (criterion C6).''' import unittest from sofa.project_planner import Bindings class BindingsNamedFields(unittest.TestCase): def test_fields_are_named_and_ordered(self): self.assertEqual(Bindings._fields, ('op', 'profile', 'files', 'versions', 'stamp', 'declared', 'project')) def test_tuple_compatibility_keeps_the_five_value_slice(self): value = B\n- `cd /source && sed -n '1250,1300p' src/sofa/implement.py; echo ---; grep -rn \"_completion\\b\\|gateway.infer\" src/sofa --include=*.py | head -30; echo ---; sed -n '430,450p' tests/sofa/test_runner.py; sed -n '500,525p' tests/sofa/test_gateway_context.py` -> # Require the step keys, so a reply that drops one is named and re-asked instead of crashing the # projection with a KeyError. own = list(STEP_KEYS.get(step, [])) optional = {\"implement\": [\"edits\", \"criteria\", \"noop\", \"scope_expansion\", \"resolved\"], \"protect-tests\": [\"edits\", \"evidence\", \"scope_expansion\"], \"referee\": [\"allowed_paths\"]}.get(step, []) properties = {**schema.get(\"properties\", {}), *\n- `read_memory` -> \n- `cd /source && grep -rn \"class GatewayStub\" -A 30 tests/sofa | head -60; echo ---; sed -n '20,45p' src/sofa/project_planner.py; echo ---; grep -rn \"NamedTuple\\|named fields\\|tuple\" .sofa/memory docs --include=*.md | head -20` -> tests/sofa/test_gateway_context.py:64:class GatewayStub: tests/sofa/test_gateway_context.py-65- \"\"\"Replays scripted provider choices; captures every request handed over.\"\"\" tests/sofa/test_gateway_context.py-66- tests/sofa/test_gateway_context.py-67- def __init__(self, script): tests/sofa/test_gateway_context.py-68- self.script = list(script) tests/sofa/test_gateway_context.py-69- self.calls = [] \n- `read_memory` -> \n- `cd /source && grep -rn \"test_gateway_optimizer\" . | head; echo ---; grep -n \"def test\" tests/sofa/test_gateway_context.py | head -30; echo ---; git log --oneline -5` -> --- 114: def test_first_message_and_latest_round_reach_every_request(self): 133: def test_requests_that_fit_are_sent_verbatim(self): 147: def test_request_admission_refusal_opens_no_request(self): 154: def test_tool_results_are_recorded_under_their_producing_request(self): 166: def test_a_carried_assistant_turn_drops_provider_reasoning(self): 181: def test_over_threshold_research_is_compacted_befo\n- `cd /source && sed -n '1255,1275p' tests/sofa/test_runner.py; echo ---; sed -n '2008,2022p' tests/sofa/test_runner.py; echo ---; sed -n '100,115p' tests/sofa/test_research_issue_detail.py; echo ---; sed -n '530,545p' src/sofa/gateway.py` -> data = {\"model\": \"openrouter/fixture:free\", \"id\": \"receipt\", \"usage\": {\"prompt_tokens\": 4, \"completion_tokens\": 2}, \"choices\": []} with patch(\"sofa.project_planner.local_json\") as upstream: for headers in ({}, {\"x-litellm-model-id\": \"substitute\"}): upstream.return_value = (data, headers) with self.assertRaisesRegex(Refused, \"deployment ID\"): model.infer(\"request\", extra, [], None) upstream.return_\n- `cd /source && grep -n \"^class \\|def infer\" src/sofa/gateway.py | head; echo ---; grep -rn \"_ScriptedGateway\" -A 12 tests/sofa/test_research_issue_detail.py | head -30` -> 30:class NotDispatched(RuntimeError): 34:class CredentialsExpired(NotDispatched): 112:class LiteLLM: 150: def infer(self, request, route, messages, max_output): 208:class BudgetExceeded(NotDispatched): 842:class Langfuse: --- 66:class _ScriptedGateway: 67- \"\"\"Turn 1: one read_issue tool call. Turn 2: final answer echoing the result.\"\"\" 68- 69- def __init__(self): 70- self.turn = 0 71- self.options",
+      "disposition": "assessed",
+      "evidence": "Source confirmed at HEAD f80fa52.\n- src/sofa/gateway.py LiteLLM.infer returns bare 5-tuple: `return receipt, actual, *tokens, data.get(\"choices\")` (line 206; tokens = spend-DB row[1:] for copilot or usage prompt/completion_tokens otherwise).\n- src/sofa/gateway.py _completion returns bare 4-tuple: `return request, tin, tout, choice[\"message\"]` (line 671).\n- Positional callers: _completion consumes gateway.infer at src/sofa/gateway.py:636 (`receipt, actual, tin, tout, choices = gateway.infer(...)`); GatewayHandler consumes _completion at src/sofa/gateway.py:780 (`request, tin, tout, reply = _completion(...)`); implement step consumes gateway.infer at src/sofa/implement.py:1268 (`receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)`).\n- Tests unpack positionally: tests/sofa/test_runner.py:444,473,501,536,1971,2077,2108 (`_request, _tin, _tout, reply = _completion(...)`), mock infer returning `request, route, 5, 5, [...]` at 1921, 1970, 2069, 2100, 2174, and `model.infer(...)[:4]` at test_runner.py:1263; tests/sofa/test_gateway_context.py:514 DenseGateway.infer unpacks `receipt, actual, _, tout, choices = super().infer(...)`; tests/sofa/test_research_issue_detail.py:105 unpacks `_, _, _, reply = _completion(...)`.\n- Item cites tests/sofa/test_gateway_optimizer.py, which does not exist in the checkout (`find . -name '*gateway*optimizer*'` empty; gateway tests are test_gateway_admin.py, test_gateway_context.py, test_gateway_contract_text_guard.py, test_gateway_deepseek_headroom.py, test_gateway_local_json.py, test_gateway_price_headroom.py). That test path has drifted; the positional contract is asserted in test_runner.py, test_gateway_context.py and test_research_issue_detail.py instead.\n- Precedent for named tuple contract: tests/sofa/test_bindings_named_fields.py pins `Bindings._fields` and tuple-slice compatibility for sofa.project_planner.Bindings (read in an earlier attempt).\n- Item label matches work class: changing internal result representation without changing behavior is refactoring. Disposition assessed: intent is clear, code facts are determined from source; no human decision needed. Severity/cost/priority deferred to assessment.",
+      "step_runs": [
+        "1e0ccbff1635483f808e16a47a810105",
+        "cd865a0710684d93916352acfbeaadfe",
+        "8f541c08119c42eea5eb4c9dee01e197"
+      ],
+      "last_step_run": "4f5dba7b2b5444dfa0ed6b2a4c0e61d9",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool with 5 queries (infer-tuple-contract, InferenceResult CompletionResult LiteLLM.infer named fields, _completion positional tuple gateway return, positional return tuple LiteLLM.infer _completion named result type, tuple order silently misbinds receipts tokens choices) plus title query; each returned total=8, truncated=false. Checked source: src/sofa/gateway.py LiteLLM.infer returns 5-tuple at line 205; _completion returns 4-tuple at line 671; positional consumers at gateway.py:636, gateway.py:780, implement.py:1268; tests/sofa/test_runner.py:444,473,501,536,1263,1971,2077,2108; tests/sofa/test_gateway_context.py:514; tests/sofa/test_research_issue_detail.py:105. Closest candidates rejected: sofa-jic4zlwglirz53im covers undocumented bridge/_completion entry contracts, shared state, ledger side effects, exceptions and parameter meanings; overlaps return tuple documentation only, different root fix and scope. sofa-tkmhdwu56bclvz4a covers replacing 15/16-parameter completion input clump with request/context object; inputs not outputs, different fix. sofa-wlqigdohbczpyhdo covers splitting _completion into stages and collapsing signature; different fix. sofa-gyhrkwipiagpqn3o covers test double accepting unsupported options; different interface mismatch. sofa-omaer24plpef7iga is closed and covers project_planner.Bindings NamedTuple, different component and symbol. No candidate requires naming LiteLLM.infer and _completion result fields and migrating call sites. Missing check: cited tests/sofa/test_gateway_optimizer.py absent in checkout; actual positional tests verified elsewhere.",
+        "compared": [
+          "sofa-136c044651e362d6ea2623dcc766278d",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-81cf9100cd55488a00b828226d4f4886",
+          "sofa-b6xwfwfvwrzsy6vt",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-hgu4islmdy6ubwlm",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-jic4zlwglirz53im",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-omaer24plpef7iga",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-qdgk5exry2smkibx",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-wf7lw2p2ddzestav",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-zbqgq3sbajrpb6c3"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway.py:LiteLLM.infer and _completion",
+          "sensor": "Update tests/sofa/test_gateway_optimizer.py to assert named fields rather than tuple unpacking; add a type/signature check that the public result is not a bare tuple.",
+          "expected": "A NamedTuple/dataclass such as InferenceResult and CompletionResult with named fields; callers use attribute access.",
+          "observed": "The provider result contract is encoded only in tuple order.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "LiteLLM.infer returns a five-element positional tuple and _completion returns a four-element positional tuple. Callers unpack by order; inserting or reordering a field silently misbinds receipt, token and message values."
+        }
+      },
+      "assessment": {
+        "basis": "Impact indirect: work_class refactoring. Source head f80fa52 verified. LiteLLM.infer (src/sofa/gateway.py:150) ends `return receipt, actual, *tokens, data.get(\"choices\")` (5-tuple). `_completion` (src/sofa/gateway.py:538) ends `return request, tin, tout, choice[\"message\"]` (4-tuple). Production unpackers: gateway.py:636 `receipt, actual, tin, tout, choices = gateway.infer(...)`; gateway.py:780 `request, tin, tout, reply = _completion(...)`; src/sofa/implement.py:1268 `receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)`. Test unpackers: tests/sofa/test_runner.py:444,473,501,536,1971,2077,2108 `_, _, _, reply = _completion(...)`; test_runner.py:1263 `model.infer(... )[:4]`; mocks return `request, route, 5, 5, [...]` at test_runner.py:1923,1967,2105; mock `.infer.return_value = (\"receipt\", FREE, 4, 2, [...])` at test_runner.py:2016; tests/sofa/test_gateway_context.py:514 `receipt, actual, _, tout, choices = super().infer(...)` and :516 returns 5-tuple; tests/sofa/test_research_issue_detail.py:105 `_, _, _, reply = _completion(...)`. Item's tests/sofa/test_gateway_optimizer.py absent from checkout (grep: No such file), path drifted. Severity major from indirect_criteria: one multi-caller component, all call sites must agree, silent misbinding risk; no recorded defect so no critical. Change risk medium: internal only, several files in one component, existing tests pin behavior (tests/sofa/test_gateway_context.py ran OK, 18 tests). Cost band m: ~5 production/test files, tests extended not rewritten, no API change. Priority normal per refactoring default and normal evidence. No threshold statistic named item; quality-review finding, not a measured threshold.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "(none: no threshold statistic named this item)",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert patch. Restore positional returns in LiteLLM.infer (src/sofa/gateway.py:205) and _completion (src/sofa/gateway.py:671). Restore unpackers gateway.py:636,780, src/sofa/implement.py:1268, tests. No data, no schema, no persistent state, no external consumer. Recovery evidence: None needed beyond local revert. Residual effect: none.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "not-applicable",
+        "value": "Medium-low development value. Real, multi-file positional contract. No observed defect. Broad low-value caller and test migration."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A NamedTuple/dataclass such as InferenceResult and CompletionResult with named fields; callers use attribute access.\",\"location\":\"src/sofa/gateway.py:LiteLLM.infer and _completion\",\"observed\":\"The provider result contract is encoded only in tuple order.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"LiteLLM.infer returns a five-element positional tuple and _completion returns a four-element positional tuple. Callers unpack by order; inserting or reordering a field silently misbinds receipt, token and message values.\",\"sensor\":\"Update tests/sofa/test_gateway_optimizer.py to assert named fields rather than tuple unpacking; add a type/signature check that the public result is not a bare tuple.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Update tests/sofa/test_gateway_optimizer.py to assert named fields rather than tuple unpacking; add a type/signature check that the public result is not a bare tuple.",
+          "expected": "A NamedTuple/dataclass such as InferenceResult and CompletionResult with named fields; callers use attribute access. (observed: The provider result contract is encoded only in tuple order.)",
+          "artifact": "Update"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Name the gateway inference result instead of returning positional tuples",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:LiteLLM.infer and _completion\nObserved: The provider result contract is encoded only in tuple order.\nExpected: A NamedTuple/dataclass such as InferenceResult and CompletionResult with named fields; callers use attribute access.\nEvidence: Observations record LiteLLM.infer returning receipt, actual, *tokens, data.get('choices') and _completion returning request, tin, tout, choice['message']; tests/sofa/test_gateway_optimizer.py unpacks (receipt, actual, tin, tout) and choices positionally.\nSuggested change: Introduce named result types for infer and completion, return them from the gateway client and _completion, and migrate call sites and tests to attribute access.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Update tests/sofa/test_gateway_optimizer.py to assert named fields rather than tuple unpacking; add a type/signature check that the public result is not a bare tuple.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_optimizer.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nLiteLLM.infer returns a five-element positional tuple and _completion returns a four-element positional tuple. Callers unpack by order; inserting or reordering a field silently misbinds receipt, token and message values.\nFinding key: infer-tuple-contract\n\nPinned intake evidence: {\"expected\":\"A NamedTuple/dataclass such as InferenceResult and CompletionResult with named fields; callers use attribute access.\",\"location\":\"src/sofa/gateway.py:LiteLLM.infer and _completion\",\"observed\":\"The provider result contract is encoded only in tuple order.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"LiteLLM.infer returns a five-element positional tuple and _completion returns a four-element positional tuple. Callers unpack by order; inserting or reordering a field silently misbinds receipt, token and message values.\",\"sensor\":\"Update tests/sofa/test_gateway_optimizer.py to assert named fields rather than tuple unpacking; add a type/signature check that the public result is not a bare tuple.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/gateway.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-fbcde8fe4d00f50a209345b760a6ee53"
+      ]
+    }
+  },
+  "master_sha256": "f996527826161639a22e2612cc631ebf560a384a271efcad21dd3425f990d6a8",
+  "notes": "Re-observed by quality daily review (review-api-consumer-fit) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:LiteLLM.infer/_completion\nObserved: Consumers must remember the tuple layout and cannot discover field meanings from the return value. Reordering token counts or swapping receipt/actual would be a silent contract break.\nExpected: Inference and completion return named result objects (or documented dataclasses) with fields such as receipt, actual_route, input_tokens, output_tokens, choices, and message.\nEvidence: LiteLLM.infer returns `(receipt, actual, tin, tout, data.get('choices'))`; _completion returns `(request, tin, tout, choice['message'])`. tests/sofa/test_gateway_optimizer.py:ModelRequestOptimizerTests unpacks five values, and tests/sofa/test_gateway_context.py:test_first_message_and_latest_round_reach_every_request indexes `result[3]`.\nSuggested change: Return a dataclass from LiteLLM.infer and from _completion, and update consumers to use named fields.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a contract test that asserts field names on the result; existing tests can then replace tuple unpacking with attribute access.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_optimizer.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nLiteLLM.infer returns a five-position tuple and _completion returns a four-position tuple. Consumers unpack or index values without any type-safe field names, so token-count or message/choice ordering mistakes are easy and only visible at runtime.\nFinding key: gateway-infer-result-tuple\nSofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
+}

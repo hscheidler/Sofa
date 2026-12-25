@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "sofa-jktxc5lglfhqiv4g",
+  "rev": 9,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-24T09:01:33Z",
+  "closed": {
+    "at": "2026-12-24T09:01:33Z",
+    "reason": "Duplicate of sofa-knolgbk4sir6gkew: Four test modules hand-write runs/requests DDL with differing columns: tests/sofa/test_report_foreign_ledger_gate.py:32 creates runs(id TEXT, item TEXT, ...); tests/sofa/test_report_ledger_column_contract.py:27 RUNS_DDL has id INTEGER plus RUNS_COLUMNS; tests/sofa/test_report_ledger_shape.py _seed declares requests(route,input,output,cost) and degraded runs(id INTEGER); tests/sofa/test_report_ledger_shape_surface.py setUp creates runs(id TEXT PRIMARY KEY, issue TEXT, state, error_class) using `issue` not `item`. Candidate sofa-knolgbk4sir6gkew names the same four modules and same DDL/fixture duplication, same expected shared helper, same suggested change; one fix resolves both. Candidate sofa-2aqdcpq42babpk3s overlaps the same DDL duplication and is arguably broader/duplicate of this, but knolgbk4sir6gkew matches this item's wording and scope more closely. Exact candidate search via search_issues returned 8 matches; read two candidates."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "1dd592cb94911a1483cc33c902b85fddae0f09d9d6db4e365441cd04176b8aae"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py",
+        "finding_key": "ledger-report-ddl-duplication-docs"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "ledger",
+        "level": "component",
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py",
+        "finding_key": "ledger-report-ddl-duplication-docs",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Four competing inline schema definitions with no shared source or comment tying them to the ledger's documented column contract.",
+        "expected": "One documented fixture helper (or constants exported from diwan) defines the runs/requests shapes the report reader is contracted to accept, and each test says which documented contract it samples (full ledger, runs-only, requests-only, column-degraded).",
+        "evidence": "Smell record test-code duplication (high confidence): 'The runs/requests DDL and the create-connect-commit-close fixture dance are re-implemented in four modules' with the listed column lists, including runs(id TEXT, issue TEXT, ...) in the shape-surface setUp vs runs(id, item, step, state, timestamp, error, error_class) elsewhere.",
+        "sensor": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface -- after extracting a shared fixture, grep for 'CREATE TABLE runs' should find it in one place.",
+        "suggested_change": "Introduce one shared test helper module (or constants) documenting the canonical runs/requests column shapes and the degraded variants, replace the four inline DDL blocks, and align the `issue` vs `item` column to the real schema with a comment pointing at the ledger contract.",
+        "affected_paths": [
+          "tests/sofa/test_report_foreign_ledger_gate.py",
+          "tests/sofa/test_report_ledger_column_contract.py",
+          "tests/sofa/test_report_ledger_shape.py",
+          "tests/sofa/test_report_ledger_shape_surface.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_report_foreign_ledger_gate.py, tests/sofa/test_report_ledger_column_contract.py, tests/sofa/test_report_ledger_shape.py, tests/sofa/test_report_ledger_shape_surface.py",
+        "expected": "One documented fixture helper (or constants exported from diwan) defines the runs/requests shapes the report reader is contracted to accept, and each test says which documented contract it samples (full ledger, runs-only, requests-only, column-degraded).",
+        "observed": "Four competing inline schema definitions with no shared source or comment tying them to the ledger's documented column contract.",
+        "command": "python -m unittest tests.sofa.test_report_foreign_ledger_gate tests.sofa.test_report_ledger_column_contract tests.sofa.test_report_ledger_shape tests.sofa.test_report_ledger_shape_surface -- after extracting a shared fixture, grep for 'CREATE TABLE runs' should find it in one place.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Four test modules each hand-write LEDGER-shaped SQLite DDL with different and sometimes stale columns, so the tests document conflicting pictures of the ledger schema: test_report_foreign_ledger_gate.py creates runs(id, item, step, state, timestamp, error, error_class); test_report_ledger_column_contract.py declares RUNS_DDL with id INTEGER and RUNS_COLUMNS; test_report_ledger_shape.py creates requests(route, input, output, cost); test_report_ledger_shape_surface.py creates a different runs(id, issue, state, error_class) (column `issue`, not `item`). None of them reference the real Ledger.create schema, so a reader cannot tell which shape is authoritative and the fixtures drift silently."
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observation confirmed: four test modules hand-write runs/requests DDL. tests/sofa/test_report_foreign_ledger_gate.py creates runs(id TEXT, item TEXT, step, state, timestamp, error, error_class). tests/sofa/test_report_ledger_column_contract.py defines RUNS_DDL with id INTEGER plus RUNS_COLUMNS. tests/sofa/test_report_ledger_shape.py declares requests(route, input, output, cost) and degraded runs(id INTEGER). tests/sofa/test_report_ledger_shape_surface.py declares runs(id TEXT PRIMARY KEY, issue TEXT, state TEXT, error_class TEXT), using column `issue` not `item`. Canonical schema checked: src/diwan/__init__.py Ledger.create declares runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step, pin, ... error_class TEXT, progress INTEGER) and requests(id TEXT, run TEXT, route TEXT, max_input, max_output, state, receipt, actual, input, output, cost). Column contract checked: src/sofa/report.py _ledger reads runs.state and optional runs.progress plus requests route/input/output/cost; recent_runs selects runs(id, item, step, state, timestamp, error, error_class). So surface-test `issue` column is stale vs canonical `item`, and column_contract RUNS_DDL id INTEGER diverges from id TEXT. Change is test-fixture deduplication and contract comments: behavior-preserving, hence refactoring. Scope settled by repo evidence; no operator question. Next step verifies suite green before/after extraction; not run here.",
+      "step_runs": [
+        "e663b938013e4475b371d55bef1c108a",
+        "a031c31e01a24fafb09076281bd0fe30"
+      ],
+      "last_step_run": "38cf65febedf4b59a9156f98f7c244d4",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Four test modules hand-write runs/requests DDL with differing columns: tests/sofa/test_report_foreign_ledger_gate.py:32 creates runs(id TEXT, item TEXT, ...); tests/sofa/test_report_ledger_column_contract.py:27 RUNS_DDL has id INTEGER plus RUNS_COLUMNS; tests/sofa/test_report_ledger_shape.py _seed declares requests(route,input,output,cost) and degraded runs(id INTEGER); tests/sofa/test_report_ledger_shape_surface.py setUp creates runs(id TEXT PRIMARY KEY, issue TEXT, state, error_class) using `issue` not `item`. Candidate sofa-knolgbk4sir6gkew names the same four modules and same DDL/fixture duplication, same expected shared helper, same suggested change; one fix resolves both. Candidate sofa-2aqdcpq42babpk3s overlaps the same DDL duplication and is arguably broader/duplicate of this, but knolgbk4sir6gkew matches this item's wording and scope more closely. Exact candidate search via search_issues returned 8 matches; read two candidates.",
+        "compared": [
+          "sofa-2aqdcpq42babpk3s",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-attgkqle4nxwcmel",
+          "sofa-auonacxh7ajveprx",
+          "sofa-f3c7koydm3r7bfvm",
+          "sofa-f545mk3o7kinpbex",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-knolgbk4sir6gkew",
+          "sofa-om6mouzokbz74par",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-tk3wyyutx56dlez7",
+          "sofa-tnyzy7iqn23zuqcy",
+          "sofa-ttdk2hyszt2am44y",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-vn254d6dqlqomxbb",
+          "sofa-zgtxf6ehhft772zt",
+          "sofa-zqjmf4n6bugclg6a"
+        ]
+      },
+      "duplicate_of": "sofa-knolgbk4sir6gkew"
+    }
+  },
+  "master_sha256": "b063289744964e63be5799ce539f49914a9b45f62be79199ea8b307c5dd1d32e",
+  "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
+}

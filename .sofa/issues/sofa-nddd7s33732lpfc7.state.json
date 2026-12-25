@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "id": "sofa-nddd7s33732lpfc7",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 4,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T02:22:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "0b53aaf02f2a630ba70536f86b7c5fd8c627cce46fd69e31236d384357e61666"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:source_bodies",
+        "finding_key": "batch-git-blob-reads"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:source_bodies",
+        "finding_key": "batch-git-blob-reads",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Every touched source file costs a forked git process; nothing memoizes by (tree, blob) within one advance, and the implement branch re-reads head blobs that were already fetched into `context[\"sources\"]` a few lines earlier.",
+        "expected": "One git process per packet (batched stdin), bodies memoized per revision within an advance, and one shared reader used by `source_bodies`, `commit_edits` and both `_advance` sites; the second read of the same blob becomes a dict hit.",
+        "evidence": "The recipe `subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", <blob>]).decode()` is repeated in `source_bodies`, in `commit_edits` (inside `if path in current:`), in `_advance`'s `context[\"sources\"]` comprehension, and again in the `head_lines` closure of the implement branch (the latter two omit `.decode()`) \u2014 four near-identical variants of one operation, verified statically against the supplied file.",
+        "sensor": "Add a case to tests/sofa/test_delivery_sources.py that patches `subprocess.check_output` with a counting stub while building a packet over a fixture repo with ~20 touched paths and asserts a single git invocation; also compare wall time of the existing `test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable` before/after.",
+        "suggested_change": "Factor one `blob_reader(tree, revs, oids)` helper that opens a single `git cat-file --batch` process, write all requested OIDs to stdin, and return a dict of bodies; cache it per advance (local dict passed to the step handlers) and delete the three duplicated call sites.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_sources.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:source_bodies",
+        "expected": "One git process per packet (batched stdin), bodies memoized per revision within an advance, and one shared reader used by `source_bodies`, `commit_edits` and both `_advance` sites; the second read of the same blob becomes a dict hit.",
+        "observed": "Every touched source file costs a forked git process; nothing memoizes by (tree, blob) within one advance, and the implement branch re-reads head blobs that were already fetched into `context[\"sources\"]` a few lines earlier.",
+        "command": "Add a case to tests/sofa/test_delivery_sources.py that patches `subprocess.check_output` with a counting stub while building a packet over a fixture repo with ~20 touched paths and asserts a single git invocation; also compare wall time of the existing `test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable` before/after.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The review/implement packet path reads file bodies by forking `git cat-file blob` once per path, and the same head blobs are read twice inside one advance. Workload: one advance per workflow step, with N diff-touched src files per packet; cost is N (and 2N in the implement branch) process spawns plus N decodes, growing with diff size. Replace the four copies of the recipe with one `git cat-file --batch` session (all OIDs on stdin, one parse) plus a per-advance memo keyed by (rev, oid), and let the implement branch reuse `context[\"sources\"]` instead of a second `head_lines` closure."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/delivery.py has five separate `cat-file blob` spawns: source_bodies line 165, commit_edits line 282, _advance context[\"sources\"] comprehension line 841, _advance protect-tests line 878, and head_lines closure line 948 (lines 944-949). None batch or memoize by (tree, blob). The implement branch's head_lines reads blobs that were already fetched into context[\"sources\"] at line 841 for scope/guards paths. tests/sofa/test_delivery_sources.py covers only single-path source_bodies results and pins the literal line `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)` via inspect.getsource; no test counts git invocations. No batched reader exists elsewhere (grep finds only cat-file -e in promote.py and delivery.py line 1035). The change is internal-only with identical behavior: pure refactoring, actionable now, no scope question.",
+      "step_runs": [
+        "9350c64e42734825805ccb2e372d55e2",
+        "d161f1b43b8542c994d46d63bf395305",
+        "ff8f0ba4381049dbbabcb91777048fd8"
+      ],
+      "last_step_run": "69a6cc4058c14d40abc9d89d4f6033c4",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-hkqxxfwutvpd6ehc names same four sites (src/sofa/delivery.py:source_bodies, commit_edits, _advance context[\"sources\"]/base_sources, head_lines) but is review-readability: expected one `blob_text(tree, sha) -> str` helper deciding byte/text once. Its suggested change keeps per-blob `git cat-file blob`; that fix leaves N subprocess spawns and no per-advance memo, so this item's performance goal (one `git cat-file --batch`, memo by (rev, oid), implement branch reusing `context[\"sources\"]`) stays unmet. Same duplicated recipe, different required fix. sofa-nar4kawcwipppmue concerns memory bounds at source_bodies, different problem. sofa-rlgsumslhxtx5iuz is broader _advance context recomputation, not blob-read process count. Verified at /source: delivery.py 165, 282, 841, 878, 948 each spawn separate cat-file; source_bodies line 845 calls it for base_sources; test_delivery_sources.py has no invocation-count test.",
+        "compared": [
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-336ee81f1454016ba1357cb50b264e48",
+          "sofa-4ueqju2hsvasmzso",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6biru6o3nu7pluro",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-klrwp3yjxbluhv6j",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-nar4kawcwipppmue",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-rf4omlr6enbovo6f",
+          "sofa-rfxyvlcsb6upreha",
+          "sofa-rlgsumslhxtx5iuz"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:source_bodies",
+          "sensor": "Add a case to tests/sofa/test_delivery_sources.py that patches `subprocess.check_output` with a counting stub while building a packet over a fixture repo with ~20 touched paths and asserts a single git invocation; also compare wall time of the existing `test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable` before/after.",
+          "expected": "One git process per packet (batched stdin), bodies memoized per revision within an advance, and one shared reader used by `source_bodies`, `commit_edits` and both `_advance` sites; the second read of the same blob becomes a dict hit.",
+          "observed": "Every touched source file costs a forked git process; nothing memoizes by (tree, blob) within one advance, and the implement branch re-reads head blobs that were already fetched into `context[\"sources\"]` a few lines earlier.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The review/implement packet path reads file bodies by forking `git cat-file blob` once per path, and the same head blobs are read twice inside one advance. Workload: one advance per workflow step, with N diff-touched src files per packet; cost is N (and 2N in the implement branch) process spawns plus N decodes, growing with diff size. Replace the four copies of the recipe with one `git cat-file --batch` session (all OIDs on stdin, one parse) plus a per-advance memo keyed by (rev, oid), and let the implement branch reuse `context[\"sources\"]` instead of a second `head_lines` closure."
+        }
+      },
+      "assessment": {
+        "basis": "Verdict: classify as assessed; severity trivial, change_risk medium, cost_band m, priority backlog because this is an unmeasured performance-only change. Evidence read: src/sofa/delivery.py:138-167 (files_at, SOURCE_CHAR_LIMIT, source_bodies), :274-305 (commit_edits), :833-960 (Delivery._advance context['sources'], base_sources, protect-tests, implement head_lines); full tests/sofa/test_delivery_sources.py; grep -rn 'cat-file' src/sofa tests/sofa; README.md:84-86 check commands; pyproject.toml ruff config. Threshold report: no numeric threshold fired - the item came from review-performance, finding key batch-git-blob-reads, not a numeric statistic. Measured values alongside it: 5 blob-read spawn sites in src/sofa/delivery.py at lines 165 (source_bodies), 282 (commit_edits), 841 (Delivery._advance context['sources']), 878 (protect-tests builtin sensor), 948 (implement no-op head_lines); non-body existence check only at src/sofa/delivery.py:1035 and src/sofa/promote.py:901. Period: heatmap generated 2026-12-20T02:57:34Z at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Test measured: tests/sofa/test_delivery_sources.py has 4 tests and 0 tests counting subprocess invocations; tests/sofa/test_implement.py imports commit_edits. Runtime measurement: unknown - no wall time, packet count or bottleneck measurement supplied or run. Severity rationale: trivial fits because one file is touched with no behavior change and no downstream effect is observed; rejected minor because there is no measured recurring extra developer work, defect or customer-visible degradation. Risk rationale: medium because several call sites in one component are changed and behavior is pinned by existing tests, but batch parsing and decode parity are new; rejected low because the change spans five call sites in three functions rather than one function group, and rejected high because no public API, wire format, on-disk format or layer boundary changes. Cost rationale: m because one component (src/sofa/delivery.py) plus test extension in tests/sofa/test_delivery_sources.py, tests extended not rewritten, no API change; rejected s because more than 3 touchpoints; rejected l because no test rewrite and no cross-component change. Priority rationale: performance_only is true - the only benefit is making existing review/implement packet construction faster with identical output; no measurement of the claimed bottleneck or speedup was supplied, so the priority override for unmeasured performance enhancement sets backlog, overriding the refactoring class default normal. Disposition rationale: assessed - internal-only refactoring with no public API, file format or caller-visible behavior change. Coverage limits: full unit suite not run; only the named delivery and test sections were read; the other delivery test files were counted, not opened.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "always",
+        "performance_only": true,
+        "priority": "backlog",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Rollback action: revert the implementation commit or restore src/sofa/delivery.py to f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 and drop the added invocation-count test. Affected consumers: Delivery._advance packet context, commit_edits callers in tests/sofa/test_implement.py, and tests importing sofa.delivery.source_bodies/files_at. Data: none persisted by the refactoring; git cat-file reads are read-only and commit_edits keeps its temporary index behavior. Recovery evidence: ordinary git revert restores prior code with no migration, restore or coordination. Residual effects: none; rollback floor readily-reversible does not raise change_risk.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "Impact: indirect (work_class refactoring). Severity criteria matched: trivial indirect - 'change touches one file, no behavior change' and 'isolated readability or mechanical cleanup with no observed downstream effect'. Local reasoning: 5 separate git cat-file blob sites in src/sofa/delivery.py - source_bodies:165, commit_edits:282, Delivery._advance context['sources']:841, protect-tests builtin-sensor read:878, implement no-op head_lines closure:948. One shared reader reduces the surface to one helper plus one batch parser. Later work cheaper: later blob-read fixes have 1 site instead of 5; one batched git cat-file --batch per packet plus per-advance (rev, oid) memo replaces N subprocess spawns; implement branch can reuse context['sources'] from :841 so the second read is a dict hit. Project development carried: delivery.py is 1087 lines; 51 test files under tests/sofa reference delivery; every delivery packet with N diff-touched src files pays N spawns (and twice that where the implement no-op path runs); actual per-run packet counts and timing are unknown because no measurement exists. Heatmap context: component delivery, score 27.21, status provisional, coverage 0.7575. Confusion cost: five near-identical variants of one recipe exist, two using subprocess.check_output(...).decode() (:165, :282) and three calling git(tree, 'cat-file', 'blob', ...) (:841, :878, :948); a single helper removes variant drift and lowers the probability a future edit copies the wrong form. Spread: the recipe is already copied five times; one helper caps further copying. Fix risk: medium - one file, five call sites, but the batch parser must preserve text decoding and source_bodies' skip-never-truncate limit (SOURCE_CHAR_LIMIT = 200_000 at :148; source_bodies docstring :152-159). Existing tests pin source_bodies base/head results and commit_edits, and tests/sofa/test_delivery_sources.py:77 pins the literal line context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One git process per packet (batched stdin), bodies memoized per revision within an advance, and one shared reader used by `source_bodies`, `commit_edits` and both `_advance` sites; the second read of the same blob becomes a dict hit.\",\"location\":\"src/sofa/delivery.py:source_bodies\",\"observed\":\"Every touched source file costs a forked git process; nothing memoizes by (tree, blob) within one advance, and the implement branch re-reads head blobs that were already fetched into `context[\\\"sources\\\"]` a few lines earlier.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The review/implement packet path reads file bodies by forking `git cat-file blob` once per path, and the same head blobs are read twice inside one advance. Workload: one advance per workflow step, with N diff-touched src files per packet; cost is N (and 2N in the implement branch) process spawns plus N decodes, growing with diff size. Replace the four copies of the recipe with one `git cat-file --batch` session (all OIDs on stdin, one parse) plus a per-advance memo keyed by (rev, oid), and let the implement branch reuse `context[\\\"sources\\\"]` instead of a second `head_lines` closure.\",\"sensor\":\"Add a case to tests/sofa/test_delivery_sources.py that patches `subprocess.check_output` with a counting stub while building a packet over a fixture repo with ~20 touched paths and asserts a single git invocation; also compare wall time of the existing `test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable` before/after.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a case to tests/sofa/test_delivery_sources.py that patches `subprocess.check_output` with a counting stub while building a packet over a fixture repo with ~20 touched paths and asserts a single git invocation; also compare wall time of the existing `test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable` before/after.",
+          "expected": "One git process per packet (batched stdin), bodies memoized per revision within an advance, and one shared reader used by `source_bodies`, `commit_edits` and both `_advance` sites; the second read of the same blob becomes a dict hit. (observed: Every touched source file costs a forked git process; nothing memoizes by (tree, blob) within one advance, and the implement branch re-reads head blobs that were already fetched into `context[\"sources\"]` a few lines earlier.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Batch and memoize git blob reads instead of one `cat-file` subprocess per file in the review packet path",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-performance \u00b7 component delivery \u00b7 function level\nLocation: src/sofa/delivery.py:source_bodies\nObserved: Every touched source file costs a forked git process; nothing memoizes by (tree, blob) within one advance, and the implement branch re-reads head blobs that were already fetched into `context[\"sources\"]` a few lines earlier.\nExpected: One git process per packet (batched stdin), bodies memoized per revision within an advance, and one shared reader used by `source_bodies`, `commit_edits` and both `_advance` sites; the second read of the same blob becomes a dict hit.\nEvidence: The recipe `subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", <blob>]).decode()` is repeated in `source_bodies`, in `commit_edits` (inside `if path in current:`), in `_advance`'s `context[\"sources\"]` comprehension, and again in the `head_lines` closure of the implement branch (the latter two omit `.decode()`) \u2014 four near-identical variants of one operation, verified statically against the supplied file.\nSuggested change: Factor one `blob_reader(tree, revs, oids)` helper that opens a single `git cat-file --batch` process, write all requested OIDs to stdin, and return a dict of bodies; cache it per advance (local dict passed to the step handlers) and delete the three duplicated call sites.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a case to tests/sofa/test_delivery_sources.py that patches `subprocess.check_output` with a counting stub while building a packet over a fixture repo with ~20 touched paths and asserts a single git invocation; also compare wall time of the existing `test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable` before/after.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_sources.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe review/implement packet path reads file bodies by forking `git cat-file blob` once per path, and the same head blobs are read twice inside one advance. Workload: one advance per workflow step, with N diff-touched src files per packet; cost is N (and 2N in the implement branch) process spawns plus N decodes, growing with diff size. Replace the four copies of the recipe with one `git cat-file --batch` session (all OIDs on stdin, one parse) plus a per-advance memo keyed by (rev, oid), and let the implement branch reuse `context[\"sources\"]` instead of a second `head_lines` closure.\nFinding key: batch-git-blob-reads\n\nPinned intake evidence: {\"expected\":\"One git process per packet (batched stdin), bodies memoized per revision within an advance, and one shared reader used by `source_bodies`, `commit_edits` and both `_advance` sites; the second read of the same blob becomes a dict hit.\",\"location\":\"src/sofa/delivery.py:source_bodies\",\"observed\":\"Every touched source file costs a forked git process; nothing memoizes by (tree, blob) within one advance, and the implement branch re-reads head blobs that were already fetched into `context[\\\"sources\\\"]` a few lines earlier.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The review/implement packet path reads file bodies by forking `git cat-file blob` once per path, and the same head blobs are read twice inside one advance. Workload: one advance per workflow step, with N diff-touched src files per packet; cost is N (and 2N in the implement branch) process spawns plus N decodes, growing with diff size. Replace the four copies of the recipe with one `git cat-file --batch` session (all OIDs on stdin, one parse) plus a per-advance memo keyed by (rev, oid), and let the implement branch reuse `context[\\\"sources\\\"]` instead of a second `head_lines` closure.\",\"sensor\":\"Add a case to tests/sofa/test_delivery_sources.py that patches `subprocess.check_output` with a counting stub while building a packet over a fixture repo with ~20 touched paths and asserts a single git invocation; also compare wall time of the existing `test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable` before/after.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-f8ddfb41fd851641a08357dac7f54bac"
+      ]
+    }
+  },
+  "master_sha256": "37fbff0c0850fdfee82200f2c801e9e6eabf4dc07033e9b817a816a09ab63bac"
+}

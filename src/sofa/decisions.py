@@ -10,12 +10,32 @@ from pathlib import Path
 
 from .storage import Store, StoreError
 from diwan import Refused, encode
-from .planning import criteria, derived, edges, need, persist, plannable, rows, text, utcnow, writer
+from .planning import (criteria, cursor_labels, derived, edges, need, persist, plannable, rows, text,
+                       utcnow, writer)
 
 # The entry step of each scheduled process: claimed by its queue label alone, never by a cursor, so an approved
 # re-entry must not add `sofa:next-<step>` or the item becomes unclaimable (`ready` excludes cursors for a first
 # step). Keep in step with the profiles' `first` flags (implement.worktree, internal-intake.separate-defects).
 FIRST_STEPS = frozenset({"worktree", "separate-defects"})
+
+
+def _deadline(d):
+    """Parse a stored decision deadline, refusing an offset-less or unparseable stamp by name.
+
+    ``datetime.fromisoformat`` accepts a stamp that carries no UTC offset, and comparing that naive value with
+    the aware clock raises a bare TypeError out of the overdue check, so the refusal names the gate and the
+    stored value instead. No naive-to-UTC coercion: a coerced stamp would hide the corrupt record, and a
+    caller cannot act on a bare TypeError.
+    """
+    stamp = d.get("deadline")
+    try:
+        parsed = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        raise Refused("decision gate " + str(d.get("id")) + " deadline is not a timestamp: "
+                      + str(stamp)) from None
+    need(parsed.tzinfo is not None and parsed.utcoffset() is not None,
+         "decision gate " + str(d.get("id")) + " deadline is not a timezone-aware timestamp: " + str(stamp))
+    return parsed
 
 
 class _LockDepth(threading.local):
@@ -67,6 +87,10 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
                   remind_at=None, escalate_to=None):
     """Open, or re-open, the native gate that carries a waiting decision.
 
+    The only native-gate constructor: runner.dispatch and controller dispatch consume an approved decision
+    instead of building a second gate, so an answered question is never asked again. tests/sofa/test_gates.py
+    pins both halves of that rule.
+
     The computed deadline runs from the gate row's own ``created_at``, as it always has: a fresh gate gets
     the full configured window even when the item behind it is old, which a second decision on a long-lived
     item depends on. A caller that already holds a deadline passes it in and the computed one is not used.
@@ -84,6 +108,16 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     matches = [g for g in store.gates_for(item["id"]) if g["title"] == title]
     need(len(matches) <= 1, "ambiguous native gate")
     gate = matches[0] if matches else store.manual_gate(item["id"], title)
+    if gate.get("status") != "open":
+        # A task can hit the same gate title again after an earlier answer (for example a repeated guard-repair
+        # no-progress gate). Reusing the closed gate leaves a waiting decision attached to a closed prerequisite,
+        # so decide() refuses with "native gate closed outside the decision protocol". Reopen the native gate
+        # before writing the fresh waiting record.
+        if hasattr(store, "tracker"):
+            store.tracker.reopen(gate["id"])
+            gate = store.issue(gate["id"])
+        else:
+            gate = {**gate, "status": "open"}
     if deadline is None:
         # The gate row's own stamp, not the waiter's: an item older than the window would otherwise open a gate
         # whose deadline has already passed, and a second decision on a long-lived item would get no window at
@@ -101,6 +135,7 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     # store's merge patch drops an explicit None, so an unset field is absent exactly like the old record.
     record = dict(id=gate["id"], run=run, owner=owner, question=question, deadline=deadline,
                   remind_at=remind_at, escalate_to=escalate_to, escalated_at=None,
+                  design_revision_limit=policy.get("design_revision_limit"),
                   state="waiting", queue=queue, resume=resume, answer=None, actor=None, at=None)
     item["metadata"]["sofa"]["decision"] = record
     # The reminder marker sits beside the decision record, so a re-opened gate on the same item would inherit
@@ -110,6 +145,40 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     gate = store.issue(gate["id"])
     gate.setdefault("metadata", {})["sofa"] = dict(record, waiter=item["id"])
     persist(store, gate)
+
+
+def risk_approval_request(task, m):
+    """The referee brief for a release-time risk approval.
+
+    High/extreme risk and critical severity route through the independent referee first instead of opening
+    a human gate directly. The referee sees the task's assessment, design, criteria and rollback and either
+    approves proceeding (allow_exception), sends a focused retry, or parks only a genuine operator decision.
+    """
+    a = m.get("assessment") or {}
+    question = ("Approve " + str(a.get("change_risk") or "unknown") + " risk for "
+                + str(task.get("title") or "") + "? Rollback: " + str(a.get("rollback") or "none"))
+    return {"kind": "risk_approval", "reason": question[:1500], "resume": "worktree"}
+
+
+def route_risk_approval(store, task, queue="ready-for-implementation", *, remove=()):
+    """Queue a task for the referee risk review instead of asking the operator."""
+    m = task["metadata"]["sofa"]
+    request = risk_approval_request(task, m)
+    from .implement import REFEREE_HISTORY, referee_question
+    impl = m.get("impl")
+    if not isinstance(impl, dict):
+        impl = m["impl"] = {}
+    question = referee_question(request)
+    asked = [q for q in (impl.get("referee_questions") or []) if isinstance(q, str)]
+    if question not in asked:
+        asked.append(question)
+    rounds = int(impl.get("referee_rounds") or 0) + 1
+    impl.update(referee_rounds=rounds, referee_questions=asked[-REFEREE_HISTORY:],
+                referee_request=dict(request, round=rounds))
+    m["next_step"] = "referee"
+    labels = set(task.get("labels") or [])
+    clear = ({"sofa:waiting", "sofa:step-pending", *cursor_labels(task), *remove}) & labels
+    persist(store, task, add=["sofa:q-" + queue, "sofa:next-referee"], remove=sorted(clear))
 
 
 def release_task(store, task, run, policy, queue):
@@ -122,12 +191,89 @@ def release_task(store, task, run, policy, queue):
     m["approval_required"] = (policy["risk"][a["change_risk"]]["human_gate"] == "required"
                               or policy["severity"].get(a["severity"], {}).get("human_gate") == "required")
     if m["approval_required"]:
-        open_decision(store, task, run, "Approve " + a["change_risk"] + " risk for " + task["title"] +
-                      "? Rollback: " + a["rollback"], policy, queue, "worktree")
-        m["next_step"] = "human-gate"
-        persist(store, task, add=["sofa:waiting"])
+        route_risk_approval(store, task, queue)
     else:
         persist(store, task, add=["sofa:q-" + queue])
+
+
+def route_risk_approvals(store):
+    """Move legacy waiting release-risk gates to the referee route and close their native gates.
+
+    Before risk approvals went through the referee, release opened a native gate whose question always reads
+    "Approve <risk> risk for <title>? Rollback: ...", queued ready-for-implementation and resumed worktree.
+    Keep those unanswered gates out of the operator's inbox by superseding the decision (recorded in history)
+    and queueing the same task for the independent referee.
+    """
+    moved = []
+    for item in rows(store, "--label", "sofa:waiting"):
+        if item.get("status") != "open":
+            continue
+        sofa = (item.get("metadata") or {}).get("sofa") or {}
+        d = sofa.get("decision") if isinstance(sofa.get("decision"), dict) else {}
+        question = str(d.get("question") or "")
+        if not (sofa.get("approval_required") is True and sofa.get("next_step") == "human-gate"
+                and d.get("state") == "waiting" and d.get("queue") == "ready-for-implementation"
+                and d.get("resume") == "worktree" and question.startswith("Approve ")
+                and " risk for " in question and "? Rollback: " in question):
+            continue
+        gate_id = d.get("id")
+        supersede_decision(store, item["id"], state="superseded",
+                           reason="routed to referee risk review")
+        fresh = store.issue(item["id"])
+        m = fresh["metadata"]["sofa"]
+        m["decision"] = None
+        route_risk_approval(store, fresh, "ready-for-implementation", remove=["sofa:waiting"])
+        moved.append({"id": item["id"], "state": "referee",
+                      "gates": [gate_id] if gate_id else []})
+    return moved
+
+
+def _revisit(d):
+    """The step a gate's ``revisit`` names, or None for a gate that never asked for one.
+
+    A gate opened before the revise action carries no ``revisit``, so it keeps refusing ``revise`` as a
+    wrong action instead of resuming somewhere arbitrary. The name becomes a ``sofa:next-`` label, so a
+    value that is not a plain lower-case step name refuses by name: an unvalidated label built from
+    stored text can steer the runner to a step the operator never chose.
+    """
+    value = d.get("revisit")
+    if value is None:
+        return None
+    name = text(value, "revisit step")
+    need(len(name) <= 64 and name.isascii() and name[:1].islower()
+         and all(c.islower() or c.isdigit() or c == "-" for c in name),
+         "revisit step is not a step name")
+    return name
+
+
+def _revisions(m):
+    """Design revisions already spent on this item; a missing or damaged count reads as none.
+
+    The runner may rewrite ``design_revisions`` with its step-to-digest planning input, so the
+    spent count is mirrored in ``design_revision_count``; reading that first keeps the cap binding
+    across a runner write between two revises.
+    """
+    value = m.get("design_revision_count")
+    if type(value) is int and value >= 0:
+        return value
+    value = m.get("design_revisions")
+    return value if type(value) is int and value >= 0 else 0
+
+
+def _revision_limit(m, d):
+    """The resolved operator.design_revision_limit for this gate, or None when no cap is configured.
+
+    The cap arrives either on the decision record or on the waiter's metadata, so both are read before
+    deciding none was configured. A value that is present and not a positive integer refuses by name
+    rather than silently lifting the cap, because a mistyped cap would re-run design for ever.
+    """
+    for source in (d, m):
+        value = source.get("design_revision_limit")
+        if value is None:
+            continue
+        need(type(value) is int and value > 0, "invalid design revision limit")
+        return value
+    return None
 
 
 def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
@@ -138,13 +284,18 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
         item = store.issue(waiter)
         m = item["metadata"]["sofa"]
         d = m["decision"]
-        need(d["id"] == gate_id and action in ("approved", "denied", "expired"), "wrong gate or action")
+        need(d["id"] == gate_id, "wrong gate or action")
+        # A gate carrying `revisit` accepts "revise" on top of the original three actions; an old waiting
+        # gate without it keeps refusing "revise" as a wrong action, so it cannot be sent back to re-run
+        # work it never asked to re-run.
+        revisit = _revisit(d) if action == "revise" else None
+        need(action in ("approved", "denied", "expired") or revisit, "wrong gate or action")
         gate = store.issue(gate_id)
         need(gate["type"] == "gate" and (gate_id, "blocks") in edges(store, waiter),
              "missing native manual gate")
         if d["state"] == "waiting":
             need(gate["status"] == "open", "native gate closed outside the decision protocol; reconcile")
-            overdue = now >= datetime.fromisoformat(d["deadline"])
+            overdue = now >= _deadline(d)
             if overdue:
                 action, actor, answer = "expired", "sofa-deadline", "Decision deadline elapsed"
             else:
@@ -157,6 +308,13 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
                 # The answer must reach the resumed step, or a classification that gated on a code fact re-runs
                 # blind and asks the same question again. The step prompt carries metadata.sofa.operator_answer.
                 m["operator_answer"] = d["answer"]
+                # A resumed waiter is not parked any more, so the deny/expiry marker must not outlive it:
+                # reconcile_prs closes the pull request behind a parked waiter, and a stale marker would
+                # comment on and close the pull request whose gate the operator just re-approved. Explicit
+                # None drops the key through the store's merge patch, so a waiter that never parked keeps it
+                # absent, and the stale park_reason goes with it.
+                m["pr_reconcile"] = None
+                m["park_reason"] = None
                 if d["resume"] == "merge" and d["queue"] == "pull-request":
                     # An operator-approved review gate authorizes merging this pull request; later conflict
                     # resolution or re-review must not re-ask the same decision.
@@ -166,8 +324,35 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
                 # cursor: adding one would make it unclaimable.
                 if d["resume"] not in FIRST_STEPS:
                     labels.append("sofa:next-" + d["resume"])
+            elif action == "revise":
+                step = revisit or ""
+                need(step, "revise needs a revisit step")
+                limit = _revision_limit(m, d)
+                if limit is not None and _revisions(m) >= limit:
+                    # At the cap the item parks instead of re-running design: a design that comes back
+                    # unanswered after the configured revisions is work an operator must see, and one
+                    # more revision would spend the same budget on the same loop.
+                    m.update(next_step="parked",
+                             park_reason=f"design revision limit {limit} reached: {d['answer']}")
+                    labels.append("sofa:q-failed-work")
+                else:
+                    m["next_step"] = step
+                    # The answer must reach the re-run design step, exactly as it reaches a resumed step
+                    # after an approval; without it the design asks the operator the same question again.
+                    m["operator_answer"] = d["answer"]
+                    revisions = _revisions(m) + 1
+                    m["design_revision_count"] = revisions
+                    m["design_revisions"] = revisions
+                    labels.append("sofa:q-" + d["queue"])
+                    if step not in FIRST_STEPS:
+                        labels.append("sofa:next-" + step)
             else:
                 m.update(next_step="parked", park_reason=answer)
+                # A denied or expired gate parks the waiter; the pull request behind it, if any, is
+                # commented and closed by the `sofa reconcile-prs` sweep (project.reconcile_prs), never
+                # here. `decide` holds no forge handle, and importing `promote` to reach one would cycle
+                # back through promote's own module-level import of this module, so it records the intent.
+                m["pr_reconcile"] = "pending"
                 labels.append("sofa:q-failed-work")
                 if action == "expired":
                     m["notification"] = {"recipient": d["owner"], "gate": gate_id, "reason": answer, "at": d["at"]}
@@ -255,6 +440,68 @@ def supersede_decision(store, waiter, state="superseded", reason="", now=None):
         return d
 
 
+def _repaired(store, item, gate_id, reason, now):
+    """Supersede a stale decision and report the repair under the waiter's own id.
+
+    ``supersede_decision`` returns the decision block, whose ``id`` is the native gate, while every other record
+    this sweep reports names the waiter it settled. One helper keeps a sweep's results keyed by waiter id, so a
+    consumer resolving ``r["id"]`` reads the repaired item rather than the gate that lived behind it.
+    """
+    supersede_decision(store, item["id"], reason=reason, now=now)
+    return {"id": item["id"], "state": "superseded", "gates": [gate_id]}
+
+
+def _decidable(d):
+    """The state of a decision block this sweep can act on, or ``None`` when the block was damaged.
+
+    The sweep reads a gate ``id`` and, while the decision waits, a ``deadline``; replaying a terminal decision
+    also needs the ``actor`` and ``answer`` that ``decide`` checks its replay against. A block missing any of
+    them -- or one that is absent, not a mapping, or in a state no branch handles -- is damage from a partial
+    unwind or a hand edit, and ``_repair_damaged_decision`` takes it below instead of a ``KeyError`` aborting
+    every other waiter in the sweep.
+    """
+    if not isinstance(d, dict) or not isinstance(d.get("id"), str):
+        return None
+    state = d.get("state")
+    if state == "waiting":
+        # An unreadable or offset-less deadline is damage like any other, so it takes the same repair path as a
+        # missing one: the sweep returns None for this waiter, repairs it where it can and goes on instead of
+        # aborting every other waiter. ``decide`` still refuses the offset-less stamp by name through
+        # ``_deadline``, so the operator sees the corrupt record when they try to answer it.
+        try:
+            deadline = datetime.fromisoformat(d["deadline"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return state if deadline.utcoffset() is not None else None
+    if state == "superseded":
+        return state
+    if state in TERMINAL_DECISION_STATES and isinstance(d.get("actor"), str) and isinstance(d.get("answer"), str):
+        return state
+    return None
+
+
+def _repair_damaged_decision(store, item, *, past_gate):
+    """Settle a ``sofa:waiting`` item whose decision block cannot be decided.
+
+    The gate id lived only in the lost record, so an open native gate is found through the waiter's own
+    ``blocks`` edge: left open it keeps the waiter out of ``store.ready`` while dropping the label removes the
+    only marker that offered the item to a repair, which would strand it for good. A waiter that is still open
+    and still at ``human-gate`` is not repaired at all -- a record may be restored and the question answered --
+    so its gate and label stay. The write runs under the decision lock, like every other record write in this
+    sweep, and takes no writer flock, so it cannot deadlock against ``decide``'s writer-then-decision order.
+    """
+    if not past_gate and item["status"] != "closed":
+        return []
+    with _decision_lock(store):
+        gates = [g for g in store.gates_for(item["id"]) if g.get("status") == "open"]
+        for gate in gates:
+            store.resolve_gate(gate["id"], "superseded: decision record damaged")
+        if "sofa:waiting" in store.issue(item["id"]).get("labels", []):
+            store.update(item["id"], remove=["sofa:waiting"])
+    # Reported like every other repair in this sweep: the label drop would otherwise be a silent mutation.
+    return [{"id": item["id"], "state": "superseded", "gates": [g["id"] for g in gates]}]
+
+
 def answer(store, gate_id, action, actor, reply):
     """One-action inbox answer: resolve the waiter behind a gate id, then let `decide` write it.
 
@@ -318,6 +565,63 @@ def answer(store, gate_id, action, actor, reply):
     # operator's back, which is the silent action substitution the docstring forbids. decide's `*, now=None`
     # keyword takes the caller's instant, so decide stays unchanged and adds no second authorization rule.
     return decide(store, waiter, gate_id, action, actor, reply, now=now)
+
+
+MAX_OPERATOR_NOTES = 20
+MAX_OPERATOR_NOTE_CHARS = 4000
+
+
+def _operator_actor(actor):
+    """The operator name recorded on a console note; a trusted local operator has no session."""
+    return text(actor, "actor") if isinstance(actor, str) and actor.strip() else "operator"
+
+
+def _sofa_metadata(item):
+    metadata = item.get("metadata")
+    need(isinstance(metadata, dict), "item metadata is not a mapping")
+    sofa = metadata.setdefault("sofa", {})
+    need(isinstance(sofa, dict), "item metadata.sofa is not a mapping")
+    return metadata, sofa
+
+
+def record_operator_guidance(store, item_id, guidance, actor="operator"):
+    """Record step-boundary steering guidance on one work item.
+
+    Guidance is never injected into a running turn: it lives on the item and is carried by the
+    next step prompt built at a step boundary. The list is bounded so a console cannot grow an
+    item without limit.
+    """
+    message = text(guidance, "guidance").strip()[:MAX_OPERATOR_NOTE_CHARS]
+    entry = {"text": message, "actor": _operator_actor(actor), "at": utcnow().isoformat()}
+    with writer(store):
+        item = store.issue(item_id)
+        need(item.get("status") != "closed", "item is closed")
+        metadata, sofa = _sofa_metadata(item)
+        existing = sofa.get("operator_guidance")
+        entries = list(existing) if isinstance(existing, list) else []
+        entries.append(entry)
+        sofa["operator_guidance"] = entries[-MAX_OPERATOR_NOTES:]
+        store.update(item_id, metadata=metadata)
+    return entry
+
+
+def request_operator_retrospective(store, item_id, reason, human="", actor="operator"):
+    """Record an operator retrospective request for delivery at the next step boundary.
+
+    The request stays on the item until an operator replaces or clears it; the next prompt asks
+    the step to include an observer perspective and carries any human retrospective verbatim.
+    """
+    message = text(reason, "reason").strip()[:MAX_OPERATOR_NOTE_CHARS]
+    human_text = human.strip()[:MAX_OPERATOR_NOTE_CHARS] if isinstance(human, str) else ""
+    entry = {"reason": message, "human": human_text, "actor": _operator_actor(actor),
+             "at": utcnow().isoformat()}
+    with writer(store):
+        item = store.issue(item_id)
+        need(item.get("status") != "closed", "item is closed")
+        metadata, sofa = _sofa_metadata(item)
+        sofa["operator_retrospective"] = entry
+        store.update(item_id, metadata=metadata)
+    return entry
 
 
 def _stamp(value):
@@ -403,31 +707,70 @@ def _escalate(store, item, now):
 
 
 def tick(store, now=None):
+    """Expire overdue decisions and repair a waiting decision whose waiter stopped waiting.
+
+    ``Store.close`` is reached from paths that do not unwind a decision (promote, delivery, alarm, recovery), and a
+    waiter whose ``next_step`` moved on keeps its decision and native gate open; either way the item is stranded -
+    closed with a live question, or blocked out of its own queue (observed on gate sofa-b43yuuxybpohyte5).
+    ``refill`` calls this every cycle, so the tick is the boot repair: supersede the stale decision, close the gate
+    and drop the label, without asking the operator or raising an expiry notification. A waiter still sitting at
+    ``human-gate`` inside its deadline is a real open question and is left alone.
+    """
     now = now or utcnow()
     need(now.utcoffset() is not None, "decision clock must be timezone-aware")
-    results = []
+    results = route_risk_approvals(store)
+    # ``rows`` leaves ``status`` as ``None`` (planning.rows) and the store reads that as "every status": this
+    # single scan already returns a closed waiter a close path left with a live decision, so the closed repair
+    # needs no second query.
     for item in rows(store, "--label", "sofa:waiting"):
-        d = item["metadata"]["sofa"]["decision"]
-        if d["state"] != "waiting":
-            results.append(decide(store, item["id"], d["id"], d["state"], d["actor"], d["answer"], now=now))
-            continue
-        # The reminder and the deadline are separate checks, so a record whose remind_at falls after its
-        # deadline records both instead of letting the later one hide the earlier.
-        if d.get("remind_at") and not _reminded(item["metadata"]["sofa"], d) and _due(d["remind_at"], now):
-            _record_reminder(store, item, now)
-        if not _due(d["deadline"], now) or d.get("escalated_at"):
-            continue
-        if d.get("escalate_to"):
-            _escalate(store, item, now)
+        sofa = (item.get("metadata") or {}).get("sofa") or {}
+        d = sofa.get("decision")
+        state = _decidable(d)
+        # One definition of "the waiter stopped waiting", shared by the damaged repair and the last branch: an
+        # explicit move past the gate. A record that never wrote ``next_step`` (an older item, a fixture built
+        # before the gate step) is still a gate question, and its own deadline decides it.
+        past_gate = sofa.get("next_step") not in (None, "human-gate")
+        if state is None:
+            results.extend(_repair_damaged_decision(store, item, past_gate=past_gate))
+        elif item["status"] == "closed":
+            # A close path that did not unwind (promote, delivery, alarm, recovery) leaves the question live on a
+            # closed item, and nobody can answer a closed waiter: supersede it here rather than ask. The unwind is
+            # idempotent, so a waiter ``Store.close`` already unwound costs one read and no write.
+            results.append(_repaired(store, item, d["id"], "waiter closed", now))
+        elif state == "superseded":
+            # ``decide`` replays only approved, denied or expired; the superseded terminal belongs to
+            # ``supersede_decision``, which also finishes its history entry and its gate close. Reported by the
+            # waiter's own id -- the shape ``_repair_damaged_decision`` reports -- so one sweep's results name the
+            # items it repaired instead of each item's gate, whose id lives only in the decision block.
+            results.append(_repaired(store, item, d["id"], "waiter left human-gate", now))
+        elif state != "waiting":
+            # A decision already made but not yet published -- the answer written, the native gate still open --
+            # is completed by replaying it through ``decide``.
+            results.append(decide(store, item["id"], d["id"], state, d.get("actor"), d.get("answer"), now=now))
+        elif past_gate:
+            # An advanced waiter is repaired before the deadline and the reminder pass: a live question on a
+            # waiter that moved on must not be reminded or escalated, and superseding closes its gate and drops
+            # the label just as an expiry would.
+            results.append(_repaired(store, item, d["id"], "waiter left human-gate", now))
         else:
-            results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
-                                  "Decision deadline elapsed", now=now))
+            # The reminder and the deadline are separate checks, so a record whose remind_at falls after its
+            # deadline records both instead of letting the later one hide the earlier.
+            if d.get("remind_at") and not _reminded(sofa, d) and _due(d["remind_at"], now):
+                _record_reminder(store, item, now)
+            if not _due(d["deadline"], now) or d.get("escalated_at"):
+                continue
+            if d.get("escalate_to"):
+                _escalate(store, item, now)
+            else:
+                results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
+                                      "Decision deadline elapsed", now=now))
     return results
 
 
 def validate_task(store, task, *, resume=False):
     m = task.get("metadata", {}).get("sofa", {})
-    need(task["issue_type"] == "task" and not m.get("untrusted") and m.get("schema_version") == 1
+    issue_type = task.get("issue_type", task.get("type"))
+    need(issue_type == "task" and not m.get("untrusted") and m.get("schema_version") == 1
          and (resume or m.get("next_step") == "worktree") and m.get("origin_run")
          and m.get("released_by") == m["origin_run"] and m.get("pool") == "chufu",
          "task is not a released Chufu plan")
@@ -444,14 +787,14 @@ def validate_task(store, task, *, resume=False):
     required = {tuple(e) for e in m["required_links"]}
     need((m["parent"], "discovered-from" if diagnostic else "parent-child") in required
          and required <= edges(store, task["id"]), "required task links missing")
-    sensors = [store.issue(i)["metadata"]["sofa"]["criterion"] for i, k in required if k == "validates"]
-    need(criteria(sensors) == criteria(m["done_criteria"]), "task criteria do not match linked sensors")
+    task_criteria = criteria(m["done_criteria"])
     if not diagnostic:
         t, = [t for t in parent["plan"] if derived(m["parent"], "task", t["key"]) == task["id"]]
         need(all((derived(m["parent"], "task", d), "blocks") in required for d in t["depends_on"])
              and m["assessment"] == parent["assessment"], "task diverged from classified plan")
         defined = criteria(parent["done_criteria"])
-        need({c["id"] for c in sensors} == set(t["criteria"]) and all(defined.get(c["id"]) == c for c in sensors),
+        need(set(task_criteria) == set(t["criteria"])
+             and all(defined.get(key) == c for key, c in task_criteria.items()),
              "criteria differ from issue definition")
 
 
@@ -461,7 +804,7 @@ def offers(store, actor=None):
         text(actor, "actor")
     with writer(store):
         ready, blocked = [], []
-        queues = ("rework", "operations", "ready-for-implementation")
+        queues = ("rework", "ready-for-implementation")
         for q in queues:
             label = "sofa:q-" + q
             native = store.ready(labels=[label], exclude=["sofa:waiting"])
@@ -524,7 +867,8 @@ def freeze_planner(settings, capacity, *, owner):
     p, _ = load_profile()
     return {proc["in"]: {step: freeze(settings, capacity, process=proc["name"], step=step, gate_owner=owner)
                          for step in map(str.strip, proc["graph"].split("->"))}
-            for proc in p["processes"] if proc["name"] in PLANNING_PROCESSES}
+            for proc in p["processes"]
+            if proc["name"] in PLANNING_PROCESSES and isinstance(proc.get("in"), str)}
 
 
 def adopt_pending(ledger, store, policy):
@@ -618,7 +962,9 @@ def main():
     s = subs.add_parser("decide")
     for k in ("item", "gate", "actor", "answer"):
         s.add_argument("--" + k, required=True)
-    s.add_argument("action", choices=["approved", "denied"])
+    # "revise" is offered here so a design gate can be answered from the command line; the gate itself
+    # decides whether it accepts the action (decide refuses it on a gate carrying no `revisit`).
+    s.add_argument("action", choices=["approved", "denied", "revise"])
     # Two channels, one answer path: the CLI lists the same rows the web page renders and answers
     # through `inbox.Channel`, which delegates to `decide` above, so the CLI adds no decision rule.
     s = subs.add_parser("inbox")

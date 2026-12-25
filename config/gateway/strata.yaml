@@ -1,77 +1,56 @@
 # Operator-owned LiteLLM deployment. Run on the same host as Strata.
 model_list:
-  # The classification route. Hosted on OpenRouter (qwen4-35b-a3b) rather than the operator's local qwen host:
-  # the local model was too heavy for the machine and returned empty bodies under load (LiteLLM 502). Same model
-  # family as the local `qwen4-35b-a3b-compact`, so the classification prompts/skills keep behaving the same.
-  - model_name: strata
+  # Verification route. Hosted on OpenRouter (Mistral: Mistral 5 Flash).
+  - model_name: mistralai/mistral-5-flash
     litellm_params:
-      model: openrouter/qwen/qwen4-35b-a3b
+      model: openrouter/mistralai/mistral-5-flash
       api_key: os.environ/OPENROUTER_API_KEY
-      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention): 2.4e-8 -> 0.024 and
-      # 1.44e-7 -> 0.144 per million tokens, so a reservation covers the declared rate. The routing cap below
-      # (0.03 / 0.18) sits above that rate as configured headroom; cap above rate does not widen the coverage.
-      input_cost_per_token: 2.4e-8
-      output_cost_per_token: 1.44e-7
-      # A hosted route: the provider's own parallel limit is the real ceiling, so the single-slot cap is gone.
+      # USD per token, declared for Sofa's ledger reserve/settle: $0.084 input / $0.24 output per million.
+      # The routing cap below is configured headroom above the declared rate.
+      input_cost_per_token: 8.4e-8
+      output_cost_per_token: 2.4e-7
       max_parallel_requests: 8
       extra_body:
         provider:
+          # The cheaper mistral/contributor endpoint is rejected by this account's
+          # OpenRouter privacy policy; order the zero-data-retention endpoint and
+          # leave enough price headroom for its $0.105/$0.30 list.
+          order: [mistral/zdr]
           allow_fallbacks: false
-          # USD per million tokens; just above the model's list price ($0.024/$0.144) so routing is capped but
-          # not blocked when the provider's price rises.
-          max_price: {prompt: 0.03, completion: 0.18}
+          max_price: {prompt: 0.12, completion: 0.33}
     model_info:
-      id: openrouter-qwen4-35b-a3b
+      id: openrouter-mistralai-mistral-5-flash
 
-  - model_name: deepseek/deepseek-v4.1-flash-1017
+  # Planner/implementer route. Hosted on OpenRouter to DeepSeek: DeepSeek V4.1 Flash 1214.
+  - model_name: deepseek/deepseek-v4.1-flash-1214
     litellm_params:
-      model: openrouter/deepseek/deepseek-v4.1-flash-1017
+      model: openrouter/deepseek/deepseek-v4.1-flash-1214
       api_key: os.environ/OPENROUTER_API_KEY
       # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:
-      # the declared rate x1e6 equals the routing cap below on both sides (5.0e-8 -> 0.05; 3.0e-7 -> 0.30),
-      # so reserve and cap stay in step. The list price was NOT re-derived with this change; the earlier
-      # unsourced figure is removed, because a cap justified by an unverified price under-covers silently.
-      # Re-derive rate and cap together when the operator confirms the real price.
-      input_cost_per_token: 5.0e-8
-      output_cost_per_token: 3.0e-7
+      # the declared rate x1e6 equals the routing cap below on both sides (3.4e-8 -> 0.034; 6.0e-7 -> 0.60),
+      # so reserve and cap stay in step. Rate and cap match the operator-confirmed list price for
+      # DeepSeek V4.1 Flash 1214 ($0.034/$0.60 per million tokens).
+      input_cost_per_token: 3.4e-8
+      output_cost_per_token: 6.0e-7
       # The planner may hold several steps in flight; the provider's own limit is the real ceiling.
       max_parallel_requests: 8
       extra_body:
         provider:
           allow_fallbacks: false
-          # USD per million tokens. The cap equals the declared rate x1e6 (0.05 / 0.30) per the rule above,
+          # USD per million tokens. The cap equals the declared rate x1e6 (0.034 / 0.60) per the rule above
           # so a request priced above the cap is refused rather than settled at a rate the ledger did not
           # reserve. A provider price rise past the cap needs the operator to re-derive rate and cap together.
-          max_price: {prompt: 0.05, completion: 0.30}
+          max_price: {prompt: 0.034, completion: 0.60}
     model_info:
-      id: openrouter-deepseek-v4.1-flash-1017
-
-  # Independent verifier for the implementation workflow (check-build/verify-done/verify-quality/review):
-  # a different lab from the DeepSeek implementer, at a comparable price.
-  - model_name: z-ai/glm-5.3-flash
-    litellm_params:
-      model: openrouter/z-ai/glm-5.3-flash
-      api_key: os.environ/OPENROUTER_API_KEY
-      # USD per token, declared for Sofa's ledger reserve/settle. This rate (0.08 / 0.26 per million) sits at
-      # or above the model's real list price ($0.074/$0.24), so a reservation covers the list price. The routing
-      # cap below (0.09 / 0.28) stays above both the rate and the list price, so routing is capped but not
-      # blocked; cap above rate is configured headroom and does not extend reservation coverage to the cap.
-      input_cost_per_token: 8.0e-8
-      output_cost_per_token: 2.6e-7
-      max_parallel_requests: 8
-      extra_body:
-        provider:
-          allow_fallbacks: false
-          max_price: {prompt: 0.09, completion: 0.28}  # USD per million tokens
-    model_info:
-      id: openrouter-z-ai-glm-5.3-flash
+      id: openrouter-deepseek-v4.1-flash-1214
 
 # Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger
 # reserves against the route's declared rate, so a floor at or below that rate keeps the reservation
 # >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).
+# The deepseek entry is dropped: the confirmed $0.034/$0.60 list for DeepSeek V4.1 Flash 1214 now lives
+# in that route's own block comment above.
 price_floors:
-  deepseek/deepseek-v4.1-flash-1017: {prompt: 0.045, completion: 0.25}
-  z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}
+  mistralai/mistral-5-flash: {prompt: 0.084, completion: 0.24}
 
 router_settings:
   num_retries: 0

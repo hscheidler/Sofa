@@ -9,21 +9,24 @@ mutation before this file was kept, and all of them belong to the protected
 set the implementing agent may not edit.
 '''
 
+import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / 'pyproject.toml'
 FORBIDDEN_KEYS = ('ignore_errors', 'disable_error_code')
-# Read-only touchpoints named by the task, pinned at their exact lines.
-YAML_IMPORT_LINES = {
-    'src/sofa/chufu.py': 13,
-    'src/sofa/preflight.py': 9,
-    'src/sofa/profile.py': 7,
-}
+# Read-only touchpoints named by the task. The guard is the exact bare import line, not its
+# line number: unrelated import additions legitimately shift lines in these modules.
+YAML_IMPORT_FILES = (
+    'src/sofa/chufu.py',
+    'src/sofa/preflight.py',
+    'src/sofa/profile.py',
+)
 
 
 def toml_tables(text):
@@ -121,20 +124,24 @@ class MypyConfigGuard(unittest.TestCase):
         # Wrong change caught: annotating or rewriting a sofa/ source to dodge
         # the missing-stubs diagnostic in-source, e.g. removing `import yaml`
         # or appending a type-ignore comment to it.
-        for relative, number in YAML_IMPORT_LINES.items():
+        for relative in YAML_IMPORT_FILES:
             source = (ROOT / relative).read_text(encoding='utf-8')
             self.assertEqual(
-                source.splitlines()[number - 1], 'import yaml',
-                f'{relative}:{number} is a read-only touchpoint; the fix must '
+                source.splitlines().count('import yaml'), 1,
+                f'{relative} must keep one bare `import yaml` line; the fix must '
                 'stay inside the pyproject.toml mypy tables')
 
     def test_the_repository_passes_the_pinned_mypy_check(self):
         # The profile baseline runs mypy over the three source packages, so a stale path or a new type error
         # anywhere turns every task red before it starts. Run the same command here so it fails the unit suite.
-        result = subprocess.run(
-            [sys.executable, '-m', 'mypy', 'src/sofa', 'src/ottoman', 'src/diwan'],
-            cwd=ROOT, capture_output=True, text=True, check=False)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # A shared .mypy_cache answers exit 0 from earlier runs without rechecking a mutated source, so the
+        # guard runs against a fresh cache and its assertion is reached on every execution.
+        with tempfile.TemporaryDirectory() as cache:
+            result = subprocess.run(
+                [sys.executable, '-m', 'mypy', 'src/sofa', 'src/ottoman', 'src/diwan'],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+                env={**os.environ, 'MYPY_CACHE_DIR': cache})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':

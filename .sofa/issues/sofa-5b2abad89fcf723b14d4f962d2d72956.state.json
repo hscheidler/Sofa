@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-5b2abad89fcf723b14d4f962d2d72956",
-  "rev": 2,
-  "status": "open",
+  "rev": 12,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-5b2abad89fcf723b14d4f962d2d72956",
-    "sofa:q-operations"
+    "sofa:task-sofa-5b2abad89fcf723b14d4f962d2d72956"
   ],
-  "updated": "2026-12-16T09:56:01Z",
-  "closed": null,
+  "updated": "2026-12-23T16:04:30Z",
+  "closed": {
+    "at": "2026-12-23T16:04:30Z",
+    "reason": "Grouped into sofa-19c348a208ddd4df69cf703ba8109b43: Shared diwan settle/begin_request event family. Current task adds zero-headroom event in settle (src/diwan/__init__.py:504-533). sofa-5b2abad89fcf723b14d4f962d2d72956 logs booked vs reported usage at same settle refusal (src/diwan/__init__.py:533). sofa-a0fed1fe592f06da433b3c1f8d5ef446 adds request.priced event in begin_request using same Ledger.event sink (src/diwan/__init__.py:211). One implementation can add both events alongside current task's settle event; report rendering stays in src/sofa/report.py. Other candidates touch unrelated report/gate/ledger-opener areas, not this event family."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -54,28 +56,74 @@
           "expected": "No mismatch event on a conforming settlement.",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+          "check": "Begin a request with max_input=1000 then settle(request, 'receipt', actual_route, input_tokens=1500, output_tokens=10) with matching route.",
+          "expected": "Refused message names the failing bound: real input_tokens=1500 vs booked max_input=1000 tokens; event detail records the same numbers and request id, and the pool pause reason is unchanged.",
+          "id": "aeb5efd0-c1",
+          "kind": "executable"
         }
       ],
       "required_links": [
         [
           "sofa-czjwej6zrpkemxvz",
           "discovered-from"
-        ],
-        [
-          "sofa-26c05a4032f97a10479a3958db76edc3",
-          "validates"
-        ],
-        [
-          "sofa-1e7db3e1caab5a3df6e761f450476656",
-          "validates"
         ]
       ],
       "touchpoints": [],
-      "next_step": "worktree",
+      "next_step": "dedupe",
       "released_by": "5556c724b5fd4c3ea205f303075a1377",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+        "entry_sha256": "cf8883b23c5ad086ace6f994821092a75e5420052f53bd9d60d2b9779850636f"
+      },
+      "duplicate_sources": {
+        "sofa-3cad4bdd20886d592b92807baeb5efd0": "In diwan/__init__.py:521-533, settle() compares input_tokens > q['max_input'] but only reports 'unexpected identity or usage; output quarantined' / '...refused transition', so a real input overrun is indistinguishable from a route-identity mismatch. Split the mismatch reason: report which field failed (route identity, input bound, output bound) and, for the input bound, the provider's real input_tokens against the booked q['max_input'] with the unit stated. Record the numbers in the existing 'alarm'/'failed' event detail or a new 'usage-mismatch' event so the quarantine is diagnosable from ledger output. Keep the quarantine and the pool pause behavior identical. Cost: one reason build on a mismatch path only, no hot-path cost."
+      },
+      "grouped_tasks": [
+        {
+          "id": "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "title": "Report which usage bound failed in ledger settle, naming real input_tokens vs booked max_input",
+          "description": "In diwan/__init__.py:521-533, settle() compares input_tokens > q['max_input'] but only reports 'unexpected identity or usage; output quarantined' / '...refused transition', so a real input overrun is indistinguishable from a route-identity mismatch. Split the mismatch reason: report which field failed (route identity, input bound, output bound) and, for the input bound, the provider's real input_tokens against the booked q['max_input'] with the unit stated. Record the numbers in the existing 'alarm'/'failed' event detail or a new 'usage-mismatch' event so the quarantine is diagnosable from ledger output. Keep the quarantine and the pool pause behavior identical. Cost: one reason build on a mismatch path only, no hot-path cost.",
+          "parent": "sofa-4qlrvoyacfytirqh",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+              "check": "Begin a request with max_input=1000 then settle(request, 'receipt', actual_route, input_tokens=1500, output_tokens=10) with matching route.",
+              "expected": "Refused message names the failing bound: real input_tokens=1500 vs booked max_input=1000 tokens; event detail records the same numbers and request id, and the pool pause reason is unchanged.",
+              "id": "c1",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "diwan/__init__.py:523 folds input_tokens > q['max_input'] into the identity mismatch at :529-533>>unexpected identity or usage<<. Reporter gap: bound check never fires against byte value. implement.py:527 logs byte input_bound, no real token count.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": ".",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the mismatch-detail change in diwan/__init__.py settle; no schema change, existing receipts still replay.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "An overrun of the booked input allowance names real tokens vs booked value, so quarantined receipts are diagnosable."
+          },
+          "base": "eb9942d60c2add6fd27390b2e5c5ede931a72ea5"
+        }
+      ],
+      "grouped_into": "sofa-19c348a208ddd4df69cf703ba8109b43"
     }
   },
   "acceptance_criteria": "Send a fake-provider request whose reported prompt_tokens exceeds the booked max_input by 1; call ledger.settle with a record sink; assert the log event 'settle.usage_mismatch' carries request id, booked max_input, reported input_tokens, output_tokens and the ratio. -> A 'settle.usage_mismatch' event fires with those fields on the settled request.\nCall ledger.settle with input_tokens <= max_input and assert no 'settle.usage_mismatch' event is written. -> No mismatch event on a conforming settlement.",
-  "master_sha256": "5b900ee1eaeee6f983d34a245eb18dc0d2a85172a921c4b304b1d541b1f61a33"
+  "master_sha256": "d5c6ab281ed13689de4af1d5088efd47a83c10421f53baa78b2ef36aa5e196ac"
 }

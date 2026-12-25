@@ -101,6 +101,10 @@ class _RoutingWorker(Worker):
         self.routed_to.append(nxt)
         return nxt
 
+    def repair_guard(self, task, m, reason, *, nxt="protect-tests"):
+        self.routed_to.append(nxt)
+        return nxt
+
     def project(self, task, m, nxt, *, parked=False):
         return nxt
 

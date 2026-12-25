@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "id": "sofa-c6b4385d706eaf6dbd1aef265d398016",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-c6b4385d706eaf6dbd1aef265d398016",
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
+  ],
+  "updated": "2026-12-24T02:01:05Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "4847971006b74936816aa400dfb4a382",
+      "parent": "sofa-fzdmhdxk374vjhmz",
+      "base": "47b7be85febfd833987d08b8c78b624a884f093e",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Confirmed by running checks.run_criteria with an injected execute on checks '', '   ', 'Confirm by hand that the marker file exists.' and 'foobar the marker file exists': all four return status not-run with the identical reason 'no shell command to run: check is empty or prose, a human must confirm it' (src/sofa/checks.py run_criteria, reason assignment under `if not _is_shell_command(command)`); the env-prefixed check \"PYTHONPATH=src python -c 'assert 1'\" returns executed. src/sofa/checks.py _is_shell_command has three distinct False branches: empty/blank text (`if not text`), sentence punctuation (`text[-1] in '.?!'`), and multi-word head not in _COMMANDS (final `return first in _COMMANDS`); run_criteria collapses all three into one reason. Record key set is pinned to {id, command, exit, output, truncated, status, reason} by tests/sofa/test_criterion_checks.py ExecutionTests.test_executable_check_runs_in_tree_and_records (file must not be edited); no new key is possible. Existing tests only assert a truthy reason (tests/sofa/test_criterion_checks.py:51, tests/sofa/test_criterion_checks_guard.py:53). _is_shell_command is imported by src/sofa/planning.py:10 and used as a boolean at planning.py:405 (`not _is_shell_command(check)`), so its bool contract must be preserved; a cause helper or a separate function is needed. Baseline: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_criterion_checks_guard -> Ran 8 tests, OK. Work class operations because this is a runner diagnostic (record reason text), not a behaviour change to which checks execute; impact indirect per operations diagnostic rule. Severity minor: diagnostic text defect, no wrong check result, record already carries the check text in `command`. Likelihood regular: reason is written for every shape-skipped criterion in normal verify runs. Priority low: narrow single-string diagnostic on a secondary path; workaround exists (record['command']); small cost but little cost of delay.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the reason-text branches in src/sofa/checks.py run_criteria (and any new cause helper) to the single string 'no shell command to run: check is empty or prose, a human must confirm it'; delete tests/sofa/test_criterion_checks_reason_causes.py. No record schema, stored data, wire format or caller contract changes; no migration required. _is_shell_command keeps its boolean return so planning.py:405 callers are unaffected.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "A skipped criterion's not-run reason names its own cause (empty/blank, prose, unrecognised command head), so a verify reader can act on the record without re-deriving the classifier decision from the check text."
+      },
+      "pool": "chufu",
+      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_criterion_checks_reason_causes.py (new file beside the guard file)",
+          "check": "New test builds criteria with check '', '   ', 'Confirm by hand that the marker file exists.' and 'foobar the marker file exists'; calls checks.run_criteria with an injected execute that records calls and returns (0, 'must not run').",
+          "expected": "three not-run records whose reason strings are pairwise distinct, each naming its own cause (empty, prose, unrecognised); injected executor never called.",
+          "id": "a1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py run_criteria",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_criterion_checks_guard",
+          "expected": "green; record key set unchanged (id, command, exit, output, truncated, status, reason).",
+          "id": "a2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_criterion_checks_env_prefixed.py (new file)",
+          "check": "New test calls checks.run_criteria with check \"PYTHONPATH=src python -c 'assert 1'\" and an injected execute returning (0, 'ran').",
+          "expected": "one record status 'executed', exit 0, reason '', injected executor called once with that command.",
+          "id": "bec31aa9-b1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_criterion_checks_env_prefixed.py (new file)",
+          "check": "Same new test calls checks.run_criteria with \"PYTHONPATH=src python -c 'assert 1'.\" (trailing period) and \"PYTHONPATH=src python -c 'assert 1' then confirm by hand\".",
+          "expected": "both records status 'not-run' with a non-empty reason; injected executor never called.",
+          "id": "bec31aa9-b2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-fzdmhdxk374vjhmz",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/checks.py run_criteria",
+        "src/sofa/checks.py _is_shell_command",
+        "tests/sofa/test_criterion_checks_reason_causes.py",
+        "tests/sofa/test_criterion_checks_env_preexisting acceptance guard file (new)",
+        "src/sofa/checks.py _is_shell_command (only if a case fails)",
+        "src/sofa/checks.py",
+        "tests/sofa/test_criterion_checks_env_prefixed.py"
+      ],
+      "next_step": "define-done",
+      "released_by": "4847971006b74936816aa400dfb4a382",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "47b7be85febfd833987d08b8c78b624a884f093e",
+        "entry_sha256": "9de0adb461dc5c170bc2cdcee8acc9241137c68c452d38951bbaa4efac8a6e72"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool with two queries (total 8 each; 8 unique candidates). None covers run_criteria reason text. sofa-92670d6383fe0359bdcf6c78bec31aa9 adds classifier acceptance guard tests; no production change to reason strings. sofa-35aea6f07eec33c6aeda18af96f2575d adds write-time refusal in planning.py define-done; different component and behavior. Both only touch _is_shell_command call side; neither splits the not-run reason. Source confirms single reason at src/sofa/checks.py:215 `if not _is_shell_command(command)`; no other candidate describes distinguish empty/prose/unrecognised causes.",
+        "compared": [
+          "sofa-042375b80dea2ad05d77a32c55e87805",
+          "sofa-13d7112a327f919406b70531dba1f935",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-b331c87a98b5bd567313b8a04639a0e8",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90"
+        ]
+      },
+      "step_runs": [
+        "eead86f588ca41f381993760ed96e429",
+        "61438a3bb53343a89590470f9ea4d5ba",
+        "f87e6724b54f4ac2845851244781112c"
+      ],
+      "last_step_run": "9b6367fd16694eb2be552ddd3959eb23",
+      "grouped_tasks": [
+        {
+          "id": "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "title": "Pin classifier acceptance of env-prefixed python -c checks and refusal of trailing-prose variants",
+          "description": "Problem: no guard test pins the acceptance side of src/sofa/checks.py _is_shell_command for env-prefixed commands (PYTHONPATH=src python -c '...assert...'). tests/sofa/test_criterion_checks.py ExecutionTests and tests/sofa/test_criterion_checks_guard.py ProseShapeTests only cover empty/prose refusal. Both guard files stay untouched; add a new file.\nFix: add guard cases that construct the fault condition on both sides (accepted command runs; trailing '.' or trailing prose refused) with an injected executor. No production change expected; if a case fails, fix narrowly in _is_shell_command.\nValue: the next verify record for this shape is checkable against a red/green guard instead of a probe.",
+          "parent": "sofa-fzdmhdxk374vjhmz",
+          "touchpoints": [
+            "tests/sofa/test_criterion_checks_env_preexisting acceptance guard file (new)",
+            "src/sofa/checks.py _is_shell_command (only if a case fails)",
+            "src/sofa/checks.py",
+            "tests/sofa/test_criterion_checks_env_prefixed.py",
+            "tests/sofa/test_criterion_checks_reason_causes.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_criterion_checks_env_prefixed.py (new file)",
+              "check": "New test calls checks.run_criteria with check \"PYTHONPATH=src python -c 'assert 1'\" and an injected execute returning (0, 'ran').",
+              "expected": "one record status 'executed', exit 0, reason '', injected executor called once with that command.",
+              "id": "b1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_criterion_checks_env_prefixed.py (new file)",
+              "check": "Same new test calls checks.run_criteria with \"PYTHONPATH=src python -c 'assert 1'.\" (trailing period) and \"PYTHONPATH=src python -c 'assert 1' then confirm by hand\".",
+              "expected": "both records status 'not-run' with a non-empty reason; injected executor never called.",
+              "id": "b2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Read tests/sofa/test_criterion_checks.py ExecutionTests (empty/blank/PROSE only) and tests/sofa/test_criterion_checks_guard.py ProseShapeTests (prose refusal only); no case runs a python -c check. Supplied probe at HEAD 47b7be85: _is_shell_command True for quoted PYTHONPATH shape and \"python -c 'assert 1'\", False for prose and trailing-period variant.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "measurement": "none",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Delete the new test file; no production behaviour touched.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "reported-only",
+            "value": "The classifier's acceptance of the quoted command shape becomes a pinned test rather than a one-off probe."
+          },
+          "base": "47b7be85febfd833987d08b8c78b624a884f093e"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared classifier area: src/sofa/checks.py _is_shell_command and run_criteria. Current task separates empty/prose/unrecognised refusal reasons; sofa-92670d6383fe0359bdcf6c78bec31aa9 pins _is_shell_command acceptance of env-prefixed python -c and refusal of trailing-prose variants. One classifier review and test pass covers both.",
+        "members": [
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9"
+        ],
+        "run": "3eb8db6632ba43c9af0f6e213da7e937"
+      },
+      "disposition": "assessed"
+    }
+  },
+  "acceptance_criteria": "New test builds criteria with check '', '   ', 'Confirm by hand that the marker file exists.' and 'foobar the marker file exists'; calls checks.run_criteria with an injected execute that records calls and returns (0, 'must not run'). -> three not-run records whose reason strings are pairwise distinct, each naming its own cause (empty, prose, unrecognised); injected executor never called.\nPYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_criterion_checks_guard -> green; record key set unchanged (id, command, exit, output, truncated, status, reason).",
+  "master_sha256": "a47bf9a33753d15ffba0e9b34350a542a2b4c33a1c1a23f73bd0345ceca1dda8"
+}

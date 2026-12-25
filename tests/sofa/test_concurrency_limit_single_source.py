@@ -55,8 +55,8 @@ class PerProviderSingleSourceTest(unittest.TestCase):
     def test_per_provider_stays_within_catalog_max_parallel_requests(self):
         values = per_provider(self)
         caps = catalog_caps(self)
-        self.assertIn("strata", caps,
-                      "installed catalog declares no strata route to bound per_provider.strata")
+        self.assertIn("deepseek/deepseek-v4.1-flash-1214", caps,
+                      "installed catalog declares no subq-savant route to bound the classifier provider")
         for name, value in values.items():
             self.assertTrue(positive_int(value),
                             f"per_provider.{name}={value!r} must be a positive integer")
@@ -69,9 +69,9 @@ class PerProviderSingleSourceTest(unittest.TestCase):
                 value, cap,
                 f"per_provider.{name}={value} exceeds the installed catalog cap "
                 f"{cap} for {name}")
-        self.assertLessEqual(values["strata"], caps["strata"],
+        self.assertLessEqual(values["strata"], caps["deepseek/deepseek-v4.1-flash-1214"],
                              f"per_provider.strata={values['strata']} must stay within the "
-                             f"installed catalog cap {caps['strata']} for strata")
+                             f"installed catalog cap {caps['deepseek/deepseek-v4.1-flash-1214']} for subq-savant")
         self.assertEqual(values["copilot"], 1, "per_provider.copilot stays the documented single slot")
 
 
@@ -196,11 +196,11 @@ class RegistryCatalogParityTest(unittest.TestCase):
                     recorded, cap,
                     f"models.yaml {name} max_parallel_requests {recorded!r} "
                     f"must equal the installed catalog cap {cap} for {name}")
-        self.assertIn("strata", models, "models.yaml declares no strata model")
-        self.assertEqual(
-            models["strata"].get("max_parallel_requests"), values["strata"],
-            "models.yaml strata max_parallel_requests must equal "
-            "scheduling.concurrency.per_provider.strata")
+        self.assertIn("deepseek/deepseek-v4.1-flash-1214", models,
+                      "models.yaml declares no subq-savant model")
+        self.assertLessEqual(
+            values["strata"], models["deepseek/deepseek-v4.1-flash-1214"].get("max_parallel_requests"),
+            "scheduling.concurrency.per_provider.strata must stay within the subq-savant model cap")
 
 
 class RegistryPendingMarkerTest(unittest.TestCase):

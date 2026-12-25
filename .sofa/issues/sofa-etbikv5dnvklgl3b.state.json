@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "id": "sofa-etbikv5dnvklgl3b",
+  "rev": 21,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:deferred:imported-refactoring.classify-indirect:2"
+  ],
+  "updated": "2026-12-23T20:22:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "0950fe60dc46aca2950251413b56f52494bf08d2cf18e9264d0b847093d80d94"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:<module>",
+        "finding_key": "quality-doc-scope-filing"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:<module>",
+        "finding_key": "quality-doc-scope-filing",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Module overview scopes the module as a scan-only artifact producer and explicitly claims no work-item filing, while the module also implements review runs that file issues.",
+        "expected": "The module overview accurately distinguishes the heatmap scan (no filing) from the review scans (which file refactoring issues) and states their side effects and ownership.",
+        "evidence": "Docstring: \"It never files work items; the heatmap JSON is the artifact that later review scans read.\" However `src/sofa/quality_scan.py` imports `run_daily_review` and `run_project_review` and documents both `--review project` and `--review daily` as producing \"refactoring issues\"; `tests/sofa/test_quality.py` contains `ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes`.",
+        "sensor": "grep -n \"never files work items\\|run_project_review\\|run_daily_review\" src/sofa/quality.py src/sofa/quality_scan.py; python -m unittest tests.sofa.test_quality.ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes",
+        "suggested_change": "Rewrite the module docstring to separate the heatmap scan from the project and daily review scans, listing which operations persist snapshots/reports and which file work items.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:<module>",
+        "expected": "The module overview accurately distinguishes the heatmap scan (no filing) from the review scans (which file refactoring issues) and states their side effects and ownership.",
+        "observed": "Module overview scopes the module as a scan-only artifact producer and explicitly claims no work-item filing, while the module also implements review runs that file issues.",
+        "command": "grep -n \"never files work items\\|run_project_review\\|run_daily_review\" src/sofa/quality.py src/sofa/quality_scan.py; python -m unittest tests.sofa.test_quality.ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The module docstring describes only the monthly smell scan and explicitly states that it never files work items, but the same module exposes the project and daily review flows that file refactoring issues and define scheduler wiring. Maintainers and reviewers relying on the overview will misunderstand the module's side effects and boundaries."
+      },
+      "disposition": "assessed",
+      "evidence": "Observed in /source at HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (same revision as item). src/sofa/quality.py:1-12 module docstring says \"Monthly smell scan, per-component quality scores and the human-readable heatmap report\" and \"It never files work items; the heatmap JSON is the artifact that later review scans read.\" That overview omits review code in the same module: PROJECT_REVIEW_PERSPECTIVES and AREA_REVIEW_LEVELS (src/sofa/quality.py:44-77), scheduler entries code-quality-heatmap/cross-cutting-review-scan/quality-review-scan in QUALITY_PROCESS_ENTRY_STEPS, QUALITY_PROCESS_MODES and QUALITY_PROCESS_SCHEDULES (src/sofa/quality.py:78-91), and create_run_items (src/sofa/quality.py:1555) creating run items for all three schedules. Review flows file work items: run_project_review (src/sofa/quality.py:2107) and run_daily_review (src/sofa/quality.py:2153) both call _open_review_store and persist issue metadata via _open_review_store/_review_issue_body/store.create (src/sofa/quality.py:1895-2053); run_daily_review docstring states progress is persisted in .sofa/quality/review-state.json. Consumer src/sofa/quality_scan.py:1-8 documents \"--scan monthly smell scan -> heatmap snapshot and report\", \"--review project ... -> refactoring issues\", \"--review daily ... -> refactoring issues\", and imports run_daily_review/run_project_review (src/sofa/quality_scan.py:19, 39-41). Test exists: tests/sofa/test_quality.py:305 ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes asserts filed issue labels [\"sofa:q-internal-issues\"], work_class \"refactoring\", origin kind \"quality-review\" (tests/sofa/test_quality.py:315-328). Not verified: I did not execute the unittest command; only read the test. The requested change is accuracy/clarity of the module overview preserving behavior, so refactoring per the model-executed documentation rule.",
+      "step_runs": [
+        "1174825198804c08b9f48a6ed1da70ea",
+        "a43bd3946fb94732ba0b829d90d8776a",
+        "45f6135ca0dc4a13b7ff85d5be9fe3e9"
+      ],
+      "last_step_run": "81e23afa62d34a7db404514ca52055b9",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "planned",
+      "research_carry": "- `cd /source && echo \"=== docstring ===\" && sed -n '1,20p' src/sofa/quality.py && echo \"=== grep ===\" && grep -n \"never files work items\\|def run_project_review\\|def run_daily_review\\|def run_scan\\|def create_run_items\\|def _open_review_store\\|def _file_review_issue\\|review-state\\|QUALITY_PROCESS_ENTRY_STEPS\\|QUALITY_PROCESS_MODES\\|QUALITY_PROCESS_SCHEDULES\" src/sofa/quality.py && echo \"=== quality_scan head ===\" && sed -n '1,45p' src/sofa/quality_scan.py && echo \"=== test names ===\" && grep -n \"class ReviewHookupTests\\|def test_project_review_files_fast_track\" tests/sofa/test_quality.py && echo \"=== git log ===\" && git log -5 --format='%h %ad %s' --date=short -- src/sofa/quality.py && echo \"=== sizes ===\" && wc -l src/sofa/quality.py src/sofa/quality_scan.py tests/sofa/test_quality.py` -> === docstring === \"\"\"Monthly smell scan, per-component quality scores and the human-readable heatmap report. The scan is project-relative by design: it identifies ownership units (\"components\") in the checked out repository, invokes the existing smell-mapping skills against bounded slices, and turns the returned observations into raw smell density plus a 0-100 score normalized against the active p\n- `cd /source && echo \"=== scheduler ===\" && sed -n '30,95p' src/sofa/quality.py && echo \"=== create_run_items ===\" && sed -n '1555,1585p' src/sofa/quality.py && echo \"=== review store ===\" && sed -n '1895,1930p' src/sofa/quality.py && echo \"=== file issue ===\" && sed -n '2004,2035p' src/sofa/quality.py && echo \"=== run_daily ===\" && sed -n '2153,2175p' src/sofa/quality.py && echo \"=== test ===\" && sed -n '295,335p' tests/sofa/test_quality.py && echo \"=== doc refs ===\" && grep -rn \"never files work items\\|quality.py\" --include=*.py tests src | grep -v \"src/sofa/quality.py:\" | head -20` -> === scheduler === from .profile import ROOT, resource SCHEMA = 1 QUALITY_DIR = \"quality\" COMPONENTS_FILE = \"components.json\" LATEST_FILE = \"latest.json\" REPORT_FILE = \"report.md\" HEATMAP_DIR = \"heatmaps\" REVIEW_STATE_FILE = \"review-state.json\" SCAN_STATUS_FILE = \"scan-status.json\" TREND_MIN_POINTS = 3 MAX_REVIEW_ISSUES = 10 MAX_REVIEW_CHARS = 60000 # Code-review perspectives that examine the proje",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates checked: sofa-hawiyi5boo323rr7, sofa-4ii7tyaytlzcmhlq, sofa-6orqbenoq6mkk7ju, sofa-b3guhaq7vbb6em5v, sofa-xugtqqxffznnb2ya (quality docs/tests); sofa-dewsgnmmdwj2hiab, sofa-7mtbdda5ofwoqduh, sofa-wnvza3pggxfygwyw, sofa-zdmblnrs4doyhls5, sofa-w2rahmcjiwvzj3zr (quality_scan CLI/import); sofa-peainksblysky62d (gateway); sofa-k2uvd4fd6epqczsj, sofa-k5bsqnj6tcns6ufn (scan status). No candidate requires rewriting the module overview claim. sofa-hawiyi5boo323rr7 is closest: same file/module docstring, but it asks to complete the .sofa/quality state file inventory; this item asks to correct the false scope/ownership claim 'never files work items' at src/sofa/quality.py:6. Verified docstring phrase via sed; verified run_project_review (src/sofa/quality.py:2107) and run_daily_review (src/sofa/quality.py:2153) exist and quality_scan docstring maps both review modes to 'refactoring issues'. Different required fixes, so not duplicate.",
+        "compared": [
+          "sofa-4ii7tyaytlzcmhlq",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-7mtbdda5ofwoqduh",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-dewsgnmmdwj2hiab",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-peainksblysky62d",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wnvza3pggxfygwyw",
+          "sofa-xugtqqxffznnb2ya",
+          "sofa-zdmblnrs4doyhls5"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:<module>",
+          "sensor": "grep -n \"never files work items\\|run_project_review\\|run_daily_review\" src/sofa/quality.py src/sofa/quality_scan.py; python -m unittest tests.sofa.test_quality.ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes",
+          "expected": "The module overview accurately distinguishes the heatmap scan (no filing) from the review scans (which file refactoring issues) and states their side effects and ownership.",
+          "observed": "Module overview scopes the module as a scan-only artifact producer and explicitly claims no work-item filing, while the module also implements review runs that file issues.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The module docstring describes only the monthly smell scan and explicitly states that it never files work items, but the same module exposes the project and daily review flows that file refactoring issues and define scheduler wiring. Maintainers and reviewers relying on the overview will misunderstand the module's side effects and boundaries."
+        }
+      },
+      "assessment": {
+        "basis": "- Coverage: read src/sofa/quality.py module docstring and symbols scan_project, _open_review_store, _file_review_issue, run_project_review, run_daily_review, REVIEW_STATE_FILE; read src/sofa/quality_scan.py; read tests/sofa/test_quality.py ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes source.\n- Confirmed: src/sofa/quality.py module docstring line 6 says \"It never files work items; the heatmap JSON is the artifact that later review scans read.\"\n- Confirmed: src/sofa/quality.py defines run_project_review and run_daily_review; REVIEW_STATE_FILE = \"review-state.json\"; _open_review_store and _file_review_issue handle review issue filing.\n- Confirmed: src/sofa/quality_scan.py imports run_daily_review, run_project_review, scan_project and documents --scan as \"heatmap snapshot and report\", --review project and --review daily as \"refactoring issues\".\n- Confirmed: tests/sofa/test_quality.py contains ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes.\n- Could not verify: unit sensor command failed inside tests/sofa/test_quality.py _git setup; full failure cause not captured.\n- Could not measure: defect density, change density, test kill rate, duplication or cycle counts, open-item touchpoint frequency, build-cost share. Recorded unknown, not invented.\n- Threshold pair: this quality review item was named by review-documentation; no duplication, dependency, cycle, kill-rate, defect-density or change-density threshold fired. Runner observation value_threshold: basis ledger-median-completed-item, median_cost_usd 0.027971, median_requests 18, median_runs 8, sample_items 1281, window_seconds 2592000.\n- Severity: minor matched the documentation-defect criterion in the severity vocabulary (\"cosmetic, documentation, build-noise or diagnostics defects: wrong message text, missing diagnostic, dead test coverage\"). Trivial rejected because this is a false semantic scope claim, not typo or formatting. Major/critical rejected because no customer workflow, data loss or primary path is affected. The review observation's stated \"Impact: high\" is rejected as customer-impact framing; the actual loss is maintainer confusion.\n- Priority: normal matched the refactoring class default and a documented small maintenance benefit. Low rejected because the false statement sits in the module overview with a concrete maintainer beneficiary; high rejected because no primary workflow is blocked. Not-worth-it rejected because the expected confusion reduction is above the runner value_threshold floor for a minimal one-file doc fix.\n- Risk: low matched one file, one docstring, no public API change, no caller-visible behavior change, and local rollback. Cost band s matched one touchpoint, no test rewrite, no API change.\n- Scope boundary: no public API, file format or caller-visible behavior change; documentation-only indirect work.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "none",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: moderate benefit; src/sofa/quality.py module docstring falsely says \"It never files work items; the heatmap JSON is the artifact that later review scans read.\" while run_project_review and run_daily_review exist. how much later work is cheaper: moderate; one docstring fixes the overview readers rely on; no runtime change. development weight: src/sofa/quality.py is 2227 lines; imported by src/sofa/quality_scan.py; tests/sofa/test_quality.py is 605 lines; frequency in other open items unknown. confusion cost: moderate; explicit false scope claim contradicts review flows and can mislead future edits. spread: low; one docstring, no code pattern to copy. fix risk: low; documentation-only edit."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The module overview accurately distinguishes the heatmap scan (no filing) from the review scans (which file refactoring issues) and states their side effects and ownership.\",\"location\":\"src/sofa/quality.py:<module>\",\"observed\":\"Module overview scopes the module as a scan-only artifact producer and explicitly claims no work-item filing, while the module also implements review runs that file issues.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The module docstring describes only the monthly smell scan and explicitly states that it never files work items, but the same module exposes the project and daily review flows that file refactoring issues and define scheduler wiring. Maintainers and reviewers relying on the overview will misunderstand the module's side effects and boundaries.\",\"sensor\":\"grep -n \\\"never files work items\\\\|run_project_review\\\\|run_daily_review\\\" src/sofa/quality.py src/sofa/quality_scan.py; python -m unittest tests.sofa.test_quality.ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "grep -n \"never files work items\\|run_project_review\\|run_daily_review\" src/sofa/quality.py src/sofa/quality_scan.py; python -m unittest tests.sofa.test_quality.ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes",
+          "expected": "The module overview accurately distinguishes the heatmap scan (no filing) from the review scans (which file refactoring issues) and states their side effects and ownership. (observed: Module overview scopes the module as a scan-only artifact producer and explicitly claims no work-item filing, while the module also implements review runs that file issues.)",
+          "artifact": "grep"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "quality module overview denies work-item filing and omits review flows",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-documentation \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:<module>\nObserved: Module overview scopes the module as a scan-only artifact producer and explicitly claims no work-item filing, while the module also implements review runs that file issues.\nExpected: The module overview accurately distinguishes the heatmap scan (no filing) from the review scans (which file refactoring issues) and states their side effects and ownership.\nEvidence: Docstring: \"It never files work items; the heatmap JSON is the artifact that later review scans read.\" However `src/sofa/quality_scan.py` imports `run_daily_review` and `run_project_review` and documents both `--review project` and `--review daily` as producing \"refactoring issues\"; `tests/sofa/test_quality.py` contains `ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes`.\nSuggested change: Rewrite the module docstring to separate the heatmap scan from the project and daily review scans, listing which operations persist snapshots/reports and which file work items.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: grep -n \"never files work items\\|run_project_review\\|run_daily_review\" src/sofa/quality.py src/sofa/quality_scan.py; python -m unittest tests.sofa.test_quality.ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe module docstring describes only the monthly smell scan and explicitly states that it never files work items, but the same module exposes the project and daily review flows that file refactoring issues and define scheduler wiring. Maintainers and reviewers relying on the overview will misunderstand the module's side effects and boundaries.\nFinding key: quality-doc-scope-filing\n\nPinned intake evidence: {\"expected\":\"The module overview accurately distinguishes the heatmap scan (no filing) from the review scans (which file refactoring issues) and states their side effects and ownership.\",\"location\":\"src/sofa/quality.py:<module>\",\"observed\":\"Module overview scopes the module as a scan-only artifact producer and explicitly claims no work-item filing, while the module also implements review runs that file issues.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The module docstring describes only the monthly smell scan and explicitly states that it never files work items, but the same module exposes the project and daily review flows that file refactoring issues and define scheduler wiring. Maintainers and reviewers relying on the overview will misunderstand the module's side effects and boundaries.\",\"sensor\":\"grep -n \\\"never files work items\\\\|run_project_review\\\\|run_daily_review\\\" src/sofa/quality.py src/sofa/quality_scan.py; python -m unittest tests.sofa.test_quality.ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-5c72d2061829625e601a9f6312293120"
+      ]
+    }
+  },
+  "master_sha256": "c6c0c177e7241fbd3062acb70a366055d6db196c1664d1d15faf8b2057bd95d9",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: report.html/review-state.json/scan-status.json; deferred 1; no retry charged\nSofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 2; no retry charged"
+}

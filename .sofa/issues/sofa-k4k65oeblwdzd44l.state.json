@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-k4k65oeblwdzd44l",
-  "rev": 2,
-  "status": "open",
+  "rev": 14,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:3",
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-16T23:42:34Z",
-  "closed": null,
+  "updated": "2026-12-17T00:31:30Z",
+  "closed": {
+    "at": "2026-12-17T00:31:30Z",
+    "reason": "Duplicate of sofa-kzrmf7xo33kdhryk: : same race. k4k65oeblwdzd44l says stat()/check and read_text() resolve path twice; kzrmf7xo33kdhryk same wording, same file, same PR #300, same fix (os.open O_NOFOLLOW, fstat fd, read from fd). Confirmed in checkout: `src/sofa/implement.py:1990-2002` = stat(), is_file/is_symlink/uid/mode, then `read_text`. Both pre-existing-unrelated, minor, PR #300. One fix closes both."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -27,8 +31,49 @@
         "severity": "minor",
         "attribution": "pre-existing-unrelated",
         "location": "src/sofa/forge.py forge_token (code moved verbatim from Worker.forge_token at base 76ff2d50)"
-      }
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Reporter claims TOCTOU race in forge_token: stat()/is_symlink()/mode checks validate one object, read_text() resolves a second time. Verified in this checkout (76ff2d5): src/sofa/implement.py:1997-2002 does path.stat(), then path.is_file()/is_symlink()/st_uid/st_mode & 0o077, then path.read_text() \u2014 four separate path lookups after the check. Expected contract (private regular file you own, mode 600) vs observed (check and read can hit different files) = behavior differs from contract, not a new capability. Repo already has the safe idiom: src/sofa/recovery.py:35 opens with os.open(path, os.O_RDONLY|os.O_CREAT|os.O_NOFOLLOW, 0o600) and reads from the descriptor. Not executed: no test touches forge_token; tests/sofa/test_promote.py only stubs p.forge_token = lambda: \"t\" (test_promote.py:96,978) and tests the missing-token park path (test_promote.py:168-176). Not verified here: the reporter's head 1a840abf and the claimed verbatim move into src/sofa/forge.py \u2014 forge.py at 76ff2d5 (95 lines) contains only close/reopen/comment/reopen helpers, no forge_token; and git cat-file says 1a840abf is not a valid object in this checkout. Neither gap changes the route: the race is present in the surviving implementation.",
+      "step_runs": [
+        "60509507d4c94039913561cf27a3265d",
+        "4e1ff66cea624b73bbf84c4212797240"
+      ],
+      "last_step_run": "16d412dc897243c9a5cf0d82e870f9d8",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": ": same race. k4k65oeblwdzd44l says stat()/check and read_text() resolve path twice; kzrmf7xo33kdhryk same wording, same file, same PR #300, same fix (os.open O_NOFOLLOW, fstat fd, read from fd). Confirmed in checkout: `src/sofa/implement.py:1990-2002` = stat(), is_file/is_symlink/uid/mode, then `read_text`. Both pre-existing-unrelated, minor, PR #300. One fix closes both.",
+        "compared": [
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3myw6zsxzpgq56zp",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-a2xfacp4as6lu67h",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-czjwej6zrpkemxvz",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-kzrmf7xo33kdhryk",
+          "sofa-lvwq2jyy44bscfqy",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-ma4ygejib4nl7f2i",
+          "sofa-n2n7pcohz24dxenf",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-vgozuz7mkjk4lwow",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-zt3wz7z5aidgsumc"
+        ]
+      },
+      "duplicate_of": "sofa-kzrmf7xo33kdhryk"
     }
   },
-  "master_sha256": "f10d4ae4eefa611127db182724a3d77f294f384ac224f736feaafc4a16a1d655"
+  "master_sha256": "045672df60052216a5d5a9e549f4590eeeac89e5824fa8092ce5efe989866920",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged"
 }
