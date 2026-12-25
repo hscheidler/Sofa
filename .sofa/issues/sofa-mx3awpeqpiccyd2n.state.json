@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "sofa-mx3awpeqpiccyd2n",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-25T06:16:48Z",
+  "closed": {
+    "at": "2026-12-25T06:16:48Z",
+    "reason": "Duplicate of sofa-24ia2wso7oft4lbj: tests/sofa/test_delivery_records.py:23 defines `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters`; `VerifyRecords` branches on it at lines 346, 356, 365, 372. Else branch at line 349 asserts `self.assertTrue(check_verification(out, {\"c1\"}))`, pinning pre-change acceptance when records support is absent. Candidate sofa-24ia2wso7oft4lbj cites the same `tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS` gate and same four VerifyRecords cases, with the same expected change: fail unconditionally when the contract is absent. Deleting ACCEPTS_RECORDS and the else branches fixes this item and removes the named part of that candidate. Same component (tests/sofa/test_delivery_records.py:VerifyRecords), same root cause (feature-detection fallback to pre-change assertions), same fix. Candidate sofa-nxk6pittrpc3scpe also mentions ACCEPTS_RECORDS but its root problem is in src/sofa/delivery.py:check_verification's optional records parameter, so it is related rather than the duplicate target."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "entry_sha256": "455d3208f97139aec74651cf909193f941e5c1d50f6f2a55a9dd5815c922c638"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:VerifyRecords",
+        "finding_key": "records-conditional-tests"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_records.py:VerifyRecords",
+        "finding_key": "records-conditional-tests",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "If check_verification stops accepting or honoring records, these tests pass by switching to the pre-change assertion instead of failing.",
+        "expected": "Regression tests should assert the tightened contract unconditionally; missing API support should be an immediate failure.",
+        "evidence": "ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters. Four cases branch on it; test_pass_contradicted_by_nonzero_exit asserts assertTrue(check_verification(out, {\"c1\"})) in the else branch, i.e. it expects the contradicted pass to be accepted when records are unavailable.",
+        "sensor": "Run tests/sofa/test_delivery_records.py:VerifyRecords after removing records handling from check_verification; it should fail, but currently falls into the old-behavior branch.",
+        "suggested_change": "Delete ACCEPTS_RECORDS feature detection and all else branches; make every VerifyRecords case call the current records contract and assert the strict result.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "heatmap_generated_at": "2026-12-24T22:53:15Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_records.py:VerifyRecords",
+        "expected": "Regression tests should assert the tightened contract unconditionally; missing API support should be an immediate failure.",
+        "observed": "If check_verification stops accepting or honoring records, these tests pass by switching to the pre-change assertion instead of failing.",
+        "command": "Run tests/sofa/test_delivery_records.py:VerifyRecords after removing records handling from check_verification; it should fail, but currently falls into the old-behavior branch.",
+        "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+        "scenario": "VerifyRecords gates its assertions on runtime signature inspection and, when records support is absent, asserts the old behavior the tests are supposed to replace. The suite therefore stays green on the exact regression it names."
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/test_delivery_records.py:23 defines ACCEPTS_RECORDS via inspect.signature.\ntests/sofa/test_delivery_records.py:339 VerifyRecords branches four times on ACCEPTS_RECORDS.\nElse branches assert pre-change behavior, e.g. assertTrue(check_verification(out, {\"c1\"})) in test_pass_contradicted_by_nonzero_exit.\nIf records support removed, suite stays green on named regression.\nsrc/sofa/delivery.py:396 check_verification has records=None param today; current tests hit if branch.\nModule docstring says guards intentionally green before change, contradicting expected unconditional contract.\nNo other ACCEPTS_RECORDS uses found under tests/ or src/.\nItem is test-contract defect: tests assert wrong expected behavior on missing API.",
+      "step_runs": [
+        "94e5c7f5861b45e6a27aa1e1cf66c981",
+        "870910125c6c4e76ad12285ad82563b6"
+      ],
+      "last_step_run": "bd407361bad04d54bafcbe3d0633975d",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "tests/sofa/test_delivery_records.py:23 defines `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters`; `VerifyRecords` branches on it at lines 346, 356, 365, 372. Else branch at line 349 asserts `self.assertTrue(check_verification(out, {\"c1\"}))`, pinning pre-change acceptance when records support is absent. Candidate sofa-24ia2wso7oft4lbj cites the same `tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS` gate and same four VerifyRecords cases, with the same expected change: fail unconditionally when the contract is absent. Deleting ACCEPTS_RECORDS and the else branches fixes this item and removes the named part of that candidate. Same component (tests/sofa/test_delivery_records.py:VerifyRecords), same root cause (feature-detection fallback to pre-change assertions), same fix. Candidate sofa-nxk6pittrpc3scpe also mentions ACCEPTS_RECORDS but its root problem is in src/sofa/delivery.py:check_verification's optional records parameter, so it is related rather than the duplicate target.",
+        "compared": [
+          "sofa-24ia2wso7oft4lbj",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-b3d4rmvt6q2s2lr2",
+          "sofa-c2syapaalam3r53s",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-da43lq3ngjykvrkh",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-etvga73qdz7vzhx3",
+          "sofa-evsibaqo7ih5dkwn",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-kjcdbekvxbakv466",
+          "sofa-nsbwu2vnupglbjwh",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-qxczhli3oii6hjzl",
+          "sofa-uuv7uxua7dk2eklo",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-viuqyfopam5v54gj",
+          "sofa-y7vann6swcbyphg5",
+          "sofa-yqk67vgpnz34owrc",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "duplicate_of": "sofa-24ia2wso7oft4lbj"
+    }
+  },
+  "master_sha256": "6ca71379f33fc6311bfb47980c708073261fbac6f7c8e75476924598a6e49ad2"
+}
