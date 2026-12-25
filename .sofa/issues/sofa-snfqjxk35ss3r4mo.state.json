@@ -1,20 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-snfqjxk35ss3r4mo",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "f01ed1547a8224c30dec00ed",
-    "expires": 1798172891.9018273
-  },
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T03:28:11Z",
-  "closed": null,
+  "updated": "2026-12-25T03:33:07Z",
+  "closed": {
+    "at": "2026-12-25T03:33:07Z",
+    "reason": "Duplicate of sofa-xtg5vprcz2gj3kfr: Same root process defect as sofa-xtg5vprcz2gj3kfr. Both items are automatic referee repeats (kind=correction_limit, resume=implement) caused by the identical unrelated-main mypy diagnostic at src/sofa/dashboard.py:1070 `success_text = f\"{float(success):.1f}%\"` (variable `success = row.get(\"success_pct\")`, Any|None). That line was added by main commit a25a22a7 `_render_workflow_activity_card` (verified via git log -S and sed). Same loop path in src/sofa/implement.py: `check-build` branch calls `self.correct(...)` without a routed guard for type failures, four/round-N identical failures exhaust `correction_limit`, `request_referee` sees repeat via `referee_question_repeats`, then `escalate_process_review` files a process-review item. Only difference is correction limit 4 here vs 2 in sofa-xtg5vprcz2gj3kfr and the triggering task id; one fix (route unrelated-main mypy failures away from correction budget in implement.py check-build) resolves both. Check order of candidates: sofa-xtg5vprcz2gj3kfr (wording+line 1070 exact), sofa-xqmnul52rpx2gv3s (same line 1070 but referee-park path), sofa-px7465mczf35pvm6 (same line 1070, referee-park path)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -33,8 +32,45 @@
         "question": "correction_limit | implement | correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
         "reason": "Correction limit 4 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"  [arg-type]",
         "resume": "implement"
-      }
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Source at /source, HEAD 5ec1af4f:\n- Task branch origin/sofa/task-7ccb150470a5fff5d0e847a5c2c044e3 absent; merged commits 6f595b70, 87b47bf3, cc4b89ed touch src/diwan/__init__.py, src/sofa/runner.py, tests/sofa/test_ledger_wedge_sweep.py, not src/sofa/dashboard.py.\n- Repeat reason: check-build failed on `types` (`python -m mypy src/sofa src/ottoman src/diwan`, config/process/process.sofa.yaml:415) at src/sofa/dashboard.py:1070 `success_text = f\"{float(success):.1f}%\"` in `_render_workflow_activity_card`; `success = row.get(\"success_pct\")` has Any|None.\n- Source of failure: main commit a25a22a7 added `_render_workflow_activity_card` with that line; task branch carried earlier main commit cb9369f3 (\"Fix dashboard mypy type errors\"), so the new main diagnostic hit an unrelated file in the task worktree.\n- Loop path: src/sofa/implement.py `check-build` branch (around lines 2508-2545) runs `self.run_checks(tree)` without `routed` guard for mypy/type failures; `self.correct(task, m, \"check-build failed: \" + self.diagnostics(report), nxt=\"implement\")` charges a correction each round. Four identical failures exhaust correction limit (`correct`, around 3278-3290), then `request_referee` with same `kind=correction_limit, resume=implement, reason` sees repeat via `referee_question_repeats` and returns False, routing to `escalate_process_review` (around 2812-2830), which files this process-review item (title in 2781).\n- Existing mitigations do not cover this case: `repair_guard` (around 3280-3310) handles guard failures, but mypy `types` failure is not routed to `repair_guard` (no failures set or broken_guard match). Main commit a2914784 \"Repair stale main guards blocking implementation progress\" and d4108a8a (stale-main requeue) exist, but a2914784's diff is unreadable in this checkout (`fatal: unable to read 653933b8...`), so I cannot confirm it closes this loop.\n- Process rule: docs/design/requirements.md:597 says provider/gateway/timeout/output-contract failures never use correction allowance; mypy diagnostic from unrelated main is not a candidate defect, so charging correction and repeating the identical question is the process defect.\n- Tests inspected: tests/sofa/test_referee.py:320-360 covers repeated referee question -> process review; 540-560 covers triage parked correction_limit; no test shown for unrelated main mypy failure bypassing correction budget or for stale-main repair interacting with check-build type errors.\n- Unknown/missing check: running `python -m mypy src/sofa src/ottoman src/diwan` on current checkout or task branch was not executed; diff of a2914784 unreadable, so whether stale-main repair already fixes the mypy failure is unverified.",
+      "step_runs": [
+        "5a0eae05884f448a8d76941cf395e307",
+        "0ae2e8dea31e4d16a8c30c011bef946a"
+      ],
+      "last_step_run": "be61678fd93a46359a85a2636241c6b1",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root process defect as sofa-xtg5vprcz2gj3kfr. Both items are automatic referee repeats (kind=correction_limit, resume=implement) caused by the identical unrelated-main mypy diagnostic at src/sofa/dashboard.py:1070 `success_text = f\"{float(success):.1f}%\"` (variable `success = row.get(\"success_pct\")`, Any|None). That line was added by main commit a25a22a7 `_render_workflow_activity_card` (verified via git log -S and sed). Same loop path in src/sofa/implement.py: `check-build` branch calls `self.correct(...)` without a routed guard for type failures, four/round-N identical failures exhaust `correction_limit`, `request_referee` sees repeat via `referee_question_repeats`, then `escalate_process_review` files a process-review item. Only difference is correction limit 4 here vs 2 in sofa-xtg5vprcz2gj3kfr and the triggering task id; one fix (route unrelated-main mypy failures away from correction budget in implement.py check-build) resolves both. Check order of candidates: sofa-xtg5vprcz2gj3kfr (wording+line 1070 exact), sofa-xqmnul52rpx2gv3s (same line 1070 but referee-park path), sofa-px7465mczf35pvm6 (same line 1070, referee-park path).",
+        "compared": [
+          "sofa-2ralwmtrmhic74rd",
+          "sofa-3mr3mc4mvbz5gqbp",
+          "sofa-4xsxjtudtk3whko2",
+          "sofa-6tnj6gb5bgj2n3um",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-ar6wnms5pqeybvmh",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-jizthewjqjofsiwc",
+          "sofa-jl45g76wbupnqunp",
+          "sofa-kwef3aasvmybxcl4",
+          "sofa-px7465mczf35pvm6",
+          "sofa-qmbqj7p7ztbsagcb",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rn4boxxosgvdwoxd",
+          "sofa-rtuncgrwpkrjloov",
+          "sofa-utnf2fiymhevoejz",
+          "sofa-wburkw4up3pfhlyb",
+          "sofa-xjssd6gh3xjlmjks",
+          "sofa-xqmnul52rpx2gv3s",
+          "sofa-xtg5vprcz2gj3kfr"
+        ]
+      },
+      "duplicate_of": "sofa-xtg5vprcz2gj3kfr"
     }
   },
-  "master_sha256": "68cd24964f10874f5910bda2d2226a7ee9a875053786c7d06d92a1ecfc7e2ca0"
+  "master_sha256": "80bc5ac0d62c2efd797c035c6c30eefe4860e86ea25b52b1f5845bcccbd25399"
 }

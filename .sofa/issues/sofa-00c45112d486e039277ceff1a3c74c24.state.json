@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-00c45112d486e039277ceff1a3c74c24",
-  "rev": 15,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 21,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "bc89ec73d2b0f9f6d078e9d9",
+    "expires": 1798175480.2875643
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-00c45112d486e039277ceff1a3c74c24",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-define-done"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
   ],
-  "updated": "2026-12-24T01:39:44Z",
+  "updated": "2026-12-25T04:11:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,41 +44,91 @@
         "value": "Forge token refusal becomes self-diagnosing: message and implement.forge_token_refused event show path, observed mode, uid, symlink flag, so operator needs no manual inspection."
       },
       "pool": "chufu",
-      "process_version": "159e7be317fd9c2ca12588a7171a07d8e843d50730b3145d667aae4698d95f3c",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_implement_forge_token_diagnostics.py",
-          "check": "Create token file mode 0644 owned by test uid; call Worker.forge_token with a fake self.log collecting events.",
-          "expected": "Refused message contains path, observed mode '0644' and uid; event 'implement.forge_token_refused' logged with path, mode, uid, symlink=False, reason.",
+          "artifact": "tests/sofa/test_implement_forge_token_diagnostics.py::ForgeTokenDiagnosticsTests.test_mode_refusal_reports_facts_and_logs_event",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement_forge_token_diagnostics.ForgeTokenDiagnosticsTests.test_mode_refusal_reports_facts_and_logs_event",
+          "expected": "Exit 0. Mode-0644 owned file raises Refused. Message names path, mode, uid, euid. One implement.forge_token_refused event carries path, mode='0644', uid, euid, regular_file=True, symlink=False, mode reason.",
           "id": "c1",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_implement_forge_token_diagnostics.py",
-          "check": "Make token path a symlink to mode-600 file; call Worker.forge_token.",
-          "expected": "Refused message contains 'symlink'; logged event has symlink=True; rule sentence 'must be a private regular file you own (mode 600)' kept.",
+          "artifact": "tests/sofa/test_implement_forge_token_diagnostics.py::ForgeTokenDiagnosticsTests.test_symlink_refusal_reports_facts_and_logs_event",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement_forge_token_diagnostics.ForgeTokenDiagnosticsTests.test_symlink_refusal_reports_facts_and_logs_event",
+          "expected": "Exit 0. Symlink to mode-0600 file raises Refused. Message names symlink and preserves 'must be a private regular file you own (mode 600)'. Event carries symlink=True, regular_file=True, observed mode/uid and symlink reason.",
           "id": "c2",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_forge_token_missing_file.py::test_missing_token_file_raises_refused_naming_path",
-          "check": "Temp dir, zero files. Configure forge_token_file=nonexistent path. Call forge_token.",
-          "expected": "Raises diwan Refused, message names full path and 'unreadable or missing'. Not FileNotFoundError.",
+          "artifact": "tests/sofa/test_implement_forge_token_diagnostics.py::ForgeTokenDiagnosticsTests.test_non_regular_file_refusal_reports_regular_file_flag",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement_forge_token_diagnostics.ForgeTokenDiagnosticsTests.test_non_regular_file_refusal_reports_regular_file_flag",
+          "expected": "Exit 0. Directory token path raises Refused. Message and event expose regular_file=False, symlink=False, observed mode/uid and regular-file reason.",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement_forge_token_diagnostics.py::ForgeTokenDiagnosticsTests.test_success_paths_return_token_without_refusal_event",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement_forge_token_diagnostics.ForgeTokenDiagnosticsTests.test_success_paths_return_token_without_refusal_event",
+          "expected": "Exit 0. Environment token and valid owned mode-0600 file return stripped token. No refusal event; signature unchanged.",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_missing_file.py::ForgeTokenMissingFileTests.test_missing_token_file_raises_refused_naming_path",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_forge_token_missing_file.ForgeTokenMissingFileTests.test_missing_token_file_raises_refused_naming_path",
+          "expected": "Exit 0. Missing configured path raises diwan Refused, not FileNotFoundError. Message names full path and 'unreadable or missing'.",
           "id": "7a59e52b-missing-file",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_forge_token_missing_file.py::test_unreadable_token_file_raises_refused_naming_path",
-          "check": "Write mode-600 file, chmod 0o000, call forge_token (skip when euid==0).",
-          "expected": "Raises diwan Refused naming path. No raw PermissionError.",
+          "artifact": "tests/sofa/test_forge_token_missing_file.py::ForgeTokenMissingFileTests.test_unreadable_token_file_raises_refused_naming_path",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_forge_token_missing_file.ForgeTokenMissingFileTests.test_unreadable_token_file_raises_refused_naming_path",
+          "expected": "Exit 0. Mode-000 file raises Refused naming path, not raw PermissionError. Skip only when euid==0.",
           "id": "7a59e52b-unreadable-file",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_forge_token_missing_file.py::test_existing_refusals_unchanged",
-          "check": "Symlink target, foreign uid, mode 0o644 cases.",
-          "expected": "Existing mode-600 Refused message unchanged.",
+          "artifact": "tests/sofa/test_forge_token_missing_file.py::ForgeTokenMissingFileTests.test_existing_refusals_unchanged",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_forge_token_missing_file.ForgeTokenMissingFileTests.test_existing_refusals_unchanged",
+          "expected": "Exit 0. Symlink, foreign-uid and mode-0644 cases still raise Refused. Original rule sentence remains verbatim; c1/c2 diagnostic suffix and event are intentional.",
           "id": "7a59e52b-keep-contract",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py::ProjectionTests.test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.ProjectionTests.test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop",
+          "expected": "Exit 0. Missing-token park reason and queue behavior unchanged.",
+          "id": "guard-missing-token-park",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_swap_race.py::ForgeTokenSwapRaceTest.test_bytes_from_swapped_in_file_must_not_be_returned; parent sofa-kzrmf7xo33kdhryk",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_forge_token_swap_race.ForgeTokenSwapRaceTest.test_bytes_from_swapped_in_file_must_not_be_returned",
+          "expected": "Parent pass condition: exit 0, zero failures; checked inode supplies returned bytes. Supplied evidence was red at pinned sha with 'evil-token'. Pin records intent only; run_criteria still runs candidate tree. Parent sofa-kzrmf7xo33kdhryk owns fix; excluded from current item acceptance.",
+          "id": "sofa-kzrmf7xo33kdhryk-reproduction-sensor",
+          "kind": "executable",
+          "revision": "f687198c61f944e1f5a042d09dfdbac004041e4a"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml::project_checks.sofa.commands.lint; pyproject.toml::[tool.ruff.lint]",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0; zero ruff E4/E9/F diagnostics; no new analyzer diagnostic.",
+          "id": "build-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml::project_checks.sofa.commands.types; pyproject.toml::[tool.mypy]",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0; zero mypy diagnostics; no new analyzer diagnostic.",
+          "id": "build-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml::project_checks.sofa.commands.unit-tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0; full unfiltered suite; zero failures; no new compiler, analyzer or sanitizer diagnostic.",
+          "id": "build-unit",
           "kind": "executable"
         }
       ],
@@ -91,7 +144,7 @@
         "tests/sofa/test_implement_forge_token_diagnostics.py",
         "tests/sofa/test_forge_token_missing_file.py"
       ],
-      "next_step": "define-done",
+      "next_step": "related-tasks",
       "released_by": "6c709ab874fb4b428f749aed60258d2d",
       "approval_required": false,
       "source": {
@@ -134,9 +187,10 @@
       "step_runs": [
         "414ce2264f5749eea738911648c60a90",
         "0a7832a996df476dac49059204c06599",
-        "2ab869c3dee64938b1d0a10c2a74998f"
+        "2ab869c3dee64938b1d0a10c2a74998f",
+        "a8fcf6e725464e77ac3732bbd369dbe6"
       ],
-      "last_step_run": "c267b1a783c54fb3b0573a37d61267df",
+      "last_step_run": "c73e6f1d4c404b8781edbe6f7b2baddd",
       "grouped_tasks": [
         {
           "id": "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
@@ -196,7 +250,14 @@
         ],
         "run": "f13486006235452593ec881d899141a4"
       },
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "design": "Operations/minor/normal; risk medium; cost S.\n- Medium basis: one component; thin refusal coverage; plain revert.\n- Existing done block extended: ids retained; prose checks replaced.\n- Keep-contract wording reconciled: original sentence stays; diagnostic suffix allowed.\n- Change only src/sofa/implement.py::Worker.forge_token.\n- Reuse stat result; report path, four-digit mode, file uid, process uid.\n- Report regular_file and symlink separately; regular_file uses stat-target S_ISREG.\n- Reason names failed guards: mode, owner, symlink, regular-file.\n- Emit implement.forge_token_refused only on guard refusal.\n- Append observed facts after existing rule sentence.\n- Wrap stat/read OSError; raise grouped named Refused.\n- Add protected ForgeTokenDiagnosticsTests and ForgeTokenMissingFileTests.\n- Rejected caller logging: five callers; duplicate events.\n- Rejected open-once rewrite: parent sofa-kzrmf7xo33kdhryk owns inode race.\n- Boundaries: environment token, valid file, callers, Refused type unchanged.\n- Failure classification stays fatal; no transient-signal wording added.\n- No success-path formatting or event.\n- src/sofa/forge.py here is close/reopen leaf; stale move claim rejected.\n- Supplied parent swap-race sensor stays parent-owned evidence; unbound here reported.\n- Task binding pending plan-and-tasks; build criteria belong end-state.\n- Medium acceptance_tests_pre_implementation=false; no tests written here.\n- Every task runs `python -m ruff check .` with E4/E9/F enabled.\n- Every task runs `python -m mypy src/sofa src/ottoman src/diwan` with configured Python 3.10 checks.\n- Every task runs `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.\n- Build pass means exit zero, full unfiltered suite, zero failures, no new compiler/analyzer/sanitizer diagnostic.\n- Ask a Human: none.",
+      "impl": {
+        "base": "d03e5fb206a4ab2e2c8ef7505b07aa4cc8c610e9",
+        "branch": "sofa/task-sofa-00c45112d486e039277ceff1a3c74c24",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-00c45112d486e039277ceff1a3c74c24",
+        "head": "d03e5fb206a4ab2e2c8ef7505b07aa4cc8c610e9"
+      }
     }
   },
   "acceptance_criteria": "Create token file mode 0644 owned by test uid; call Worker.forge_token with a fake self.log collecting events. -> Refused message contains path, observed mode '0644' and uid; event 'implement.forge_token_refused' logged with path, mode, uid, symlink=False, reason.\nMake token path a symlink to mode-600 file; call Worker.forge_token. -> Refused message contains 'symlink'; logged event has symlink=True; rule sentence 'must be a private regular file you own (mode 600)' kept.",
