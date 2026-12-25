@@ -1991,7 +1991,9 @@ def _series_chart(snapshot: Mapping[str, Any]) -> dict[str, Any] | None:
     budget = _mapping_of(snapshot.get("budget"))
     forecast = _mapping_of(budget.get("forecast"))
     burn = forecast.get("burn_per_day")
-    goal_lines = [{"value": float(burn), "label": "avg burn/day", "color": "#fbbf24"}] if burn else []
+    # Guard None before float(): the mapping value is Any | None, and float() refuses None.
+    goal_lines = ([{"value": float(burn), "label": "avg burn/day", "color": "#fbbf24"}]
+                  if burn is not None and burn else [])
     return {
         "id": "spend-series", "title": "Spend and run outcomes", "type": "line", "wide": True,
         "sub": "Daily ledger spend with done/failed runs; event markers come from the ledger event log.",
