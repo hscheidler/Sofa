@@ -261,6 +261,10 @@ class SettingsTests(unittest.TestCase):
         if deploy is None:
             return
         reader = profile.settings
+        self.assertIs(type(reader(absent)), int,
+                      "an absent after_merges must read as numeric int")
+        self.assertIs(type(reader(_with_self_deploy(base, 0))), int,
+                      "a disabled after_merges must read as numeric int")
         self.assertEqual(reader(absent), 1,
                          "an absent self_deploy block must default to 1")
         self.assertEqual(reader(_with_self_deploy(base, 0)), 0,
@@ -1833,8 +1837,10 @@ class RecoveryTests(unittest.TestCase):
                 events.append(("reinstall", "install"))
                 raise OSError("install failed")
 
-            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+            result = _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
                                    "t" * 40, events, legs={"install": faulting_install})
+            self.assertIsNotNone(result,
+                                 "a faulted recovery reinstall must not abort the launch")
             final = deploy.read_state(str(repo))
             self.assertEqual(final.get("state"), "deploying",
                              "a faulted recovery must leave the record for the retry")
@@ -1859,8 +1865,10 @@ class RecoveryTests(unittest.TestCase):
                 events.append(("write_fault",))
                 raise OSError("state write failed")
 
-            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+            result = _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
                                    "t" * 40, events, legs={"write_state": faulting_write})
+            self.assertIsNotNone(result,
+                                 "a faulted confirm write must not abort the launch")
             final = deploy.read_state(str(repo))
             self.assertEqual(final.get("state"), "deploying",
                              "a faulted confirm write must leave the record retryable")
@@ -1885,10 +1893,12 @@ class RecoveryTests(unittest.TestCase):
                 events.append(("activity_fault",))
                 raise OSError("log directory gone")
 
-            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+            result = _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
                                    "t" * 40, events,
                                    legs={"install": faulting_install,
                                          "activity": faulting_activity})
+            self.assertIsNotNone(result,
+                                 "an activity fault must not abort the launch")
             final = deploy.read_state(str(repo))
             self.assertTrue([event for event in events if event[0] == "reinstall"],
                             "the recovery must attempt the reinstall before start")
