@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-hjzx7d7q2k3tsmzb",
-  "rev": 3,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": {
@@ -15,7 +15,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T22:10:38Z",
+  "updated": "2026-12-25T22:47:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +73,10 @@
       ],
       "last_step_run": "69bda8a1fbc0408e8db88005e599f7a1",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-33ueztxkedv3l7vn": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/promote.py:Promoter._accepts\nObserved: The effective callback contract depends on the callee's arity and hidden review state rather than on a declared interface.\nExpected: One explicit callback protocol or context object and a single validation/adapter point; incompatible consumers fail clearly instead of being called with a different argument shape.\nEvidence: Recorded call sites include `self._accepts(select,'head')`, `self._accepts(scope,'head')`, and `self._accepts(observe,'head','probes')`; the `_accepts` docstring says a subclass or test double written against the historical two-argument or four-argument signature still runs. `file_followup` also falls back to mutable `self._review_head` and `self._review_probes`.\nSuggested change: Define a `ReviewContext` or explicit protocol for selection, scope, and observation callbacks; adapt any remaining legacy callers at one boundary and reject unsupported signatures instead of silently varying arguments.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a test using a callback with only the documented context and one with an incompatible signature; the latter must raise a clear error at review start. Remove `inspect.signature` dispatch and run `python -m unittest tests.sofa.test_delivery`.\nAffected paths: src/sofa/promote.py, tests/sofa/test_delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nPromoter's extension points accept multiple historical signatures selected through `inspect.signature`. Consumers writing a perspective selector, scope function, or test double cannot discover which arguments they will receive and can silently get reduced behavior.\nFinding key: promoter-callback-protocol"
+      }
     }
   },
   "master_sha256": "3ad0e65c6517680fb2abd3c869a0163c0cbba9ee23f3c83e276cd09ca26b2ee3"

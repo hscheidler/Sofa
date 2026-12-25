@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-burvvbwckw7pqxnt",
-  "rev": 10,
+  "rev": 13,
   "status": "closed",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:step-pending"
   ],
-  "updated": "2026-12-25T22:34:30Z",
+  "updated": "2026-12-25T22:50:01Z",
   "closed": {
     "at": "2026-12-25T22:34:30Z",
     "reason": "Duplicate of sofa-rhvimmkjpms5fupa: Candidate sofa-rhvimmkjpms5fupa same refactoring: src/sofa/delivery.py current_operation.get reads in commit_edits/model/prove_guards; same test patch in tests/sofa/test_delivery_pin_actor.py; same expected explicit operation context and suggested signature/test change."
@@ -193,9 +193,9 @@
           "sofa-wq7iso4ybogwhb72"
         ]
       },
-      "duplicate_of": "sofa-rhvimmkjpms5fupa"
+      "duplicate_of": "sofa-qawd6jgf6jav3fdz"
     }
   },
-  "master_sha256": "462013d32ace8fd889b50791e331db7c62cdfd1e96334831c4244ff5d84c0c12",
+  "master_sha256": "05a8ffdbedf39bf327cfc294d8d90f6abeee9eeec824e30e8dd5835df6c444e0",
   "notes": "Re-observed by quality daily review (review-security-memory-concurrency) at revision 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nWork class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component delivery \u00b7 class level\nLocation: src/sofa/delivery.py:commit_edits / Delivery.model / prove_guards\nObserved: Operation and checker selection are ambient; no parameter or protocol defines what runs.\nExpected: Inject the operation/checker as an explicit argument or typed context passed through the call chain, define the check(tree, revision, phase, options) protocol, and refuse missing context.\nEvidence: Recorded evidence shows module-global current_operation read in commit_edits, model, and prove_guards (op = current_operation.get()), and candidate_checks.run_checks function-local importing current_operation then calling op.check(tree, revision, phase, options) with no declared protocol. tests/sofa/test_delivery_pin_actor.py patches sofa.recovery.current_operation to drive Delivery.model.\nSuggested change: Thread an explicit operation/checker dependency through Delivery and run_checks, declare the checker protocol, and reject absent context instead of silently changing behavior.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run a concurrency/unit test that executes two delivery/check paths with different operation contexts and one with no context, asserting no cross-talk and explicit refusal; the pin test already demonstrates the patch seam.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery paths read current_operation.get() from recovery to decide check/edit behavior, and candidate_checks.run_checks dispatches to an untyped op.check obtained from that ambient context. Validation therefore depends on hidden context rather than arguments; a worker thread or replay path without the context can run as None or against a different operation.\nFinding key: delivery-ambient-current-operation"
 }

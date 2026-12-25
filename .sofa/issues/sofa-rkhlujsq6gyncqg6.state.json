@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-rkhlujsq6gyncqg6",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T22:01:50Z",
+  "updated": "2026-12-25T22:58:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,7 +68,10 @@
       ],
       "last_step_run": "a294c540c02e404d943b377909903a2d",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-s3fwfcmflubwy36d": "Work class: refactoring\nQuality review: daily \u00b7 review-documentation \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records.py:module docstring and ACCEPTS_RECORDS\nObserved: The docstring names the wrong parameter shape and promises a failing guard while the conditional path can pass by exercising pre-change behavior.\nExpected: The docstring states the implemented `records`/`executions` contract and compatibility rule, and the guard either fails unconditionally when records support is removed or clearly separates legacy compatibility assertions from the new contract guard.\nEvidence: Docstring: \"The change adds a keyword argument ``records`` to ``check_verification``\" and \"so the guards are green before the change and still fail a wrong change to either surface.\" Code sets `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` and `VerifyRecords` branches; the observed `test_pass_contradicted_by_nonzero_exit` asserts `assertTrue(check_verification(out, {\"c1\"}))` when `ACCEPTS_RECORDS` is false. The documented public signature in delivery.py is `check_verification(output, defined, records=None, *, executions=None)`.\nSuggested change: Update the test module docstring to the actual `records` positional/`executions` keyword contract and remove the `ACCEPTS_RECORDS` conditional from the new-contract guards (or split legacy compatibility into explicitly named tests).\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: `python -m unittest tests.sofa.test_delivery_records -v` should fail when `records` support is removed rather than taking the else branch; `python -c \"import inspect; from sofa.delivery import check_verification; print(inspect.signature(check_verification))\"` shows the actual signature.\nAffected paths: tests/sofa/test_delivery_records.py, src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nThe test module docstring claims the change adds a keyword argument `records` and that the guards fail a wrong change, but the tests gate on signature presence and assert old behavior when `records` is absent. The actual `check_verification` interface also exposes `records` positionally and the strict path through keyword-only `executions`, so the documentation does not match the implemented contract.\nFinding key: records-test-doc-contract"
+      }
     }
   },
   "master_sha256": "1cbb8d0a57910047bb6ede1d47b102e9a9381e9a41232473144d35a653b33c8a"

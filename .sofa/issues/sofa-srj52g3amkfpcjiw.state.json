@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-srj52g3amkfpcjiw",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-25T22:01:50Z",
+  "updated": "2026-12-25T22:44:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +69,10 @@
       ],
       "last_step_run": "3aa24c607e8941a9ba3b922be405591f",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-w265q7fscfe5fghi": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:check_verification\nObserved: Two record entry shapes with mode-dependent strictness, plus consumers that probe the function signature to discover which contract is active.\nExpected: One documented record-map argument with one refusal contract; every caller gets the same strict contradiction check, and unsupported call shapes fail clearly at the boundary.\nEvidence: The recorded signature is `check_verification(output, defined, records=None, *, executions=None)`, with a docstring stating the positional slot keeps an older caller seeing a contradiction as False instead of a raised refusal. `tests/sofa/test_delivery_verify_parser_guard.py` calls `check_verification(output, DEFINED, records)` and expects False, while `tests/sofa/test_delivery_records.py` branches on `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters`.\nSuggested change: Collapse the legacy positional and keyword record paths into one keyword-only `records` argument, raise the same `Refused` for contradictions in all cases, and update callers/tests to use that single contract.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a focused test that sends the same executed nonzero-exit record through every public call form and asserts identical outcome (same Refused or False); run `python -m unittest tests.sofa.test_delivery_verify_parser_guard tests.sofa.test_delivery_records`.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_verify_parser_guard.py, tests/sofa/test_delivery_records.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nConsumers can pass executed criterion records through two channels with different refusal behavior, so the same verification payload is enforced strictly or leniently depending on call shape. Implement/verify-done callers cannot tell from the API whether a contradictory pass will raise or merely return False.\nFinding key: unify-verification-record-channel"
+      }
     }
   },
   "master_sha256": "2447c275ae231c1c4da02fcd559cad1d96b4c1216ceb187f2386d2e82a63d8b5"

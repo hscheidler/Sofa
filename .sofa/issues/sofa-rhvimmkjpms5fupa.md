@@ -7,7 +7,9 @@ created: '2026-12-25T06:30:55Z'
 author: sofa
 source: null
 external_ref: sofa:quality-review:6f1594c29e5771c25052c1f3a97d08a3
-links: []
+links:
+- type: duplicates
+  target: sofa-qawd6jgf6jav3fdz
 attachments: []
 ---
 
