@@ -293,6 +293,24 @@ def _item_detail(issue: Any, by_id: Mapping[str, Any], *, repo: Path | str | Non
                       "status": str(_field(related, "status", "") or "") if related is not None else "",
                       "priority": "" if related is None or _field(related, "priority") is None
                       else str(_field(related, "priority"))})
+    planned = sofa.get("planned_tasks")
+    planned_ids = ({str(task) for task in planned}
+                   if isinstance(planned, Sequence) and not isinstance(planned, (str, bytes))
+                   else set())
+    for candidate in by_id.values():
+        child_id = str(_field(candidate, "id", "") or "")
+        if not child_id or child_id == iid:
+            continue
+        is_child = _parent_id(candidate) == iid or child_id in planned_ids
+        if not is_child:
+            continue
+        if any(link["target"] == child_id and link["type"] in ("child", "parent-child") for link in links):
+            continue
+        links.append({"type": "child", "target": child_id,
+                      "title": str(_field(candidate, "title", "") or ""),
+                      "status": str(_field(candidate, "status", "") or ""),
+                      "priority": "" if _field(candidate, "priority") is None
+                      else str(_field(candidate, "priority"))})
     notes = [line.strip() for line in str(_field(issue, "notes") or "").splitlines() if line.strip()]
     history: list[dict[str, Any]] = []
     if repo is not None and iid:
@@ -350,6 +368,10 @@ def item_detail_from_store(store: Any, item_id: str, *, repo: Path | str | None 
         if isinstance(candidate, str) and candidate:
             targets.add(candidate)
     by_id: dict[str, Any] = {str(_field(issue, "id", "") or ""): issue}
+    for candidate in (store.list() if hasattr(store, "list") else []):
+        cid = str(_field(candidate, "id", "") or "")
+        if cid:
+            by_id.setdefault(cid, candidate)
     for target in targets:
         if target in by_id or not target:
             continue
@@ -2872,6 +2894,25 @@ def _render_alarms_card(snapshot: Mapping[str, Any], query: Mapping[str, Any] | 
     return lines
 
 
+def _render_issue_preview(snapshot: Mapping[str, Any]) -> list[str]:
+    """Render a small escaped preview for static snapshots that carry direct issue rows."""
+    issues = snapshot.get("issues")
+    if not isinstance(issues, Sequence) or isinstance(issues, (str, bytes)) or not issues:
+        return []
+    lines = ['<section class="card"><div class="card-head"><div><h2>Work items</h2>'
+             '<div class="card-sub">Escaped work-item preview from the snapshot.</div></div></div>'
+             '<div class="table-scroll"><table><thead><tr><th>id</th><th>title</th>'
+             '<th>park reason</th><th>error</th></tr></thead><tbody>']
+    for issue in issues:
+        if not isinstance(issue, Mapping):
+            continue
+        lines.append("<tr>" + "".join(
+            f"<td>{_esc(str(issue.get(key) or ''))}</td>"
+            for key in ("id", "title", "park_reason", "error")) + "</tr>")
+    lines.append("</tbody></table></div></section>")
+    return lines
+
+
 def _render_status_page(snapshot: Mapping[str, Any], token: str,
                         query: Mapping[str, Any] | None = None) -> list[str]:
     sort, order = _sort_state(query, "title", "asc")
@@ -2893,6 +2934,7 @@ def _render_status_page(snapshot: Mapping[str, Any], token: str,
     lines.extend(_render_active_steps_card(snapshot, query, sort, order))
     lines.extend(_render_recent_card(snapshot, query, sort, order))
     lines.extend(_render_alarms_card(snapshot, query, sort, order))
+    lines.extend(_render_issue_preview(snapshot))
     lines.extend(_render_status_facts(snapshot))
     return lines
 
