@@ -1285,6 +1285,51 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         finally:
             _stop_server(server, thread)
 
+    def test_item_popup_lists_child_tasks_including_closed_ones(self):
+        rows = [
+            {"id": "sofa-parent", "title": "Parent issue", "status": "open", "type": "defect",
+             "priority": "2", "queue": "ready", "step": "plan", "waiting": False,
+             "metadata": {"sofa": {"planned_tasks": ["sofa-child-open", "sofa-child-done"]}},
+             "links": []},
+            {"id": "sofa-child-open", "title": "Open task", "status": "in_progress", "type": "task",
+             "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+             "metadata": {"sofa": {"parent": "sofa-parent"}}, "links": []},
+            {"id": "sofa-child-done", "title": "Done task", "status": "closed", "type": "task",
+             "priority": "1", "queue": "done", "step": "done", "waiting": False,
+             "metadata": {"sofa": {"parent": "sofa-parent"}}, "links": []},
+        ]
+        server, thread = _start_server(_snapshot(items=rows))
+        try:
+            port = server.server_address[1]
+            status, _headers, body = _request(port, "GET", "/api/item/sofa-parent")
+            self.assertEqual(status, 200)
+            detail = json.loads(body)
+            children = {link["target"]: link for link in detail["links"] if link["type"] == "child"}
+            self.assertEqual(set(children), {"sofa-child-open", "sofa-child-done"})
+            self.assertEqual(children["sofa-child-open"]["status"], "in_progress")
+            self.assertEqual(children["sofa-child-done"]["status"], "closed")
+            self.assertEqual(children["sofa-child-done"]["title"], "Done task")
+        finally:
+            _stop_server(server, thread)
+
+    def test_store_item_detail_finds_children_not_named_as_outgoing_links(self):
+        parent = {"id": "sofa-parent", "title": "Parent issue", "status": "open", "type": "defect",
+                  "priority": 2, "labels": [], "metadata": {"sofa": {"planned_tasks": ["sofa-child"]}}}
+        child = {"id": "sofa-child", "title": "Child task", "status": "closed", "type": "task",
+                 "priority": 1, "labels": [], "metadata": {"sofa": {"parent": "sofa-parent"}}}
+
+        class Store:
+            def issue(self, item_id):
+                return {"sofa-parent": parent, "sofa-child": child}[item_id]
+
+            def list(self):
+                return [parent, child]
+
+        detail = dashboard.item_detail_from_store(Store(), "sofa-parent")
+        self.assertEqual([(link["type"], link["target"], link["status"])
+                          for link in detail["links"]],
+                         [("child", "sofa-child", "closed")])
+
     def test_priority_labels_are_consistent_and_numerically_sortable(self):
         rows = [
             {"id": "sofa-2", "title": "Normal work", "status": "in_progress", "type": "task",

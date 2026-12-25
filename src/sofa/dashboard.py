@@ -293,6 +293,24 @@ def _item_detail(issue: Any, by_id: Mapping[str, Any], *, repo: Path | str | Non
                       "status": str(_field(related, "status", "") or "") if related is not None else "",
                       "priority": "" if related is None or _field(related, "priority") is None
                       else str(_field(related, "priority"))})
+    planned = sofa.get("planned_tasks")
+    planned_ids = ({str(task) for task in planned}
+                   if isinstance(planned, Sequence) and not isinstance(planned, (str, bytes))
+                   else set())
+    for candidate in by_id.values():
+        child_id = str(_field(candidate, "id", "") or "")
+        if not child_id or child_id == iid:
+            continue
+        is_child = _parent_id(candidate) == iid or child_id in planned_ids
+        if not is_child:
+            continue
+        if any(link["target"] == child_id and link["type"] in ("child", "parent-child") for link in links):
+            continue
+        links.append({"type": "child", "target": child_id,
+                      "title": str(_field(candidate, "title", "") or ""),
+                      "status": str(_field(candidate, "status", "") or ""),
+                      "priority": "" if _field(candidate, "priority") is None
+                      else str(_field(candidate, "priority"))})
     notes = [line.strip() for line in str(_field(issue, "notes") or "").splitlines() if line.strip()]
     history: list[dict[str, Any]] = []
     if repo is not None and iid:
@@ -350,6 +368,10 @@ def item_detail_from_store(store: Any, item_id: str, *, repo: Path | str | None 
         if isinstance(candidate, str) and candidate:
             targets.add(candidate)
     by_id: dict[str, Any] = {str(_field(issue, "id", "") or ""): issue}
+    for candidate in (store.list() if hasattr(store, "list") else []):
+        cid = str(_field(candidate, "id", "") or "")
+        if cid:
+            by_id.setdefault(cid, candidate)
     for target in targets:
         if target in by_id or not target:
             continue
