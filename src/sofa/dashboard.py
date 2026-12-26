@@ -394,6 +394,11 @@ def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None,
         metadata = _metadata(issue)
         raw_sofa = metadata.get("sofa")
         sofa = raw_sofa if isinstance(raw_sofa, Mapping) else {}
+        raw_origin = sofa.get("origin")
+        origin = raw_origin if isinstance(raw_origin, Mapping) else {}
+        scheduled_kind = str(origin.get("kind") or "") in (
+            "scheduled-review", "quality-scan", "scheduled-manual")
+        work_class = str(sofa.get("work_class") or ("operations" if scheduled_kind else "unclassified"))
         step = _display_step(labels, metadata)
         queue = _queue_of(labels) or "default"
         priority = _field(issue, "priority")
@@ -404,7 +409,7 @@ def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None,
             "status": str(_field(issue, "status", "") or ""),
             "type": str(_field(issue, "type", "") or ""),
             "kind": _completed_hierarchy(issue),
-            "work_class": str(sofa.get("work_class") or "unclassified"),
+            "work_class": work_class,
             "priority": "" if priority is None else str(priority),
             "queue": queue,
             "step": step,

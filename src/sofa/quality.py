@@ -1711,6 +1711,7 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
                     labels=["sofa:step:" + process_name + "." + first_step],
                     metadata={"sofa": {
                         "schema_version": 1,
+                        "work_class": "operations",
                         "source": {"path": source_path, "revision": revision,
                                    "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
                         "next_step": first_step,

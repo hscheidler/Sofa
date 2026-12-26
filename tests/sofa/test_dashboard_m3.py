@@ -946,6 +946,19 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertNotIn("Active item", html)
         self.assertNotIn('name="status"', html)
 
+    def test_scheduled_tasks_are_operations_not_unclassified(self):
+        rows = dashboard._item_rows([
+            {"id": "sched", "title": "Scheduled retrospective scan", "status": "open",
+             "parent": None, "pause": None, "priority": 2, "labels": [],
+             "metadata": {"sofa": {"origin": {"kind": "scheduled-review",
+                                                "process": "self-improvement"}}}},
+        ])
+        self.assertEqual(rows[0]["work_class"], "operations")
+        snapshot = _snapshot(items=[{**rows[0], "step": "scan-retrospectives"}])
+        html = dashboard._html(snapshot, "inputs", {"work_class": ["operations"]},
+                               csrf_token="tok").decode("utf-8")
+        self.assertIn("Scheduled retrospective scan", html)
+
     def test_inputs_filters_unclassified_work_and_issue_kind(self):
         items = [
             {"id": "issue-1", "title": "Unclassified source issue", "status": "open",

@@ -786,6 +786,7 @@ def run_scheduled_task_now(store: Any, repo: Any, profile: Mapping[str, Any], re
         item_id = fire_key(str(Path(repo).resolve()), fire, stamp, key="%s:%d" % (name, time.time_ns()))
         metadata = {"sofa": {
             "schema_version": 1,
+            "work_class": "operations",
             "source": {"path": "internal", "revision": revision,
                        "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
             "next_step": first_step,

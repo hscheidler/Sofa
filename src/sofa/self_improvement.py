@@ -738,6 +738,7 @@ def fire_due_retrospective_items(store, repo, profile, revision, *, processes=No
                     external_ref="sofa:trigger-fire:" + item_id, labels=labels,
                     metadata={"sofa": {
                         "schema_version": 1,
+                        "work_class": "operations",
                         "source": {"path": source_path, "revision": revision,
                                    "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
                         "next_step": first,
