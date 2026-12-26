@@ -620,6 +620,9 @@ def _completed_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
             "waiting_count": 0,
             "close_reason": str(_field(issue, "close_reason") or ""),
             "closing_reason": str(report.outcome(issue)),
+            "description": str(_field(issue, "description") or _field(issue, "body") or ""),
+            "work_class": str((metadata.get("sofa") or {}).get("work_class") or "")
+            if isinstance(metadata.get("sofa"), Mapping) else "",
             "hierarchy": _completed_hierarchy(issue),
             "closed_at": str(_field(issue, "closed_at") or ""),
             "parent_title": titles.get(parent, "") if parent else "",
@@ -2494,6 +2497,8 @@ def _completed_rows_from_snapshot(snapshot: Mapping[str, Any]) -> list[dict[str,
             continue
         derived.append({**dict(row), "close_reason": row.get("close_reason", ""),
                         "closing_reason": row.get("closing_reason") or row.get("close_reason") or "closed-without-reason",
+                        "description": str(row.get("description") or ""),
+                        "work_class": str(row.get("work_class") or ""),
                         "hierarchy": row.get("hierarchy") or "issue",
                         "closed_at": row.get("closed_at", ""), "parent_title": "",
                         "tasks_completed": 0, "tasks_total": 0, "tasks_left": 0})
@@ -2526,6 +2531,102 @@ def _in_completed_window(value: Any, window: str, now: datetime | None = None) -
     if delta is None:
         return True
     return moment >= (now or datetime.now(timezone.utc)) - delta
+
+
+RELEASE_NOTE_WINDOWS = {
+    "24h": ("last 24 hours", timedelta(hours=24)),
+    "week": ("last week", timedelta(days=7)),
+    "month": ("last month", timedelta(days=30)),
+}
+_RELEASE_EXCLUDED_OUTCOMES = frozenset({
+    "duplicate", "not-a-defect", "not-reproducible", "other", "superseded", "abandoned",
+    "closed-without-reason",
+})
+
+
+def _release_note_value(row: Mapping[str, Any]) -> bool:
+    if str(row.get("hierarchy") or "issue") != "issue":
+        return False
+    outcome = str(row.get("closing_reason") or "").lower()
+    close = str(row.get("close_reason") or "").lower()
+    return outcome in ("done", "fixed-directly") or close.startswith("merged pull request") or (
+        bool(outcome) and outcome not in _RELEASE_EXCLUDED_OUTCOMES)
+
+
+def _release_notes_html(snapshot: Mapping[str, Any], window: str) -> str:
+    """Render customer-facing HTML release notes from completed source issues in one window."""
+    key = window if window in RELEASE_NOTE_WINDOWS else "week"
+    label, delta = RELEASE_NOTE_WINDOWS[key]
+    rows = _completed_rows_from_snapshot(snapshot)
+    cutoff = datetime.now(timezone.utc) - delta
+    selected = []
+    for row in rows:
+        if not _release_note_value(row):
+            continue
+        stamp = _completed_instant(row.get("closed_at"))
+        if stamp is None or stamp < cutoff:
+            continue
+        selected.append(row)
+    selected.sort(key=lambda row: str(row.get("closed_at") or ""), reverse=True)
+    lines = ['<article class="release-notes-document">',
+             f'<h2>Release Notes — {_esc(label)}</h2>']
+    if not selected:
+        lines.append(f'<p class="muted">No completed customer-value issues in the {_esc(label)}.</p>')
+        lines.append('</article>')
+        return "".join(lines)
+    lines.append(f'<p class="muted">{len(selected)} completed issue(s) delivered customer value.</p>')
+    groups: dict[str, list[Mapping[str, Any]]] = {}
+    for row in selected:
+        work_class = str(row.get("work_class") or "").lower()
+        title = ("Fixes" if work_class == "defect" else
+                 "Improvements" if work_class == "enhancement" else
+                 "Maintenance" if work_class in ("refactoring", "operations", "ktlo") else
+                 "Changes")
+        groups.setdefault(title, []).append(row)
+    for title in ("Fixes", "Improvements", "Maintenance", "Changes"):
+        rows_in_group = groups.get(title)
+        if not rows_in_group:
+            continue
+        lines.append(f"<h3>{_esc(title)}</h3><ul>")
+        for issue_row in rows_in_group:
+            issue_title = str(issue_row.get("title") or issue_row.get("id") or "Untitled issue")
+            summary = _plain_text(issue_row.get("description"), 280)
+            lines.append(f"<li><strong>{_esc(issue_title)}</strong>")
+            if summary:
+                lines.append(f"<p>{_esc(summary)}</p>")
+            lines.append("</li>")
+        lines.append("</ul>")
+    lines.append("</article>")
+    return "".join(lines)
+
+
+def _render_release_notes_card() -> list[str]:
+    lines = ['<section class="card" data-release-notes-card><div class="card-head"><div>'
+             '<h2>Release Notes</h2><div class="card-sub">Summarize customer value from completed issues '
+             'in the selected timeframe. Tasks are excluded.</div></div></div>'
+             '<div class="release-notes-controls">'
+             '<label>Timeframe <select data-release-notes-time>']
+    for key, (label, _delta) in RELEASE_NOTE_WINDOWS.items():
+        selected = " selected" if key == "week" else ""
+        lines.append(f'<option value="{_esc(key)}"{selected}>{_esc(label)}</option>')
+    lines.append('</select></label>'
+                 '<button type="button" class="primary" data-release-notes-generate>Generate Release Notes</button>'
+                 '<span class="muted" data-release-notes-status role="status"></span>'
+                 '</div></section>')
+    return lines
+
+
+def _render_release_notes_popup() -> list[str]:
+    return [
+        '<dialog id="release-notes-popup" class="item-popup release-notes-popup" '
+        'aria-labelledby="release-notes-title">',
+        '<div class="item-popup-head"><div><div class="card-sub" data-release-notes-summary></div>'
+        '<h2 id="release-notes-title">Release Notes</h2></div>'
+        '<button type="button" class="item-popup-close" data-release-notes-close '
+        'aria-label="Close release notes">×</button></div>',
+        '<div class="item-popup-body" data-release-notes-content></div>',
+        '</dialog>',
+    ]
 
 
 def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
@@ -2567,6 +2668,7 @@ def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
     if page_size_param:
         filter_params["page_size"] = page_size_param
     lines = _render_charts(_charts_for_tab(snapshot, "completed"))
+    lines.extend(_render_release_notes_card())
     lines.append('<section class="card"><div class="card-head"><div><h2>Completed Work</h2>'
                  '<div class="card-sub">Closing reason, outcome totals and parent-task progress.</div>'
                  '</div></div>')
@@ -3385,6 +3487,7 @@ def _html(snapshot: Mapping[str, Any], active: str = "status",
     lines.extend(_render_sidebar(csrf_token))
     lines.append("</div>")
     lines.extend(_render_item_popup(csrf_token))
+    lines.extend(_render_release_notes_popup())
     lines.append('<script src="/assets/chart.umd.min.js"></script>')
     lines.append('<script src="/assets/dashboard.js"></script>')
     lines.extend(["</body>", "</html>", ""])
@@ -3512,7 +3615,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
     def _known_read(path: str) -> bool:
         return (
             path in TAB_PATHS
-            or path in ("/api/snapshot", "/api/items", "/api/agent/state", "/api/agent/events")
+            or path in ("/api/snapshot", "/api/items", "/api/release-notes",
+                        "/api/agent/state", "/api/agent/events")
             or path.startswith("/api/item/")
             or path.startswith(TRANSCRIPT_PREFIX)
         )
@@ -3580,6 +3684,11 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         if path == "/api/items":
             payload = json.dumps(_items_payload(snapshot, query), sort_keys=True, default=str)
             self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
+            return
+        if path == "/api/release-notes":
+            window = _query_value(query, "timeframe") or _query_value(query, "time") or "week"
+            body = _release_notes_html(snapshot, window)
+            self._reply(200, "text/html; charset=utf-8", body.encode("utf-8"))
             return
         if path.startswith("/api/item/"):
             item_id = unquote(path[len("/api/item/"):])

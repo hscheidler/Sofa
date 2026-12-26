@@ -1499,6 +1499,54 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             self.assertEqual(review["executions"], 2)
             self.assertEqual(review["success_pct"], 50.0)
 
+    def test_completed_tab_has_release_notes_card_and_popup_endpoint(self):
+        now = datetime.now(timezone.utc)
+        rows = [
+            {"id": "issue-1", "title": "Fix logout crash", "status": "closed", "type": "defect",
+             "priority": "1", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+             "closing_reason": "done", "close_reason": "Merged pull request #1",
+             "description": "Customers can now log out without a crash.",
+             "closed_at": (now - timedelta(hours=2)).isoformat()},
+            {"id": "task-1", "title": "Fix logout test task", "status": "closed", "type": "task",
+             "priority": "2", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "task", "work_class": "defect",
+             "closing_reason": "done", "close_reason": "Merged pull request #1",
+             "description": "Too fine-grained.", "closed_at": (now - timedelta(hours=2)).isoformat()},
+            {"id": "issue-old", "title": "Old fix", "status": "closed", "type": "defect",
+             "priority": "2", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+             "closing_reason": "done", "close_reason": "Merged pull request #2",
+             "description": "Old work.", "closed_at": (now - timedelta(days=40)).isoformat()},
+            {"id": "issue-dup", "title": "Duplicate issue", "status": "closed", "type": "defect",
+             "priority": "2", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+             "closing_reason": "duplicate", "close_reason": "Duplicate of other",
+             "description": "Not value.", "closed_at": (now - timedelta(hours=2)).isoformat()},
+        ]
+        snapshot = _snapshot(completed_rows=rows)
+        html = dashboard._html(snapshot, "completed", csrf_token="tok").decode("utf-8")
+        self.assertIn("Release Notes", html)
+        self.assertIn("Generate Release Notes", html)
+        self.assertIn("last 24 hours", html)
+        self.assertIn("last week", html)
+        self.assertIn("last month", html)
+        self.assertIn('id="release-notes-popup"', html)
+        server, thread = _start_server(snapshot)
+        try:
+            port = server.server_address[1]
+            status, headers, body = _request(port, "GET", "/api/release-notes?timeframe=24h")
+            self.assertEqual(status, 200)
+            self.assertIn("text/html", headers.get("Content-Type", ""))
+            text = body.decode("utf-8")
+            self.assertIn("Fix logout crash", text)
+            self.assertIn("Customers can now log out without a crash.", text)
+            self.assertNotIn("Fix logout test task", text)
+            self.assertNotIn("Old fix", text)
+            self.assertNotIn("Duplicate issue", text)
+        finally:
+            _stop_server(server, thread)
+
     def test_priority_labels_are_consistent_and_numerically_sortable(self):
         rows = [
             {"id": "sofa-2", "title": "Normal work", "status": "in_progress", "type": "task",
