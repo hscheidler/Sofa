@@ -1547,6 +1547,36 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         finally:
             _stop_server(server, thread)
 
+    def test_release_notes_uses_model_for_user_facing_summary(self):
+        now = datetime.now(timezone.utc)
+        rows = [{
+            "id": "issue-1", "title": "Fix logout crash", "status": "closed", "type": "defect",
+            "priority": "1", "queue": "done", "step": "done", "waiting": False,
+            "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+            "closing_reason": "done", "close_reason": "Merged pull request #1",
+            "description": "Customers can now log out without crashing.",
+            "closed_at": (now - timedelta(hours=1)).isoformat(),
+        }]
+        seen = []
+
+        def fake_call(repo):
+            def call(prompt):
+                seen.append(prompt)
+                return {"title": "Sign-out reliability",
+                        "summary": "Users can now sign out reliably without losing their work.",
+                        "highlights": ["Signing out no longer crashes the application."]}
+            return call
+
+        with mock.patch("sofa.quality.default_model_call", side_effect=fake_call),                 tempfile.TemporaryDirectory() as tmp:
+            snapshot = _snapshot(completed_rows=rows, repo=tmp)
+            html = dashboard._release_notes_html(snapshot, "24h")
+        self.assertEqual(len(seen), 1)
+        self.assertIn("user-visible workflow problems", seen[0])
+        self.assertIn("Do not mention files", seen[0])
+        self.assertIn("Sign-out reliability", html)
+        self.assertIn("Users can now sign out reliably", html)
+        self.assertIn("Signing out no longer crashes", html)
+
     def test_priority_labels_are_consistent_and_numerically_sortable(self):
         rows = [
             {"id": "sofa-2", "title": "Normal work", "status": "in_progress", "type": "task",

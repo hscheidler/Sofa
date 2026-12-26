@@ -2553,6 +2553,60 @@ def _release_note_value(row: Mapping[str, Any]) -> bool:
         bool(outcome) and outcome not in _RELEASE_EXCLUDED_OUTCOMES)
 
 
+def _release_notes_model_summary(rows: Sequence[Mapping[str, Any]], label: str,
+                                 repo: Path | str | None) -> dict[str, Any] | None:
+    """Ask the configured model for user-facing release notes, never exposing internal implementation details."""
+    if not repo or len(rows) == 0:
+        return None
+    path = Path(repo)
+    if not path.is_dir():
+        return None
+    entries = []
+    budget = 30000
+    for row in rows[:80]:
+        title = _plain_text(row.get("title"), 180)
+        description = _plain_text(row.get("description"), 500)
+        work_class = str(row.get("work_class") or "change")
+        entry = {"title": title, "work_class": work_class,
+                 "user_problem": description or title}
+        encoded = json.dumps(entry, ensure_ascii=False)
+        if len(encoded) > budget:
+            break
+        budget -= len(encoded)
+        entries.append(entry)
+    if not entries:
+        return None
+    prompt = (
+        "Write release notes for a user of Sofa. Summarize the solved problems a user could "
+        "experience, not the implementation. Do not mention files, code, tests, issue IDs, "
+        "internal architecture, model names, tasks, or refactoring details. Use plain language "
+        "focused on user-visible workflow problems and their resolution. Do not invent outcomes. "
+        "Return exactly one JSON object with keys: title (short), summary (2-4 sentences), "
+        "highlights (array of 3-8 short user-facing strings, each naming a solved problem or "
+        "concrete improvement). Timeframe: " + label + ". Completed issues:\n" +
+        json.dumps(entries, ensure_ascii=False, sort_keys=True)
+    )
+    try:
+        from . import quality
+        value = quality.default_model_call(path)(prompt)
+    except Exception:
+        return None
+    if not isinstance(value, Mapping):
+        return None
+    summary = _plain_text(value.get("summary"), 1200)
+    title = _plain_text(value.get("title"), 160) or ("Release Notes — " + label)
+    raw_highlights = value.get("highlights")
+    highlights = []
+    if isinstance(raw_highlights, Sequence) and not isinstance(raw_highlights, (str, bytes)):
+        for entry in raw_highlights[:10]:
+            text_value = _plain_text(entry, 300)
+            if text_value:
+                highlights.append(text_value)
+    if not summary and not highlights:
+        return None
+    return {"title": title, "summary": summary, "highlights": highlights}
+
+
 def _release_notes_html(snapshot: Mapping[str, Any], window: str) -> str:
     """Render customer-facing HTML release notes from completed source issues in one window."""
     key = window if window in RELEASE_NOTE_WINDOWS else "week"
@@ -2568,35 +2622,35 @@ def _release_notes_html(snapshot: Mapping[str, Any], window: str) -> str:
             continue
         selected.append(row)
     selected.sort(key=lambda row: str(row.get("closed_at") or ""), reverse=True)
-    lines = ['<article class="release-notes-document">',
-             f'<h2>Release Notes — {_esc(label)}</h2>']
     if not selected:
-        lines.append(f'<p class="muted">No completed customer-value issues in the {_esc(label)}.</p>')
+        return ('<article class="release-notes-document">'
+                f'<h2>Release Notes — {_esc(label)}</h2>'
+                f'<p class="muted">No completed customer-value issues in the {_esc(label)}.</p>'
+                '</article>')
+    generated = _release_notes_model_summary(selected, label, snapshot.get("repo"))
+    if generated:
+        lines = ['<article class="release-notes-document">',
+                 f'<h2>{_esc(generated["title"])}</h2>']
+        if generated["summary"]:
+            lines.append(f'<p>{_esc(generated["summary"])}</p>')
+        if generated["highlights"]:
+            lines.append('<h3>What changed for you</h3><ul>')
+            for highlight in generated["highlights"]:
+                lines.append(f'<li>{_esc(highlight)}</li>')
+            lines.append('</ul>')
         lines.append('</article>')
         return "".join(lines)
-    lines.append(f'<p class="muted">{len(selected)} completed issue(s) delivered customer value.</p>')
-    groups: dict[str, list[Mapping[str, Any]]] = {}
-    for row in selected:
-        work_class = str(row.get("work_class") or "").lower()
-        title = ("Fixes" if work_class == "defect" else
-                 "Improvements" if work_class == "enhancement" else
-                 "Maintenance" if work_class in ("refactoring", "operations", "ktlo") else
-                 "Changes")
-        groups.setdefault(title, []).append(row)
-    for title in ("Fixes", "Improvements", "Maintenance", "Changes"):
-        rows_in_group = groups.get(title)
-        if not rows_in_group:
-            continue
-        lines.append(f"<h3>{_esc(title)}</h3><ul>")
-        for issue_row in rows_in_group:
-            issue_title = str(issue_row.get("title") or issue_row.get("id") or "Untitled issue")
-            summary = _plain_text(issue_row.get("description"), 280)
-            lines.append(f"<li><strong>{_esc(issue_title)}</strong>")
-            if summary:
-                lines.append(f"<p>{_esc(summary)}</p>")
-            lines.append("</li>")
-        lines.append("</ul>")
-    lines.append("</article>")
+    # Fallback when no model is available: still summarize user-visible outcomes from issue text.
+    lines = ['<article class="release-notes-document">',
+             f'<h2>Release Notes — {_esc(label)}</h2>',
+             f'<p class="muted">{len(selected)} completed issue(s) delivered customer value.</p>',
+             '<h3>What changed for you</h3><ul>']
+    for issue_row in selected:
+        issue_title = str(issue_row.get("title") or issue_row.get("id") or "Untitled issue")
+        summary = _plain_text(issue_row.get("description"), 280)
+        item = _esc(issue_title) + (": " + _esc(summary) if summary else "")
+        lines.append(f"<li>{item}</li>")
+    lines.append('</ul></article>')
     return "".join(lines)
 
 
