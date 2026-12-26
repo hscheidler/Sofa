@@ -641,6 +641,63 @@ def _next_run(trigger: Trigger, now: datetime) -> datetime:
     return candidate
 
 
+def scheduled_review_key(origin: Any) -> tuple[str, str, str] | None:
+    """Stable dedupe key for generated scheduled-review items; component/area keeps distinct scans."""
+    if not isinstance(origin, Mapping):
+        return None
+    kind = str(origin.get("kind") or "")
+    if kind not in ("scheduled-review", "quality-scan", "scheduled-manual"):
+        return None
+    process = str(origin.get("process") or "")
+    if not process:
+        return None
+    target = str(origin.get("component") or origin.get("area") or "")
+    return kind, process, target
+
+
+def pending_scheduled_item(store: Any, kind: str, process: str, target: str = "") -> dict[str, Any] | None:
+    """Return an unresolved scheduled item for this process/target, if one already exists."""
+    lister = getattr(store, "list", None)
+    if not callable(lister):
+        return None
+    wanted = (kind, process, target)
+    for item in lister():
+        if item.get("status") == "closed":
+            continue
+        sofa = (item.get("metadata") or {}).get("sofa") or {}
+        if scheduled_review_key(sofa.get("origin")) == wanted:
+            return item
+    return None
+
+
+def dedupe_scheduled_items(store: Any) -> list[dict[str, Any]]:
+    """Close redundant unresolved scheduled-review items, keeping one per process/component target."""
+    groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for item in store.list():
+        if item.get("status") == "closed":
+            continue
+        sofa = (item.get("metadata") or {}).get("sofa") or {}
+        key = scheduled_review_key(sofa.get("origin"))
+        if key is not None:
+            groups.setdefault(key, []).append(item)
+    closed = []
+    for key, items in groups.items():
+        if len(items) < 2:
+            continue
+        active = [item for item in items if item.get("status") == "in_progress"]
+        if active:
+            keep = sorted(active, key=lambda row: (str(row.get("updated") or ""), str(row.get("id") or "")))[0]
+        else:
+            keep = sorted(items, key=lambda row: (str(row.get("updated") or ""), str(row.get("id") or "")))[0]
+        for item in items:
+            if item is keep:
+                continue
+            reason = "Superseded: unrelated duplicate scheduled review for %s" % key[1]
+            store.close(item["id"], reason)
+            closed.append({"id": item["id"], "kept": keep["id"], "process": key[1]})
+    return closed
+
+
 def scheduled_task_rows(profile: Mapping[str, Any], issues: Iterable[Any], *, now: float | None = None) -> list[dict[str, Any]]:
     """Configured schedule/interval tasks with their schedule, latest fire and next fire."""
     scheduling = profile.get("scheduling") if isinstance(profile, Mapping) else None
