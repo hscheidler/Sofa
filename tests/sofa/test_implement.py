@@ -1531,6 +1531,7 @@ class ModelTurnTests(unittest.TestCase):
 
             def infer(self, request, route, messages, cap, **kw):
                 seen["messages"] = messages
+                seen["request"] = request
                 reply = {"verdict": "protected", "guards": [], "evidence": "e", "edits": []}
                 return "receipt", route, 37, 5, [{"finish_reason": "stop",
                                                   "message": {"role": "assistant",
@@ -1541,6 +1542,7 @@ class ModelTurnTests(unittest.TestCase):
                 return "run-1"
 
             def begin_request(self, run, route, max_input, cap):
+                seen["max_input"] = max_input
                 return "req-1"
 
             def settle(self, *args):
@@ -1564,6 +1566,9 @@ class ModelTurnTests(unittest.TestCase):
         self.assertEqual(1, len(requests))
         bound = sum(len(m["content"].encode()) + 64 for m in seen["messages"]) + 64
         self.assertEqual(bound, requests[0]["input_bound"])
+        # The booked maximum is the same token estimate of that raw bound, so the logged byte bound
+        # and the provider's input tokens are not two halves of different requests.
+        self.assertEqual(impl.token_estimate(bound), seen["max_input"])
         self.assertEqual(37, requests[0]["input_tokens"])
 
     def test_non_timeout_infer_failure_logs_request_and_reraises(self):
