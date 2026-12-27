@@ -114,6 +114,29 @@ class TrustedDigestAuditTests(unittest.TestCase):
         self.assertIn("source_audit", data)
         self.assertIn("sofa-digest-missing", data["source_audit"]["missing"])
         self.assertEqual(data["source_audit"]["mismatches"], [])
+        # C3 render half: a missing-only audit renders the section, the id and
+        # the missing-entry line (mutation: drop the missing loop -> red).
+        text = report.render(data)
+        self.assertIn("TRUSTED RECORD DIGESTS", text)
+        self.assertIn("sofa-digest-missing", text)
+        self.assertIn("missing entry_sha256", text)
+
+    def test_empty_source_dict_is_reported_missing_and_rendered(self):
+        # Referee regression: `source: {}` is a present source dict that lacks
+        # entry_sha256, so it reaches the missing branch instead of being skipped.
+        issues = [{"id": "sofa-digest-empty-source", "status": "open", "labels": [],
+                   "title": "Trusted with an empty source",
+                   "description": "body of a record whose source dict is empty",
+                   "metadata": {"sofa": {"schema_version": 1, "source": {}}}}]
+        with tempfile.TemporaryDirectory() as tmp:
+            data = report.build(_StubStore(issues), Path(tmp) / "ledger.db", tmp, "digest")
+        self.assertIn("source_audit", data)
+        self.assertIn("sofa-digest-empty-source", data["source_audit"]["missing"])
+        self.assertEqual(data["source_audit"]["mismatches"], [])
+        text = report.render(data)
+        self.assertIn("TRUSTED RECORD DIGESTS", text)
+        self.assertIn("sofa-digest-empty-source", text)
+        self.assertIn("missing entry_sha256", text)
 
 
 class TrustedDigestRenderTests(unittest.TestCase):

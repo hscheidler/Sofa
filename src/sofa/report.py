@@ -707,7 +707,7 @@ def _source_audit(issues):
         if not isinstance(meta, dict):
             continue
         source = meta.get("source")
-        if not source:
+        if source is None:
             continue
         trusted += 1
         recorded = source.get("entry_sha256") if isinstance(source, dict) else None
