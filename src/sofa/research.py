@@ -518,13 +518,20 @@ def research_carry(path, *, limit=6000, per_output=400):
     return digest[-limit:]
 
 
+def requested_branches(text):
+    """Every `sofa/task-*` branch name an item names, sorted and deduplicated.
+
+    The names are requested refs, not proof they exist: a step log needs both the requested set and the
+    fetched one, so a branch the sandbox never got is visible as missing rather than silently dropped."""
+    return sorted(set(TASK_BRANCH.findall(text or "")))
+
+
 def referenced_branches(checkout, text):
     """The `sofa/task-*` branches an item names that exist in the checkout.
 
     Read-only, and scoped to exactly the branch(es) the item names: a reconciliation item must diff its branch
     against the revision, but unrelated branches stay out of the sandbox (determinism, least privilege)."""
-    names = sorted(set(TASK_BRANCH.findall(text or "")))
-    return [name for name in names if subprocess.run(
+    return [name for name in requested_branches(text) if subprocess.run(
         ["git", "-C", str(checkout), "rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + name],
         capture_output=True).returncode == 0]
 

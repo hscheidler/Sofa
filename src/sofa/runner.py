@@ -1493,13 +1493,20 @@ def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
     try:
         item = _settled_claim(store, pin, actor, planning)
         tree = _provision(state, checkout, pin, bundle, pooled)
-        from .research import CLASSIFIERS, referenced_branches
+        from .research import CLASSIFIERS, referenced_branches, requested_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
         # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose, so
         # referenced_branch_text appends only that field (never whole metadata) and refs stay [] off research.
-        refs = (referenced_branches(checkout, referenced_branch_text(
-            data["title"], data["description"], data["metadata"])) if research else [])
+        ref_text = (referenced_branch_text(data["title"], data["description"], data["metadata"])
+                    if research else "")
+        refs_requested = requested_branches(ref_text) if research else []
+        refs = (referenced_branches(checkout, ref_text) if research else [])
+        if research and record:
+            # One step-log event names what the item requested and what the sandbox actually fetched, so a
+            # prompt/fetch mismatch is visible in the step's own output without reading model narration.
+            record("research.refs", requested=refs_requested, fetched=list(refs),
+                   missing=[name for name in refs_requested if name not in refs])
         # read_issue answers with the issue, its gates and its recorded step runs through read-only suppliers: the
         # model names ids and never receives a store object or a ledger row it could act through.
         read_issue = issue_detail_suppliers(store, ledger, item, run, step_log) if research else None
