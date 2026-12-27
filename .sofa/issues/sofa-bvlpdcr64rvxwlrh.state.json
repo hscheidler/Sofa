@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-bvlpdcr64rvxwlrh",
-  "rev": 1,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T06:47:21Z",
-  "closed": null,
+  "updated": "2026-12-25T23:54:15Z",
+  "closed": {
+    "at": "2026-12-25T23:54:15Z",
+    "reason": "Duplicate of sofa-udvxilimcjtkyp6n: Same root problem, same component, same fix location. Source `src/sofa/delivery.py:Delivery.accept` has single `need(base != head and d.get(\"proofs\") ... and verified and all(files.get(p) == blob ...), \"missing independent verification, protected sensor or LGTM on this candidate\")` (~lines 965-970); `need` in `src/sofa/planning.py` raises `Refused(message)`. Candidate `sofa-udvxilimcjtkyp6n` names the same single `need(...)` in `Delivery.accept` collapsing proof presence, review verdict/head, verification head, records, and file-integrity equality into one refusal and asks for named invariants plus distinct refusal reasons. Candidate also adds the dotted-dict contract and `m.setdefault(\"done_criteria\", [])` repair; those are covered by separate item `sofa-324zizbqwnwhfsdi` and do not make the core refusal-splitting task a different fix. Evidence for: identical symbol (`Delivery.accept`), identical observable behavior (one opaque refusal), identical suggested change (separate `need(...)` per precondition). Evidence against: this item's work class is `enhancement` (messages pinned by `tests/sofa/test_delivery_accept_receipts.py` `test_candidate_need_keeps_the_existing_refusal_message`) while candidate is `refactoring`; candidate scope is broader (candidate-state type). Neither changes the root fix."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -19,7 +22,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "22ee894e9b79c3b44eda4dc54d0c89423bb26c47d10bd4f9962670a155b547a7"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,8 +62,43 @@
         "command": "Add tests in tests/sofa/test_delivery_accept_receipts.py for missing proof, mismatched review head, mismatched verification head, and protected-file drift, asserting distinct refusal messages.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "accept packs proof, review, verification, and protected-file preconditions into one need(...) conjunction, producing one opaque refusal for any failure. Operators and tests cannot tell which invariant failed, which makes recovery and retry decisions harder. Validate each precondition separately with contextual refusal messages."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "- Claim verified: `src/sofa/delivery.py` `Delivery.accept` (around line 965) has one `need(...)` conjunction: `base != head`, truthy `d[\"proofs\"]`, proof-criteria set equality, review `verdict == \"LGTM\"`, review `head == head`, verification `head == head`, records `head == head`, `verified`, and all protected blobs equal `files.get(p)`.\n- `need` in `src/sofa/planning.py` line 170 raises `Refused(message)`. All failing clauses surface only `\"missing independent verification, protected sensor or LGTM on this candidate\"`.\n- Reporter evidence undercounts clauses (calls it seven; code has about nine predicate conditions); location and opaqueness match source.\n- Existing tests deliberately pin the current message: `tests/sofa/test_delivery_accept_receipts.py` `CandidateNeedBinding.test_candidate_need_keeps_the_existing_refusal_message` asserts `\"missing independent verification, protected sensor or LGTM on this candidate\"`; `tests/sofa/test_delivery_records.py` `test_contradicted_pass_is_refused_at_accept` asserts `\"missing independent verification\"`. Splitting messages changes asserted observable behavior.\n- Suggested file `tests/sofa/test_delivery_accept_receipts.py` exists; it has no distinct-message tests yet. `tests/sofa/test_delivery_accept_replay.py` and `tests/sofa/test_delivery_records.py` also cover accept.\n- Class: `enhancement`, not `refactoring`, because refusal messages are observable output and pinned by existing tests. Not `defect` because no source, contract, or test states a contract for per-invariant distinct messages; old combined message is currently intentional. Requested change adds per-invariant diagnostics and new tests.\n- Unknown: whether maintainers still want new messages given tests that pin old message; that is a design/implementation choice for later change, not a human scope gate.",
+      "step_runs": [
+        "a87485a754624484be4d3babd55c4f1e",
+        "512ab92da9ed48029555af49b20f9b16"
+      ],
+      "last_step_run": "ab900b3e33b44961acd4d0a701d6c95a",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-sxucf3t7nzhhye6o": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/delivery.py:Delivery.accept\nObserved: Readers must mentally evaluate the whole conjunction and earlier side effects to understand why a candidate is accepted or refused.\nExpected: Named validation steps with distinct refusal messages or structured failures, called from a short acceptance pipeline.\nEvidence: Observation records a single `need(...)` containing seven conjunction clauses: `base != head`, proofs present, proof criteria matching, review verdict LGTM, review head, verification head, criterion-records head, verified criteria and all file blobs matching. The method also performs defaults, verification and evidence checks before final persistence.\nSuggested change: Extract checks such as `_require_candidate_head`, `_require_review_lgtm`, `_require_verification_binding`, `_require_proofs` and `_require_evidence`; have accept call them in order and return specific refusal messages instead of one compound `need`.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay`; add focused tests asserting which precondition is reported when each guard fails.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.accept combines done_criteria defaulting, head/blob retrieval, execution-record resolution, a try/except around check_verification, one large acceptance guard, review aggregation, receipt rebinding, evidence verification and persist/promote handling. The key decision is a single opaque conjunction, so a refusal does not say which invariant failed.\nFinding key: delivery-accept-preconditions"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component, same fix location. Source `src/sofa/delivery.py:Delivery.accept` has single `need(base != head and d.get(\"proofs\") ... and verified and all(files.get(p) == blob ...), \"missing independent verification, protected sensor or LGTM on this candidate\")` (~lines 965-970); `need` in `src/sofa/planning.py` raises `Refused(message)`. Candidate `sofa-udvxilimcjtkyp6n` names the same single `need(...)` in `Delivery.accept` collapsing proof presence, review verdict/head, verification head, records, and file-integrity equality into one refusal and asks for named invariants plus distinct refusal reasons. Candidate also adds the dotted-dict contract and `m.setdefault(\"done_criteria\", [])` repair; those are covered by separate item `sofa-324zizbqwnwhfsdi` and do not make the core refusal-splitting task a different fix. Evidence for: identical symbol (`Delivery.accept`), identical observable behavior (one opaque refusal), identical suggested change (separate `need(...)` per precondition). Evidence against: this item's work class is `enhancement` (messages pinned by `tests/sofa/test_delivery_accept_receipts.py` `test_candidate_need_keeps_the_existing_refusal_message`) while candidate is `refactoring`; candidate scope is broader (candidate-state type). Neither changes the root fix.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-2jhxfummpczobqlu",
+          "sofa-324zizbqwnwhfsdi",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-fedxpvyuixty3egd",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-rozy3j763tfflz6q",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-sbdqeza5zkjh56tm",
+          "sofa-udvxilimcjtkyp6n",
+          "sofa-ulnzxvv5kuexxxbd",
+          "sofa-uv5fhyvzalywd35h",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-vm7vezfmoigc5hgq",
+          "sofa-yqk67vgpnz34owrc"
+        ]
+      },
+      "duplicate_of": "sofa-udvxilimcjtkyp6n"
     }
   },
-  "master_sha256": "f8d31613d3d4ab90633e2f069f9d118b31ad79d64972e1cba0dbc9e86bf83d8b"
+  "master_sha256": "4b97af3eede5614448f3c753b6179ef02abf15f903cc743437d24bec5ad9c543"
 }

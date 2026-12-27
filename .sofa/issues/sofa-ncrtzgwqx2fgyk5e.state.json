@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-ncrtzgwqx2fgyk5e",
-  "rev": 9,
+  "rev": 10,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:step-pending"
   ],
-  "updated": "2026-12-23T00:47:12Z",
+  "updated": "2026-12-25T22:46:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -152,7 +152,11 @@
       ],
       "planned_tasks": [
         "sofa-06534ee9a10e7ab589d000c4981b3b9f"
-      ]
+      ],
+      "duplicate_sources": {
+        "sofa-flq6hpaulw7vofqv": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.__init__ / Delivery.for_task\nObserved: The required collaborator surface is implicit, accepts partial/dual-shape input, and different consumers use different construction seams.\nExpected: A typed `DeliveryPorts` or dependency bundle with named required fields and construction-time validation, used by one constructor/factory; missing required ports fail immediately with a useful error.\nEvidence: The recorded `__init__(self, state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)` has 12 parameters excluding self, and `for_task` resolves port names with `getattr(..., None)`. `tests/sofa/test_delivery_construction_guard.py` exercises both mapping and `_Ports` object shapes; `tests/sofa/test_delivery_accept_receipts.py` uses `object.__new__(Delivery)`; `tests/sofa/test_delivery_pin_actor.py` supplies only `gateway` and `select_route` in `ports`.\nSuggested change: Introduce a frozen ports/config dataclass with required gateway, traces, transport, and route-selection fields; make `Delivery.__init__` or the single `for_task` factory accept that object and reject missing fields instead of defaulting them to None.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Extend `tests/sofa/test_delivery_construction_guard.py` to assert that a missing required port raises at construction naming that port, and assert in-scope consumers use the same factory; run `python -m unittest tests.sofa.test_delivery_construction_guard tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_accept_receipts`.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_construction_guard.py, tests/sofa/test_delivery_pin_actor.py, tests/sofa/test_delivery_accept_receipts.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nConsumers construct Delivery through a 12-parameter constructor and through `Delivery.for_task`, whose `ports` may be either a mapping or an attribute-bearing object and silently leaves missing ports as None. Callers must know an undocumented dependency set and discover omissions only when a later step runs.\nFinding key: delivery-ports-contract",
+        "sofa-qz7y6a66m4vcedpv": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.__init__ / Delivery.for_task\nObserved: Required collaborators can be absent without an immediate error, unknown or misspelled port names are silently accepted as None, and callers must know two shapes.\nExpected: One explicit ports type (for example a dataclass or protocol-backed object) that names mandatory and optional collaborators, validates required members at construction, and rejects unknown fields rather than deferring failure to invocation.\nEvidence: `Delivery.__init__(self, state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)` has 12 parameters excluding self. `for_task` resolves four port names with `getattr(..., None)` defaults, leaving omitted ports as None, while tests/sofa/test_delivery_construction_guard.py explicitly exercise both Mapping and object ports.\nSuggested change: Introduce a DeliveryPorts/ports dataclass with required fields and one factory path; keep __init__ private or accept the typed object, and fail fast on missing required collaborators.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: `python -m unittest tests.sofa.test_delivery_construction_guard`; add a test that omitting gateway/traces/transport/select_route raises immediately and that an unknown port name is rejected.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_construction_guard.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.__init__ takes a large collaborator list, while Delivery.for_task accepts ports as either a Mapping or an attribute object and resolves missing names to None. A caller can therefore construct a partially initialized Delivery whose collaborators fail only later, and there are two different ways to provide the same dependency set.\nFinding key: delivery-ports-contract"
+      }
     }
   },
   "master_sha256": "12375e9fe1d673f681f5f7a24cb063bb919123148ff2a3f7446efdaa499512f6"

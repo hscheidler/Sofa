@@ -437,6 +437,9 @@ def supersede_decision(store, waiter, state="superseded", reason="", now=None):
                 # A concurrent close of the same gate won the race; read the status back instead of raising an
                 # error the caller cannot act on, because the decision pair is whole either way.
                 need(store.issue(d["id"]).get("status") == "closed", "gate close lost the race unresolved")
+        from .activity import activity
+        activity("decision.superseded", waiter=waiter, gate=d["id"], state=d.get("state"),
+                 reason=d.get("answer"))
         return d
 
 
@@ -447,7 +450,7 @@ def _repaired(store, item, gate_id, reason, now):
     this sweep reports names the waiter it settled. One helper keeps a sweep's results keyed by waiter id, so a
     consumer resolving ``r["id"]`` reads the repaired item rather than the gate that lived behind it.
     """
-    supersede_decision(store, item["id"], reason=reason, now=now)
+    supersede_decision(store, item["id"], reason=f"waiter={item['id']} gate={gate_id}: {reason}", now=now)
     return {"id": item["id"], "state": "superseded", "gates": [gate_id]}
 
 
@@ -492,12 +495,23 @@ def _repair_damaged_decision(store, item, *, past_gate):
     """
     if not past_gate and item["status"] != "closed":
         return []
+    dropped = False
     with _decision_lock(store):
         gates = [g for g in store.gates_for(item["id"]) if g.get("status") == "open"]
+        from .activity import activity
         for gate in gates:
-            store.resolve_gate(gate["id"], "superseded: decision record damaged")
+            reason = f"superseded: decision record damaged for waiter={item['id']} gate={gate['id']}"
+            store.resolve_gate(gate["id"], reason)
+            activity("decision.superseded", waiter=item["id"], gate=gate["id"], state="superseded",
+                     reason="decision record damaged")
         if "sofa:waiting" in store.issue(item["id"]).get("labels", []):
             store.update(item["id"], remove=["sofa:waiting"])
+            dropped = True
+    # Report only a real repair: a second sweep over a waiter with no open gate and no
+    # `sofa:waiting` label changed nothing, so it must return no entry (the launch wrapper
+    # would otherwise emit an incomplete decision.reconciled event and count a repair).
+    if not gates and not dropped:
+        return []
     # Reported like every other repair in this sweep: the label drop would otherwise be a silent mutation.
     return [{"id": item["id"], "state": "superseded", "gates": [g["id"] for g in gates]}]
 
@@ -746,7 +760,8 @@ def tick(store, now=None):
         elif state != "waiting":
             # A decision already made but not yet published -- the answer written, the native gate still open --
             # is completed by replaying it through ``decide``.
-            results.append(decide(store, item["id"], d["id"], state, d.get("actor"), d.get("answer"), now=now))
+            replayed = decide(store, item["id"], d["id"], state, d.get("actor"), d.get("answer"), now=now)
+            results.append(dict(replayed, waiter=item["id"]) if isinstance(replayed, dict) else replayed)
         elif past_gate:
             # An advanced waiter is repaired before the deadline and the reminder pass: a live question on a
             # waiter that moved on must not be reminded or escalated, and superseding closes its gate and drops

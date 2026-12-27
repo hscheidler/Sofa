@@ -81,6 +81,7 @@ _PRE_INFERENCE_SIGNALS = (
     "database is locked",
     "cannot lock ref",
     # A forge momentarily refusing a merge ("Please try again later") must retry the step, never rework.
+    "forgejo: quota exceeded",
     "temporarily unavailable",
     "try again later",
     "service unavailable",
@@ -106,7 +107,9 @@ _BUDGET_SIGNALS = (
     "provider budget exhausted",
     "gateway budget exhausted",
     "daily budget",
-    "quota exceeded",
+    "provider quota exceeded",
+    "api quota exceeded",
+    "openrouter quota exceeded",
     "insufficient credit",
     "insufficient balance",
     "insufficient funds",
