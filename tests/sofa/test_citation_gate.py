@@ -25,7 +25,7 @@ ASSESSMENT = {"disposition": "assessed", "cost_band": "s", "change_risk": "low",
 
 FAIL_CLOSED = "citation gate needs the base-revision snapshot"
 # A pin names the base revision the step runs against; only such a step owes the gate a snapshot.
-BASE = "19f8318a72c7c050a07fba2169229ad1efb4577b"
+BASE = "5351b3e883497b4089ef0f54fa14a188b35f5a7813e33fd6f8e93753826a94d1"
 
 
 def _seeded_tree():
@@ -218,7 +218,7 @@ class CitationGateTests(unittest.TestCase):
             tree.cleanup()
 
 
-BASE_REVISION = "19f8318a72c7c050a07fba2169229ad1efb4577b"
+BASE_REVISION = "5351b3e883497b4089ef0f54fa14a188b35f5a7813e33fd6f8e93753826a94d1"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 

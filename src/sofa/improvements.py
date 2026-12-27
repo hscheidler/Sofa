@@ -293,7 +293,7 @@ def evidence_from_metadata(meta):
     revision = ev.get("revision")
     if not all(isinstance(v, str) and v.strip() for v in (location, sensor, expected, observed)):
         return None
-    if revision is not None and not (isinstance(revision, str) and re.fullmatch(r"[0-9a-fA-F]{40}", revision)):
+    if revision is not None and not (isinstance(revision, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", revision)):
         return None
     return {"location": location.strip(), "sensor": sensor.strip(), "expected": expected.strip(),
             "observed": observed.strip(), "revision": (revision or "").strip().lower(),
