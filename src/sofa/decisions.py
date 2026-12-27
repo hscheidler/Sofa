@@ -113,7 +113,7 @@ def _decision_lock(store):
 
 
 def open_decision(store, item, run, question, policy, queue, resume, *, deadline=None,
-                  remind_at=None, escalate_to=None):
+                  remind_at=None, escalate_to=None, step="unknown"):
     """Open, or re-open, the native gate that carries a waiting decision.
 
     The only native-gate constructor: runner.dispatch and controller dispatch consume an approved decision
@@ -163,8 +163,11 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     # remind_at, escalate_to and escalated_at ride on the same record as the decision they schedule; the
     # store's merge patch drops an explicit None, so an unset field is absent exactly like the old record.
     question_kind, cited = classify_question(question)
+    # The step that opened the gate rides the record beside the question and its kind, so the report
+    # counts gates per step without parsing the question. An older caller that predates the keyword
+    # keeps the documented `unknown` default, so a legacy record still counts.
     record = dict(id=gate["id"], run=run, owner=owner, question=question,
-                  question_kind=question_kind, cited=cited, deadline=deadline,
+                  question_kind=question_kind, cited=cited, step=step, deadline=deadline,
                   remind_at=remind_at, escalate_to=escalate_to, escalated_at=None,
                   design_revision_limit=policy.get("design_revision_limit"),
                   state="waiting", queue=queue, resume=resume, answer=None, actor=None, at=None)

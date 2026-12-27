@@ -328,7 +328,7 @@ class PlanningRules(unittest.TestCase):
                    "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
             asked = []
 
-            def ask(store_, item_, run, question, policy, queue, resume):
+            def ask(store_, item_, run, question, policy, queue, resume, *, step):
                 # Mirror the persisted gate shape (type, title, unanswered answer) so the assertions below read
                 # the fields a real gate carries, not only the ones the projection sets.
                 gate = {"id": "gate-1", "type": "decision", "title": question, "question": question,
