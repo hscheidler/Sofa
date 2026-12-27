@@ -113,6 +113,23 @@ class ComponentDiscoveryTests(unittest.TestCase):
             self.assertTrue(any("model component grouping failed" in w for w in mapping["warnings"]))
 
 
+class RevisionFormatTests(unittest.TestCase):
+    def test_revision_of_accepts_a_sha256_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "sha256"
+            repo.mkdir()
+            _git(repo, "init", "-q", "--object-format=sha256")
+            _git(repo, "config", "user.email", "quality@example.com")
+            _git(repo, "config", "user.name", "Quality Test")
+            (repo / "file.txt").write_text("fixture\n")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-q", "-m", "fixture")
+            revision = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"],
+                                               text=True).strip()
+            self.assertEqual(len(revision), 64)
+            self.assertEqual(quality.revision_of(repo), revision)
+
+
 class QualityScanTests(unittest.TestCase):
     def test_scan_scores_components_relative_to_the_project(self):
         with tempfile.TemporaryDirectory() as tmp:

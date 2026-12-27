@@ -19,7 +19,7 @@ Side effects and row ownership:
   `publish` records the published run; this module never writes a ledger row itself.
 - store rows belong to `ottoman`: `publish` is the single `store.project_step` call that teaches the
   store a step's output; `dispatch` claims and releases items.
-- git: `worktree` writes `source.git` and per-item worktrees under the private runner state.
+- git: `worktree` writes the format-matched `source.git`/`source-sha256.git` and per-item worktrees under the private runner state.
 
 Raised errors callers must handle: `ValueError` for a malformed answer, route or worktree argument,
 `diwan.Refused` for a refusal a caller can act on, and `diwan.HardLimit`, `gateway.BudgetExceeded`,
@@ -485,13 +485,18 @@ def worktree(state, checkout, revision, name, source_file=None):
 
     Raises ValueError for a malformed revision or name, or for a state directory that overlaps the
     checkout, and Refused when the existing worktree is unsafe or differs from the pinned revision.
+    The bare object store is chosen by the revision's object format: SHA-1 revisions use `source.git`
+    and SHA-256 revisions use `source-sha256.git`, so a migrated checkout and its legacy SHA-1 history
+    can both be served without mixing object formats in one repository.
     """
-    if not re.fullmatch(r"[a-f0-9]{40}", revision) or not re.fullmatch(r"[a-f0-9]{32}", name):
+    if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", revision) or not re.fullmatch(r"[a-f0-9]{32}", name):
         raise ValueError("invalid worktree revision or name")
     state, checkout = Path(state).resolve(strict=True), Path(checkout).resolve(strict=True)
     if state.is_relative_to(checkout) or checkout.is_relative_to(state):
         raise ValueError("private runner state must be separate from checkout")
-    repo, tree = state / "source.git", state / name
+    object_format = "sha256" if len(revision) == 64 else "sha1"
+    repo = state / ("source-sha256.git" if object_format == "sha256" else "source.git")
+    tree = state / name
 
     def git(*args):
         from .git_guard import forbid_destructive_git
@@ -529,7 +534,7 @@ def worktree(state, checkout, revision, name, source_file=None):
         git("--git-dir", str(repo), "worktree", "prune")
 
     if not repo.exists():
-        git("init", "--bare", "--quiet", str(repo))
+        git("init", "--bare", "--quiet", f"--object-format={object_format}", str(repo))
     for _ in range(2):
         if not tree.exists() and not tree.is_symlink():
             from .git_guard import worktree_admin_lock
@@ -1428,7 +1433,7 @@ def _provision(state, checkout, pin, bundle, pooled):
     if not pooled:
         return worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
     import fcntl
-    # Concurrent fetch/init/worktree-add share source.git and its lock files.
+    # Concurrent fetch/init/worktree-add share the source object store and its lock files.
     with (Path(state)/"worktree.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         return worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])

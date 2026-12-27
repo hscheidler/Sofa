@@ -89,11 +89,31 @@ class GitHubWorkerTests(unittest.TestCase):
 
 
 class GitHubPromoterTests(unittest.TestCase):
+    def test_promoter_api_base_follows_the_remote_forge(self):
+        p = Promoter.__new__(Promoter)
+        self.assertEqual(p.api(GITHUB_REMOTE), GITHUB_API)
+        codeberg = {"host": "codeberg.org", "owner": "o", "repo": "r"}
+        self.assertEqual(p.api(codeberg), "https://codeberg.org/api/v1/repos/o/r")
+
+    def test_pull_request_state_uses_github_api_and_bearer_auth(self):
+        p = Promoter.__new__(Promoter)
+        p.remote = lambda: GITHUB_REMOTE
+        p.forge_token = lambda: "tok"
+        calls = []
+
+        def fake(url, headers, body, timeout):
+            calls.append((url, headers))
+            return {"state": "open"}, {}
+
+        with mock.patch("sofa.promote.local_json", side_effect=fake):
+            self.assertEqual(p.pull_request_state(12), {"state": "open"})
+        self.assertEqual(calls[0][0], GITHUB_API + "/pulls/12")
+        self.assertEqual(calls[0][1]["Authorization"], "Bearer tok")
+
     def test_merge_pull_request_uses_github_put(self):
         p = Promoter.__new__(Promoter)
         p.remote = lambda: GITHUB_REMOTE
         p.forge_token = lambda: "tok"
-        p.api = lambda remote: GITHUB_API
         p.log = lambda *a, **k: None
         calls = []
 
@@ -107,6 +127,44 @@ class GitHubPromoterTests(unittest.TestCase):
         self.assertEqual(calls[0][1]["Authorization"], "Bearer tok")
         self.assertEqual(calls[0][2], {"merge_method": "merge"})
         self.assertEqual(calls[0][3], "PUT")
+
+
+class GitHubControllerSyncTests(unittest.TestCase):
+    def test_sync_uses_github_list_endpoint_and_reads_merged_at(self):
+        import tempfile
+        from pathlib import Path
+        from sofa import controller
+        from sofa.storage import Store
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            store = Store(root)
+            created = store.create(
+                title="fixture", description="fixture", issue_type="chore", labels=["sofa:q-pull-request"],
+                metadata={"sofa": {"impl": {"pull_request": {"number": 5, "state": "open"}}}})
+            state = root / "state"
+            state.mkdir()
+            (state / "operator.json").write_text("{}")
+            c = controller.Controller.__new__(controller.Controller)
+            c.repo = root
+            c.pr_sync_at = 0
+            calls = []
+
+            def fake_json(url, headers, body, timeout):
+                calls.append(url)
+                return [{"number": 5, "state": "closed",
+                         "merged_at": "2026-12-27T00:00:00Z"}], {}
+
+            with mock.patch("sofa.project_config.state_dir", return_value=state), \
+                    mock.patch.object(forge, "remote", return_value=GITHUB_REMOTE), \
+                    mock.patch.object(forge, "forge_token", return_value="tok"), \
+                    mock.patch("sofa.gateway.local_json", fake_json), \
+                    mock.patch.object(controller, "activity"):
+                c.maybe_sync_pull_request_states(store)
+            pr = store.issue(created["id"])["metadata"]["sofa"]["impl"]["pull_request"]
+            self.assertEqual(pr["state"], "merged")
+            self.assertEqual(calls, [GITHUB_API + "/pulls?state=all&per_page=100&page=1"])
 
 
 if __name__ == "__main__":

@@ -27,8 +27,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # worktree, so the forbidden-boundary probe still fails the case. Every assertion is unchanged: storage.py
 # must appear, code paths stay storage.py + diwan's Refused home + tests/, and ottoman/planning.py/
 # runner.py stay untouched.
-TASK_BASE = "114ef3a3928279e38379076bd1cf07f6de273d97"
-TASK_CHANGE = "74118d288f585fc805050e05838d5aed1a8f720f"
+TASK_BASE = "9d4e948102e240d699b9c5cca2bb7468ce2f0d581af24b590e445f05d1b705ab"
+TASK_CHANGE = "2a500b4be07c21672722e9efb69f6a3f8ffc77b476113c5f2cb8b32515e62277"
 
 FORBIDDEN_PREFIXES = (
     "src/ottoman/",
