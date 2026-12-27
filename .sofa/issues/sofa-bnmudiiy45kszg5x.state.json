@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-bnmudiiy45kszg5x",
-  "rev": 7,
+  "rev": 12,
   "status": "open",
   "assignee": null,
-  "lease": null,
-  "priority": 2,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "39ce68f524b1b22fc7842a45",
+    "expires": 1798352527.0536284
+  },
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-27T01:46:10Z",
+  "updated": "2026-12-27T05:25:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,19 +66,108 @@
       "disposition": "assessed",
       "evidence": "Reporter claims confirmed. src/sofa/promote.py:Promoter._accepts probes inspect.signature and returns False on uninspectable callables, falling back to legacy calls. Callers gate keyword pass-through: review calls _accepts(select,'head'), _accepts(scope,'head'), _accepts(observe,'head','probes'); record_observation calls _accepts(self.file_followup,'head','probes'); scope_by_base calls _accepts(probe,'head'). Fallback state reads remain: perspectives, file_followup (head and probes), probe_base read getattr(self,'_review_head'/'_review_probes',None). Review itself passes head/probes explicitly, so no interleave leak in review path; leak only via legacy-compat getattr. Tests pin compat: tests/sofa/test_promoter_review_turn_state.py test_accepts_requires_keyword_capability asserts old callables fall back; test_a_filing_without_a_measured_probe_states_unprobed and test_a_stale_audit_does_not_narrow_a_later_head in tests/sofa/test_promote.py and test_improvements.py rely on _review_head/_review_probes attributes. Proposed change is internal interface/protocol tightening with preserved behavior; removing fallbacks alters supported test-double compatibility, so assess as intentional interface refactor, not behavior defect. Check to run if pursued: unit test with legacy-signature helper and changed _review_head, asserting refusal. Not run here.",
       "step_runs": [
-        "158734d2e5cc4d38a2280bdc63048960"
+        "158734d2e5cc4d38a2280bdc63048960",
+        "3351aa8eeecd4d2291cfc027352b5ff7",
+        "829aa41841124f77977c326e7ac4608e"
       ],
-      "last_step_run": "10169ea1650748dc8c11c6514852282c",
-      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe",
+      "last_step_run": "54078ccc754f4bc1a3bd23affff68868",
+      "process_version": "99ad8b4efc24d50cf10b990b487f49066f03100c2e107ca6a12cb1472edc2445",
+      "next_step": "planned",
       "duplicate_sources": {
         "sofa-kl47ppxh663ocy4b": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/promote.py:Promoter._accepts\nObserved: Reader cannot tell from a callable's definition which code path will run; stale fallback state and branch proliferation are easy.\nExpected: Explicit Protocols or declared callable signatures for perspective selection, scope computation and observation recording, with compatibility shims removed after updating implementations and test doubles.\nEvidence: Observation records call sites like `self._accepts(select, 'head')`, `self._accepts(scope, 'head')` and `self._accepts(observe, 'head', 'probes')`, with a docstring saying historical two-argument or four-argument signatures still run. `file_followup` reads `self._review_head` and `self._review_probes` as fallback state.\nSuggested change: Define Protocols or explicit function contracts for select/scope/observe, update subclasses and test doubles, pass head/probes as normal arguments, and delete `_accepts` and mutable fallback attributes.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Run the Promoter/review tests and check `grep -n \"_accepts\" src/sofa/promote.py` no longer shows signature probing in review; add a focused test with one canonical callable signature.\nAffected paths: src/sofa/promote.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nPromoter uses `inspect.signature` to decide whether injected select/scope/observe callables accept newer keyword arguments, and falls back to mutable `_review_head`/`_review_probes` attributes. The effective contract depends on arity and call order rather than a declared interface.\nFinding key: promoter-explicit-interfaces",
         "sofa-f5pnw3i7ekuoohlq": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/promote.py:Promoter._accepts / Promoter.record_observation\nObserved: Callers/callees can satisfy an unstated set of signatures and capability combinations, compatibility is discovered at runtime, and mutable fallback attributes make stale head/probe state possible.\nExpected: Explicit protocols/dataclasses for review perspective selection, scope computation, observation storage, and follow-up filing, with one current signature and any compatibility adapter isolated at the boundary.\nEvidence: `_accepts(select, 'head')`, `_accepts(scope, 'head')`, and `_accepts(observe, 'head', 'probes')` inspect signatures and branch so a 'subclass or test double written against the historical two-argument or four-argument signature still runs'. `record_observation` branches on `hasattr(self.store, 'memory_put')` and `hasattr(self.store, 'memory_keys')`, falling back to `file_note`; `file_followup` also reads mutable `_review_head`/`_review_probes` state.\nSuggested change: Define explicit collaborator protocols and call them with the current signature; remove `inspect.signature`/`hasattr` dispatch from the core path and pass head/probes explicitly rather than via `_review_head`/`_review_probes`.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Add contract tests that instantiate Promoter with protocol implementations and assert missing required methods fail at construction; run `python -m unittest tests.sofa.delivery_conformance` for the existing workflow wiring.\nAffected paths: src/sofa/promote.py, tests/sofa/delivery_conformance.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nPromoter detects optional keywords by inspecting callee signatures and selects storage behavior by probing store attributes. The effective contract therefore depends on runtime arity and capability combinations, silently supporting historical signatures and mutable fallback state rather than a declared interface.\nFinding key: promoter-runtime-signature-probing",
         "sofa-rsm32j7sgf747nt3": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component delivery \u00b7 function level\nLocation: src/sofa/promote.py:Promoter.file_followup/_review_head\nObserved: Review evidence and follow-up filing can depend on ambient mutable worker state, making revision/probe binding order-dependent and potentially stale.\nExpected: Every finding/follow-up operation receives an explicit immutable review context containing head and probes; no fallback to shared mutable worker attributes that can bind to a previous review.\nEvidence: Smell observations record `file_followup` reading mutable worker attributes `self._review_head` and `self._review_probes` as fallbacks, together with `_accepts` signature probing and implicit call-order coupling.\nSuggested change: Introduce a review context value (head and probes) passed explicitly through review, finding, and follow-up helpers, and remove mutable `_review_head`/`_review_probes` fallbacks.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a unit test that sets a stale `_review_head`, invokes the finding/follow-up helper with an explicit current head, and asserts the explicit head is recorded or the call refuses. Run the relevant delivery/promote unit test module.\nAffected paths: src/sofa/promote.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nFinding/follow-up paths can fall back to mutable per-worker `_review_head`/`_review_probes` attributes. Because these values are shared review state rather than explicit inputs, a finding can be attributed to a stale revision or stale probes if the review context changes or a helper call omits the optional arguments.\nFinding key: promote-stale-review-head-context",
         "sofa-hjzx7d7q2k3tsmzb": "Work class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/promote.py:Promoter._accepts\nObserved: The effective callback contract is inferred at runtime from `inspect.signature`. Legacy callbacks are invoked without the current head/probes, and mutable worker attributes supply fallback state, so authorization context can be stale or call-order dependent.\nExpected: Security-sensitive review/scope/observation callbacks receive an explicit immutable context containing task, head, and probes. Missing context is refused; no silent legacy call path exists for authorization decisions.\nEvidence: Call sites include `self._accepts(select, 'head')`, `self._accepts(scope, 'head')`, and `self._accepts(observe, 'head', 'probes')`; the docstring states a 'subclass or test double written against the historical two-argument or four-argument signature still runs'. `file_followup` reads mutable `self._review_head` and `self._review_probes` as fallback state.\nSuggested change: Define a small protocol (or adapter) for perspective selection, scope-by-base, and observation where `head` and `probes` are required arguments. Remove arity probing from the review path; validate that any compatibility adapter binds the current head/probes and records the adapter path. Eliminate mutable `_review_head`/`_review_probes` fallbacks.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a `Promoter` test with a two-argument `select`/`scope` double and assert it is refused or adapted only by explicitly binding the current head; verify `Promoter.review` passes the same head to perspective selection, scope, and observation. Run `python -m unittest tests.sofa.test_delivery`.\nAffected paths: src/sofa/promote.py, tests/sofa/test_delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\n`Promoter._accepts` dispatches review/scope/observation callbacks by inspecting arity, and the implementation explicitly keeps historical two- and four-argument callables running. Those older callables receive no current `head` or `probes`, so perspective selection, scope-by-base, or observation filing can run against stale revision state. `file_followup` also falls back to mutable `_review_head`/`_review_probes`. This is an authorization-at-point-of-use problem for the merge gate: a callback that never sees the current head can approve or scope against a different revision. Replace probing with a declared protocol or an adapter that explicitly binds and records the current head/probes.\nFinding key: promote-signature-probing-stale-head",
         "sofa-33ueztxkedv3l7vn": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/promote.py:Promoter._accepts\nObserved: The effective callback contract depends on the callee's arity and hidden review state rather than on a declared interface.\nExpected: One explicit callback protocol or context object and a single validation/adapter point; incompatible consumers fail clearly instead of being called with a different argument shape.\nEvidence: Recorded call sites include `self._accepts(select,'head')`, `self._accepts(scope,'head')`, and `self._accepts(observe,'head','probes')`; the `_accepts` docstring says a subclass or test double written against the historical two-argument or four-argument signature still runs. `file_followup` also falls back to mutable `self._review_head` and `self._review_probes`.\nSuggested change: Define a `ReviewContext` or explicit protocol for selection, scope, and observation callbacks; adapt any remaining legacy callers at one boundary and reject unsupported signatures instead of silently varying arguments.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a test using a callback with only the documented context and one with an incompatible signature; the latter must raise a clear error at review start. Remove `inspect.signature` dispatch and run `python -m unittest tests.sofa.test_delivery`.\nAffected paths: src/sofa/promote.py, tests/sofa/test_delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nPromoter's extension points accept multiple historical signatures selected through `inspect.signature`. Consumers writing a perspective selector, scope function, or test double cannot discover which arguments they will receive and can silently get reduced behavior.\nFinding key: promoter-callback-protocol"
-      }
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component, one fix resolves both. Item: _accepts uses inspect.signature probing; file_followup/probe_base/perspectives read getattr(self, '_review_head'/'_review_probes', None). Candidate sofa-7lkhdivjdcpm4kwc: 'Promoter stores per-turn review state on self and reads it back through getattr fallbacks', closed 2026-12-23, scope 'Delete self._review_head and self._review_probes, remove getattr(..., None) fallbacks, thread head/probes as parameters'. Current /source src/sofa/promote.py confirms both mechanisms: _accepts at line 262; getattr fallbacks at lines 290, 925, 930, 1109; _accepts gates at 505, 609, 634, 882, 1067. Last git change in src/sofa/promote.py (23ff909d/36223b35) was the candidate's own fix, which moved head/probes to explicit params but kept _accepts and the legacy getattr fallbacks the item targets. Candidate also has gate sofa-mpr3bkxkgrzsb642 on intended scope (threading vs. raising). Test test_accepts_requires_keyword_capability at tests/sofa/test_promoter_review_turn_state.py:149 pins the compat behavior. No other pool match describes _accepts probing; sofa-7bvibje77jv6thcl and sofa-aiqxujfpmzkzm4lp touch Promoter but different problems (pipeline split, record_observation store probing).",
+        "compared": [
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-7bvibje77jv6thcl",
+          "sofa-7lkhdivjdcpm4kwc",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-aiqxujfpmzkzm4lp",
+          "sofa-b331c87a98b5bd567313b8a04639a0e8",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-om6mouzokbz74par",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-qawd6jgf6jav3fdz",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-rkhlujsq6gyncqg6",
+          "sofa-rozy3j763tfflz6q",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-uv5fhyvzalywd35h",
+          "sofa-vm7vezfmoigc5hgq",
+          "sofa-wbqgmmrd2cd6vnck"
+        ],
+        "kept_for_closed_original": "sofa-7lkhdivjdcpm4kwc"
+      },
+      "recurrence_of": "sofa-7lkhdivjdcpm4kwc",
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/promote.py:Promoter._accepts / file_followup",
+          "sensor": "Add a unit test in tests/sofa/test_delivery.py or promote tests with an old-signature helper and a changed _review_head, asserting Promoter refuses or uses only the explicitly supplied current head.",
+          "expected": "Declare a required interface for perspective/scope/observation helpers that always receives the current head/probes; fail loudly on legacy signatures instead of using fallback state.",
+          "observed": "Revision head and probes are optional, discovered at runtime, and can come from mutable worker state.",
+          "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+          "scenario": "Promoter probes callables with inspect.signature for head/probes support and falls back to mutable self._review_head/self._review_probes in file_followup. If an older helper or subclass is used, or review calls interleave, guard/finding work can be attributed to a previous head or probe set, weakening revision binding."
+        }
+      },
+      "assessment": {
+        "basis": "Reporter confirmed in code. src/sofa/promote.py:262 Promoter._accepts uses inspect.signature; review passes head/probes explicitly (lines 505, 609, 634), so no interleave leak on current path. Stale-head only via legacy callables or getattr fallbacks (290, 925, 930, 1109). Prior turn-state change 23ff909d threaded params but kept _accepts. Severity: minor indirect criterion (recurring extra work confined to one component with workaround). Rejected major: no evidenced repeated defect or blocked change; current review path always passes head/probes. Priority: default refactoring normal rejected because benefit localized to one component and no blocked workflow; low matches optional local cleanup. Cost m: edits in promote.py plus test double updates in test_promoter_review_turn_state.py, test_promote.py, test_promote_resume.py, test_improvements.py.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Git revert of patch; no data migration. Affected consumers: Promoter subclasses and test doubles in tests. Residual: none if tests updated back.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: Promoter._accepts (promote.py:262) probes inspect.signature; five gates at lines 505, 609, 634, 882, 1067 pick legacy or keyword call by arity. Reader must hold two contracts in mind. Change makes later work cheaper: deletes one helper and five branches; later edits to review callbacks touch one signature. Development carried: Promoter constructed in 3 src sites (implement.py:2670, 3815); callbacks overridden in 3 tests (test_promote_resume.py:85, test_promoter_review_turn_state.py:60,179,209) and test doubles lambda at test_promote.py:3285,3309,3384,3428,3485,3540. Confusion cost: moderate. Legacy callables silently skip head; fallback getattr reads at lines 290, 925, 930, 1109 are reachable only when callers omit head/probes, and review passes both explicitly at 505, 609, 634, 882. Spread: low; pattern confined to Promoter callbacks. Fix risk: medium; tests pin current compat (test_accepts_requires_keyword_capability, test_args_only_perspective_double_still_runs, test_a_stale_audit_does_not_narrow_a_later_head, test_probe_base) so removal means updating those doubles; behaviour of review path unchanged."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Declare a required interface for perspective/scope/observation helpers that always receives the current head/probes; fail loudly on legacy signatures instead of using fallback state.\",\"location\":\"src/sofa/promote.py:Promoter._accepts / file_followup\",\"observed\":\"Revision head and probes are optional, discovered at runtime, and can come from mutable worker state.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"Promoter probes callables with inspect.signature for head/probes support and falls back to mutable self._review_head/self._review_probes in file_followup. If an older helper or subclass is used, or review calls interleave, guard/finding work can be attributed to a previous head or probe set, weakening revision binding.\",\"sensor\":\"Add a unit test in tests/sofa/test_delivery.py or promote tests with an old-signature helper and a changed _review_head, asserting Promoter refuses or uses only the explicitly supplied current head.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a unit test in tests/sofa/test_delivery.py or promote tests with an old-signature helper and a changed _review_head, asserting Promoter refuses or uses only the explicitly supplied current head.",
+          "expected": "Declare a required interface for perspective/scope/observation helpers that always receives the current head/probes; fail loudly on legacy signatures instead of using fallback state. (observed: Revision head and probes are optional, discovered at runtime, and can come from mutable worker state.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Remove signature probing and mutable review-head fallback in Promoter",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component delivery \u00b7 class level\nLocation: src/sofa/promote.py:Promoter._accepts / file_followup\nObserved: Revision head and probes are optional, discovered at runtime, and can come from mutable worker state.\nExpected: Declare a required interface for perspective/scope/observation helpers that always receives the current head/probes; fail loudly on legacy signatures instead of using fallback state.\nEvidence: Recorded evidence notes _accepts(select,'head'), _accepts(scope,'head'), and _accepts(observe,'head','probes') called four times in review, plus file_followup reading self._review_head/self._review_probes as fallback; the _accepts docstring explicitly preserves historical two/four-argument signatures.\nSuggested change: Replace _accepts signature probing and mutable _review_head/_review_probes fallback with an explicit required keyword protocol for head and probes.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a unit test in tests/sofa/test_delivery.py or promote tests with an old-signature helper and a changed _review_head, asserting Promoter refuses or uses only the explicitly supplied current head.\nAffected paths: src/sofa/promote.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nPromoter probes callables with inspect.signature for head/probes support and falls back to mutable self._review_head/self._review_probes in file_followup. If an older helper or subclass is used, or review calls interleave, guard/finding work can be attributed to a previous head or probe set, weakening revision binding.\nFinding key: promote-signature-probing-stale-head\n\nPinned intake evidence: {\"expected\":\"Declare a required interface for perspective/scope/observation helpers that always receives the current head/probes; fail loudly on legacy signatures instead of using fallback state.\",\"location\":\"src/sofa/promote.py:Promoter._accepts / file_followup\",\"observed\":\"Revision head and probes are optional, discovered at runtime, and can come from mutable worker state.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"Promoter probes callables with inspect.signature for head/probes support and falls back to mutable self._review_head/self._review_probes in file_followup. If an older helper or subclass is used, or review calls interleave, guard/finding work can be attributed to a previous head or probe set, weakening revision binding.\",\"sensor\":\"Add a unit test in tests/sofa/test_delivery.py or promote tests with an old-signature helper and a changed _review_head, asserting Promoter refuses or uses only the explicitly supplied current head.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/promote.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-d75530a29b08fe814ea593fe6e429ea8"
+      ]
     }
   },
-  "master_sha256": "d5327e3947276aaebd984d4f080578023074d3a8079df7429b050d6b45155e93"
+  "master_sha256": "fcf272a8a88babbe276c41b1b43fa833840e2fc8c40efe4397c31646f7a960ce"
 }
