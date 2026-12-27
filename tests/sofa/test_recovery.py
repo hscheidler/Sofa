@@ -1,4 +1,5 @@
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,11 +8,14 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 from tests.sofa.planning_conformance import StepResults
-from sofa.candidate_checks import file_hash
+from sofa.candidate_checks import REF, file_hash
+from sofa.decisions import open_decision
 from sofa.delivery import Delivery
 from sofa.gateway import BudgetExceeded, CredentialsExpired, LiteLLM
 from diwan import Ledger, Refused, report
+from sofa.planning import persist
 from sofa.recovery import Operation, Recovery, audit_check, current_operation
+from sofa.storage import Store
 from test_runner import FREE, PRIMARY, answer, pin
 
 
@@ -105,3 +109,69 @@ class RecoveryEvidence(unittest.TestCase):
             log.unlink()
             with self.assertRaisesRegex(Refused, "evidence changed"):
                 audit_check(check, "a"*40, "merge")
+
+
+class DecisionPairRecoveryTest(unittest.TestCase):
+    REVISION = "a" * 40
+
+    def waiting_waiter(self, root):
+        store = Store(root)
+        created = store.create(title="Gated task", issue_type="task", metadata={"sofa": {}})
+        item = store.issue(created["id"])
+        open_decision(store, item, "run-1", "Approve?", {"owner": "operator", "gate_seconds": 3600},
+                      "internal-issues", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(store, item, add=["sofa:waiting"])
+        gate = store.issue(created["id"])["metadata"]["sofa"]["decision"]["id"]
+        return store, created["id"], gate
+
+    def test_closing_gated_waiter_supersedes_pair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store, waiter, gate = self.waiting_waiter(Path(tmp))
+            events = []
+            with patch("sofa.activity.activity",
+                       lambda event, **fields: events.append(dict(event=event, **fields))):
+                store.close(waiter, reason="superseded: plan revised")
+            closed = store.issue(waiter)
+            self.assertNotIn("sofa:waiting", closed.get("labels", []))
+            self.assertNotEqual(closed["metadata"]["sofa"]["decision"]["state"], "waiting")
+            self.assertEqual(store.issue(gate)["status"], "closed")
+            self.assertTrue(any(e.get("waiter") == waiter and e.get("gate") == gate
+                                for e in events), events)
+
+    def test_stale_pair_is_named_and_reconciled_at_boot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store, waiter, gate = self.waiting_waiter(root)
+            ledger = Ledger.create(root / "ledger.db", 1, 2)
+            with ledger.transaction() as db:
+                db.execute("CREATE TABLE IF NOT EXISTS deliveries(item TEXT PRIMARY KEY,base TEXT,"
+                           "head TEXT UNIQUE,repo TEXT,state TEXT,evidence TEXT)")
+                db.execute("CREATE TABLE IF NOT EXISTS corrections(item TEXT)")
+            (root / "origin.json").write_text(
+                json.dumps({"ref": REF, "base": self.REVISION}), encoding="utf-8")
+            worker = SimpleNamespace(ledger=ledger, store=store, state=root, actor="sofa-delivery")
+            recovery = Recovery(worker, stall_seconds=5)
+            advanced = store.issue(waiter)
+            advanced["metadata"]["sofa"]["next_step"] = "define-done"
+            persist(store, advanced, add=["sofa:waiting"])
+            with patch("sofa.recovery.git", return_value=self.REVISION):
+                issues = recovery.inspect()
+            self.assertEqual([row[0] for row in issues], [waiter])
+            message = issues[0][1]
+            for expected in (f"waiter={waiter}", f"decision={gate}", f"gate={gate}",
+                             "decision.state=waiting", "gate.status=open", "next_step=define-done"):
+                self.assertIn(expected, message)
+            from sofa import controller
+            events = []
+            with patch("sofa.activity.activity", lambda *a, **k: None), \
+                    patch.object(controller, "_store", lambda repo: store), \
+                    patch.object(controller, "activity",
+                                 lambda event, **fields: events.append(dict(event=event, **fields))):
+                self.assertEqual(controller.reconcile_decisions(root), 1)
+            repaired = store.issue(waiter)
+            self.assertEqual(repaired["metadata"]["sofa"]["decision"]["state"], "superseded")
+            self.assertEqual(store.issue(gate)["status"], "closed")
+            self.assertNotIn("sofa:waiting", repaired.get("labels", []))
+            self.assertTrue(any(e.get("waiter") == waiter and e.get("gate") == gate for e in events),
+                            events)
