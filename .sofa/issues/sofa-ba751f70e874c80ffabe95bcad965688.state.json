@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-ba751f70e874c80ffabe95bcad965688",
-  "rev": 295,
+  "rev": 311,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "ab2171bec97af11649e3ae1c",
-    "expires": 1798207448.1774662
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-ba751f70e874c80ffabe95bcad965688",
     "sofa:deferred:implement.implement:5",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-verify-quality"
+    "sofa:next-review-prepare",
+    "sofa:needs-inspection"
   ],
-  "updated": "2026-12-25T13:05:01Z",
+  "updated": "2026-12-25T22:01:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -79,7 +76,7 @@
         "src/sofa/triggers.py",
         "src/sofa/dashboard.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "review-prepare",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -3457,30 +3454,30 @@
         },
         "corrections": 3,
         "prediction": {
-          "probability": 0.83,
+          "probability": 0.9,
           "checklist": {
-            "review-behavior": "Diff src/sofa/controller.py adds recover_interrupted_deploy (reinstall when state in pending/deploying/failed and pending >= settings threshold) and confirm_recovered_deploy (state=deployed only when installed_revision == target, else rewrite pending); launch() calls recovery before namespace test/start_controller and confirm after 'Controller PID ... is ready'. Matches C7: idempotent reinstall before start, confirm-only counter reset; no hunk touches workflow_version reuse rule.",
-            "review-test-evidence": "tests/sofa/test_deploy.py RecoveryTests adds three cases via _drive_launch_recovery: real deploy.json on disk, real REVISION_MARKER under patched deploy.LIB, all reinstall entry names recorded; asserts exactly one reinstall before start, confirmed deployed with T, non-target marker never confirmed (stays pending), confirmed record never re-fires. Limitation: no runner test-run results supplied to this step; pytest verdict outstanding.",
-            "review-readability": "Both new functions carry module docstrings stating crash semantics and safe-point rationale; inline comment cites prior signature deploying-state-unrecoverable; pure additions between reconcile_at_launch and launch, no moved or renamed code, no public API surface changed.",
-            "review-error-handling": "Guards verified in diff: entry presence check, isinstance-dict plus state whitelist, bool/int threshold and count checks, try/except ERRORS with activity('deploy.recovery_failed'), unconfirmed intent rewritten to pending rather than left deploying. Residual: install failure during recovery is swallowed and launch proceeds on old revision; record stays failed/deploying so next launch retries \u2014 bounded by design, not a new defect."
+            "review-behavior": "controller.py recover_interrupted_deploy: threshold gate, pre-start reinstall.\ncontroller.py confirm_recovered_deploy: post-readiness target-match confirmation; mismatch pending.",
+            "review-test-evidence": "tests/sofa/test_deploy.py RecoveryTests: eight cases; ordering, mismatch, faults, thresholds.\nCurrent-head C7 runner output absent.",
+            "review-readability": "controller.py recovery docstrings: states, legs, confirmation clear.\ndashboard.py _series_chart: None guard behavior-preserving.",
+            "review-error-handling": "controller.py _recovery_failed: activity faults contained.\nRecoveryTests: install/write/activity faults still start."
           },
           "retrospective": {
-            "fit": "Right-sized. Static diff review, one task, three tests.",
-            "missing": "No runner test output supplied. _deploy_entry, ERRORS, rollback, activity definitions absent from sources.",
-            "wanted": "Runner-executed pytest result for RecoveryTests; visible _deploy_entry body to confirm lazy resolution.",
-            "cost": "Reading diff; hunting _deploy_entry; re-reading launch hunk order twice.",
-            "friction": "Stale line hints (1164 vs actual ~2627); helper definitions not in supplied content.",
+            "fit": "Fit; static four-perspective review.",
+            "missing": "Current-head C7 runner output.",
+            "wanted": "Supply that runner output.",
+            "cost": "Diff reading; recovery-flow tracing.",
+            "friction": "Stale line hints only.",
             "cheaper": "unsure",
-            "notes": "Criterion C7 traced as implemented. Below-threshold deploying record not recovered immediately; self-heals when pending count reaches threshold. No previous_findings supplied, no round comparison possible."
+            "notes": "No commands executed."
           },
           "handover": {
-            "done": "Reviewed diff for task sofa-ba751f70e874c80ffabe95bcad965688. C7 mapped to src/sofa/controller.py recover_interrupted_deploy and confirm_recovered_deploy plus launch() call sites; RecoveryTests in tests/sofa/test_deploy.py mapped as executable pin.",
-            "remains": "Runner pytest verdict for RecoveryTests; sign-off on swallowed install-failure path; confirm below-threshold deploying edge is accepted scope.",
-            "next": "Run pytest tests/sofa/test_deploy.py::RecoveryTests and compare outcome with checklist key review-test-evidence.",
-            "decided": "No new open findings: pending-rewrite and retry-on-swallow fit documented design. Rejected alternative: file minor finding for stuck deploying record below threshold \u2014 count includes the record, self-heals at threshold.",
-            "invariants": "deployed state written only by confirm_recovered_deploy; recovery reinstall strictly before start_controller; workflow_version reuse rule untouched; rollback.pop_all after confirm.",
-            "verified": "Nothing executed. Static trace of diff hunks against C7 only.",
-            "assumed": "_deploy_entry, ERRORS, activity, rollback, reconcile_at_launch pre-exist and resolve lazily; deploy.installed_revision reads REVISION_MARKER under deploy.LIB; project_config already imported in test_deploy.py."
+            "done": "Reviewed 202c1b9..6d7d8cc; C7 diff.",
+            "remains": "Execute next command; triage failures.",
+            "next": "PYTHONPATH=src python -m unittest tests.sofa.test_deploy.RecoveryTests",
+            "decided": "Prediction only; rejected verdict issuance.",
+            "invariants": "controller.py: preserve workflow_version; confirmation-only reset.",
+            "verified": "No runs; static diff inspection.",
+            "assumed": "deploy.py install uses recorded target.\ndeploy.py deployed write resets counter."
           }
         },
         "review": {
@@ -4129,11 +4126,16 @@
           "check-build",
           "check-build"
         ],
-        "last": "check-build"
+        "last": "check-build",
+        "held_release": {
+          "issue": "sofa-ba751f70e874c80ffabe95bcad965688",
+          "cause": "stale inspection hold released",
+          "at": "2026-12-25T13:15:23Z"
+        }
       }
     }
   },
   "acceptance_criteria": "tests/sofa/test_deploy.py::RecoveryTests: deploy.json state=deploying, target=T, .revision=T -> next launch reinstalls idempotently, confirms, counter resets only there",
   "master_sha256": "6b8ee3b4836a838d6a2e685d4b55d709d5bf39d90712c15d29d88fd40093e956",
-  "notes": "Planning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block alone, or the edits the criteria require. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block alone, or the edits the criteria require. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: protection may only touch tests: src/sofa/deploy.py; deferred 8; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 9; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 10; no retry charged\nPlanning paused: budget-exhausted; deferred 11; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 12; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 13; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 14; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 15; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 16; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 17; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 18; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 19; no retry charged\nPlanning paused: unreconciled provider request; deferred 20; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 21; no retry charged\nPlanning paused: unreconciled provider request; deferred 22; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 23; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 24; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 25; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 26; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 27; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 28; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 29; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 30; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 31; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 32; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 33; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 34; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 35; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 36; no retry charged\nPlanning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 37; no retry charged\nPlanning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 38; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits and no noop block; either return edits or a nonempty noop list naming each linked criterion id with its path and an excerpt from head. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits and no noop block; either return edits or a nonempty noop list naming each linked criterion id with its path and an excerpt from head. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits and no noop block; either return edits or a nonempty noop list naming each linked criterion id with its path and an excerpt from head. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: the proposed edit preimage for tests/sofa/test_triggers.py is missing; copy the supplied source lines exactly. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned a noop block that is not a nonempty array; return noop as a JSON array of {id, path, excerpt} objects covering every linked criterion. Return the whole answer again.; deferred 5; no retry charged\nPlanning paused: Sofa step interrupted: deadline exceeded; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block alone, or the edits the criteria require. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block alone, or the edits the criteria require. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: protection may only touch tests: src/sofa/deploy.py; deferred 8; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 9; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 10; no retry charged\nPlanning paused: budget-exhausted; deferred 11; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 12; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 13; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 14; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 15; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 16; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 17; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 18; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 19; no retry charged\nPlanning paused: unreconciled provider request; deferred 20; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 21; no retry charged\nPlanning paused: unreconciled provider request; deferred 22; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 23; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 24; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 25; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 26; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 27; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 28; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 29; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 30; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 31; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 32; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 33; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 34; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 35; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 36; no retry charged\nPlanning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 37; no retry charged\nPlanning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 38; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits and no noop block; either return edits or a nonempty noop list naming each linked criterion id with its path and an excerpt from head. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits and no noop block; either return edits or a nonempty noop list naming each linked criterion id with its path and an excerpt from head. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits and no noop block; either return edits or a nonempty noop list naming each linked criterion id with its path and an excerpt from head. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: the proposed edit preimage for tests/sofa/test_triggers.py is missing; copy the supplied source lines exactly. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned a noop block that is not a nonempty array; return noop as a JSON array of {id, path, excerpt} objects covering every linked criterion. Return the whole answer again.; deferred 5; no retry charged\nPlanning paused: Sofa step interrupted: deadline exceeded; deferred 1; no retry charged\nSofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 2/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 3/3, held for inspection\nSofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 2/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 3/3, held for inspection"
 }
