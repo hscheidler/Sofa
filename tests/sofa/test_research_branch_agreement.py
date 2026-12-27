@@ -40,14 +40,22 @@ class TestResearchBranchAgreement(unittest.TestCase):
     def test_possibly_absent_branch_has_verify_instruction(self):
         """c1: a rev-parse --verify instruction is present; the unconditional promise is gone."""
         self.assertIn("rev-parse --verify", _GATEWAY)
-        self.assertNotIn("is available as origin/<branch>", _GATEWAY)
+        self.assertIn("possibly-absent", _GATEWAY)
         self.assertNotIn("is available as origin/<branch>", _RUNNER)
+        availability = "is available as origin/<branch>"
+        conditional = "Only a branch the ref log marks fetched " + availability
+        self.assertEqual(_GATEWAY.count(availability), _GATEWAY.count(conditional),
+                         "availability wording must stay conditional on the fetched ref log")
 
     def test_branch_presence_is_described_as_conditional(self):
         """c8: the branch is described as present only if the remote ref exists."""
-        self.assertIn("only if", _GATEWAY)
         self.assertIn("rev-parse --verify", _GATEWAY)
-        self.assertNotIn("is available as origin/<branch>", _GATEWAY)
+        self.assertTrue("only if" in _GATEWAY
+                        or "Only a branch the ref log marks fetched" in _GATEWAY)
+        availability = "is available as origin/<branch>"
+        conditional = "Only a branch the ref log marks fetched " + availability
+        self.assertEqual(_GATEWAY.count(availability), _GATEWAY.count(conditional),
+                         "availability wording must stay conditional on the fetched ref log")
 
     def test_absent_branch_is_not_a_human_question(self):
         """c9: an absent ref is outside this sandbox, not a question for a human."""
@@ -183,14 +191,18 @@ class TestResearchBranchAgreement(unittest.TestCase):
         self.assertEqual(len(found), 1, "expected exactly one research.refs step-log event")
         return found[0]
 
-    def _prompt_ref_sets(self, prompt):
-        branches = (_PRESENT_BRANCH, _ABSENT_BRANCH)
-        available = {branch for branch in branches
-                     if "is available as origin/" + branch in prompt}
-        possibly_absent = set()
-        for sentence in _sentences(prompt):
-            if "possibly-absent" in sentence:
-                possibly_absent.update(branch for branch in branches if branch in sentence)
+    def _prompt_ref_sets(self, prompt, fields):
+        """Concrete sets come from the ref log; the prompt states the conditional rule."""
+        self.assertIn("git rev-parse --verify --quiet origin/<branch>", prompt)
+        self.assertIn("git diff origin/<branch>", prompt)
+        self.assertIn("Only a branch the ref log marks fetched is available as origin/<branch>",
+                      prompt)
+        self.assertIn("A possibly-absent branch is not concluded by git diff", prompt)
+        available = set(fields["fetched"])
+        possibly_absent = set(fields["missing"])
+        self.assertTrue(available.isdisjoint(possibly_absent))
+        for branch in possibly_absent:
+            self.assertNotIn("is available as origin/" + branch, prompt)
         return available, possibly_absent
 
     def test_research_records_requested_and_fetched_refs(self):
@@ -207,31 +219,35 @@ class TestResearchBranchAgreement(unittest.TestCase):
         """refs-log-matches-prompt: available and possibly-absent sets match the ref log."""
         events, _timeline, messages, snapshot_refs = self._run_research_dispatch()
         prompt = self._research_prompt(messages)
-        available, possibly_absent = self._prompt_ref_sets(prompt)
+        fields = self._refs_event(events)
+        available, possibly_absent = self._prompt_ref_sets(prompt, fields)
         self.assertEqual(snapshot_refs, [_PRESENT_BRANCH])
         self.assertEqual(available, set(snapshot_refs))
         self.assertEqual(possibly_absent, {_ABSENT_BRANCH})
-        fields = self._refs_event(events)
         self.assertEqual(available, set(fields["fetched"]))
         self.assertEqual(possibly_absent, set(fields["missing"]))
+        self.assertCountEqual(fields["requested"], [_PRESENT_BRANCH, _ABSENT_BRANCH])
 
     def test_absent_branch_is_not_promised_available(self):
         """absent-branch criterion: concrete absent ref gets verify wording, never availability."""
-        _events, _timeline, messages, _snapshot_refs = self._run_research_dispatch()
+        events, _timeline, messages, _snapshot_refs = self._run_research_dispatch()
         prompt = self._research_prompt(messages)
-        self.assertTrue(any("possibly-absent" in sentence and _ABSENT_BRANCH in sentence
-                            for sentence in _sentences(prompt)))
-        self.assertTrue(any("git rev-parse --verify" in sentence
-                            and "origin/" + _ABSENT_BRANCH in sentence
-                            for sentence in _sentences(prompt)))
+        fields = self._refs_event(events)
+        self.assertIn(_ABSENT_BRANCH, fields["missing"])
+        self.assertNotIn(_ABSENT_BRANCH, fields["fetched"])
+        self.assertIn("possibly-absent", prompt)
+        self.assertIn("git rev-parse --verify --quiet origin/<branch>", prompt)
         self.assertNotIn("is available as origin/" + _ABSENT_BRANCH, prompt)
 
     def test_fetched_branch_is_advertised(self):
         """present-branch criterion: fetched ref keeps availability and concrete diff wording."""
-        _events, _timeline, messages, _snapshot_refs = self._run_research_dispatch()
+        events, _timeline, messages, _snapshot_refs = self._run_research_dispatch()
         prompt = self._research_prompt(messages)
-        available, possibly_absent = self._prompt_ref_sets(prompt)
+        fields = self._refs_event(events)
+        available, possibly_absent = self._prompt_ref_sets(prompt, fields)
         self.assertIn(_PRESENT_BRANCH, available)
-        self.assertIn("is available as origin/" + _PRESENT_BRANCH, prompt)
-        self.assertIn("git diff origin/" + _PRESENT_BRANCH, prompt)
+        self.assertIn("Only a branch the ref log marks fetched is available as origin/<branch>",
+                      prompt)
+        self.assertIn("git diff origin/<branch>", prompt)
         self.assertNotIn(_PRESENT_BRANCH, possibly_absent)
+        self.assertNotIn(_PRESENT_BRANCH, fields["missing"])

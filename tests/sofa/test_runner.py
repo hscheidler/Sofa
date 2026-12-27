@@ -474,8 +474,10 @@ class DispatchCarriedRefGuard(unittest.TestCase):
         import inspect
         from sofa.runner import dispatch
         source = inspect.getsource(dispatch)
-        wired = ("refs = (referenced_branches(checkout, referenced_branch_text(\n"
-                 "            data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else [])")
+        carried = ('ref_text = (referenced_branch_text(data["title"], data["description"], data["metadata"])\n'
+                   '                    if research else "")')
+        self.assertIn(carried, source)
+        wired = 'refs = (referenced_branches(checkout, ref_text) if research else [])'
         self.assertIn(wired, source)
         # The named-helper call is not an inline concat over data; a revert to
         # referenced_branches(checkout, data["title"] + "\n" + data["description"]) fails here.
@@ -536,6 +538,18 @@ class DispatchRefWiringTests(unittest.TestCase):
         index = call.lineno - 1
         excerpt = lines[index].strip() if 0 <= index < len(lines) else ""
         where = f"runner.py dispatch line {call.lineno}: {excerpt}"
+        if isinstance(second, ast.Name):
+            # dispatch names the carried text once so requested and fetched refs share it.
+            assignments = [node for node in ast.walk(ast.parse(source))
+                           if isinstance(node, ast.Assign)
+                           and any(isinstance(target, ast.Name) and target.id == second.id
+                                   for target in node.targets)]
+            self.assertEqual(len(assignments), 1,
+                             f"{where} names {second.id} without one local assignment")
+            value = assignments[0].value
+            self.assertIsInstance(value, ast.IfExp,
+                                  f"{where} names {second.id} without the research guard")
+            second = value.body
         self.assertIsInstance(second, ast.Call,
                               f"{where} passes {ast.dump(second)} as the ref text: an inline "
                               "title+description concat drops metadata.sofa.impl.branch")
