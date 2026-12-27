@@ -1651,8 +1651,8 @@ class ModelTurnTests(unittest.TestCase):
 
         class Ledger:
             def __init__(self):
-                self.not_sent = []
-                self.deferred = []
+                self.not_sent_requests = []
+                self.deferred_requests = []
 
             def admit(self, pins):
                 return "run-1"
@@ -1677,10 +1677,10 @@ class ModelTurnTests(unittest.TestCase):
                 return Cursor()
 
             def not_sent(self, request):
-                self.not_sent.append(request)
+                self.not_sent_requests.append(request)
 
             def defer_local_attempt(self, run, exc):
-                self.deferred.append((run, exc))
+                self.deferred_requests.append((run, exc))
 
             def cancel(self, run, reason):
                 pass
@@ -1706,8 +1706,8 @@ class ModelTurnTests(unittest.TestCase):
         self.assertIsNone(fields["input_tokens"])
         timeout_events = [payload for event, payload in events if event == "implement.request_timeout"]
         self.assertEqual([], timeout_events)
-        self.assertEqual(["req-1"], led.not_sent)
-        self.assertEqual([("run-1", original)], led.deferred)
+        self.assertEqual(["req-1"], led.not_sent_requests)
+        self.assertEqual([("run-1", original)], led.deferred_requests)
 
 
 class VerifyDoneRecordHeadTests(unittest.TestCase):
