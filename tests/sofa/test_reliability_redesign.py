@@ -84,6 +84,10 @@ class FailureTaxonomyTests(unittest.TestCase):
         self.assertTrue(failure.is_provider_fault("HTTP 402 provider credit exhausted"))
         self.assertFalse(failure.is_provider_fault("HTTP 429 rate limit"))
         self.assertFalse(failure.is_provider_fault("HTTP 502 bad gateway"))
+        forge = ("Refused: git -c exited 1: remote: Forgejo: Quota exceeded\n"
+                 " ! [remote rejected] sofa/task-x -> sofa/task-x (pre-receive hook declined)")
+        self.assertEqual(failure.classify(forge), failure.PROVIDER_PRE_INFERENCE)
+        self.assertFalse(failure.is_provider_fault(forge))
 
 
 class SoftOutputContractTests(unittest.TestCase):

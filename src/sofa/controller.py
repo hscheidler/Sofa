@@ -1639,15 +1639,23 @@ class Controller:
             remote = forge.remote(git, self.repo)
             if not remote or not token:
                 return
-            data, _ = local_json(forge.api_base(remote) + "/pulls?state=all&limit=50",
-                                 {"Authorization": "token " + token, "Accept": "application/json"},
-                                 None, 30)
-            rows = data if isinstance(data, list) else data.get("data", []) if isinstance(data, dict) else []
+            api = forge.api_base(remote) + forge.pull_list_path(remote, "all")
+            page_size = forge.pull_page_size(remote)
+            rows = []
+            for page in range(1, 21):
+                data, _ = local_json(f"{api}&page={page}", forge.headers(remote, token), None, 30)
+                batch = data if isinstance(data, list) else data.get("data", []) if isinstance(data, dict) else []
+                rows.extend(batch)
+                if len(batch) < page_size:
+                    break
             live = {}
             for row in rows:
                 if not isinstance(row, dict) or not isinstance(row.get("number"), int):
                     continue
-                state = "merged" if row.get("merged") else str(row.get("state") or "open").lower()
+                # GitHub's list response exposes merged_at rather than a merged boolean; a merged PR is
+                # closed with merged_at set, and both forges report the individual merged/state shape.
+                state = ("merged" if row.get("merged") or row.get("merged_at")
+                         else str(row.get("state") or "open").lower())
                 live[row["number"]] = state
             changed = 0
             for item in store.list(status="open"):

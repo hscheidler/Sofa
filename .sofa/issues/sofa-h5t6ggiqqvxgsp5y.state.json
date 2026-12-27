@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-h5t6ggiqqvxgsp5y",
-  "rev": 1,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 4,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-25T06:35:30Z",
+  "updated": "2026-12-26T00:04:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +60,71 @@
         "command": "`python -m unittest tests.sofa.delivery_conformance.CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge` from a non-repository-root cwd currently fails at `fixture.json`; after the change the documented setup and relative fixture lookup should make the requirement explicit and testable.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "The conformance module is presented as an offline compiled fixture, but its body requires a CWD-relative `fixture.json`, `/var/tmp`, CMake/git, POSIX fork/signals, and timed child-stop behavior. None of these setup or known limitations are documented, so the fixture fails obscurely outside the expected environment."
+      },
+      "disposition": "not-worth-it",
+      "evidence": "Reporter observation confirmed: tests/sofa/delivery_conformance.py module docstring is one line; test_real_claim_checks_review_rework_and_idempotent_merge reads Path(\"fixture.json\"), uses TemporaryDirectory(dir=\"/var/tmp\"), builds CMake C++ via PROJECT scripts, calls git, forks via stopped_child/os.SIGSTOP with _STOP_TIMEOUT_SECONDS=30.0, writes Path(\"delivery-evidence.json\") and Path(\"review-evidence.json\") in CWD. Own check: no fixture.json exists in repo (find . -name fixture.json empty); same bare Path(\"fixture.json\") staged pattern used by step_conformance.py, planning_conformance.py, experiment_conformance.py, recovery_conformance.py; m12_sandbox.py writes fixture.json into a zip; tests/sofa/test_review_delta_execution.py docstring states the scenario needs a runner-staged fixture.json and cannot run in the discovered suite. So CWD-relative fixture and CWD evidence files are deliberate runner-staged contract, not an accidental defect; making lookup module-relative is infeasible (file not in repo) and contradicts staging. Remaining gap is only docstring wording (prerequisites: cmake>=3.20, C++, git, POSIX fork/SIGSTOP, /var/tmp, runner-staged CWD fixture) \u2014 a clarity change preserving intent, no behavior change, below measured resolution overhead for a daily review finding; not required to alter code. Rejected: routed as defect because obscure failure outside CWD is by-design runner staging; rejected: clarification-needed to ask human to read fixture staging \u2014 code fact settled by tests/sofa/test_review_delta_execution.py docstring and m12_sandbox.py.",
+      "step_runs": [
+        "d9422454bff740d287582d20e7ae4c11",
+        "189ac9f601ae4a9c9a542f6c4d5c4d29",
+        "abb137b8715d469ea9ebaf75786a270d"
+      ],
+      "last_step_run": "e87125d83f0546be96650bf0818988e0",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "low-value-candidates",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-ro3nkstqgooubvyh shares tests/sofa/delivery_conformance.py but addresses a different root problem (fixed-name evidence artifacts written into CWD), not documentation of prerequisites. This item asks only for docstring prerequisites: module docstring is one sentence; body uses CMakeLists.txt/project scripts, git init/commit, tempfile.TemporaryDirectory(dir=\"/var/tmp\"), os.fork/SIGSTOP with _STOP_TIMEOUT_SECONDS, and writes delivery-evidence.json/review-evidence.json in CWD. Other candidates are performance, readability, and process-control behavior, not docs. No candidate is same work.",
+        "compared": [
+          "sofa-525i6ktqmsumgq62",
+          "sofa-7lfbojym6qgdn6vz",
+          "sofa-be02de774e1eb8c563663c1b73808af0",
+          "sofa-d72jcbgfdbwgpjhh",
+          "sofa-edf7zkyz3e3l2dsz",
+          "sofa-gyozcl3i2ljwehzl",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-hhmfun4annbutnst",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-ikud7nbudxozcr7k",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-peainksblysky62d",
+          "sofa-qmqlydq2oeobtfku",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-voc5btisxq2fp2p4",
+          "sofa-yvns7sapbpjzy435",
+          "sofa-zpejvxdobgwkb3o5"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/delivery_conformance.py:module docstring and test_real_claim_checks_review_rework_and_idempotent_merge",
+          "sensor": "`python -m unittest tests.sofa.delivery_conformance.CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge` from a non-repository-root cwd currently fails at `fixture.json`; after the change the documented setup and relative fixture lookup should make the requirement explicit and testable.",
+          "expected": "Module/test documentation lists prerequisites and working-directory assumptions, and fixture lookup resolves relative to the test/module rather than relying on the invocation CWD where feasible.",
+          "observed": "Maintainers are not told how to run the suite, what external tools and OS facilities it needs, or that it has CWD-relative inputs and CWD side effects.",
+          "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+          "scenario": "The conformance module is presented as an offline compiled fixture, but its body requires a CWD-relative `fixture.json`, `/var/tmp`, CMake/git, POSIX fork/signals, and timed child-stop behavior. None of these setup or known limitations are documented, so the fixture fails obscurely outside the expected environment."
+        }
+      },
+      "assessment": {
+        "basis": "Module docstring one line: tests/sofa/delivery_conformance.py. Test uses Path(\"fixture.json\"), TemporaryDirectory(dir=\"/var/tmp\"), cmake/git, SIGSTOP; writes delivery-evidence.json and review-evidence.json in CWD. No fixture.json in repo: staged by tests/sofa/m12_sandbox.py via z.writestr. Contract settled in tests/sofa/test_review_delta_execution.py docstring: \"reads a runner-staged fixture.json\". Module-relative lookup infeasible and contradicts staging. Rejected defect route: CWD failure is by-design runner staging. Remaining change is docstring clarity only, below value_threshold ($0.020541 median).",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "once",
+        "performance_only": false,
+        "priority": "backlog",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert tests/sofa/delivery_conformance.py docstring. No data, API or consumer effect.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "Docstring prereqs only. Behavior unchanged."
       }
     }
   },

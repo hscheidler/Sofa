@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-gdiq7bizxw3jvvp5",
-  "rev": 4,
-  "status": "open",
+  "rev": 15,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T10:20:15Z",
-  "closed": null,
+  "updated": "2026-12-25T22:50:01Z",
+  "closed": {
+    "at": "2026-12-25T13:08:30Z",
+    "reason": "Duplicate of sofa-burvvbwckw7pqxnt: Same root problem and component. Original sofa-burvvbwckw7pqxnt reports ambient current_operation.get() in Delivery.commit_edits, Delivery.model, and prove_guards and asks for explicit operation/port. Current item reports same three methods and same expected explicit parameter. Source confirms: src/sofa/delivery.py commit_edits (~line 353) and Delivery.model (~line 831) and prove_guards (~line 582) all do 'from .recovery import current_operation' then 'current_operation.get()'; src/sofa/recovery.py (~line 405) sets current_operation before worker._advance and (~line 436) resets in finally. One fix (removing ambient lookup from delivery helpers and threading explicit op) resolves both. Rejected sofa-rhvimmkjpms5fupa: same problem but phrased as API-fit with documented no-operation default; same fix, lower overlap on affected paths. Rejected sofa-qawd6jgf6jav3fdz: adds distinct requirement to refuse mismatched task/head/operation (security check), which is extra work beyond explicit threading; related, not identical. Rejected sofa-wq7iso4ybogwhb72: primary finding is linearizing Delivery.model nested phases; explicit operation is secondary, broader readability refactor. Other candidates (promote.py review head/probes, blob-read helper, delivery_key versioning, cancel race, docstring, test reflection, artifact boundary, Promoter.review) share component only, different root problems."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -66,12 +67,37 @@
       "disposition": "assessed",
       "evidence": "Verified by reading source at revision: src/sofa/delivery.py commit_edits (~line 353) does 'from .recovery import current_operation' then 'if op := current_operation.get(): rev = op.edit(...)'; Delivery.model (~line 831) reads op to set recovery_event and choose op.provider_health vs gateway.health; prove_guards (~line 582) reads op for digest suffix and op.prepare_tree; _advance (~line 1020) reads op to check 'recovery event owns Chufu slot'. Recovery dispatcher src/sofa/recovery.py sets token = current_operation.set(Operation(self, event)) around worker._advance and resets in finally, so ambient context is set/reset at orchestration boundary in normal flow. src/sofa/candidate_checks.py run_checks (~line 114) also branches on current_operation.get(); item lists it in evidence but not affected_paths. tests/sofa/test_delivery_pin_actor.py exists; I only read its header/test (delivery pin digest and claim_actor), not ran it. No observed wrong behavior: the concern is hidden coupling and signature clarity, effect is internal structure change preserving behavior, so refactoring. Unknown: whether any caller invokes helpers outside dispatcher context; not searched exhaustively. Scope of including candidate_checks is a code-fact matter satisfiable from source, not a human scope question; routed assessed with that note rather than clarification-needed.",
       "step_runs": [
-        "1a66c524daa847299f465ae8f73bad67"
+        "1a66c524daa847299f465ae8f73bad67",
+        "e6c8a4af24ef4908ad1905e3f28f2a88"
       ],
-      "last_step_run": "d3748243eb434b49be1db43bbd59112b",
+      "last_step_run": "0fdafe4195814dab81aa13b68d2e6733",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-zcdswrmzkm7jzlft": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:current_operation.get(); src/sofa/candidate_checks.py:run_checks\nObserved: Behavior depends on hidden context rather than explicit arguments, and the boundary contract between delivery, candidate checks, and recovery is undocumented and unverifiable by type or construction.\nExpected: Pass the operation/check runner explicitly through Delivery and candidate-check entry points, with a declared protocol/dataclass for the check request and result. Tests should be able to substitute an operation without installing global context.\nEvidence: `src/sofa/candidate_checks.py:run_checks` performs a function-local `from .recovery import current_operation` and dispatches to `op.check(tree, revision, phase, options)` with untyped ambient state. `src/sofa/delivery.py` reads `current_operation.get()` in `commit_edits`, `model`, and `prove_guards`; the options dictionary keys `timeout`, `allow_crc_skip`, and `confirm_failure` are defined only by call-site usage.\nSuggested change: Define an explicit operation/check-runner port and pass it to `run_checks`, `commit_edits`, `model`, and `prove_guards`; remove context-variable branching from the check path.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add `tests/sofa/test_delivery_operation_injection_guard.py` that runs candidate checking with two explicit operation doubles and no context variable, then run `python -m unittest tests.sofa.test_delivery_operation_injection_guard tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_records_guards`.\nAffected paths: src/sofa/delivery.py, src/sofa/candidate_checks.py, src/sofa/recovery.py, tests/sofa/test_delivery_pin_actor.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery and candidate checking depend on an ambient `current_operation` context variable and an implicitly duck-typed `op.check(...)` contract. Whether checks execute directly or through an ambient operation changes at runtime, so callers and tests cannot see the effective dependency from the function signature. The operation object's required `check(tree, revision, phase, options)` shape and option keys exist only at the call site.\nFinding key: delivery-ambient-operation"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem and component. Original sofa-burvvbwckw7pqxnt reports ambient current_operation.get() in Delivery.commit_edits, Delivery.model, and prove_guards and asks for explicit operation/port. Current item reports same three methods and same expected explicit parameter. Source confirms: src/sofa/delivery.py commit_edits (~line 353) and Delivery.model (~line 831) and prove_guards (~line 582) all do 'from .recovery import current_operation' then 'current_operation.get()'; src/sofa/recovery.py (~line 405) sets current_operation before worker._advance and (~line 436) resets in finally. One fix (removing ambient lookup from delivery helpers and threading explicit op) resolves both. Rejected sofa-rhvimmkjpms5fupa: same problem but phrased as API-fit with documented no-operation default; same fix, lower overlap on affected paths. Rejected sofa-qawd6jgf6jav3fdz: adds distinct requirement to refuse mismatched task/head/operation (security check), which is extra work beyond explicit threading; related, not identical. Rejected sofa-wq7iso4ybogwhb72: primary finding is linearizing Delivery.model nested phases; explicit operation is secondary, broader readability refactor. Other candidates (promote.py review head/probes, blob-read helper, delivery_key versioning, cancel race, docstring, test reflection, artifact boundary, Promoter.review) share component only, different root problems.",
+        "compared": [
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-aiqxujfpmzkzm4lp",
+          "sofa-burvvbwckw7pqxnt",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-lerdhra6ykn6zkot",
+          "sofa-lnrevn3caygpa3on",
+          "sofa-qawd6jgf6jav3fdz",
+          "sofa-rhvimmkjpms5fupa",
+          "sofa-rsm32j7sgf747nt3",
+          "sofa-sf7xmjzr6urwmi4g",
+          "sofa-wq7iso4ybogwhb72",
+          "sofa-xdfhxyflstwn54sk"
+        ]
+      },
+      "duplicate_of": "sofa-qawd6jgf6jav3fdz"
     }
   },
-  "master_sha256": "acaccc02a5afe2398171bf750d5fa47a5dfd7b07d2daab36c467a880dad2d5fc"
+  "master_sha256": "26631f44c9a6d3e1b057f19eb434f87d32e96d201b2edcaf7c17a8ca9a2b240f"
 }
