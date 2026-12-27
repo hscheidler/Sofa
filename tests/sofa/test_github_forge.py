@@ -129,5 +129,43 @@ class GitHubPromoterTests(unittest.TestCase):
         self.assertEqual(calls[0][3], "PUT")
 
 
+class GitHubControllerSyncTests(unittest.TestCase):
+    def test_sync_uses_github_list_endpoint_and_reads_merged_at(self):
+        import tempfile
+        from pathlib import Path
+        from sofa import controller
+        from sofa.storage import Store
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            store = Store(root)
+            created = store.create(
+                title="fixture", description="fixture", issue_type="chore", labels=["sofa:q-pull-request"],
+                metadata={"sofa": {"impl": {"pull_request": {"number": 5, "state": "open"}}}})
+            state = root / "state"
+            state.mkdir()
+            (state / "operator.json").write_text("{}")
+            c = controller.Controller.__new__(controller.Controller)
+            c.repo = root
+            c.pr_sync_at = 0
+            calls = []
+
+            def fake_json(url, headers, body, timeout):
+                calls.append(url)
+                return [{"number": 5, "state": "closed",
+                         "merged_at": "2026-12-27T00:00:00Z"}], {}
+
+            with mock.patch("sofa.project_config.state_dir", return_value=state), \
+                    mock.patch.object(forge, "remote", return_value=GITHUB_REMOTE), \
+                    mock.patch.object(forge, "forge_token", return_value="tok"), \
+                    mock.patch("sofa.gateway.local_json", fake_json), \
+                    mock.patch.object(controller, "activity"):
+                c.maybe_sync_pull_request_states(store)
+            pr = store.issue(created["id"])["metadata"]["sofa"]["impl"]["pull_request"]
+            self.assertEqual(pr["state"], "merged")
+            self.assertEqual(calls, [GITHUB_API + "/pulls?state=all&per_page=100&page=1"])
+
+
 if __name__ == "__main__":
     unittest.main()

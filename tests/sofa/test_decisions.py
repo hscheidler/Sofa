@@ -1118,46 +1118,57 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "commented")
 
     def test_reconcile_prs_cli_sweeps_through_the_real_forge_adapter(self):
-        # The dispatch and the real GitHub-CLI adapter run here: only command() is stubbed, so the exact gh
-        # argv, project_root's Git probe, the printed JSON report and the exit code are all executed code.
+        # The dispatch and the real REST adapter run here: only project_root's Git probe and the HTTP
+        # transport are stubbed, so the endpoint, method, body, printed JSON report and exit code are
+        # executed code.
         from sofa import project as project_module
         waiter = self.parked_pending(42)
         (self.repo / ".git").mkdir()
         seen = []
 
-        def fake(repo, env, *args):
-            seen.append(args)
-            if args[:2] == ("gh", "pr"):
-                return ""
+        def fake_command(repo, env, *args):
             if "--show-toplevel" in args:
                 return str(self.repo.resolve())
             return f"{self.repo.resolve()}/.git\n{self.repo.resolve()}/.git"
 
-        with mock.patch.object(project_module, "command", fake), \
+        def fake_json(url, headers, body, timeout, **kwargs):
+            seen.append((kwargs.get("method"), url, body))
+            return {}, 200
+
+        with mock.patch.object(project_module, "command", fake_command), \
+                mock.patch.object(project_module, "_forge_auth",
+                                  return_value=("https://api.github.com/repos/o/r", {"Authorization": "Bearer t"})), \
+                mock.patch("sofa.gateway.local_json", fake_json), \
                 mock.patch("sys.argv", ["sofa", "reconcile-prs", str(self.repo)]), \
                 mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             self.assertEqual(project_module.main(), 0)
-        self.assertIn(("gh", "pr", "comment", "42", "--body", "Sofa parked this pull request: not now"), seen)
-        self.assertIn(("gh", "pr", "close", "42"), seen)
+        self.assertIn(("POST", "https://api.github.com/repos/o/r/issues/42/comments",
+                       {"body": "Sofa parked this pull request: not now"}), seen)
+        self.assertIn(("PATCH", "https://api.github.com/repos/o/r/pulls/42",
+                       {"state": "closed"}), seen)
         report = json.loads(out.getvalue())
         self.assertEqual(report, {"swept": [{"item": waiter, "pr": 42}], "skipped": [], "failed": []})
         self.assertNotIn("pr_reconcile", self.store.issue(waiter)["metadata"]["sofa"])
 
-    def test_reconcile_prs_cli_reports_a_real_gh_failure_per_item(self):
-        # The channel a real gh failure uses: check_output raises CalledProcessError, which must land in the
-        # per-item failed record (stage 'comment') instead of escaping the sweep, and exit 1 tells the script.
+    def test_reconcile_prs_cli_reports_a_real_forge_failure_per_item(self):
+        # A transport/refusal failure from the REST adapter lands in the per-item failed record
+        # (stage 'comment') instead of escaping the sweep, and exit 1 tells the script.
         from sofa import project as project_module
         waiter = self.parked_pending(42)
         (self.repo / ".git").mkdir()
 
-        def fake(repo, env, *args):
-            if args[:2] == ("gh", "pr"):
-                raise subprocess.CalledProcessError(1, args, output="", stderr="forge down")
+        def fake_command(repo, env, *args):
             if "--show-toplevel" in args:
                 return str(self.repo.resolve())
             return f"{self.repo.resolve()}/.git\n{self.repo.resolve()}/.git"
 
-        with mock.patch.object(project_module, "command", fake), \
+        def failing_json(*args, **kwargs):
+            raise OSError("forge down")
+
+        with mock.patch.object(project_module, "command", fake_command), \
+                mock.patch.object(project_module, "_forge_auth",
+                                  return_value=("https://api.github.com/repos/o/r", {"Authorization": "Bearer t"})), \
+                mock.patch("sofa.gateway.local_json", failing_json), \
                 mock.patch("sys.argv", ["sofa", "reconcile-prs", str(self.repo)]), \
                 mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             self.assertEqual(project_module.main(), 1)
@@ -1166,25 +1177,31 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(report["swept"], [])
         self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "pending")
 
-    def test_ghforge_closed_reads_closed_and_merged_and_refuses_unreadable(self):
-        # The real probe body executes here, not a fake closed attribute: the exact gh argv is pinned,
-        # CLOSED and MERGED read true, and an empty, non-JSON, non-object or string JSON answer reads
-        # false so a real close refusal still stands instead of silently clearing the marker.
+    def test_apiforge_closed_reads_closed_and_merged_and_refuses_unreadable(self):
+        # The real probe body executes here: GET /pulls/{number}, closed/merged states read true,
+        # and an empty, non-object or string answer reads false so a real close refusal still stands
+        # instead of silently clearing the marker.
         from sofa import project as project_module
         seen = []
 
-        def fake(repo, env, *args):
-            seen.append(args)
-            return '{"state": "CLOSED"}'
+        def fake_json(url, headers, body, timeout, **kwargs):
+            seen.append((kwargs.get("method"), url))
+            return {"state": "closed"}, {}
 
-        with mock.patch.object(project_module, "command", fake):
-            self.assertTrue(project_module._GhForge(self.repo, {}).closed(42))
-        self.assertEqual(seen, [("gh", "pr", "view", "42", "--json", "state")])
+        with mock.patch.object(project_module, "_forge_auth",
+                               return_value=("https://api.github.com/repos/o/r", {"Authorization": "Bearer t"})), \
+                mock.patch("sofa.gateway.local_json", fake_json):
+            self.assertTrue(project_module._ApiForge(self.repo, {}).closed(42))
+        self.assertEqual(seen, [("GET", "https://api.github.com/repos/o/r/pulls/42")])
 
-        for body, expected in (('{"state": "MERGED"}', True), ("", False), ("not json", False),
-                               ('["CLOSED"]', False), ('"CLOSED"', False)):
-            with mock.patch.object(project_module, "command", lambda *a, _body=body, **k: _body):
-                self.assertIs(project_module._GhForge(self.repo, {}).closed(42), expected, body)
+        for data, expected in (({"state": "closed"}, True), ({"merged": True}, True),
+                               ({}, False), ([], False), ("CLOSED", False)):
+            with mock.patch.object(project_module, "_forge_auth",
+                                   return_value=("https://api.github.com/repos/o/r",
+                                                 {"Authorization": "Bearer t"})), \
+                    mock.patch("sofa.gateway.local_json",
+                               lambda *a, _data=data, **k: (_data, {})):
+                self.assertIs(project_module._ApiForge(self.repo, {}).closed(42), expected, data)
 
     def test_forge_closed_probe_contains_refusals(self):
         # _forge_closed wraps the adapter: a forge with no probe, or one whose probe raises a refusal
@@ -1198,72 +1215,81 @@ class ManualGateTests(unittest.TestCase):
             def closed(self, number):
                 raise self.exc
 
-        for exc in (OSError("down"), subprocess.CalledProcessError(1, ["gh"]), Refused("no"), ValueError("bad")):
+        for exc in (OSError("down"), subprocess.CalledProcessError(1, ["git"]), Refused("no"), ValueError("bad")):
             self.assertFalse(project_module._forge_closed(Forge(exc), 42))
         self.assertFalse(project_module._forge_closed(object(), 42))
 
     def test_reconcile_prs_real_probe_absorbs_a_closed_refusal(self):
         # The recovery branch through the real adapter: a commented marker over an already-closed pull
-        # request, gh pr close refuses, the view answer is MERGED, and the item clears and is swept.
+        # request, the close PATCH refuses, the GET answer is closed, and the item clears and is swept.
         from sofa import project as project_module
         waiter = self.parked_pending(42)
         self.store.update(waiter, metadata={"sofa": {"pr_reconcile": "commented"}})
         seen = []
 
-        def fake(repo, env, *args):
-            seen.append(args)
-            if args[:3] == ("gh", "pr", "close"):
-                raise subprocess.CalledProcessError(1, args, output="", stderr="already closed")
-            if args[:3] == ("gh", "pr", "view"):
-                return '{"state": "MERGED"}'
-            return ""
+        def fake_json(url, headers, body, timeout, **kwargs):
+            method = kwargs.get("method")
+            seen.append((method, url, body))
+            if method == "PATCH":
+                raise OSError("already closed")
+            if method == "GET":
+                return {"state": "closed"}, {}
+            return {}, {}
 
-        with mock.patch.object(project_module, "command", fake):
-            out = reconcile_prs(self.repo, {}, forge=project_module._GhForge(self.repo, {}))
-        self.assertIn(("gh", "pr", "view", "42", "--json", "state"), seen)
+        with mock.patch.object(project_module, "_forge_auth",
+                               return_value=("https://api.github.com/repos/o/r", {"Authorization": "Bearer t"})), \
+                mock.patch("sofa.gateway.local_json", fake_json):
+            out = reconcile_prs(self.repo, {}, forge=project_module._ApiForge(self.repo, {}))
+        self.assertTrue(any(method == "GET" and url.endswith("/pulls/42")
+                            for method, url, _body in seen))
         self.assertEqual(out, {"swept": [{"item": waiter, "pr": 42}], "skipped": [], "failed": []})
         self.assertNotIn("pr_reconcile", self.store.issue(waiter)["metadata"]["sofa"])
 
     def test_reconcile_prs_real_probe_keeps_the_close_failure_when_unreadable(self):
-        # Complement: the view answer is empty, so the probe reads false and the close refusal stands as
+        # Complement: the probe answer is empty, so it reads false and the close refusal stands as
         # failed stage 'close' with the marker left at 'commented' for the next retry.
         from sofa import project as project_module
         waiter = self.parked_pending(42)
         self.store.update(waiter, metadata={"sofa": {"pr_reconcile": "commented"}})
 
-        def fake(repo, env, *args):
-            if args[:3] == ("gh", "pr", "close"):
-                raise subprocess.CalledProcessError(1, args, output="", stderr="forge down")
-            if args[:3] == ("gh", "pr", "view"):
-                return ""
-            return ""
+        def fake_json(url, headers, body, timeout, **kwargs):
+            if kwargs.get("method") == "PATCH":
+                raise OSError("forge down")
+            return {}, {}
 
-        with mock.patch.object(project_module, "command", fake):
-            out = reconcile_prs(self.repo, {}, forge=project_module._GhForge(self.repo, {}))
+        with mock.patch.object(project_module, "_forge_auth",
+                               return_value=("https://api.github.com/repos/o/r", {"Authorization": "Bearer t"})), \
+                mock.patch("sofa.gateway.local_json", fake_json):
+            out = reconcile_prs(self.repo, {}, forge=project_module._ApiForge(self.repo, {}))
         self.assertEqual([(f["stage"], f["pr"]) for f in out["failed"]], [("close", 42)])
         self.assertEqual(out["swept"], [])
         self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "commented")
 
     def test_reconcile_prs_clears_a_pending_marker_when_a_close_refuses_but_the_forge_is_closed(self):
         # The pending-state close-refusal arm executes: the comment landed and the marker moved to
-        # 'commented', gh pr close refuses because the pull request was merged out-of-band, and the
-        # view answer CLOSED absorbs the refusal so the next run does not re-comment and re-fail.
+        # 'commented', the close PATCH refuses because the pull request was merged out-of-band, and the
+        # GET answer closes it so the next run does not re-comment and re-fail.
         from sofa import project as project_module
         waiter = self.parked_pending(42)
         seen = []
 
-        def fake(repo, env, *args):
-            seen.append(args)
-            if args[:3] == ("gh", "pr", "close"):
-                raise subprocess.CalledProcessError(1, args, output="", stderr="already merged")
-            if args[:3] == ("gh", "pr", "view"):
-                return '{"state": "CLOSED"}'
-            return ""
+        def fake_json(url, headers, body, timeout, **kwargs):
+            method = kwargs.get("method")
+            seen.append((method, url, body))
+            if method == "PATCH":
+                raise OSError("already merged")
+            if method == "GET":
+                return {"state": "closed"}, {}
+            return {}, {}
 
-        with mock.patch.object(project_module, "command", fake):
-            out = reconcile_prs(self.repo, {}, forge=project_module._GhForge(self.repo, {}))
-        self.assertIn(("gh", "pr", "comment", "42", "--body", "Sofa parked this pull request: not now"), seen)
-        self.assertIn(("gh", "pr", "view", "42", "--json", "state"), seen)
+        with mock.patch.object(project_module, "_forge_auth",
+                               return_value=("https://api.github.com/repos/o/r", {"Authorization": "Bearer t"})), \
+                mock.patch("sofa.gateway.local_json", fake_json):
+            out = reconcile_prs(self.repo, {}, forge=project_module._ApiForge(self.repo, {}))
+        self.assertIn(("POST", "https://api.github.com/repos/o/r/issues/42/comments",
+                       {"body": "Sofa parked this pull request: not now"}), seen)
+        self.assertTrue(any(method == "GET" and url.endswith("/pulls/42")
+                            for method, url, _body in seen))
         self.assertEqual(out, {"swept": [{"item": waiter, "pr": 42}], "skipped": [], "failed": []})
         self.assertNotIn("pr_reconcile", self.store.issue(waiter)["metadata"]["sofa"])
 
