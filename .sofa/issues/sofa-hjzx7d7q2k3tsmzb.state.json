@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-hjzx7d7q2k3tsmzb",
-  "rev": 5,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T23:10:20Z",
-  "closed": null,
+  "updated": "2026-12-27T01:46:10Z",
+  "closed": {
+    "at": "2026-12-27T01:46:10Z",
+    "reason": "Duplicate of sofa-bnmudiiy45kszg5x: Same root problem, same component. Both items target src/sofa/promote.py Promoter._accepts add ''inspect.signature'' arity probing, the legacy two/four-argument callback path that drops current head/probes, and file_followup''s getattr fallback on mutable self._review_head/self._review_probes. Observed code in /source matches the original''s evidence: _accepts docstring says historical signature still runs; call sites 505 (select), 609 (scope), 634 (observe), 882 (file_followup); file_followup reads getattr(self, ''_review_head'', None)/(self, ''_review_probes'', None). One fix (declared protocol/adapter requiring explicit head+probes, removing fallbacks) resolves both. Candidate wording differs only in perspective labels (access-control vs memory-concurrency) and impact ratings."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -65,15 +66,43 @@
       "disposition": "assessed",
       "evidence": "src/sofa/promote.py Promoter._accepts inspects signature and returns False when 'head'/'probes' absent; callers review (lines ~505, 609, 634), record_observation (~882), scope_by_base probe (~1067) then invoke legacy arity without head/probes, so authorization/scope context can be stale. perspectives (~290) and file_followup (~925,930) fall back to mutable _review_head/_review_probes; tests test_promoter_review_turn_state.py test_accepts_requires_keyword_capability and test_improvements.py test_a_stale_audit_does_not_narrow_a_later_head cement legacy fallback. Behavior contradicts stated contract: old callbacks receive no current head. Test run not performed.",
       "step_runs": [
-        "988b257b6d444f218d0609301615703f"
+        "988b257b6d444f218d0609301615703f",
+        "634bc360746b45b18d61630c115e7390"
       ],
-      "last_step_run": "69bda8a1fbc0408e8db88005e599f7a1",
-      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe",
+      "last_step_run": "119cd1c357e348648f332414821ffe77",
+      "process_version": "b1949bdb46389e683532a4fbb02cfe0f01a4fd4c63735f06c302c34730608ef3",
+      "next_step": "closed",
       "duplicate_sources": {
         "sofa-33ueztxkedv3l7vn": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/promote.py:Promoter._accepts\nObserved: The effective callback contract depends on the callee's arity and hidden review state rather than on a declared interface.\nExpected: One explicit callback protocol or context object and a single validation/adapter point; incompatible consumers fail clearly instead of being called with a different argument shape.\nEvidence: Recorded call sites include `self._accepts(select,'head')`, `self._accepts(scope,'head')`, and `self._accepts(observe,'head','probes')`; the `_accepts` docstring says a subclass or test double written against the historical two-argument or four-argument signature still runs. `file_followup` also falls back to mutable `self._review_head` and `self._review_probes`.\nSuggested change: Define a `ReviewContext` or explicit protocol for selection, scope, and observation callbacks; adapt any remaining legacy callers at one boundary and reject unsupported signatures instead of silently varying arguments.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a test using a callback with only the documented context and one with an incompatible signature; the latter must raise a clear error at review start. Remove `inspect.signature` dispatch and run `python -m unittest tests.sofa.test_delivery`.\nAffected paths: src/sofa/promote.py, tests/sofa/test_delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nPromoter's extension points accept multiple historical signatures selected through `inspect.signature`. Consumers writing a perspective selector, scope function, or test double cannot discover which arguments they will receive and can silently get reduced behavior.\nFinding key: promoter-callback-protocol"
-      }
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component. Both items target src/sofa/promote.py Promoter._accepts add ''inspect.signature'' arity probing, the legacy two/four-argument callback path that drops current head/probes, and file_followup''s getattr fallback on mutable self._review_head/self._review_probes. Observed code in /source matches the original''s evidence: _accepts docstring says historical signature still runs; call sites 505 (select), 609 (scope), 634 (observe), 882 (file_followup); file_followup reads getattr(self, ''_review_head'', None)/(self, ''_review_probes'', None). One fix (declared protocol/adapter requiring explicit head+probes, removing fallbacks) resolves both. Candidate wording differs only in perspective labels (access-control vs memory-concurrency) and impact ratings.",
+        "compared": [
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-324zizbqwnwhfsdi",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-7bvibje77jv6thcl",
+          "sofa-7lkhdivjdcpm4kwc",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-aiqxujfpmzkzm4lp",
+          "sofa-b331c87a98b5bd567313b8a04639a0e8",
+          "sofa-bnmudiiy45kszg5x",
+          "sofa-c2syapaalam3r53s",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-om6mouzokbz74par",
+          "sofa-qawd6jgf6jav3fdz",
+          "sofa-rkhlujsq6gyncqg6",
+          "sofa-rozy3j763tfflz6q",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-uv5fhyvzalywd35h",
+          "sofa-wq7iso4ybogwhb72"
+        ]
+      },
+      "duplicate_of": "sofa-bnmudiiy45kszg5x"
     }
   },
-  "master_sha256": "3ad0e65c6517680fb2abd3c869a0163c0cbba9ee23f3c83e276cd09ca26b2ee3"
+  "master_sha256": "c325db86dcba7d18363099a1ddb01e9ac10bc8e2a7695b89a9af53713cee6e54"
 }
