@@ -51,7 +51,26 @@ def _reason(reason: str) -> str:
     return _MARKDOWN.sub(r"\\\1", text)[:REASON_LIMIT].rstrip()
 
 
-def _headers(token: str) -> dict:
+def is_github(remote) -> bool:
+    """Whether a parsed remote points at GitHub's REST API."""
+    host = str((remote or {}).get("host") or "").lower()
+    return host in ("github.com", "www.github.com", "api.github.com")
+
+
+def headers(remote, token: str) -> dict:
+    """Authentication and media headers for one parsed remote (GitHub or Gitea/Codeberg)."""
+    if is_github(remote):
+        return {"Authorization": "Bearer " + token,
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28"}
+    return {"Authorization": "token " + token, "Accept": "application/json"}
+
+
+def _headers(token: str, api: str = "") -> dict:
+    if "api.github.com" in str(api):
+        return {"Authorization": "Bearer " + token,
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28"}
     return {"Authorization": "token " + token, "Accept": "application/json"}
 
 
@@ -64,9 +83,9 @@ def _send(api: str, token: str, path: str, body: dict, timeout: int, *, method: 
     calls go through here so neither result is discarded unread.
     """
     if method is None:
-        result = local_json(api + path, _headers(token), body, timeout)
+        result = local_json(api + path, _headers(token, api), body, timeout)
     else:
-        result = local_json(api + path, _headers(token), body, timeout, method=method)
+        result = local_json(api + path, _headers(token, api), body, timeout, method=method)
     status = result[1] if isinstance(result, tuple) and len(result) > 1 else None
     if isinstance(status, int) and not 200 <= status < 300:
         raise RuntimeError("forge refused %s: HTTP %s" % (path, status))
@@ -103,7 +122,32 @@ def reopen(api: str, token: str, number: int) -> None:
 
 def api_base(remote):
     """The forge API base for a parsed remote, so the URL scheme lives in one module."""
+    if is_github(remote):
+        return f"https://api.github.com/repos/{remote['owner']}/{remote['repo']}"
     return f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+
+
+def pull_list_path(remote, state: str = "open") -> str:
+    """List pull requests on either forge with the API's page-size parameter."""
+    if is_github(remote):
+        return f"/pulls?state={state}&per_page=100"
+    return f"/pulls?state={state}&limit=50"
+
+
+def pull_page_size(remote) -> int:
+    return 100 if is_github(remote) else 50
+
+
+def merge_request(remote, number: int) -> tuple[str, str, dict]:
+    """Method, path and payload for merging pull request ``number`` on this forge."""
+    if is_github(remote):
+        return "PUT", f"/pulls/{number}/merge", {"merge_method": "merge"}
+    return "POST", f"/pulls/{number}/merge", {"Do": "merge", "DeleteBranchAfterMerge": True}
+
+
+def merge_not_mergeable_codes(remote):
+    """Refusal statuses that mean the pull request cannot merge as-is (conflict or red checks)."""
+    return (405, 409, 423) if is_github(remote) else (405, 423)
 
 
 def remote(git, repo):
