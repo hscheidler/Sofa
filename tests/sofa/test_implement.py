@@ -1628,6 +1628,87 @@ class ModelTurnTests(unittest.TestCase):
         timeout_events = [payload for event, payload in events if event == "implement.request_timeout"]
         self.assertEqual([], timeout_events)
 
+    def test_not_dispatched_after_begin_request_logs_request_and_defers(self):
+        from unittest import mock
+
+        import sofa.implement as impl
+        from sofa.gateway import NotDispatched
+        w = worker()
+        w.p["steps"] = {"implement": {"cost": w.bands[0]["name"]}}
+        events, seen = [], {}
+        original = NotDispatched("model unavailable")
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap, **kw):
+                seen["messages"] = messages
+                raise original
+
+        class Ledger:
+            def __init__(self):
+                self.not_sent = []
+                self.deferred = []
+
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, max_input, cap):
+                return "req-1"
+
+            def settle(self, *args):
+                pass
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def transaction(self):
+                from contextlib import nullcontext
+                return nullcontext(self)
+
+            def execute(self, statement, params=()):
+                class Cursor:
+                    def fetchone(self):
+                        return (1,)
+                return Cursor()
+
+            def not_sent(self, request):
+                self.not_sent.append(request)
+
+            def defer_local_attempt(self, run, exc):
+                self.deferred.append((run, exc))
+
+            def cancel(self, run, reason):
+                pass
+
+        led = Ledger()
+        w.ledger = led
+        w.log = lambda event, **fields: events.append((event, fields))
+        task_ = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
+        with mock.patch("sofa.project_planner.StaticModel", Gateway), \
+                mock.patch.object(impl, "bundle_for_step",
+                                  lambda *a, **k: {"prompt": "do the step", "step": "implement",
+                                                   "delivery": True}):
+            with self.assertRaises(NotDispatched) as caught:
+                w.model_turn(task_, "implement", {})
+        self.assertIs(caught.exception, original)
+        requests = [fields for event, fields in events if event == "implement.request"]
+        self.assertEqual(1, len(requests))
+        fields = requests[0]
+        bound = sum(len(m["content"].encode()) + 64 for m in seen["messages"]) + 64
+        self.assertEqual("run-1", fields["run"])
+        self.assertEqual("implement", fields["step"])
+        self.assertEqual(bound, fields["input_bound"])
+        self.assertIsNone(fields["input_tokens"])
+        timeout_events = [payload for event, payload in events if event == "implement.request_timeout"]
+        self.assertEqual([], timeout_events)
+        self.assertEqual(["req-1"], led.not_sent)
+        self.assertEqual([("run-1", original)], led.deferred)
+
 
 class VerifyDoneRecordHeadTests(unittest.TestCase):
     """The stale-record refusal compares against the candidate tree HEAD, not the implement commit."""
