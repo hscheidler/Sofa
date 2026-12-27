@@ -1774,6 +1774,7 @@ class Promoter(Worker):
         """
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -2026,6 +2027,7 @@ class Promoter(Worker):
         turn can reconcile them — a rework on the old base would reproduce the same conflict."""
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")

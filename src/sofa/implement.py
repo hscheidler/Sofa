@@ -2618,6 +2618,28 @@ class Worker:
             self.finalize(run, output)
         return projected
 
+    def clear_untracked_store_snapshots(self, tree):
+        """Remove untracked live-store snapshot files that would block a main merge.
+
+        The live store is shared bookkeeping, not task code. When main adds a snapshot path that an older
+        task worktree already carries as an untracked file, git refuses to merge before conflict handling
+        can run. Drop only untracked files under store_commit.SCOPE; main's snapshot is authoritative, the
+        same policy the tracked store-conflict resolution follows.
+        """
+        from .store_commit import SCOPE
+        untracked = self.git(tree, "ls-files", "--others", "--exclude-standard").splitlines()
+        removed = []
+        root = Path(tree)
+        for raw in untracked:
+            rel = raw.strip()
+            if not rel or not any(rel.startswith(prefix) for prefix in SCOPE):
+                continue
+            path = root / rel
+            if path.is_symlink() or path.is_file():
+                path.unlink()
+                removed.append(rel)
+        return removed
+
     def integrate_main_before_checks(self, task, m, tree):
         """Merge current origin/main into the task branch before model checks run.
 
@@ -2638,6 +2660,7 @@ class Worker:
                 return []
             except Refused:
                 pass
+            self.clear_untracked_store_snapshots(tree)
             try:
                 self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                          "merge", "--no-edit", "origin/main")
