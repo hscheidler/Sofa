@@ -814,8 +814,13 @@ def validate_task(store, task, *, resume=False):
 
 
 def _blocking_reasons(store, item):
-    """One entry per open ``blocks`` prerequisite of ``item``: its id and why it still holds the item."""
-    from .report import prerequisite_reason, prerequisite_state
+    """One entry per open ``blocks`` prerequisite of ``item``: its id and why it still holds the item.
+
+    The reason text comes from the T1 shared helper in ``report`` -- the same one the stalled-dependent
+    section renders -- so the offers blocker and the report cannot drift: the helper already encodes both
+    arms (a recorded park_reason with its documented fallback, and 'held' for a held prerequisite).
+    """
+    from .report import prerequisite_state, stall_reason
     reasons = []
     for prereq_id, kind in edges(store, item["id"]):
         if kind != "blocks":
@@ -824,8 +829,7 @@ def _blocking_reasons(store, item):
         state = prerequisite_state(prereq)
         if state == "closed":
             continue
-        reason = prerequisite_reason(prereq) if state in ("parked", "held") else state
-        reasons.append(prereq_id + " " + reason)
+        reasons.append(prereq_id + " " + stall_reason(prereq, state))
     return sorted(reasons)
 
 

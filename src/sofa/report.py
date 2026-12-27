@@ -23,6 +23,35 @@ from . import project_config
 from .storage import is_parked, stalled_dependents
 
 
+def prerequisite_state(issue):
+    """The stall state of one prerequisite: closed, parked, held or open.
+
+    One predicate shared with ``stalled_dependents`` and ``decisions._blocking_reasons``, so the report
+    section and the offers blocker cannot disagree about which prerequisite still holds a dependent.
+    """
+    if issue.get("status") == "closed":
+        return "closed"
+    if is_parked(issue):
+        return "parked"
+    if "sofa:needs-inspection" in _labels(issue):
+        return "held"
+    return "open"
+
+
+def stall_reason(issue, state):
+    """Why one prerequisite still holds a dependent: its recorded park_reason, or 'held'.
+
+    Both arms of the contracts the report and offers render: a parked prerequisite names its recorded reason
+    and falls back to the documented text when none was recorded; a held prerequisite reads 'held'.
+    """
+    if state == "parked":
+        return " ".join((_meta(issue).get("park_reason")
+                         or "parked without a recorded reason").split())[:110]
+    if state == "held":
+        return "held"
+    return state
+
+
 def _meta(issue):
     return (issue.get("metadata") or {}).get("sofa") or {}
 
