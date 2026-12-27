@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-flq6hpaulw7vofqv",
-  "rev": 1,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T06:29:34Z",
-  "closed": null,
+  "updated": "2026-12-25T22:46:35Z",
+  "closed": {
+    "at": "2026-12-25T22:46:35Z",
+    "reason": "Duplicate of sofa-ncrtzgwqx2fgyk5e: src/sofa/delivery.py:721-755 confirms 12-param __init__ and dual-shape for_task gameport with None defaults. Candidate sofa-ncrtzgwqx2fgyk5e covers the same Delivery.__init__ wide constructor + untyped collaborator surface, expected fail-fast validation; candidate sofa-huqdtnz42juiy3mn and closed sofa-oe2qy5fwxkry27a4 mention ports but broader scopes (responsibility split, __new__ construction). Original is the closest match by location and expected behavior."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -61,8 +64,41 @@
         "command": "Extend `tests/sofa/test_delivery_construction_guard.py` to assert that a missing required port raises at construction naming that port, and assert in-scope consumers use the same factory; run `python -m unittest tests.sofa.test_delivery_construction_guard tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_accept_receipts`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Consumers construct Delivery through a 12-parameter constructor and through `Delivery.for_task`, whose `ports` may be either a mapping or an attribute-bearing object and silently leaves missing ports as None. Callers must know an undocumented dependency set and discover omissions only when a later step runs."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in source at rev 4cba72c: src/sofa/delivery.py Delivery.__init__ takes 12 params beyond self (state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096) and stores ports with no validation. Delivery.for_task accepts optional `ports` mapping or object, resolves each name via `ports.get(name)` or `getattr(ports, name, None)`, and passes None for missing ports. tests/sofa/test_delivery_construction_guard.py explicitly asserts partial ports leave traces/transport/select_route as None, so fail-fast validation would change that documented test expectation. Other consumers: tests/sofa/test_delivery_pin_actor.py:64-65 passes only gateway and select_route; tests/sofa/test_delivery_accept_receipts.py:114 uses object.__new__(Delivery); tests/sofa/test_review_resume_guards.py:71 passes ports via factory; src/sofa/chufu.py:231 and tests/sofa/delivery_conformance.py, experiment_conformance.py, recovery_conformance.py, test_recovery.py call Delivery(...) directly. Reporter's claim of dual-shape input and silent None defaults confirmed; claim that test_delivery_pin_actor supplies only gateway/select_route confirmed. What remains unverified: requested test run was not executed (read-only inspection only). Effect is internal API shape, not user-visible behavior, though it changes a test-documented contract; treated as refactoring per item class and internal-consumer scope.",
+      "step_runs": [
+        "68caf3e60e02419496fb1bab091c2882",
+        "aff5b2d62f8b440bac966e17586c1140"
+      ],
+      "last_step_run": "460ba4792e564435b4afefd09bc85dd4",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-qz7y6a66m4vcedpv": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.__init__ / Delivery.for_task\nObserved: Required collaborators can be absent without an immediate error, unknown or misspelled port names are silently accepted as None, and callers must know two shapes.\nExpected: One explicit ports type (for example a dataclass or protocol-backed object) that names mandatory and optional collaborators, validates required members at construction, and rejects unknown fields rather than deferring failure to invocation.\nEvidence: `Delivery.__init__(self, state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)` has 12 parameters excluding self. `for_task` resolves four port names with `getattr(..., None)` defaults, leaving omitted ports as None, while tests/sofa/test_delivery_construction_guard.py explicitly exercise both Mapping and object ports.\nSuggested change: Introduce a DeliveryPorts/ports dataclass with required fields and one factory path; keep __init__ private or accept the typed object, and fail fast on missing required collaborators.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: `python -m unittest tests.sofa.test_delivery_construction_guard`; add a test that omitting gateway/traces/transport/select_route raises immediately and that an unknown port name is rejected.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_construction_guard.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.__init__ takes a large collaborator list, while Delivery.for_task accepts ports as either a Mapping or an attribute object and resolves missing names to None. A caller can therefore construct a partially initialized Delivery whose collaborators fail only later, and there are two different ways to provide the same dependency set.\nFinding key: delivery-ports-contract"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/sofa/delivery.py:721-755 confirms 12-param __init__ and dual-shape for_task gameport with None defaults. Candidate sofa-ncrtzgwqx2fgyk5e covers the same Delivery.__init__ wide constructor + untyped collaborator surface, expected fail-fast validation; candidate sofa-huqdtnz42juiy3mn and closed sofa-oe2qy5fwxkry27a4 mention ports but broader scopes (responsibility split, __new__ construction). Original is the closest match by location and expected behavior.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-33ueztxkedv3l7vn",
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-7lfbojym6qgdn6vz",
+          "sofa-huqdtnz42juiy3mn",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-oe2qy5fwxkry27a4",
+          "sofa-qmqlydq2oeobtfku",
+          "sofa-rhvimmkjpms5fupa",
+          "sofa-s3fwfcmflubwy36d",
+          "sofa-tlxosw734fa44zgq",
+          "sofa-udvxilimcjtkyp6n"
+        ]
+      },
+      "duplicate_of": "sofa-ncrtzgwqx2fgyk5e"
     }
   },
-  "master_sha256": "5f09c5154c6e0ef94294a9ae4447004e976fa7491958d0742273856087039808"
+  "master_sha256": "a609a10a0d889986c1551156fdb5ba704708496579cc180d49e29124b6e630fe"
 }

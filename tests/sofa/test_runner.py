@@ -25,7 +25,7 @@ def git(repo, *args):
                           capture_output=True, text=True).stdout.strip()
 
 
-def repo(root, files=None, allow_empty=False):
+def repo(root, files=None, allow_empty=False, object_format=None):
     """Bootstrap a committed ``root/repo`` fixture and return it with its HEAD revision.
 
     A dict value that is a ``Path`` is written as a symlink to that target, because the
@@ -34,7 +34,7 @@ def repo(root, files=None, allow_empty=False):
     """
     path = Path(root) / "repo"
     path.mkdir()
-    git(path, "init")
+    git(path, "init", *(["--object-format=" + object_format] if object_format else []))
     git(path, "config", "user.email", "fixture@example.invalid")
     git(path, "config", "user.name", "Fixture")
     git(path, "config", "commit.gpgsign", "false")
@@ -238,6 +238,29 @@ class WorktreeTests(unittest.TestCase):
             sparse = Path(worktree(other, checkout, revision, "b" * 32, source_file="TODO.md"))
             self.assertEqual(sparse, other / ("b" * 32))
             self.assertEqual({p.name for p in sparse.iterdir()}, {".git", "TODO.md"})
+
+    def test_sha256_checkout_uses_a_sha256_source_store_and_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            checkout, revision = repo(root, {"README.md": "fixture\n", "TODO.md": "- fixture\n"},
+                                      object_format="sha256")
+            self.assertRegex(revision, r"^[0-9a-f]{64}$")
+            state = root / "state"
+            state.mkdir()
+            name = "8" * 32
+            tree = Path(worktree(state, checkout, revision, name, source_file="TODO.md"))
+            self.assertEqual(tree, state / name)
+            self.assertEqual({p.name for p in tree.iterdir()}, {".git", "TODO.md"})
+            self.assertTrue((state / "source-sha256.git").is_dir())
+            self.assertFalse((state / "source.git").exists())
+            self.assertEqual(Path(worktree(state, checkout, revision, name, source_file="TODO.md")), tree)
+            from sofa.research import snapshot
+            with snapshot(tree, revision) as source:
+                history = Path(source).parent / "git"
+                head = subprocess.run(["git", "--git-dir", str(history), "rev-parse", "HEAD"],
+                                      capture_output=True, text=True, check=True).stdout.strip()
+                self.assertEqual(head, revision)
+                self.assertEqual((Path(source) / "TODO.md").read_text(), "- fixture\n")
 
     def test_symlinked_source_file_is_refused(self):
         # A source file checked out as a symlink escapes the read-only worktree, so

@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-zcdswrmzkm7jzlft",
-  "rev": 4,
-  "status": "open",
+  "rev": 17,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T07:49:25Z",
-  "closed": null,
+  "updated": "2026-12-25T22:50:01Z",
+  "closed": {
+    "at": "2026-12-25T11:44:47Z",
+    "reason": "Duplicate of sofa-gdiq7bizxw3jvvp5: Source confirms item: src/sofa/candidate_checks.py:run_checks imports current_operation and branches to op.check(tree, revision, phase, options); src/sofa/delivery.py commit_edits/prove_guards/model/_advance read current_operation.get(); src/sofa/recovery.py defines ambient ContextVar. Candidate sofa-gdiq7bizxw3jvvp5 names same delivery methods, same current_operation reads, and candidate_checks branching. Same root problem, same component, one explicit-operation refactor resolves both. Rejected others: sofa-qawd6jgf6jav3fdz adds separate principal/security refusal behavior; sofa-burvvbwckw7pqxnt omits candidate_checks contract; sofa-rhvimmkjpms5fupa omits candidate_checks detail; sofa-wq7iso4ybogwhb72 mixes model linearization."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -67,12 +68,35 @@
       "disposition": "assessed",
       "evidence": "Reporter observations confirmed in source. `src/sofa/candidate_checks.py:run_checks` imports `current_operation` locally (line 114), builds `options = dict(timeout=..., allow_crc_skip=..., confirm_failure=...)`, and branches `if op := current_operation.get(): return op.check(tree, revision, phase, options)` before falling back to `_run_checks`. `src/sofa/recovery.py` defines `current_operation = ContextVar(\"sofa_recovery_event\", default=None)` (line 25) and sets `Operation(self, event)` at line 405; `Operation` is a concrete class (`src/sofa/recovery.py:70`), not a declared protocol. `src/sofa/delivery.py` reads `current_operation.get()` in `commit_edits` (line 354, calls `op.edit(...)`), `prove_guards` (line 583, uses `op.id`, `op.prepare_tree`), `model` (line 832, uses `op.id`, `op.provider_health`), and `_advance` (line 1021, checks `(op.id, iid)` ownership); no explicit operation/runner parameter exists in these signatures (`commit_edits(tree, head, edits, scope, *, guards=False, expanded=())`; `prove_guards(tree, head, guards, scope, base_check, **options)`; `run_checks(tree, revision, phase, *, timeout, allow_crc_skip=False, confirm_failure=None)`). Existing test `tests/sofa/test_delivery_pin_actor.py:71` patches `sofa.recovery.current_operation` with `mock.patch`, demonstrating tests install ambient context rather than injecting a dependency; `tests/sofa/test_recovery.py` also sets/resets `current_operation` directly. Requested change removes implicit ambient branching and declares an explicit operation/check-runner contract without changing external behavior, matching refactoring. Not run: any tests, including the suggested new `tests/sofa/test_delivery_operation_injection_guard.py` (absent from `tests/sofa/`).",
       "step_runs": [
-        "66c407a712d74269b6cda2ff2f3ce67d"
+        "66c407a712d74269b6cda2ff2f3ce67d",
+        "efca591c01514e9babb22d6839e2e16e"
       ],
-      "last_step_run": "2d83b2225bed4ad7bec309f854e3b5b2",
+      "last_step_run": "ff3e0d19415c453fa9173e9ecedb89b9",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Source confirms item: src/sofa/candidate_checks.py:run_checks imports current_operation and branches to op.check(tree, revision, phase, options); src/sofa/delivery.py commit_edits/prove_guards/model/_advance read current_operation.get(); src/sofa/recovery.py defines ambient ContextVar. Candidate sofa-gdiq7bizxw3jvvp5 names same delivery methods, same current_operation reads, and candidate_checks branching. Same root problem, same component, one explicit-operation refactor resolves both. Rejected others: sofa-qawd6jgf6jav3fdz adds separate principal/security refusal behavior; sofa-burvvbwckw7pqxnt omits candidate_checks contract; sofa-rhvimmkjpms5fupa omits candidate_checks detail; sofa-wq7iso4ybogwhb72 mixes model linearization.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-33ueztxkedv3l7vn",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-burvvbwckw7pqxnt",
+          "sofa-flq6hpaulw7vofqv",
+          "sofa-gdiq7bizxw3jvvp5",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-qawd6jgf6jav3fdz",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-qz7y6a66m4vcedpv",
+          "sofa-rhvimmkjpms5fupa",
+          "sofa-rsm32j7sgf747nt3",
+          "sofa-sf7xmjzr6urwmi4g",
+          "sofa-tkz252yeykbckwbp",
+          "sofa-wq7iso4ybogwhb72"
+        ]
+      },
+      "duplicate_of": "sofa-qawd6jgf6jav3fdz"
     }
   },
-  "master_sha256": "fc5b819c78dbf689dd99bd523cef9d016f51d724d9cdc2baf221cee04b471987"
+  "master_sha256": "5cde6f4908cb5c9217f93189fafc90f4f5f46b18ec134eb62eb177432708c972"
 }

@@ -27,6 +27,7 @@ from urllib.error import HTTPError
 
 from . import forge
 from .delivery import check_verification, execution_gaps, run_criteria
+from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .git_guard import forbid_destructive_git
 from .gateway import NotDispatched, answer_problem, local_json, take_reported_cost, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
@@ -2359,10 +2360,27 @@ class Worker:
         head = self.git(tree, "rev-parse", "HEAD")
         # Diff against the merged upstream tip when the branch integrated main, not the old base: diffing
         # base..head would include every main commit since the task branched.
+        diff_error = ""
+        try:
+            diff = render_diff(tree, self.diff_base(tree, base, head), head,
+                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+        except Exception as exc:
+            # A stub git fixture, an all-zero base or a lost worktree link cannot be rendered. The turn must
+            # still run: base and head name the range, and an empty diff reads as missing evidence instead of
+            # crashing the step (Promote.review guards the same call for the same reason). The typed failure also
+            # travels inside the packet beside the empty diff, so a consumer can tell a failed render from a range
+            # that carries no changes without reading the step log out of band.
+            log = getattr(self, "log", None)
+            if log:
+                log("implement.diff_unrenderable", issue=task.get("id"), error=str(exc)[:200])
+            diff = ""
+            diff_error = (type(exc).__name__ + ": " + str(exc))[:200]
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
                    scope_expansions=impl.get("scope_expansions", []),
-                   base=base, head=head, diff=self.git(tree, "diff", self.diff_base(tree, base, head), head))
+                   base=base, head=head, diff=diff)
+        if diff_error:
+            ctx["diff_error"] = diff_error
         if m.get("operator_answer"):
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
@@ -2600,6 +2618,28 @@ class Worker:
             self.finalize(run, output)
         return projected
 
+    def clear_untracked_store_snapshots(self, tree):
+        """Remove untracked live-store snapshot files that would block a main merge.
+
+        The live store is shared bookkeeping, not task code. When main adds a snapshot path that an older
+        task worktree already carries as an untracked file, git refuses to merge before conflict handling
+        can run. Drop only untracked files under store_commit.SCOPE; main's snapshot is authoritative, the
+        same policy the tracked store-conflict resolution follows.
+        """
+        from .store_commit import SCOPE
+        untracked = self.git(tree, "ls-files", "--others", "--exclude-standard").splitlines()
+        removed = []
+        root = Path(tree)
+        for raw in untracked:
+            rel = raw.strip()
+            if not rel or not any(rel.startswith(prefix) for prefix in SCOPE):
+                continue
+            path = root / rel
+            if path.is_symlink() or path.is_file():
+                path.unlink()
+                removed.append(rel)
+        return removed
+
     def integrate_main_before_checks(self, task, m, tree):
         """Merge current origin/main into the task branch before model checks run.
 
@@ -2620,6 +2660,7 @@ class Worker:
                 return []
             except Refused:
                 pass
+            self.clear_untracked_store_snapshots(tree)
             try:
                 self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                          "merge", "--no-edit", "origin/main")
@@ -3453,7 +3494,7 @@ class Worker:
             info["note"] = "no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)"
             return info
         api = forge.api_base(remote)
-        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        headers = forge.headers(remote, token)
         number = url = None
         try:
             data, _ = local_json(api + "/pulls", headers,
@@ -3461,14 +3502,14 @@ class Worker:
                                   "title": task["title"], "body": self.review_body(task, m)}, 30)
             number, url = data.get("number"), data.get("html_url")
         except HTTPError as exc:
-            if exc.code == 409:  # a retry of a round that already opened the pull request
-                existing = self.find_pull_request(branch) or {}
+            raw = exc.read()
+            body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            existing = (self.find_pull_request(branch) or {}) if exc.code in (409, 422) else {}
+            if existing.get("number"):  # a retry of a round that already opened the pull request
                 number, url = existing.get("number"), existing.get("html_url")
                 info["note"] = "pull request already open"
             else:
                 # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
-                raw = exc.read()
-                body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, body[:200])) from exc
         if not number:
             # `merge` refuses when the record claims an open pull request but names none, so a create that named
@@ -3534,15 +3575,16 @@ class Worker:
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        api = forge.api_base(remote) + "/pulls?state=open&limit=50"
-        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        api = forge.api_base(remote) + forge.pull_list_path(remote, "open")
+        headers = forge.headers(remote, token)
+        page_size = forge.pull_page_size(remote)
         for page in range(1, self.PR_PAGE_LIMIT + 1):
             data, _ = local_json(f"{api}&page={page}", headers, None, 60)
             rows = data if isinstance(data, list) else []
             for pr in rows:
                 if (pr.get("head") or {}).get("ref") == branch:
                     return pr
-            if len(rows) < 50:
+            if len(rows) < page_size:
                 break
         return None
 
@@ -3568,7 +3610,7 @@ class Worker:
         if not (remote and token):
             return
         api = forge.api_base(remote)
-        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        headers = forge.headers(remote, token)
         reason = str(m.get("park_reason") or ("Sofa abandoned this task: " + str(task.get("id") or "")))
         body = park_comment(reason)
         if pr.get("park_comment") != body and self.comment_park_reason(api, headers, number, body):
