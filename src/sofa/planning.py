@@ -104,7 +104,7 @@ CONTRACTS = {
                    "kind is executable or checklist. Include the original reproduction sensor when present. "
                    "A design that adds a caller-visible subcommand needs an executable criterion that runs "
                    "that subcommand; a checklist or --help-only criterion does not run it. "
-                   "A criterion may carry an optional revision (a 40-hex sha) recording the revision its "
+                   "A criterion may carry an optional revision (a full 40- or 64-hex commit sha) recording the revision its "
                    "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
                    "run_criteria, which still runs the check in the candidate tree. Name each criterion's "
                    "artifact by path plus symbol, content or section; line numbers are hints only because "
@@ -547,9 +547,10 @@ def assessment(policy, cls, data):
     return a
 
 
-# A criterion's revision premise names one commit state: 40 lowercase hex, as a git sha is written. A short,
-# mixed-case or non-string value would read as pinned while resolving against nothing, so it is refused by name.
-REVISION = re.compile(r"[a-f0-9]{40}")
+# A criterion's revision premise names one commit state: a full lowercase SHA-1 (40 hex) or SHA-256
+# (64 hex) commit id. A short, mixed-case or non-string value would read as pinned while resolving against
+# nothing, so it is refused by name.
+REVISION = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
 
 
 def criteria(values):
