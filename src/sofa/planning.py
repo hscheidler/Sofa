@@ -1071,6 +1071,16 @@ def park_failed(store, pin, actor, run, reason):
             persist(store, item, actor=actor, remove=cursor_labels(item), add=["sofa:q-failed-work"])
 
 
+def gate_step(step):
+    """The step a human gate was opened by, for the report's per-step gate counts.
+
+    One name per gate write, so the report reads a step rather than inventing one from the gate title: a
+    gate is opened on the step's own name (design, separate-defects) and a release-time gate names its
+    process. An absent or unknown name keeps the documented default so an older record still counts.
+    """
+    return str(step or "unknown")
+
+
 def _project_dispatch(store, item, m, run, policy, q, resume, question, reason, park, nxt):
     """Turn a settled step's outcome into the cursor, gate, park and labels the projection persists.
 
@@ -1088,7 +1098,7 @@ def _project_dispatch(store, item, m, run, policy, q, resume, question, reason, 
         # repeats an approved decision parks the item instead, so a person is never asked the same thing twice.
         # The import stays here so the restate-park path never needs the decision module.
         from .decisions import open_decision as raise_gate
-        raise_gate(store, item, run, question, policy, q, resume)
+        raise_gate(store, item, run, question, policy, q, resume, step=gate_step(resume))
         nxt = "human-gate"
     if reason:
         nxt = "closed"

@@ -1908,7 +1908,10 @@ class Promoter(Worker):
 
     def open_gate(self, task, m, question, run):
         policy = dict(owner=self.op["owner"], gate_seconds=GATE_SECONDS)
-        open_decision(self.store, task, run or "review", question, policy, "pull-request", MERGE)
+        # The gate records the step name it was opened on beside the question, so a report counts gates
+        # per step without parsing the question. The catch is the gate's own step (adversarial-review).
+        open_decision(self.store, task, run or "review", question, policy, "pull-request", MERGE,
+                      step=REVIEW)
         return self.project_validate(task, m, None, gated=True)
 
     def store_metadata(self, task, m):

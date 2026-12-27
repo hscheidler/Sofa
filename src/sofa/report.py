@@ -732,6 +732,16 @@ def build(store, ledger_path, log_dir, project):
         # decision state decides. Count only open waiters whose decision still reads "waiting".
         human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
                        and (_meta(r).get("decision") or {}).get("state") == "waiting"),
+        # Gates grouped by why they were opened (question_kind) and by the step that opened them. A
+        # deterministic grouping over the same live questions human_gate counts, so the totals agree.
+        human_gates_by_kind=dict(collections.Counter(
+            (_meta(r).get("decision") or {}).get("question_kind") or "other"
+            for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
+            and (_meta(r).get("decision") or {}).get("state") == "waiting")),
+        human_gates_by_step=dict(collections.Counter(
+            (_meta(r).get("decision") or {}).get("step") or "unknown"
+            for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
+            and (_meta(r).get("decision") or {}).get("state") == "waiting")),
         # A close can lag the metadata, leaving next_step=reproduce on a closed entry.
         # Closed work is reported by its outcome, not as waiting: the status decides.
         reproduce=sum(1 for r in entries
@@ -828,6 +838,8 @@ def render(data):
              if internal.get("claimable") is not None else ""),
             internal["human_gate"], internal["reproduce"], internal["in_progress"]),
         "  failed-work %s (parked for operator review)" % internal.get("failed_work", 0),
+        "  human gates by why: %s" % _pairs(internal.get("human_gates_by_kind") or {}),
+        "  human gates by step: %s" % _pairs(internal.get("human_gates_by_step") or {}),
         "  " + _self_deploy_line(data.get("self_deploy")),
         "",
         "OUTPUTS (left the backlog)",

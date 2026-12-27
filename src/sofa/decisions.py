@@ -3,6 +3,7 @@
 import argparse
 import fcntl
 import json
+import re
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -17,6 +18,34 @@ from .planning import (criteria, cursor_labels, derived, edges, need, persist, p
 # re-entry must not add `sofa:next-<step>` or the item becomes unclaimable (`ready` excludes cursors for a first
 # step). Keep in step with the profiles' `first` flags (implement.worktree, internal-intake.separate-defects).
 FIRST_STEPS = frozenset({"worktree", "separate-defects"})
+
+# A gate question is free text. Classify it at open time so an operator sees at a glance how many
+# human gates asked a person to read code: a citation of `path:line` is a source-inspection question,
+# a genuine scope question is `scope`, anything else is `other`. The kinds are the only spelling a
+# reader compares, so they live here beside the constructor.
+QUESTION_KINDS = ("scope", "source-inspection", "other")
+# `path/to/file.py:12`, optionally a range: a citation a person is asked to read, which is work the
+# classifier's own research tools can do. Kept deliberately narrow so prose like "approve: yes" is not
+# a citation.
+_CITED = re.compile(r"[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+(?:-\d+)?")
+_SCOPE = re.compile(r"\bscope\b|out[- ]of[- ]scope|in[- ]scope|scope[- ]check", re.IGNORECASE)
+
+
+def classify_question(question):
+    """The gate kind and cited paths for one free-text question.
+
+    One reading of the question used by every gate write: a source citation makes the gate a
+    source-inspection gate (the classifier asked a person to read code), an explicit scope word makes
+    it a scope question, and anything else is other. The cited paths are returned without the line
+    suffix so a report can name the code the gate pointed at.
+    """
+    text(str(question or ""), "question")
+    cited = sorted({match.split(":", 1)[0] for match in _CITED.findall(str(question or ""))})
+    if cited:
+        return "source-inspection", cited
+    if _SCOPE.search(str(question or "")):
+        return "scope", []
+    return "other", []
 
 
 def _deadline(d):
@@ -133,7 +162,9 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     # None removes them.
     # remind_at, escalate_to and escalated_at ride on the same record as the decision they schedule; the
     # store's merge patch drops an explicit None, so an unset field is absent exactly like the old record.
-    record = dict(id=gate["id"], run=run, owner=owner, question=question, deadline=deadline,
+    question_kind, cited = classify_question(question)
+    record = dict(id=gate["id"], run=run, owner=owner, question=question,
+                  question_kind=question_kind, cited=cited, deadline=deadline,
                   remind_at=remind_at, escalate_to=escalate_to, escalated_at=None,
                   design_revision_limit=policy.get("design_revision_limit"),
                   state="waiting", queue=queue, resume=resume, answer=None, actor=None, at=None)
