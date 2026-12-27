@@ -272,5 +272,55 @@ class FailureWindowTests(unittest.TestCase):
             self.assertEqual(sum(report._failures(tmp).values()), 0)
 
 
+class GateMetadataReportTests(unittest.TestCase):
+    @staticmethod
+    def waiting(iid, **decision):
+        return {"id": iid, "status": "open", "labels": ["sofa:waiting"],
+                "metadata": {"sofa": {"decision": dict(state="waiting", **decision)}}}
+
+    def build_over(self, issues):
+        class Store:
+            def list(self, **kw):
+                return issues
+
+            def ready(self, **kw):
+                return []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            return report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
+
+    def test_source_inspection_count(self):
+        issues = [self.waiting("a", question_kind="source-inspection"),
+                  self.waiting("b", question_kind="source-inspection"),
+                  self.waiting("c", question_kind="scope")]
+        data = self.build_over(issues)
+        self.assertEqual(data["internal"].get("human_gates_by_kind"),
+                         {"source-inspection": 2, "scope": 1})
+        self.assertIn("source-inspection=2", render(data))
+
+    def test_per_step_counts(self):
+        issues = [self.waiting("a", step="separate-defects"),
+                  self.waiting("b", step="separate-defects"),
+                  self.waiting("c", step="adversarial-review")]
+        data = self.build_over(issues)
+        self.assertEqual(data["internal"].get("human_gates_by_step"),
+                         {"separate-defects": 2, "adversarial-review": 1})
+        text = render(data)
+        self.assertIn("separate-defects=2", text)
+        self.assertIn("adversarial-review=1", text)
+
+    def test_per_cause_counts_and_total(self):
+        issues = [self.waiting("a", question_kind="source-inspection"),
+                  self.waiting("b", question_kind="other")]
+        data = self.build_over(issues)
+        by_cause = data["internal"].get("human_gates_by_kind")
+        self.assertEqual(by_cause, {"source-inspection": 1, "other": 1})
+        self.assertEqual(sum(by_cause.values()), data["internal"]["human_gate"])
+        self.assertEqual(data["internal"]["human_gate"], len(issues))
+        text = render(data)
+        self.assertIn("source-inspection=1", text)
+        self.assertIn("other=1", text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -959,3 +959,32 @@ class CitationGateTests(unittest.TestCase):
                            {"tasks": [self._task(["docs/absent.md"])]}, {}, tree=str(root))
         self.assertEqual(str(refused.exception),
                          "cited path absent at base revision: docs/absent.md")
+
+
+class GateStepTests(unittest.TestCase):
+    def test_planning_and_release_gates_record_step(self):
+        from sofa import planning
+
+        release_pin = {"step": "plan-tasks"}
+        gate_step = getattr(planning, "gate_step", None)
+        self.assertIsNotNone(gate_step)
+        self.assertEqual(gate_step(release_pin["step"]), "plan-tasks")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "title": "t", "description": "d",
+                    "metadata": {"sofa": {"next_step": "separate-defects"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            store.history.return_value = []
+            store.list.return_value = []
+            store.links.return_value = []
+            pin = {"step": "separate-defects", "queue": "internal-issues", "next": "dedupe",
+                   "process": "internal-intake", "version": "v1",
+                   "policy": {"class_queues": {}, "entry_steps": {}}}
+            out = {"work_class": "defect", "disposition": "clarification-needed",
+                   "evidence": "scope unclear", "handover": {"next": "Is this in scope?"}}
+            with patch("sofa.decisions.open_decision") as open_gate:
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, out)
+            self.assertEqual(open_gate.call_args.kwargs.get("step"), "separate-defects")

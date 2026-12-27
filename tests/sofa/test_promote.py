@@ -2875,6 +2875,29 @@ class ReanchorRefusalBranchTests(unittest.TestCase):
         self.assertEqual(out["a"]["head_revision"], "HEAD0")
 
 
+class GateCauseTests(unittest.TestCase):
+    def test_gate_records_cause_newcomers_and_legacy_default(self):
+        import inspect
+
+        previous = {"decision": "rework", "open": {"a": finding("minor")}}
+        open_findings = {"a": finding("minor"), "b": finding("major"), "c": finding("critical")}
+        reason, _survived = Promoter.review_convergence(previous, open_findings)
+        self.assertIn("grew from 1 to 3", reason)
+        self.assertIn("new critical finding", reason)
+
+        store = FakeStore()
+        p = promoter(store)
+        p.log = lambda event, **kw: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        with patch("sofa.promote.open_decision") as open_gate:
+            p.open_gate(t, m, "Review needs a human decision", "run-1")
+        self.assertEqual(open_gate.call_args.kwargs.get("step"), "adversarial-review")
+
+        from sofa.decisions import open_decision
+        self.assertEqual(inspect.signature(open_decision).parameters["step"].default, "unknown")
+
+
 class ReviewEscalationRefereeTests(unittest.TestCase):
     def test_review_escalation_goes_through_referee_first(self):
         store = FakeStore()

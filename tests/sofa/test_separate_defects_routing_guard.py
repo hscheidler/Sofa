@@ -38,6 +38,17 @@ class SeparateDefectsRoutingGuard(unittest.TestCase):
         self.assertIn(GATE_LIMIT, text)
         self.assertLess(text.index(MANDATE), text.index(GATE_LIMIT))
 
+    def test_guidance_limits_human_gate_to_scope_questions(self):
+        # C1: cited inspection stays with classifier; only scope questions gate.
+        text = SKILL.read_text(encoding="utf-8")
+        self.assertIn("performs the cited inspection itself", text)
+        self.assertIn("only for a genuine scope question", text)
+        self.assertIn(GATE_LIMIT, text)
+        from sofa import decisions
+        classify = getattr(decisions, "classify_question", None)
+        self.assertIsNotNone(classify)
+        self.assertEqual(classify("Approve: yes"), ("other", []))
+
     def test_the_inspection_mandate_and_classes_stay_intact(self):
         # C5: the change adds only the gate-limit clause. The inspection mandate, the
         # skill id and the five routable classes are untouched.

@@ -1438,6 +1438,36 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "commented")
 
 
+class GateMetadataTests(unittest.TestCase):
+    def test_question_kind_and_cited_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+
+            cited_item = store.create(title="cited", description="w", issue_type="chore",
+                                      metadata={"sofa": {}})
+            cited_record = store.issue(cited_item["id"])
+            open_decision(store, cited_record, "run-1",
+                          "Read src/sofa/decisions.py:27 and src/sofa/report.py:285-290",
+                          {"owner": "operator", "gate_seconds": 3600},
+                          "ready-for-implementation", "worktree")
+            cited = cited_record["metadata"]["sofa"]["decision"]
+            self.assertEqual(cited.get("question_kind"), "source-inspection")
+            self.assertEqual(cited.get("cited"),
+                             ["src/sofa/decisions.py", "src/sofa/report.py"])
+
+            scope_item = store.create(title="scope", description="w", issue_type="chore",
+                                      metadata={"sofa": {}})
+            scope_record = store.issue(scope_item["id"])
+            open_decision(store, scope_record, "run-2", "Is this change in scope?",
+                          {"owner": "operator", "gate_seconds": 3600},
+                          "ready-for-implementation", "worktree")
+            scope = scope_record["metadata"]["sofa"]["decision"]
+            self.assertEqual(scope.get("question_kind"), "scope")
+            self.assertEqual(scope.get("cited"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
 
