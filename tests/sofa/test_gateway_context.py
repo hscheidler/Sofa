@@ -164,7 +164,7 @@ class GatewayContextContractTests(unittest.TestCase):
                 raise CredentialsExpired("deployment authorization refused")
 
         class RefusalLedger(LedgerStub):
-            """Independent init keeps the base list attribute from shadowing not_sent."""
+            """Record refusals separately for this terminal-refusal case."""
 
             def __init__(self):
                 self.iterations = 2

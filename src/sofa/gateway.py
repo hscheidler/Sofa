@@ -32,8 +32,12 @@ class NotDispatched(RuntimeError):
     """A trusted adapter proved no inference took place. Only this permits fallback."""
 
 
-class CredentialsExpired(NotDispatched):
-    """The deployment refused authentication before inference. Operator repair required."""
+class CredentialsExpired(RuntimeError):
+    """The deployment refused authentication before inference. Operator repair required.
+
+    Deliberately not a NotDispatched: authentication expiry is terminal, so every fallback catch that
+    permits another provider attempt on NotDispatched must not catch it.
+    """
 
 
 def next_utc_midnight(now):
@@ -689,13 +693,15 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 raise TimeoutError("research request timed out waiting for a provider receipt within the "
                                    "research budget; no final request sent") from exc
             raise
+        except CredentialsExpired:
+            # Authentication expiry is terminal, unlike other pre-inference refusals: pause the pool for
+            # operator repair and never fall back or retry against refused credentials.
+            ledger.not_sent(request)
+            ledger.pause("gateway credentials expired; operator repair required")
+            raise
         except NotDispatched as exc:
             ledger.not_sent(request)
-            if isinstance(exc, CredentialsExpired):
-                # Authentication expiry is terminal, unlike other pre-inference refusals: pause the pool for
-                # operator repair and never fall back or retry against refused credentials.
-                ledger.pause("gateway credentials expired; operator repair required")
-            elif isinstance(exc, BudgetExceeded):
+            if isinstance(exc, BudgetExceeded):
                 ledger.pause("gateway budget-exhausted")
             raise
         reported_cost = take_reported_cost(gateway, request)
