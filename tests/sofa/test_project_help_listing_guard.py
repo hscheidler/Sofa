@@ -12,11 +12,9 @@ Task sofa-17ca73c8b2e0dfe82724d764476730d7. Three sensors:
   help-listed names in the listing.
 
 Superseded sensor (C0): tests/sofa/test_project_usage_metavar_internal.py
-is absent from the tree and is recorded superseded, never reused as the
-red: it called ``main(dotted-name)`` although ``main()`` takes no argv
-(src/sofa/project.py:176), so its failure was a harness bug, not a product
-defect. The sys.argv patch form from tests/sofa/test_dashboard.py:822-831
-replaces it. No implementation task depends on the superseded file.
+now exists in the tree and its ParserBuilderTests are active: the earlier
+``main(dotted-name)`` harness bug was fixed with the sys.argv patch form used
+by tests/sofa/test_dashboard.py, so the file is a live sensor again.
 """
 import io
 import os

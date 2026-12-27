@@ -888,8 +888,9 @@ class DashboardCliTests(unittest.TestCase):
         # --help` exits 0, names the read-only view and offers --json and the
         # optional project argument beside report; and the verify-done
         # command `python -m sofa.project dashboard --help` itself runs.
-        # The metavar is pinned exactly: it is the caller-visible help
-        # contract that scripts and completions read.
+        # The metavar membership is derived from the registered public
+        # subcommands: scripts and completions read it, and a new public
+        # registration must be admitted without a literal edit.
         import io
         import os
         import subprocess
