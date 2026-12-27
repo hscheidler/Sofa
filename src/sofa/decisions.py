@@ -495,6 +495,7 @@ def _repair_damaged_decision(store, item, *, past_gate):
     """
     if not past_gate and item["status"] != "closed":
         return []
+    dropped = False
     with _decision_lock(store):
         gates = [g for g in store.gates_for(item["id"]) if g.get("status") == "open"]
         from .activity import activity
@@ -505,6 +506,12 @@ def _repair_damaged_decision(store, item, *, past_gate):
                      reason="decision record damaged")
         if "sofa:waiting" in store.issue(item["id"]).get("labels", []):
             store.update(item["id"], remove=["sofa:waiting"])
+            dropped = True
+    # Report only a real repair: a second sweep over a waiter with no open gate and no
+    # `sofa:waiting` label changed nothing, so it must return no entry (the launch wrapper
+    # would otherwise emit an incomplete decision.reconciled event and count a repair).
+    if not gates and not dropped:
+        return []
     # Reported like every other repair in this sweep: the label drop would otherwise be a silent mutation.
     return [{"id": item["id"], "state": "superseded", "gates": [g["id"] for g in gates]}]
 
