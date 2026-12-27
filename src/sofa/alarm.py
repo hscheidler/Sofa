@@ -13,7 +13,7 @@ from .storage import Store
 ALARM_SEVERITY = ("critical", "major", "minor", "trivial")
 DELIVERED_CHANNELS = ("alarm-issue", "controller-log")
 SCHEMA_VERSION = 1
-_REVISION = re.compile(r"[0-9a-f]{40}\Z")
+_REVISION = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 
 
 def _profile_path() -> Path:
@@ -67,7 +67,7 @@ def _description(summary: str, details: Optional[Dict[str, Any]]) -> str:
 
 
 def _source_meta(description: str, revision: str) -> Dict[str, str]:
-    """The trusted-intake shape: internal path, a 40-hex revision and the body's digest."""
+    """The trusted-intake shape: internal path, a full 40- or 64-hex revision and the body's digest."""
     return {"path": "internal", "revision": revision,
             "entry_sha256": stored_digest(description)}
 
@@ -205,7 +205,7 @@ def raise_alarm(store: Store, *, kind: str, severity: str, key: str, summary: st
     if not kind.strip() or not key.strip() or not summary.strip():
         raise ValueError("kind, key and summary are required")
     if not _REVISION.fullmatch(revision):
-        raise ValueError(f"revision is not a 40-hex commit id: {revision}")
+        raise ValueError(f"revision is not a full 40- or 64-hex commit id: {revision}")
     now_dt = datetime.now(timezone.utc)
     now = now_dt.isoformat()
     dedupe_key = f"{kind}\x00{key}"

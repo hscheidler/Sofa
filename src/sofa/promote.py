@@ -932,8 +932,8 @@ class Promoter(Worker):
         name = declared_profile(template)
         source = (load_profile(name=name)[0].get("source") or {}).get("path") or "internal"
         base = (m.get("impl") or {}).get("base")
-        need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
-             "review has no reviewed 40-character base commit: " + repr(base))
+        need(isinstance(base, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", base),
+             "review has no reviewed full base commit: " + repr(base))
         # Object ids are lowercase hex; record the canonical spelling so the anchor matches the base the
         # review diff was taken from, whichever case a caller supplied.
         revision = base.lower()
@@ -1127,7 +1127,7 @@ class Promoter(Worker):
             # Compatibility for callers that still stage a turn head on the worker; review no longer
             # writes it, so an earlier turn's head can never leak into this one.
             head = getattr(self, "_review_head", None)
-        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
+        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", base)):
             return "unprobed"
         try:
             self.git(self.repo, "cat-file", "-e", base)
@@ -1158,7 +1158,7 @@ class Promoter(Worker):
         path was added (absent) or renamed from a base path, and the symbol is re-probed at that path.
         Without a usable head the two cannot be told apart, so the answer is 'unprobed'.
         """
-        if not (isinstance(head, str) and re.fullmatch(r"[0-9a-fA-F]{40}", head)):
+        if not (isinstance(head, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", head)):
             # Missing evidence must not take the blame-the-change direction: without a head a new path and a
             # renamed one are indistinguishable, so the finding stays out of scope and is filed as a follow-up.
             return "unprobed"
@@ -1774,6 +1774,7 @@ class Promoter(Worker):
         """
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -2026,6 +2027,7 @@ class Promoter(Worker):
         turn can reconcile them — a rework on the old base would reproduce the same conflict."""
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -2078,7 +2080,7 @@ class Promoter(Worker):
 
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):
-        return f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+        return forge.api_base(remote)
 
     def pull_request_state(self, number):
         remote, token = self.remote(), self.forge_token()
