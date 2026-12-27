@@ -7,8 +7,27 @@ describe the branch as present only if the remote ref exists, tell the model to 
 outside this sandbox — its absence is not a question for a human.
 """
 
+import hashlib
+import json
+import subprocess
+import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import Mock, patch
+
+
+_PRESENT_BRANCH = "sofa/task-sofa-" + "a" * 32
+_ABSENT_BRANCH = "sofa/task-sofa-" + "b" * 32
+
+
+def _git(repo, *args):
+    return subprocess.run(["git", *args], cwd=repo, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def _sentences(text):
+    return text.replace("\n", ". ").split(". ")
 
 _ROOT = Path(__file__).resolve().parents[2]
 _GATEWAY = (_ROOT / "src" / "sofa" / "gateway.py").read_text(encoding="utf-8")
@@ -34,3 +53,185 @@ class TestResearchBranchAgreement(unittest.TestCase):
         """c9: an absent ref is outside this sandbox, not a question for a human."""
         self.assertIn("outside this sandbox", _GATEWAY)
         self.assertIn("not a question for a human", _GATEWAY)
+
+    def _run_research_dispatch(self):
+        """Run one research dispatch with one present and one absent task branch."""
+        from diwan import PROJECT_ACTOR, Ledger
+
+        events, timeline, inferred = [], [], []
+
+        def record(event, **fields):
+            events.append((event, fields))
+            timeline.append(("event", event))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            checkout = root / "checkout"
+            checkout.mkdir()
+            _git(checkout, "init", "-q")
+            _git(checkout, "config", "user.email", "fixture@example.invalid")
+            _git(checkout, "config", "user.name", "Fixture")
+            _git(checkout, "config", "commit.gpgsign", "false")
+            (checkout / "README.md").write_text("fixture\n", encoding="utf-8")
+            _git(checkout, "add", "-A")
+            _git(checkout, "commit", "-q", "-m", "fixture")
+            revision = _git(checkout, "rev-parse", "HEAD")
+            _git(checkout, "update-ref", "refs/remotes/origin/" + _PRESENT_BRANCH, revision)
+
+            description = ("Diff `" + _PRESENT_BRANCH + "` and `" + _ABSENT_BRANCH +
+                           "` against the revision.")
+            item_id = "research-refs-item"
+            row = {
+                "id": item_id,
+                "status": "in_progress",
+                "assignee": PROJECT_ACTOR,
+                "priority": 2,
+                "title": "Research refs fixture",
+                "description": description,
+                "labels": ["sofa:q-internal-defects"],
+                "metadata": {"sofa": {
+                    "schema_version": 1,
+                    "next_step": "classify",
+                    "source": {"path": "internal", "revision": revision,
+                               "entry_sha256": hashlib.sha256(
+                                   description.encode()).hexdigest()},
+                }},
+            }
+            store = Mock()
+
+            def issue(iid):
+                return row
+
+            store.issue.side_effect = issue
+            store.memory_keys.return_value = []
+            route = {"provider": "strata", "model": "fixture-local", "version": "fixture",
+                     "options": {}, "input_usd_per_token": 0, "output_usd_per_token": 0,
+                     "max_output_tokens": 10000}
+            bundle = {
+                "step": "classify", "process": "internal-defect",
+                "queue": "internal-defects", "next": "define-done",
+                "version": "fixture", "skill": "fixture", "skill_version": "fixture",
+                "tokens": 100000, "iterations": 8, "allowance": 2,
+                "source_path": "internal", "source_file": None, "reserve_usd": 0,
+                "prompt": "Classify the fixture.", "routes": [route],
+                "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0,
+                                    workspace_bytes=0, min_free_disk_bytes=0),
+                "timeout": 60, "policy": {"owner": "owner"},
+            }
+            ledger = Ledger.create(root / "ledger.sqlite", 1, 2)
+            try:
+                def infer(request, route_, messages, cap, **kwargs):
+                    timeline.append(("infer", request))
+                    inferred.append(json.loads(json.dumps(messages)))
+                    return request, route_, 5, 5, [dict(
+                        finish_reason="stop",
+                        message=dict(role="assistant", content="{}"))]
+
+                gateway = Mock()
+                gateway.infer.side_effect = infer
+                gateway.reset_at.return_value = None
+
+                def transport(**kwargs):
+                    from sofa.gateway import local_json
+                    body, _ = local_json(
+                        kwargs["base_url"] + "/chat/completions", {},
+                        {"model": kwargs["model"], "max_tokens": 64,
+                         "messages": [{"role": "user", "content": "Go."}]}, 5)
+                    return body["choices"][0]["message"]["content"]
+
+                source = root / "source"
+                source.mkdir()
+                snapshot_refs = []
+
+                @contextmanager
+                def fake_snapshot(_tree, _revision, refs=(), _upstream=None):
+                    snapshot_refs.append(list(refs))
+                    yield source
+
+                state = root / "state"
+                state.mkdir()
+                tree = root / "tree"
+                tree.mkdir()
+                with (patch("sofa.runner._probe_capacity", return_value=None),
+                      patch("sofa.runner._provision", return_value=tree),
+                      patch("sofa.runner.planning_input", return_value=""),
+                      patch("sofa.planning.step_context", return_value={}),
+                      patch("sofa.runner.answer_schema", return_value={}),
+                      patch("sofa.runner.validate_step", return_value={"ok": True}),
+                      patch("sofa.research.snapshot", fake_snapshot)):
+                    from sofa.runner import dispatch
+                    run = dispatch(
+                        ledger, store, Mock(), gateway, bundle, routes=[route],
+                        output_cap=None, checkout=checkout, state=state,
+                        transport=transport, owned=(item_id, PROJECT_ACTOR),
+                        research=True, record=record)
+                self.assertEqual(ledger.get(run)["state"], "done")
+            finally:
+                ledger.close()
+            return events, timeline, inferred[0], snapshot_refs[0]
+
+    def _research_prompt(self, messages):
+        for message in messages:
+            content = message.get("content")
+            if (message.get("role") == "user" and isinstance(content, str)
+                    and content.startswith("Before answering, inspect the relevant source")):
+                return content
+        raise AssertionError("no research instruction message reached inference")
+
+    def _refs_event(self, events):
+        found = [fields for event, fields in events if event == "research.refs"]
+        self.assertEqual(len(found), 1, "expected exactly one research.refs step-log event")
+        return found[0]
+
+    def _prompt_ref_sets(self, prompt):
+        branches = (_PRESENT_BRANCH, _ABSENT_BRANCH)
+        available = {branch for branch in branches
+                     if "is available as origin/" + branch in prompt}
+        possibly_absent = set()
+        for sentence in _sentences(prompt):
+            if "possibly-absent" in sentence:
+                possibly_absent.update(branch for branch in branches if branch in sentence)
+        return available, possibly_absent
+
+    def test_research_records_requested_and_fetched_refs(self):
+        """refs-event-emitted: one ordered event names requested, fetched and missing refs."""
+        events, timeline, _messages, _snapshot_refs = self._run_research_dispatch()
+        fields = self._refs_event(events)
+        self.assertCountEqual(fields["requested"], [_PRESENT_BRANCH, _ABSENT_BRANCH])
+        self.assertEqual(list(fields["fetched"]), [_PRESENT_BRANCH])
+        self.assertEqual(list(fields["missing"]), [_ABSENT_BRANCH])
+        first_inference = next(i for i, entry in enumerate(timeline) if entry[0] == "infer")
+        self.assertLess(timeline.index(("event", "research.refs")), first_inference)
+
+    def test_refs_log_agrees_with_prompt(self):
+        """refs-log-matches-prompt: available and possibly-absent sets match the ref log."""
+        events, _timeline, messages, snapshot_refs = self._run_research_dispatch()
+        prompt = self._research_prompt(messages)
+        available, possibly_absent = self._prompt_ref_sets(prompt)
+        self.assertEqual(snapshot_refs, [_PRESENT_BRANCH])
+        self.assertEqual(available, set(snapshot_refs))
+        self.assertEqual(possibly_absent, {_ABSENT_BRANCH})
+        fields = self._refs_event(events)
+        self.assertEqual(available, set(fields["fetched"]))
+        self.assertEqual(possibly_absent, set(fields["missing"]))
+
+    def test_absent_branch_is_not_promised_available(self):
+        """absent-branch criterion: concrete absent ref gets verify wording, never availability."""
+        _events, _timeline, messages, _snapshot_refs = self._run_research_dispatch()
+        prompt = self._research_prompt(messages)
+        self.assertTrue(any("possibly-absent" in sentence and _ABSENT_BRANCH in sentence
+                            for sentence in _sentences(prompt)))
+        self.assertTrue(any("git rev-parse --verify" in sentence
+                            and "origin/" + _ABSENT_BRANCH in sentence
+                            for sentence in _sentences(prompt)))
+        self.assertNotIn("is available as origin/" + _ABSENT_BRANCH, prompt)
+
+    def test_fetched_branch_is_advertised(self):
+        """present-branch criterion: fetched ref keeps availability and concrete diff wording."""
+        _events, _timeline, messages, _snapshot_refs = self._run_research_dispatch()
+        prompt = self._research_prompt(messages)
+        available, possibly_absent = self._prompt_ref_sets(prompt)
+        self.assertIn(_PRESENT_BRANCH, available)
+        self.assertIn("is available as origin/" + _PRESENT_BRANCH, prompt)
+        self.assertIn("git diff origin/" + _PRESENT_BRANCH, prompt)
+        self.assertNotIn(_PRESENT_BRANCH, possibly_absent)
