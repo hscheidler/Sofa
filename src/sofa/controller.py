@@ -1657,9 +1657,8 @@ class Controller:
             remote = forge.remote(git, self.repo)
             if not remote or not token:
                 return
-            data, _ = local_json(forge.api_base(remote) + "/pulls?state=all&limit=50",
-                                 {"Authorization": "token " + token, "Accept": "application/json"},
-                                 None, 30)
+            data, _ = local_json(forge.api_base(remote) + forge.pull_list_path(remote, "all"),
+                                 forge.headers(remote, token), None, 30)
             rows = data if isinstance(data, list) else data.get("data", []) if isinstance(data, dict) else []
             live = {}
             for row in rows:

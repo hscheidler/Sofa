@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 from urllib.error import HTTPError
 
+from . import forge
 from .citations import staleness
 from .delivery import review_result
 from .decisions import open_decision
@@ -826,7 +827,7 @@ class Promoter(Worker):
             return False
         try:
             local_json(self.api(remote) + f"/issues/{number}/comments",
-                       {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 60)
+                       forge.headers(remote, token), {"body": body}, 60)
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
             return False
@@ -2083,7 +2084,7 @@ class Promoter(Worker):
         remote, token = self.remote(), self.forge_token()
         need(remote and token, "review and merge require a forge token")
         data, _ = local_json(self.api(remote) + f"/pulls/{number}",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 60)
+                             forge.headers(remote, token), None, 60)
         return data
 
     def merge_pull_request(self, task, number):
@@ -2095,10 +2096,10 @@ class Promoter(Worker):
             # from a None remote (that raised TypeError before the refusal was read).
             self.log("merge.forge_unavailable", issue=task["id"], number=number)
             return False
+        method, path, payload = forge.merge_request(remote, number)
         try:
-            local_json(self.api(remote) + f"/pulls/{number}/merge",
-                       {"Authorization": "token " + token, "Accept": "application/json"},
-                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 120, allow_empty=True)
+            local_json(self.api(remote) + path, forge.headers(remote, token),
+                       payload, 120, allow_empty=True, method=method)
         except HTTPError as exc:
             body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
@@ -2108,7 +2109,7 @@ class Promoter(Worker):
                 # a transient retry rather than a fatal hold.
                 raise Refused("forge merge is temporarily unavailable and will be retried: HTTP %s %s"
                               % (exc.code, body[:160])) from exc
-            if exc.code in (405, 423):  # not mergeable: a conflict or a required check is red
+            if exc.code in forge.merge_not_mergeable_codes(remote):
                 return False
             raise Refused(f"forge refused the merge: HTTP {exc.code} {body[:200]}") from exc
         return True
