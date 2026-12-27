@@ -586,13 +586,14 @@ class GatewayClientInterfaceGuardTests(unittest.TestCase):
                      "x-litellm-model-id": "deployment-1"})
 
         probe = {"command": "echo sofa-guard-probe", "exit_status": 0, "output": ""}
-        with mock.patch("sofa.gateway_optimizer.request_extra_body", return_value=None):
-            with mock.patch("sofa.gateway.local_json", side_effect=fake_local_json):
-                with mock.patch("sofa.research.inspect", return_value=(probe, False)):
-                    result = _completion(
-                        ledger, "run-1", route, gateway,
-                        [{"role": "user", "content": "grade this work item"}], 256,
-                        tempfile.mkdtemp(), recorder(events), {}, time.monotonic() + 600.0)
+        with tempfile.TemporaryDirectory() as source:
+            with mock.patch("sofa.gateway_optimizer.request_extra_body", return_value=None):
+                with mock.patch("sofa.gateway.local_json", side_effect=fake_local_json):
+                    with mock.patch("sofa.research.inspect", return_value=(probe, False)):
+                        result = _completion(
+                            ledger, "run-1", route, gateway,
+                            [{"role": "user", "content": "grade this work item"}], 256,
+                            source, recorder(events), {}, time.monotonic() + 600.0)
         self.assertEqual("final answer", result[3]["content"])
         self.assertEqual(2, len(calls))
         first, second = calls
