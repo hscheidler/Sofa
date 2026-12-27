@@ -19,7 +19,7 @@ from .planning import need
 
 REF = "refs/sofa/experiment"
 COMMANDS = (CHECKS[0], APPLICATION, CHECKS[1])
-SHA = re.compile("[a-f0-9]{40}")
+SHA = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
 
 
 def git(directory, *args, data=None):
@@ -38,7 +38,8 @@ def initialize(state, checkout, base):
          "expected separate new experiment directory and full commit SHA")
     state.mkdir(mode=0o700, exist_ok=False)
     repo = state / "repo.git"
-    git(state, "init", "--quiet", "--bare", str(repo))
+    object_format = "sha256" if len(base) == 64 else "sha1"
+    git(state, "init", "--quiet", "--bare", f"--object-format={object_format}", str(repo))
     git(repo, "fetch", "--quiet", "--no-tags", str(checkout), f"{base}:{REF}")
     need(git(repo, "rev-parse", REF + "^{commit}") == base, "experiment base mismatch")
     (state / "origin.json").write_text(json.dumps({"ref": REF, "base": base}))

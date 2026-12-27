@@ -89,11 +89,31 @@ class GitHubWorkerTests(unittest.TestCase):
 
 
 class GitHubPromoterTests(unittest.TestCase):
+    def test_promoter_api_base_follows_the_remote_forge(self):
+        p = Promoter.__new__(Promoter)
+        self.assertEqual(p.api(GITHUB_REMOTE), GITHUB_API)
+        codeberg = {"host": "codeberg.org", "owner": "o", "repo": "r"}
+        self.assertEqual(p.api(codeberg), "https://codeberg.org/api/v1/repos/o/r")
+
+    def test_pull_request_state_uses_github_api_and_bearer_auth(self):
+        p = Promoter.__new__(Promoter)
+        p.remote = lambda: GITHUB_REMOTE
+        p.forge_token = lambda: "tok"
+        calls = []
+
+        def fake(url, headers, body, timeout):
+            calls.append((url, headers))
+            return {"state": "open"}, {}
+
+        with mock.patch("sofa.promote.local_json", side_effect=fake):
+            self.assertEqual(p.pull_request_state(12), {"state": "open"})
+        self.assertEqual(calls[0][0], GITHUB_API + "/pulls/12")
+        self.assertEqual(calls[0][1]["Authorization"], "Bearer tok")
+
     def test_merge_pull_request_uses_github_put(self):
         p = Promoter.__new__(Promoter)
         p.remote = lambda: GITHUB_REMOTE
         p.forge_token = lambda: "tok"
-        p.api = lambda remote: GITHUB_API
         p.log = lambda *a, **k: None
         calls = []
 
