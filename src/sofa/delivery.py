@@ -40,6 +40,9 @@ DELIVERY_CONTRACTS = {
                  "not_reproduced_kind: missing-information, environment-mismatch or not-in-current-build, naming "
                  "the missing evidence, environment fact or revision fact that prevented reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
+                     "for unprotected-with-reasons also return a nonempty top-level evidence string naming "
+                     "the missing guard and what is missing at each unguardable touchpoint (evidence only "
+                     "inside guards or unguardable entries does not satisfy this); "
                      "guards: one {criterion,path,case,wrong_change,evidence} per criterion, plus an optional "
                      "mutation {path,old,new}. case is a registered unit test name from the supplied inventory, "
                      "or one your edits add; path names the test file and wrong_change states the plausible "

@@ -926,7 +926,8 @@ def validate_model_output(step, out, task, context):
                                                    for g in guards):
             raise ValueError("guards must be an array of objects each naming a registered case")
         if verdict == "unprotected-with-reasons" and not str(out.get("evidence") or "").strip():
-            raise ValueError("unprotected-with-reasons needs evidence naming the missing guard")
+            raise ValueError("unprotected-with-reasons needs evidence naming the missing guard: "
+                             "include a nonempty top-level evidence string")
     elif step == "implement":
         parse_scope_expansion(out)
         edits = optional_edits(out)
@@ -1940,6 +1941,39 @@ class Worker:
             except Refused:
                 pass
 
+    def guard_boundary(self, tree, impl, head):
+        """Return a commit usable as the differential proof's reverted boundary.
+
+        Prefer the recorded protection head, then the task base, but only when the commit exists and is
+        not HEAD (a protection commit at HEAD has no production diff to revert). A legacy SHA-1 revision
+        or another missing boundary falls back to the diff base, which resolves the branch's merged main
+        tip instead of making ``git diff`` crash the check-build step. Returns "" when no diff exists.
+        """
+        if not head:
+            return ""
+        for candidate in (impl.get("protection_head"), impl.get("base")):
+            if not isinstance(candidate, str) or not candidate or candidate == head:
+                continue
+            try:
+                self.git(tree, "rev-parse", "--verify", "--end-of-options", candidate + "^{commit}")
+            except Refused:
+                continue
+            return candidate
+        base = impl.get("base")
+        if not isinstance(base, str) or not base:
+            return ""
+        try:
+            resolved = self.diff_base(tree, base, head)
+        except Refused:
+            return ""
+        if not isinstance(resolved, str) or not resolved or resolved == head:
+            return ""
+        try:
+            self.git(tree, "rev-parse", "--verify", "--end-of-options", resolved + "^{commit}")
+        except Refused:
+            return ""
+        return resolved
+
     def prove_guard(self, tree, guard, unit):
         case, mutation = guard.get("case"), guard.get("mutation")
         entry = dict(criterion=guard.get("criterion"), case=case,
@@ -1962,13 +1996,8 @@ class Worker:
                 head = self.git(tree, "rev-parse", "HEAD")
             except Refused:
                 head = ""
-        if boundary and head and boundary == head:
-            # A protection commit recorded at the implementation head leaves no production diff to revert,
-            # so the differential proof would have nothing to run. Fall back to the task base: the guard
-            # then fails against the pre-change code instead of reporting no executable proof.
-            base = impl.get("base")
-            if base and base != head:
-                boundary = base
+        if head:
+            boundary = self.guard_boundary(tree, impl, head)
         if mutation_usable:
             proof = self._mutation_proof(tree, guard, unit, case, mutation, entry, head)
             if proof and proof.get("proof") == "pass":
