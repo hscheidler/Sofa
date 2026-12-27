@@ -997,6 +997,18 @@ def validate_model_output(step, out, task, context):
                 criteria(out["criteria"])
             except Refused as exc:
                 raise ValueError("invalid amended criteria: " + str(exc)) from exc
+        gate = out.get("operator_gate")
+        if out.get("decision") == "park":
+            if not isinstance(gate, dict):
+                raise ValueError("park needs operator_gate with problem, decision, consequences and "
+                                 "options or alternatives")
+            from .decisions import validate_gate_details
+            try:
+                validate_gate_details(gate)
+            except Refused as exc:
+                raise ValueError("operator_gate: " + str(exc)) from exc
+        elif gate is not None:
+            raise ValueError("operator_gate is only valid when decision is park")
     elif step == "merge-conflict":
         if out.get("outcome") not in ("resolved", "unresolvable"):
             raise ValueError("outcome must be resolved or unresolvable")
@@ -1377,7 +1389,7 @@ class Worker:
         own = list(STEP_KEYS.get(step, []))
         optional = {"implement": ["edits", "criteria", "noop", "scope_expansion", "resolved"],
                     "protect-tests": ["edits", "evidence", "scope_expansion"],
-                    "referee": ["allowed_paths", "criteria"]}.get(step, [])
+                    "referee": ["allowed_paths", "criteria", "operator_gate"]}.get(step, [])
         properties = {**schema.get("properties", {}),
                       **{k: {} for k in [*own, *optional] if k not in schema.get("properties", {})}}
         schema = {**schema, "properties": properties, "required": own}
@@ -2970,6 +2982,14 @@ class Worker:
                     return self.escalate_process_review(
                         task, m, question=f"referee park: {instruction}",
                         reason=f"{root_cause} {instruction}", resume=resume)
+                if isinstance(out.get("operator_gate"), dict):
+                    from .decisions import validate_gate_details
+                    try:
+                        gate_details = validate_gate_details(out["operator_gate"])
+                    except Refused as exc:
+                        raise ValueError("operator_gate: " + str(exc)) from exc
+                    return self.open_operator_gate(task, m, gate_details["decision"], resume,
+                                                   details=gate_details)
                 question = (f"Referee requests an operator decision for {task.get('id')}. Needed input: "
                             f"{instruction[:900]}. Root cause: {root_cause[:700]}. Resume cursor: {resume}. "
                             "Approve with the needed input to resume this step, or deny to park the task.")
@@ -3389,19 +3409,26 @@ class Worker:
         log("implement.guard_repair", issue=task.get("id"), next=nxt, reason=str(reason)[:500])
         return nxt
 
-    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE):
+    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE, details=None):
         """Open a human decision gate when automation needs operator input, preserving branch and worktree."""
-        from .decisions import open_decision
+        from .decisions import open_decision, validate_gate_details
         if resume not in CURSORS or resume == "referee":
             resume = "implement"
+        if details is not None:
+            details = validate_gate_details(details)
+            question = details["decision"]
         policy = {"owner": self.op.get("owner") or "operator", "gate_seconds": 7 * 86400}
         store = getattr(self, "store", None)
         if store is not None and hasattr(store, "manual_gate") and hasattr(store, "gates_for"):
-            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume)
+            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume,
+                          details=details)
         else:
             # Lightweight test doubles without the gate store still get the durable decision shape.
-            m["decision"] = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
-                             "queue": queue, "resume": resume, "answer": None, "actor": None}
+            decision = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
+                        "queue": queue, "resume": resume, "answer": None, "actor": None}
+            if details is not None:
+                decision.update(details)
+            m["decision"] = decision
         log = getattr(self, "log", None) or (lambda *a, **k: None)
         log("implement.operator_gate", issue=task.get("id"), resume=resume, reason=question[:400])
         return "human-gate"

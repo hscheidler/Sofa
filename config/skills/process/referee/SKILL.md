@@ -34,7 +34,10 @@ code by path, symbol or quoted content, and judge whether the task's own evidenc
      unavailable permission, or decision no evidence in the repository can settle. Do not park a task merely
      because the failing guard, test fixture, or command is outside the task's original touchpoints. Never park
      to ask the operator to read code, run a command, check test coverage, or choose an internal design or cost
-     variant: answer that yourself from the supplied evidence and return `allow_exception` or `retry`.
+     variant: answer that yourself from the supplied evidence and return `allow_exception` or `retry`. A
+     criterion that merely says an operator decision is required does not replace that test: if the value or
+     policy can be chosen from repository limits, recorded operator decisions, or a safe documented default,
+     use `retry` or `allow_exception` (with amended criteria if needed) instead of parking.
 
    A `risk_approval` request is a release gate, not a loop failure: approve
    (`allow_exception`) when the task's own rollback is readily reversible and
@@ -56,7 +59,13 @@ code by path, symbol or quoted content, and judge whether the task's own evidenc
    repo-relative files/directories/globs (empty unless granting an exception), and `instruction` as one
    actionable sentence for the resumed step or operator. When the failure is a malformed or unexecutable
    criterion binding, you may also include a replacement `criteria` array that preserves the original intent
-   and assertion strength; the runner records the amendment and reruns the checks.
+   and assertion strength; the runner records the amendment and reruns the checks. When decision is `park`,
+   also return `operator_gate` with plain-language fields for the person: `problem` (what is wrong and why
+   automation is blocked, including the current evidence), `decision` (the exact choice or input required),
+   `consequences` (what follows from approval, denial and each tradeoff), `options` (a nonempty array of
+   `{label, answer, consequence}` when a multiple-choice answer works, otherwise `[]`), and `alternatives`
+   (why no fixed options exist, or which alternatives were considered). Do not return a raw referee report as
+   the operator question; the operator_gate is what the inbox presents.
 
 Never invent files not present in the supplied repository map, never grant production code changes that are
 unrelated to the task criteria, and never approve weakening or deleting a regression guard to make a failing

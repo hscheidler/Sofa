@@ -66,8 +66,14 @@ DELIVERY_CONTRACTS = {
                "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative files, "
                "directories or globs needed for a visible, justified exception, empty otherwise); instruction "
                "(one actionable sentence); optional criteria (a replacement array preserving intent and assertion "
-               "strength when a criterion binding is malformed). Never grant unrelated paths and never weaken a "
-               "regression guard merely to make verification pass.",
+               "strength when a criterion binding is malformed); and when decision is park, operator_gate "
+               "({problem, decision, consequences, options, alternatives}) written for a person: problem explains "
+               "the situation and why automation is blocked, decision states the exact choice or input needed, "
+               "consequences explains what follows from approval, denial and each tradeoff, options is a "
+               "nonempty array of {label, answer, consequence} choices when the decision is multiple-choice "
+               "(otherwise []), and alternatives explains why no fixed options exist or what alternatives were "
+               "considered. Never grant unrelated paths and never weaken a regression guard merely to make "
+               "verification pass.",
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. You receive the three-way "
                       "diffs, exact line-numbered source windows from both ours and theirs around each hunk, and "
                       "previous attempts. Return outcome resolved, rework or unresolvable, edits, and reason. "
