@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-70327299c59557a13dfc85911e2e4238",
-  "rev": 140,
+  "rev": 142,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -13,7 +13,7 @@
     "sofa:deferred:implement.protect-tests:36",
     "sofa:waiting"
   ],
-  "updated": "2026-12-27T12:37:53Z",
+  "updated": "2026-12-27T23:29:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -4052,12 +4052,34 @@
         "id": "sofa-iewivu4rosbssxb6",
         "run": "sofa-70327299c59557a13dfc85911e2e4238",
         "owner": "vscode",
-        "question": "Referee requests an operator decision for sofa-70327299c59557a13dfc85911e2e4238. Needed input: Operator must choose cap-headroom versus full-reservation pricing policy, then resume protect-tests with owner-approved catalog values and matching criteria.. Root cause: Pricing policy conflicts with installed catalog.\nsrc/sofa/project_config.py:_validate_row_headroom requires cap above rate and list price.\nconfig/gateway/strata.yaml deepseek row sets cap 0.034, rate 3.4e-8, list 0.034.\n65de0cdf-c1 demands equality refusal; 65de0cdf-c3 demands installed-catalog pass.\nSupplied design flags owner pricing decision.\nResulting ValueError cascades through runner suite.. Resume cursor: protect-tests. Approve with the needed input to resume this step, or deny to park the task.",
+        "question": "Choose how to resolve the conflicting DeepSeek catalog pricing rules so the implementation and tests can proceed.\n\nProblem: The drift-reporting task was grouped with a catalog invariant requiring every OpenRouter route's max_price to be strictly above declared rate*1e6 and above list price. The installed DeepSeek route follows the earlier operator-confirmed full-reservation rule: rate 3.4e-8 input / 6.0e-7 output and cap 0.034 / 0.60, equal to rate*1e6 and to the list price. The new invariant rejects that installed catalog, so the full suite fails before the drift work can be proved. The drift-reporting task itself does not depend on changing prices.\n\nConsequences: Keeping equality preserves the current operator-confirmed prices and tests and lets drift reporting proceed, but provider price rises above the cap could still cause routing 404s. Adopting strict headroom for all routes adds routing margin but changes the confirmed DeepSeek rates/cap/list values, the ledger reserve policy and the guarded tests. Splitting the tasks unblocks drift reporting now while leaving the catalog invariant and pricing policy for a dedicated decision.\n\nChoices:\n- Keep full-reservation equality; limit the strict invariant: Preserves confirmed route prices and unblocks drift reporting; a provider price rise above the cap still needs a future operator re-derivation.\n- Adopt strict headroom for every route: Adds routing headroom against provider price rises, but changes the operator-confirmed DeepSeek policy and requires new approved numeric values.\n- Split drift reporting from pricing policy: Unblocks the diagnostic task immediately; the catalog invariant stays pending until a dedicated pricing decision is made.\n\nAlternatives: The three options cover the viable paths. Doing nothing leaves the installed catalog rejected and the full suite red. Changing DeepSeek pricing without the option-2 approval would contradict the current operator-confirmed rule and its tests.",
         "deadline": "2027-01-03T11:38:49+00:00",
         "state": "waiting",
         "queue": "ready-for-implementation",
-        "resume": "protect-tests"
-      }
+        "resume": "protect-tests",
+        "problem": "The drift-reporting task was grouped with a catalog invariant requiring every OpenRouter route's max_price to be strictly above declared rate*1e6 and above list price. The installed DeepSeek route follows the earlier operator-confirmed full-reservation rule: rate 3.4e-8 input / 6.0e-7 output and cap 0.034 / 0.60, equal to rate*1e6 and to the list price. The new invariant rejects that installed catalog, so the full suite fails before the drift work can be proved. The drift-reporting task itself does not depend on changing prices.",
+        "decision": "Choose how to resolve the conflicting DeepSeek catalog pricing rules so the implementation and tests can proceed.",
+        "consequences": "Keeping equality preserves the current operator-confirmed prices and tests and lets drift reporting proceed, but provider price rises above the cap could still cause routing 404s. Adopting strict headroom for all routes adds routing margin but changes the confirmed DeepSeek rates/cap/list values, the ledger reserve policy and the guarded tests. Splitting the tasks unblocks drift reporting now while leaving the catalog invariant and pricing policy for a dedicated decision.",
+        "options": [
+          {
+            "label": "Keep full-reservation equality; limit the strict invariant",
+            "answer": "Keep the current DeepSeek full-reservation equality (cap == rate*1e6; 0.034/0.60), make the strict cap>rate/list rule apply only with an explicit equality exception, and update criteria/tests 65de0cdf-c1 and 65de0cdf-c3 accordingly.",
+            "consequence": "Preserves confirmed route prices and unblocks drift reporting; a provider price rise above the cap still needs a future operator re-derivation."
+          },
+          {
+            "label": "Adopt strict headroom for every route",
+            "answer": "Adopt strict cap>rate and cap>list for every OpenRouter route; determine and approve new DeepSeek rate, cap and list values, and update criteria/tests 65de0cdf-c1 and 65de0cdf-c3.",
+            "consequence": "Adds routing headroom against provider price rises, but changes the operator-confirmed DeepSeek policy and requires new approved numeric values."
+          },
+          {
+            "label": "Split drift reporting from pricing policy",
+            "answer": "Keep only gateway config drift and restart reporting in sofa-70327299c59557a13dfc85911e2e4238; move the strict catalog invariant and pricing values to a separate owner pricing task.",
+            "consequence": "Unblocks the diagnostic task immediately; the catalog invariant stays pending until a dedicated pricing decision is made."
+          }
+        ],
+        "alternatives": "The three options cover the viable paths. Doing nothing leaves the installed catalog rejected and the full suite red. Changing DeepSeek pricing without the option-2 approval would contradict the current operator-confirmed rule and its tests."
+      },
+      "problem": "The drift-reporting task was grouped with a catalog invariant requiring every OpenRouter route's max_price to be strictly above declared rate*1e6 and above list price. The installed DeepSeek route follows the earlier operator-confirmed full-reservation rule: rate 3.4e-8 input / 6.0e-7 output and cap 0.034 / 0.60, equal to rate*1e6 and to the list price. The new invariant rejects that installed catalog, so the full suite fails before the drift work can be proved. The drift-reporting task itself does not depend on changing prices."
     }
   },
   "acceptance_criteria": "Write a materialized litellm.yaml from build_config, then change the catalog's glm max_price and call gateway_admin.status(binding) with the gateway stopped. -> status reports config_changed=True, names config/gateway/strata.yaml as the source and includes 'sofa gateway down && sofa gateway up' as the action.\nWith equal catalog and materialized config, call status() again. -> config_changed=False and no restart action, so a clean gateway is not permanently flagged.",

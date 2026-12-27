@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
-  "rev": 38,
+  "rev": 40,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,7 +10,7 @@
     "sofa:task-sofa-5ebc751f636f1403095f6eea2ac8b3bc",
     "sofa:waiting"
   ],
-  "updated": "2026-12-27T18:18:02Z",
+  "updated": "2026-12-27T23:29:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -3690,12 +3690,18 @@
         "id": "sofa-4krwveqbuani654p",
         "run": "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
         "owner": "vscode",
-        "question": "Referee requests an operator decision for sofa-5ebc751f636f1403095f6eea2ac8b3bc. Needed input: Operator: set positive review_context_max_bytes and define unset behavior for criterion 808f51ea-config.. Root cause: Criterion 808f51ea-config needs operator cap choice. Repository names no production cap. Empty diff; red sensors cite stale git revisions.. Resume cursor: protect-tests. Approve with the needed input to resume this step, or deny to park the task.",
+        "question": "Choose a positive review_context_max_bytes limit (bytes of encoded review context) and choose what an unset value should do: disable the bound (unbounded), require an explicit configured value, or use a documented default.\n\nProblem: Review rounds serialize the entire stored finding history (addressed, follow-up, and open) into each reviewer request. Large histories have caused about 20 gateway timeouts. This task adds round diagnostics and a fail-fast bound before the model call, but the repository defines no production value or default for that byte bound. The workspace is also still empty and its baseline is red from a stale git base; those are mechanical blockers, not part of this policy choice.\n\nConsequences: Too low a cap refuses healthy reviews with many open findings and stalls work; too high lets oversized contexts reach the gateway and time out, spending time and money. Unset=disabled preserves current unbounded behavior; unset=required forces explicit setup but breaks existing installs until configured; unset=default works out of the box but silently picks policy. The check refuses before any model call and names the byte count, carried/open counts and the cap.\n\nWhy this is open-ended: No single fixed byte value or multiple-choice option fits every deployment, so this must be an open answer. You can supply a cap plus unset policy (for example '2097152 bytes; unset disables the cap'), or explicitly choose disabled-by-default, required-explicit, or a proposed default if you prefer one.",
         "deadline": "2027-01-03T17:18:52+00:00",
         "state": "waiting",
         "queue": "ready-for-implementation",
-        "resume": "protect-tests"
-      }
+        "resume": "protect-tests",
+        "problem": "Review rounds serialize the entire stored finding history (addressed, follow-up, and open) into each reviewer request. Large histories have caused about 20 gateway timeouts. This task adds round diagnostics and a fail-fast bound before the model call, but the repository defines no production value or default for that byte bound. The workspace is also still empty and its baseline is red from a stale git base; those are mechanical blockers, not part of this policy choice.",
+        "decision": "Choose a positive review_context_max_bytes limit (bytes of encoded review context) and choose what an unset value should do: disable the bound (unbounded), require an explicit configured value, or use a documented default.",
+        "consequences": "Too low a cap refuses healthy reviews with many open findings and stalls work; too high lets oversized contexts reach the gateway and time out, spending time and money. Unset=disabled preserves current unbounded behavior; unset=required forces explicit setup but breaks existing installs until configured; unset=default works out of the box but silently picks policy. The check refuses before any model call and names the byte count, carried/open counts and the cap.",
+        "options": [],
+        "alternatives": "No single fixed byte value or multiple-choice option fits every deployment, so this must be an open answer. You can supply a cap plus unset policy (for example '2097152 bytes; unset disables the cap'), or explicitly choose disabled-by-default, required-explicit, or a proposed default if you prefer one."
+      },
+      "problem": "Review rounds serialize the entire stored finding history (addressed, follow-up, and open) into each reviewer request. Large histories have caused about 20 gateway timeouts. This task adds round diagnostics and a fail-fast bound before the model call, but the repository defines no production value or default for that byte bound. The workspace is also still empty and its baseline is red from a stale git base; those are mechanical blockers, not part of this policy choice."
     }
   },
   "acceptance_criteria": "Fixture impl.adversarial_review with 174 findings (125 addressed, 45 follow-up, 4 open); stub Promoter.model_turn to capture context; capture self.log events. -> implement.review_context fields: history=174, carried=<len(previous_findings)>, open=4, addressed=125, follow_up=45, bytes=len(json-encoded context).",

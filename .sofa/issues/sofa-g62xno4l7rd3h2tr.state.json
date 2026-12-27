@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "id": "sofa-g62xno4l7rd3h2tr",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0fddee12bea5cfa15aaf4851",
+    "expires": 1798415902.4306731
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-27T22:59:52Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "5bbc23a771381981533c924eac45fcdd7a22579b298e6c6f201b3bc9633406cd",
+        "entry_sha256": "36149ac4b82fbe3530f5c2dbd4eef133fecd4d27675ed596bf414051beb6d982"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/report.py:312 (_ledger)",
+        "command": "TMPDIR=/fast /home/vscode/devtools/bin/sofa report /workspaces/Sofa",
+        "expected": "Report handles the SQLite/temp-file error gracefully with a clear operator-facing message or degraded ledger error instead of a raw traceback",
+        "observed": "sqlite3.OperationalError: unable to open database file at report._ledger GROUP BY/ORDER BY requests query",
+        "scenario": "TMPDIR=/fast on tmpfs with all 3,076,365 inodes exhausted; SQLite cannot create the temporary B-tree for the ledger aggregate"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Reported traceback names src/sofa/report.py `_ledger` GROUP BY query raising sqlite3.OperationalError. Source confirms `_ledger` has only no-table guards (`_has_runs_table`, `_table_columns`); no except around aggregate. `build()` calls `_ledger` unguarded (`ledger = _relabel_cost(_ledger(ledger_path), ...)`). CLI path src/sofa/project.py action `report` calls `report_module.build(...)`; its except tuple is `(ValueError, OSError, ImportError, Refused, StoreError, subprocess.SubprocessError)`. Verified in this sandbox that `sqlite3.OperationalError.__mro__` has no OSError, so the exception reaches the top level as a raw traceback. Dashboard instead degrades: src/sofa/dashboard.py `_ledger_data` wraps `reader(path)` in `try/except Exception` and returns `{\"error\": str(exc)}` (via `_missing_schema_error` only for missing-table OperationalError, otherwise the unreadable marker). Tests `tests/sofa/test_report_corrupt_ledger.py` pin `_ledger` raising DatabaseError on corrupt bytes (C1/C2) rather than swallowing it; no existing test covers OperationalError from SQLite temp-file failure. Contract mismatch confirmed: expected graceful operator-facing diagnostic or degraded ledger error, observed uncaught traceback. Not run: actual TMPDIR inode exhaustion reproduction.",
+      "step_runs": [
+        "26e4645686c14dc19b7c2a68ed72aed4",
+        "f685361f265445c48937cd75b5aecf2c",
+        "fbfb62ed774a468baa30441c465276fa"
+      ],
+      "last_step_run": "d9f9ac78ab604593a57b23f61a94f3c0",
+      "process_version": "99ad8b4efc24d50cf10b990b487f49066f03100c2e107ca6a12cb1472edc2445",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates all cover different roots: sofa-zgtxf6ehhft772zt, sofa-auonacxh7ajveprx, sofa-wrtn4bvemhq7qhqx, sofa-f32bbcfdb2dd3da6adbe8f670aadca65 address missing runs/requests tables (no such table), fixed by schema probes/degrade; sofa-xbbsuk4zkbkhew3h covers corrupt bytes DatabaseError test pin; sofa-ook3rydx3kxtfjdd covers corrupt-ledger error typing; sofa-5da9a0210dff4adecad4ef77410e523e covers path URI opener error facts; sofa-nwbugltlkdqhfcnm covers path validation; sofa-ynpsxabtg2kjkdj4 covers read-only helper. None covers sqlite3.OperationalError ('unable to open database file') from SQLite temp-file creation failing under exhausted TMPDIR at report._ledger aggregate. Schema probe does not fix this cause since schema/table reads succeed (reported simple SELECT COUNT(*) works). Suite search: 5 queries over dedupe pool, 8 matches each, window 2592000s.",
+        "compared": [
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-auonacxh7ajveprx",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-elm6oyt2ge2dbaqs",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-i5ux3vtdg4zd55ga",
+          "sofa-kzrmf7xo33kdhryk",
+          "sofa-nwbugltlkdqhfcnm",
+          "sofa-ook3rydx3kxtfjdd",
+          "sofa-qmqlydq2oeobtfku",
+          "sofa-vujsrckxs63fhgxa",
+          "sofa-wpcuu5jqxpql6ss5",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-ynpsxabtg2kjkdj4",
+          "sofa-zgtxf6ehhft772zt",
+          "sofa-zqjmf4n6bugclg6a",
+          "sofa-zzwrup3sazkfkpm3"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/report.py:312 (_ledger)",
+          "sensor": "TMPDIR=/fast /home/vscode/devtools/bin/sofa report /workspaces/Sofa",
+          "expected": "Report handles the SQLite/temp-file error gracefully with a clear operator-facing message or degraded ledger error instead of a raw traceback",
+          "observed": "sqlite3.OperationalError: unable to open database file at report._ledger GROUP BY/ORDER BY requests query",
+          "revision": "",
+          "scenario": "TMPDIR=/fast on tmpfs with all 3,076,365 inodes exhausted; SQLite cannot create the temporary B-tree for the ledger aggregate"
+        }
+      },
+      "assessment": {
+        "basis": "Reported traceback at src/sofa/report.py _ledger requests GROUP BY aggregate. _ledger only guards missing tables (_has_runs_table, _table_columns); no except around aggregate. project.py report action calls report_module.build unguarded; outer handler tuple (ValueError, OSError, ImportError, Refused, StoreError, SubprocessError) omits sqlite3.OperationalError. Checked: sqlite3.OperationalError MRO is DatabaseError/Error/Exception, not OSError, so raw traceback escapes. dashboard._ledger_data wraps reader in try/except Exception and returns {error} marker; report should match. Severity: real defect, Workaround TMPDIR=/tmp or fix inodes; rare occurrence (tmpfs inode exhaustion during outage), localized blast radius -> minor. Alternative major rejected: primary path broken regularly; only observed in outage. Risk medium: several files likely (report.py, project.py error handling, tests in tests/sofa/test_report*.py); existing coverage for corrupt ledger but no temp-file OperationalError test; no public API change; rollback simple revert. Cost m: one component (report + CLI wiring + tests). Priority normal: documented benefit to supported report workflow; rare trigger and moderate effort lower it from high. Rejected not-worth-it: operator-visible crash under real outage with cheap degrade path. Rejected backlog performance rule: not performance-only, defect. performance_only false; scope_changes_cost false.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit touching report.py/project.py; no data migration or wire change; ledger remains read-only.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Graceful operator-facing error for SQLite temp-file failure in sofa report"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Report handles the SQLite/temp-file error gracefully with a clear operator-facing message or degraded ledger error instead of a raw traceback\",\"location\":\"src/sofa/report.py:312 (_ledger)\",\"observed\":\"sqlite3.OperationalError: unable to open database file at report._ledger GROUP BY/ORDER BY requests query\",\"revision\":\"\",\"scenario\":\"TMPDIR=/fast on tmpfs with all 3,076,365 inodes exhausted; SQLite cannot create the temporary B-tree for the ledger aggregate\",\"sensor\":\"TMPDIR=/fast /home/vscode/devtools/bin/sofa report /workspaces/Sofa\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "TMPDIR=/fast /home/vscode/devtools/bin/sofa report /workspaces/Sofa",
+          "expected": "Report handles the SQLite/temp-file error gracefully with a clear operator-facing message or degraded ledger error instead of a raw traceback (observed: sqlite3.OperationalError: unable to open database file at report._ledger GROUP BY/ORDER BY requests query)",
+          "artifact": "TMPDIR=/fast"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Report crashes with a raw SQLite traceback when TMPDIR is out of inodes or temp files cannot open",
+          "description": "Observed during the 2026-12-27 outage: `/fast` tmpfs exhausted its inode table (3,076,365 / 3,076,365 inodes used), largely from leaked test temp directories. With `TMPDIR=/fast`, `sofa report /workspaces/Sofa` crashed with a raw SQLite traceback instead of reporting the environment failure clearly.\n\nTraceback:\n```\n  File \".../sofa/report.py\", line 745, in build\n    ledger = _relabel_cost(_ledger(ledger_path), _upstream_providers())\n  File \".../sofa/report.py\", line 312, in _ledger\n    for r in db.execute(\"SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),\"\n                        \" COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2\"\n                        \" ORDER BY 5 DESC\")]\nsqlite3.OperationalError: unable to open database file\n```\n\nThe read-only ledger connection itself opens successfully and simple reads such as `SELECT COUNT(*) FROM requests` work. The failure happens when SQLite needs a temporary file for the `GROUP BY` / `ORDER BY` aggregate and cannot create it in the exhausted TMPDIR. Running with `TMPDIR=/tmp` succeeds.\n\nExpected behavior: `sofa report` should handle this error gracefully. It should surface a clear operator-facing diagnostic naming the SQLite / temporary-directory failure and what to check (disk space/inodes or `TMPDIR`), or degrade the ledger section with a visible error similar to the dashboard's unreadable-ledger path, instead of terminating with an uncaught traceback.\n\nReproduction: run `TMPDIR=/fast sofa report /workspaces/Sofa` when `/fast` has no free inodes or SQLite cannot create its temporary files.\n\nPinned intake evidence: {\"expected\":\"Report handles the SQLite/temp-file error gracefully with a clear operator-facing message or degraded ledger error instead of a raw traceback\",\"location\":\"src/sofa/report.py:312 (_ledger)\",\"observed\":\"sqlite3.OperationalError: unable to open database file at report._ledger GROUP BY/ORDER BY requests query\",\"revision\":\"\",\"scenario\":\"TMPDIR=/fast on tmpfs with all 3,076,365 inodes exhausted; SQLite cannot create the temporary B-tree for the ledger aggregate\",\"sensor\":\"TMPDIR=/fast /home/vscode/devtools/bin/sofa report /workspaces/Sofa\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/report.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-1adf5f1a7a66f2ca59fb344c0e7478de"
+      ]
+    }
+  },
+  "master_sha256": "c113f6dca647eb130cbfbb7126ff52973395516da6624da0e123b9d7e87a2c76"
+}
