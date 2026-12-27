@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-7bvibje77jv6thcl",
-  "rev": 15,
+  "rev": 16,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:deferred:internal-intake.dedupe:1"
   ],
-  "updated": "2026-12-25T12:05:58Z",
+  "updated": "2026-12-25T23:43:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -152,7 +152,10 @@
       ],
       "planned_tasks": [
         "sofa-5a584435e1cd66a2c48c66d0ffa1ae98"
-      ]
+      ],
+      "duplicate_sources": {
+        "sofa-xdfhxyflstwn54sk": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/promote.py:Promoter.review\nObserved: Review outcome and side-effect ordering are obscured by a long method with nested loops and compatibility branches.\nExpected: A short review pipeline composed of named phase helpers and explicit result objects, with per-perspective/finding loops isolated.\nEvidence: Observation enumerates these sequential phases inside one method and records nesting around `for name in names -> try/except -> if isinstance -> if saved.get` with repeated `_accepts(..., 'head')` branches. The method writes `adversarial_review`, logs, posts PR comments and branches to multiple next steps.\nSuggested change: Extract helpers for resume/staleness, prompt context, carry/finding processing, decision and escalation, observation/PR side effects, and persistence; make review call them in an explicit order and return a small decision result.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: medium\nCheck/sensor: Run the review-focused tests such as `python -m unittest tests.sofa.test_delivery`; add or extend a Promoter.review ordering test and inspect that review is a short orchestration method.\nAffected paths: src/sofa/promote.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nPromoter.review is roughly 200 lines and reaches about six nesting levels while performing resume, guard/criterion staleness, finding normalization, prompt context assembly, carry loops, decision routing, observation filing, PR commenting and branching to accept/polish/rework/gate.\nFinding key: promoter-review-phases"
+      }
     }
   },
   "master_sha256": "f2a14228af9395f428d3f09b57bdb2ecf2350a91fef62b90c891fe2299909f55",

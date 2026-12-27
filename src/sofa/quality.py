@@ -1644,7 +1644,8 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
     waiting for 06:00; later components follow at 06:00 on subsequent days. Each fire key is
     idempotent for its window; the items created here are run records only, never finding/work items.
     """
-    from .triggers import TRIGGER_KINDS, TriggersState, fire_key, parse_triggers
+    from .triggers import (TRIGGER_KINDS, TriggersState, fire_key, parse_triggers,
+                           pending_scheduled_item)
 
     repo = Path(repo)
     selected = set(processes) if processes is not None else set(QUALITY_PROCESS_ENTRY_STEPS)
@@ -1688,6 +1689,10 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
             mode = QUALITY_PROCESS_MODES[process_name]
             item_id = key if len(targets) == 1 else (
                 "sofa-" + hashlib.sha256((key + ":" + process_name).encode()).hexdigest()[:32])
+            existing = pending_scheduled_item(store, "quality-scan", process_name)
+            if existing is not None:
+                fired_item = str(existing.get("id") or fired_item)
+                continue
             title = {
                 "heatmap": "Monthly quality heatmap scan",
                 "project": "Monthly project-wide quality review",
@@ -1706,6 +1711,7 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
                     labels=["sofa:step:" + process_name + "." + first_step],
                     metadata={"sofa": {
                         "schema_version": 1,
+                        "work_class": "operations",
                         "source": {"path": source_path, "revision": revision,
                                    "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
                         "next_step": first_step,

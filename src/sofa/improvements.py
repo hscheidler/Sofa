@@ -519,6 +519,7 @@ def fire_due_reviews(store, repo, profile, revision, *, now=None):
                 labels=["sofa:q-" + proc["in"], "sofa:next-" + first, "sofa:step-pending"],
                 metadata={"sofa": {
                     "schema_version": 1,
+                    "work_class": "operations",
                     "source": {"path": source_path, "revision": revision, "entry_sha256": digest},
                     "next_step": first,
                     "origin": {"kind": "scheduled-review", "process": process_name,
