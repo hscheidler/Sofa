@@ -408,5 +408,42 @@ class InspectResourceLimitGuard(unittest.TestCase):
             self.assertIn(token, flat)
 
 
+class SearchDescriptionGuards(unittest.TestCase):
+    """Sensors for the search description and unchanged match shape."""
+
+    def test_description_does_not_claim_open_only_tracker(self):
+        description = research.SEARCH["function"]["description"]
+        self.assertNotIn("Search the other open issues in this tracker", description)
+        self.assertNotIn("other open issues", description.lower())
+
+    def test_description_names_recently_closed_part_of_pool(self):
+        description = research.SEARCH["function"]["description"]
+        lowered = description.lower()
+        self.assertIn("open issues plus issues closed", lowered)
+        self.assertIn("closed", lowered)
+        self.assertIn("window_seconds", description)
+        self.assertNotIn("other open issues", lowered)
+
+    def test_gateway_hint_names_recently_closed_part_of_pool(self):
+        gateway = Path(__file__).resolve().parents[2] / "src" / "sofa" / "gateway.py"
+        text = gateway.read_text(encoding="utf-8")
+        self.assertIn("open issues plus issues closed within the pool window", text)
+        self.assertIn("pool is never open-only", text)
+        self.assertNotIn("look for other open issues", text.lower())
+
+    def test_search_result_keeps_match_shape(self):
+        rows = [{"id": "sofa-1", "title": "Flush durability", "description": "WAL fsync"}]
+
+        def tracker(query, **kwargs):
+            return rows
+
+        result, then_answer = research.search(
+            tracker, {"arguments": json.dumps({"query": "durable", "then_answer": False})})
+        self.assertFalse(then_answer)
+        self.assertEqual(len(result["matches"]), 1)
+        self.assertEqual(set(result["matches"][0]), {"id", "title", "description"})
+        self.assertNotIn("status", result["matches"][0])
+
+
 if __name__ == "__main__":
     unittest.main()
