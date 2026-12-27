@@ -1,21 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-qmqlydq2oeobtfku",
-  "rev": 3,
+  "rev": 9,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "36e829b46ea2bdad9bb469c4",
-    "expires": 1798203874.3279884
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T12:05:47Z",
+  "updated": "2026-12-26T00:14:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +63,97 @@
       "disposition": "assessed",
       "evidence": "Item requests test-harness quality change, no product behavior change. Verified: Delivery.for_task exists (src/sofa/delivery.py:740) and is the documented seam. Verified: tests/sofa/test_delivery_accept_receipts.py accept_log builds object.__new__(Delivery), sets state=Path(\"/ws\"), and mock.patches clean, files_at, criteria, inventory, checks_pass, git. Verified: tests/sofa/test_delivery_accept_replay.py _Ledger duplicates CREATE TABLE deliveries(...) DDL, holds single self.row, and queries deliveries via raw SQLite. Verified contrast: tests/sofa/test_delivery_construction_guard.py and test_delivery_pin_actor.py already use Delivery.for_task with real diwan.Ledger.create or port-only fakes. Not run: the sensor unittest command.",
       "step_runs": [
-        "5e5992f541ba46d589a54c8a1adf72d9"
+        "5e5992f541ba46d589a54c8a1adf72d9",
+        "e23c8f25b5ad439baf0791b72b88310d",
+        "f217d6f3d0a84b45aa6c0f505df8cb99"
       ],
-      "last_step_run": "418552c3d8344de582e59b6c8cb595f4",
+      "last_step_run": "dc2b588afba04ed09152de52c125a744",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. Item: reduce over-mocked/duplicated acceptance test harnesses; build Delivery through seam and use real ledger. Checked sofa-huqdtnz42juiy3mn and sofa-odrflvzxpu6y3ddk: refactor production Delivery class/facets, not its test fixtures. sofa-kg6l5hs62e2o5ilo and sofa-qkknji6lah4vxph3: move delivery SQL/DDL behind ledger owner, production code, not test doubles. sofa-sbdqeza5zkjh56tm and sofa-cd2dpxepi2szua23: replace source-text/signature-conditional assertions with behavior tests; adjacent test-quality theme, different problem and fix (test methods' assertions, not harness over-mocking/fake DDL). sofa-vm7vezfmoigc5hgq and sofa-its6i2xxeevr4z5x: narrow broad assertRaises(Exception); overlapping file test_delivery_accept_receipts.py but distinct defect and fix. sofa-udvxilimcjtkyp6n: production accept eligibility contract, distinct. Verified in item revision: tests/sofa/test_delivery_accept_receipts.py:accept_log constructs object.__new__(Delivery), patches clean/files_at/criteria/inventory/checks_pass/git, uses fake Db/Ledger; tests/sofa/test_delivery_accept_replay.py defines _Ledger reimplementing CREATE TABLE deliveries DDL, and both files also use Delivery.__new__(Delivery) (replay lines 152,245). Delivery.for_task exists at src/sofa/delivery.py:740. No candidate duplicates this fixture/DDL consolidation.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-324zizbqwnwhfsdi",
+          "sofa-6hai2dwzmqphkdtz",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "sofa-be2m4wljfxzlndhq",
+          "sofa-bvlpdcr64rvxwlrh",
+          "sofa-cd2dpxepi2szua23",
+          "sofa-huqdtnz42juiy3mn",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-m2x4tvab4ac7e2id",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-oe2qy5fwxkry27a4",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-sbdqeza5zkjh56tm",
+          "sofa-sxucf3t7nzhhye6o",
+          "sofa-udvxilimcjtkyp6n",
+          "sofa-vm7vezfmoigc5hgq",
+          "sofa-wq7iso4ybogwhb72"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/test_delivery_accept_receipts.py:accept_log; tests/sofa/test_delivery_accept_replay.py:_Ledger",
+          "sensor": "Run `python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_construction_guard` after changing a constructor-required collaborator or ledger column through the real ledger API; integration tests should fail at the actual contract boundary rather than in a duplicated SQLite fixture.",
+          "expected": "Acceptance tests should exercise `Delivery.accept` through the documented construction seam and a real temporary ledger/store, with only model invocation and expensive external checks replaced by deterministic ports; ledger assertions should use its public API.",
+          "observed": "The tests can remain green while the real `Delivery` construction, ledger schema, or persistence wiring changes; failures may reflect fake-schema drift rather than delivery behavior.",
+          "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+          "scenario": "The acceptance tests replace most delivery collaborators and reimplement the ledger schema, so they primarily verify that the test double produces the expected calls rather than that delivery integrates with the real ledger/store contracts. Multiple harnesses duplicate different ledger fakes, increasing drift risk. Use the supported construction seam and real lightweight persistence where possible, stubbing only the model/gateway boundary."
+        }
+      },
+      "assessment": {
+        "basis": "Threshold named: none; the quality-review finding named the item, not a statistic threshold. Heatmap context: component score 0.07, coverage 0.7539, provisional, revision 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z). No defects-per-change or kill-rate figure was measured for this item, so those factors stay unknown. Verified in /source at the item revision: test_delivery_accept_receipts.py accept_log uses object.__new__(Delivery), state=Path('/ws'), and mocks clean/files_at/criteria/inventory/checks_pass/git; test_delivery_accept_replay.py _Ledger copies the deliveries DDL and holds a single row; src/sofa/delivery.py:732-734 and 740 hold the matching DDL and Delivery.for_task; test_delivery_construction_guard.py builds through for_task with a real temp ledger. Sensor run: python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_construction_guard in /source failed with 3 errors over 9 tests, sqlite3.OperationalError: disk I/O error from src/diwan/__init__.py transaction. That is a sandbox filesystem limit, not the drift scenario; the sensor was not demonstrated. Severity major matched indirect_criteria 'repeated defects or blocked changes traced to the same multi-caller component': the fake-schema harnesses span two modules and a schema change silently passes. Rejected minor ('recurring extra work confined to one component'): the two harnesses are consumed by more than one module, since delivery changes and ledger changes both rewrite them. Rejected critical: no evidenced structural defect blocks a required change without workaround, a real temporary ledger is the workaround. Reversibility: revert the fixture/diff restores the prior tests, tests only, no data or consumers. Cost band m: one component (delivery test fixtures), two files, tests extended not rewritten, no API change.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the fixture/helper diff; tests only, no persisted data or consumers.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: two test modules hide Delivery.accept's real contract behind patched gates and a fake ledger. test_delivery_accept_receipts.py:accept_log builds object.__new__(Delivery), sets state=Path('/ws') by hand, and patches clean/files_at/criteria/inventory/checks_pass/git; reading the test cannot tell which collaborators accept really requires. test_delivery_accept_replay.py:_Ledger re-declares CREATE TABLE deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,repo TEXT,state TEXT,evidence TEXT), the same DDL Delivery.__init__ runs at src/sofa/delivery.py:732-734, so the schema lives in two places. Later work cheaper: src/sofa/delivery.py:Delivery.__init__ opens with a transaction that creates the deliveries table, and Delivery.accept queries that table by raw SQL in two transactions (src/sofa/delivery.py:1013-1022). One fixture on Delivery.for_task (src/sofa/delivery.py:740) with a real temp diwan.Ledger would let a constructor or column change break at the contract boundary; duplication across harnesses is what raises drift risk per the dedupe record. Carries little of the project: delivery is one of many sofa components; grep finds the two modules imported nowhere outside their own file lines, and only item origin metadata names them, so no other open work item touches them. Confusion cost high in the area actually edited: an edit to accept's ledger write or Delivery's constructor can leave the harnesses green because the fakes ignore the SQL; both files contain many accept-related edits in recent history. Spread moderate: the fake Db/Ledger/_Connection/_Ledger pattern is local to these two files, and tests/sofa/test_delivery_construction_guard.py already shows the intended Delivery.for_task with real ledger, so the smell can be contained. Fix risk medium: the change is tests only, but it rewires harnesses around a 20-line accept gate and its two SQL transactions; the three listed modules are the only guard."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Acceptance tests should exercise `Delivery.accept` through the documented construction seam and a real temporary ledger/store, with only model invocation and expensive external checks replaced by deterministic ports; ledger assertions should use its public API.\",\"location\":\"tests/sofa/test_delivery_accept_receipts.py:accept_log; tests/sofa/test_delivery_accept_replay.py:_Ledger\",\"observed\":\"The tests can remain green while the real `Delivery` construction, ledger schema, or persistence wiring changes; failures may reflect fake-schema drift rather than delivery behavior.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"The acceptance tests replace most delivery collaborators and reimplement the ledger schema, so they primarily verify that the test double produces the expected calls rather than that delivery integrates with the real ledger/store contracts. Multiple harnesses duplicate different ledger fakes, increasing drift risk. Use the supported construction seam and real lightweight persistence where possible, stubbing only the model/gateway boundary.\",\"sensor\":\"Run `python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_construction_guard` after changing a constructor-required collaborator or ledger column through the real ledger API; integration tests should fail at the actual contract boundary rather than in a duplicated SQLite fixture.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Run `python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_construction_guard` after changing a constructor-required collaborator or ledger column through the real ledger API; integration tests should fail at the actual contract boundary rather than in a duplicated SQLite fixture.",
+          "expected": "Acceptance tests should exercise `Delivery.accept` through the documented construction seam and a real temporary ledger/store, with only model invocation and expensive external checks replaced by deterministic ports; ledger assertions should use its public API. (observed: The tests can remain green while the real `Delivery` construction, ledger schema, or persistence wiring changes; failures may reflect fake-schema drift rather than delivery behavior.)",
+          "artifact": "Run"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Reduce over-mocked and duplicated delivery acceptance harnesses",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_accept_receipts.py:accept_log; tests/sofa/test_delivery_accept_replay.py:_Ledger\nObserved: The tests can remain green while the real `Delivery` construction, ledger schema, or persistence wiring changes; failures may reflect fake-schema drift rather than delivery behavior.\nExpected: Acceptance tests should exercise `Delivery.accept` through the documented construction seam and a real temporary ledger/store, with only model invocation and expensive external checks replaced by deterministic ports; ledger assertions should use its public API.\nEvidence: The receipt harness patches collaborators such as `clean`, `files_at`, `criteria`, `inventory`, `checks_pass`, and `git`, constructs `object.__new__(Delivery)`, and hard-codes `state = Path(\"/ws\")`. The replay test defines a `_Ledger` with a duplicated `CREATE TABLE deliveries(...)` DDL and a single `row` field, while other delivery tests use real `diwan.Ledger.create()` or `_RecordingLedger`.\nSuggested change: Consolidate a shared acceptance fixture that constructs `Delivery.for_task`, uses a real temporary `diwan.Ledger`/store, and injects only deterministic gateway/check/transport ports. Replace duplicated ledger DDL and mock-call assertions with state assertions on returned task metadata, ledger receipts, and refusals.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_construction_guard` after changing a constructor-required collaborator or ledger column through the real ledger API; integration tests should fail at the actual contract boundary rather than in a duplicated SQLite fixture.\nAffected paths: tests/sofa/test_delivery_accept_receipts.py, tests/sofa/test_delivery_accept_replay.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nThe acceptance tests replace most delivery collaborators and reimplement the ledger schema, so they primarily verify that the test double produces the expected calls rather than that delivery integrates with the real ledger/store contracts. Multiple harnesses duplicate different ledger fakes, increasing drift risk. Use the supported construction seam and real lightweight persistence where possible, stubbing only the model/gateway boundary.\nFinding key: delivery-accept-harness-overmocked\n\nPinned intake evidence: {\"expected\":\"Acceptance tests should exercise `Delivery.accept` through the documented construction seam and a real temporary ledger/store, with only model invocation and expensive external checks replaced by deterministic ports; ledger assertions should use its public API.\",\"location\":\"tests/sofa/test_delivery_accept_receipts.py:accept_log; tests/sofa/test_delivery_accept_replay.py:_Ledger\",\"observed\":\"The tests can remain green while the real `Delivery` construction, ledger schema, or persistence wiring changes; failures may reflect fake-schema drift rather than delivery behavior.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"The acceptance tests replace most delivery collaborators and reimplement the ledger schema, so they primarily verify that the test double produces the expected calls rather than that delivery integrates with the real ledger/store contracts. Multiple harnesses duplicate different ledger fakes, increasing drift risk. Use the supported construction seam and real lightweight persistence where possible, stubbing only the model/gateway boundary.\",\"sensor\":\"Run `python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_construction_guard` after changing a constructor-required collaborator or ledger column through the real ledger API; integration tests should fail at the actual contract boundary rather than in a duplicated SQLite fixture.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/test_delivery_accept_receipts.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-3985ea8ed1f5944f70951fc812c8eaf8"
+      ]
     }
   },
   "master_sha256": "2e3b74d26f140b01de7703cca86437e4ff340e288976c96fcd2bee5b9c5e27e2"

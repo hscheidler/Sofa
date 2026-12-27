@@ -3490,7 +3490,7 @@ class Worker:
             info["note"] = "no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)"
             return info
         api = forge.api_base(remote)
-        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        headers = forge.headers(remote, token)
         number = url = None
         try:
             data, _ = local_json(api + "/pulls", headers,
@@ -3498,14 +3498,14 @@ class Worker:
                                   "title": task["title"], "body": self.review_body(task, m)}, 30)
             number, url = data.get("number"), data.get("html_url")
         except HTTPError as exc:
-            if exc.code == 409:  # a retry of a round that already opened the pull request
-                existing = self.find_pull_request(branch) or {}
+            raw = exc.read()
+            body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            existing = (self.find_pull_request(branch) or {}) if exc.code in (409, 422) else {}
+            if existing.get("number"):  # a retry of a round that already opened the pull request
                 number, url = existing.get("number"), existing.get("html_url")
                 info["note"] = "pull request already open"
             else:
                 # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
-                raw = exc.read()
-                body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, body[:200])) from exc
         if not number:
             # `merge` refuses when the record claims an open pull request but names none, so a create that named
@@ -3571,15 +3571,16 @@ class Worker:
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        api = forge.api_base(remote) + "/pulls?state=open&limit=50"
-        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        api = forge.api_base(remote) + forge.pull_list_path(remote, "open")
+        headers = forge.headers(remote, token)
+        page_size = forge.pull_page_size(remote)
         for page in range(1, self.PR_PAGE_LIMIT + 1):
             data, _ = local_json(f"{api}&page={page}", headers, None, 60)
             rows = data if isinstance(data, list) else []
             for pr in rows:
                 if (pr.get("head") or {}).get("ref") == branch:
                     return pr
-            if len(rows) < 50:
+            if len(rows) < page_size:
                 break
         return None
 
@@ -3605,7 +3606,7 @@ class Worker:
         if not (remote and token):
             return
         api = forge.api_base(remote)
-        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        headers = forge.headers(remote, token)
         reason = str(m.get("park_reason") or ("Sofa abandoned this task: " + str(task.get("id") or "")))
         body = park_comment(reason)
         if pr.get("park_comment") != body and self.comment_park_reason(api, headers, number, body):

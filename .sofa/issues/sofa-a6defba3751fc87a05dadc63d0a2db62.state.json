@@ -1,24 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-a6defba3751fc87a05dadc63d0a2db62",
-  "rev": 443,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "e9979e44b5cb4d77d7ae10f9",
-    "expires": 1798205777.0357003
-  },
+  "rev": 445,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-a6defba3751fc87a05dadc63d0a2db62",
     "sofa:deferred:implement.implement:5",
-    "sofa:deferred:implement.check-build:2",
-    "sofa:next-merge",
-    "sofa:q-pull-request"
+    "sofa:deferred:implement.check-build:2"
   ],
-  "updated": "2026-12-25T12:36:17Z",
-  "closed": null,
+  "updated": "2026-12-25T12:40:01Z",
+  "closed": {
+    "at": "2026-12-25T12:40:01Z",
+    "reason": "Merged pull request #471: Route all three diff builds through render_diff"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -75,7 +72,7 @@
         "tests/sofa/test_review_delta_guards.py",
         "tests/sofa/test_review_delta_execution.py"
       ],
-      "next_step": "merge",
+      "next_step": "closed-successful",
       "released_by": "1b606565653944a6b5534313ecca4f5e",
       "approval_required": true,
       "decisions": [
@@ -188,7 +185,7 @@
       "impl": {
         "base": "ec2a9981f8b119b2724e4c5cb03652306fec9635",
         "branch": "sofa/task-sofa-a6defba3751fc87a05dadc63d0a2db62",
-        "head": "d511e8f6e1beb169c5235ffbabe0d68b9a1aed3f",
+        "head": "8523b1760a6f895564406bfd3fa4267cc9211332",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -4257,7 +4254,6 @@
             }
           ]
         },
-        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-a6defba3751fc87a05dadc63d0a2db62",
         "merge_conflict_history": [
           {
             "round": 1,
@@ -4389,28 +4385,35 @@
             {
               "name": "lint",
               "command": "python -m ruff check .",
-              "exit": 1,
-              "diagnostics": [
-                "F821 Undefined name `token_estimate`",
-                "--> src/sofa/implement.py:1267:65",
-                "|",
-                "1265 |                 # booked with the estimate of the same bytes the log names: both callers read one measure,",
-                "1266 |                 # `bound`, and only the ledger converts it (token_estimate), never the log.",
-                "1267 |                 request = self.ledger.begin_request(run, route, token_estimate(bound), cap)",
-                "|                                                                 ^^^^^^^^^^^^^^",
-                "1268 |                 self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound)",
-                "1269 |                 receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)",
-                "|                                             ^^^^^^^^^^",
-                "467 |         if decision == \"accept\":",
-                "468 |             # An accepted review closes the current rework intent. Explicit nulls are required: metadata updates",
-                "Found 7 errors."
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": null,
               "failures": [],
-              "passed": false
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2904,
+                "passed": 2904
+              },
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "scope_expansions": [
           {
@@ -4463,46 +4466,6 @@
             "at": "2026-12-25T09:39:22Z"
           }
         ],
-        "polish": {
-          "caller-diff-kwargs-unpinned": {
-            "attribution": "introduced",
-            "location": "src/sofa/delivery.py render_diff_or_empty (and the render_diff call sites in src/sofa/implement.py Worker.context and src/sofa/promote.py Promoter.review)",
-            "scenario": "A future edit drops or changes the context=DIFF_CONTEXT_LINES or limit=DIFF_CHAR_LIMIT kwarg at one of the three call sites or inside the helper; the numbered renderer then runs with a different window or bound and every C4 and flow guard still passes green.",
-            "expected": "The bounded-window wiring (context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT) is pinned by a guard, so a kwarg change fails a case the same way the bare-git argv mutation is caught.",
-            "observed": "C4Tests pins render_diff-in-source and the absence of the bare argv; DiffFlowTests.test_delivery_render_diff_or_empty_returns_the_numbered_diff proves the numbering gutter but not the context window or the char bound; no assertion covers the kwargs passed to render_diff at any of the three sites.",
-            "evidence": "Read tests/sofa/test_diff_render.py C4Tests, DiffFlowTests and DeliveryAdvanceFlowTests together with the five supplied guard mutations: all five replace the whole call or the history note; none touches the kwargs. The green suite at the current head confirms this is a hardening gap, not a live defect.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Extend the C4 source pins (or add one flow assertion) to require 'context=DIFF_CONTEXT_LINES' and 'limit=DIFF_CHAR_LIMIT' in inspect.getsource of render_diff_or_empty, Worker.context and Promoter.review; the runner re-proves the new guard by its mutation.",
-            "cause": "caller-diff-kwargs-unpinned",
-            "signature": "6bb7058a89d1efb71ca8d1355cc898c59d34aacd49d123889951dc22bd0fc3aa"
-          },
-          "empty-diff-degrade-not-self-describing": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py Worker.context degrade path and src/sofa/promote.py Promoter.review degrade path (log-only fallback)",
-            "scenario": "render_diff raises on a real worktree (corrupt object, vanished worktree link, unknown revision) during an implement turn or a review; the step continues and the model consumer receives context[\"diff\"] == \"\" with no in-context explanation",
-            "expected": "the packet carrying the empty diff also names the typed failure, as delivery's note_unrenderable history entry does, so 'render failed' is distinguishable in-context from 'the range carries no changes'",
-            "observed": "both surfaces record the failure only out-of-band in the step log (implement.diff_unrenderable / promote.diff_unrenderable, issue + error<=200); the visible context dict carries base, head and diff=\"\" with no failure note",
-            "evidence": "supplied diff hunks: the implement.py and promote.py fallbacks call log only, while delivery.py note_unrenderable threads the typed error into d[\"history\"] and DeliveryAdvanceFlowTests.test_delivery_advance_degrades_and_records_the_failure asserts the note reaches seen[\"previous\"]; the change's own delivery docstring states the distinguishing principle that the other two surfaces meet only out-of-band",
-            "impact": "indirect",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Thread the typed failure beside diff on both surfaces, e.g. context[\"diff_error\"] = type(exc).__name__ + \": \" + str(exc)[:200] mirroring note_unrenderable, or record the same history-note medium there, so the degraded packet is self-describing.",
-            "cause": "empty-diff-degrade-not-self-describing",
-            "signature": "bdd53de63ceb2ec0ab30bfdb819c81e9276bf8f392df06008ac4bca1dd503351"
-          }
-        },
         "review_findings_to_address": {
           "caller-diff-kwargs-unpinned": {
             "attribution": "introduced",
