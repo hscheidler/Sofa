@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 from urllib.error import HTTPError
 
+from . import forge
 from .citations import staleness
 from .delivery import review_result
 from .decisions import open_decision
@@ -826,7 +827,7 @@ class Promoter(Worker):
             return False
         try:
             local_json(self.api(remote) + f"/issues/{number}/comments",
-                       {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 60)
+                       forge.headers(remote, token), {"body": body}, 60)
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
             return False
@@ -931,8 +932,8 @@ class Promoter(Worker):
         name = declared_profile(template)
         source = (load_profile(name=name)[0].get("source") or {}).get("path") or "internal"
         base = (m.get("impl") or {}).get("base")
-        need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
-             "review has no reviewed 40-character base commit: " + repr(base))
+        need(isinstance(base, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", base),
+             "review has no reviewed full base commit: " + repr(base))
         # Object ids are lowercase hex; record the canonical spelling so the anchor matches the base the
         # review diff was taken from, whichever case a caller supplied.
         revision = base.lower()
@@ -1126,7 +1127,7 @@ class Promoter(Worker):
             # Compatibility for callers that still stage a turn head on the worker; review no longer
             # writes it, so an earlier turn's head can never leak into this one.
             head = getattr(self, "_review_head", None)
-        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
+        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", base)):
             return "unprobed"
         try:
             self.git(self.repo, "cat-file", "-e", base)
@@ -1157,7 +1158,7 @@ class Promoter(Worker):
         path was added (absent) or renamed from a base path, and the symbol is re-probed at that path.
         Without a usable head the two cannot be told apart, so the answer is 'unprobed'.
         """
-        if not (isinstance(head, str) and re.fullmatch(r"[0-9a-fA-F]{40}", head)):
+        if not (isinstance(head, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", head)):
             # Missing evidence must not take the blame-the-change direction: without a head a new path and a
             # renamed one are indistinguishable, so the finding stays out of scope and is filed as a follow-up.
             return "unprobed"
@@ -1773,6 +1774,7 @@ class Promoter(Worker):
         """
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -2025,6 +2027,7 @@ class Promoter(Worker):
         turn can reconcile them — a rework on the old base would reproduce the same conflict."""
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -2077,13 +2080,13 @@ class Promoter(Worker):
 
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):
-        return f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+        return forge.api_base(remote)
 
     def pull_request_state(self, number):
         remote, token = self.remote(), self.forge_token()
         need(remote and token, "review and merge require a forge token")
         data, _ = local_json(self.api(remote) + f"/pulls/{number}",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 60)
+                             forge.headers(remote, token), None, 60)
         return data
 
     def merge_pull_request(self, task, number):
@@ -2095,10 +2098,10 @@ class Promoter(Worker):
             # from a None remote (that raised TypeError before the refusal was read).
             self.log("merge.forge_unavailable", issue=task["id"], number=number)
             return False
+        method, path, payload = forge.merge_request(remote, number)
         try:
-            local_json(self.api(remote) + f"/pulls/{number}/merge",
-                       {"Authorization": "token " + token, "Accept": "application/json"},
-                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 120, allow_empty=True)
+            local_json(self.api(remote) + path, forge.headers(remote, token),
+                       payload, 120, allow_empty=True, method=method)
         except HTTPError as exc:
             body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
@@ -2108,7 +2111,7 @@ class Promoter(Worker):
                 # a transient retry rather than a fatal hold.
                 raise Refused("forge merge is temporarily unavailable and will be retried: HTTP %s %s"
                               % (exc.code, body[:160])) from exc
-            if exc.code in (405, 423):  # not mergeable: a conflict or a required check is red
+            if exc.code in forge.merge_not_mergeable_codes(remote):
                 return False
             raise Refused(f"forge refused the merge: HTTP {exc.code} {body[:200]}") from exc
         return True
