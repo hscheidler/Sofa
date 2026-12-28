@@ -47,34 +47,6 @@ def classify_question(question):
         return "scope", []
     return "other", []
 
-# A gate question is free text. Classify it at open time so an operator sees at a glance how many
-# human gates asked a person to read code: a citation of `path:line` is a source-inspection question,
-# a genuine scope question is `scope`, anything else is `other`. The kinds are the only spelling a
-# reader compares, so they live here beside the constructor.
-QUESTION_KINDS = ("scope", "source-inspection", "other")
-# `path/to/file.py:12`, optionally a range: a citation a person is asked to read, which is work the
-# classifier's own research tools can do. Kept deliberately narrow so prose like "approve: yes" is not
-# a citation.
-_CITED = re.compile(r"[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+(?:-\d+)?")
-_SCOPE = re.compile(r"\bscope\b|out[- ]of[- ]scope|in[- ]scope|scope[- ]check", re.IGNORECASE)
-
-
-def classify_question(question):
-    """The gate kind and cited paths for one free-text question.
-
-    One reading of the question used by every gate write: a source citation makes the gate a
-    source-inspection gate (the classifier asked a person to read code), an explicit scope word makes
-    it a scope question, and anything else is other. The cited paths are returned without the line
-    suffix so a report can name the code the gate pointed at.
-    """
-    text(str(question or ""), "question")
-    cited = sorted({match.split(":", 1)[0] for match in _CITED.findall(str(question or ""))})
-    if cited:
-        return "source-inspection", cited
-    if _SCOPE.search(str(question or "")):
-        return "scope", []
-    return "other", []
-
 
 def _deadline(d):
     """Parse a stored decision deadline, refusing an offset-less or unparseable stamp by name.
