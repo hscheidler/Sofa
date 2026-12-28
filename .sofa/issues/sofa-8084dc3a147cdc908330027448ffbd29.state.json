@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-8084dc3a147cdc908330027448ffbd29",
-  "rev": 133,
+  "rev": 147,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "be2d7545337083068cd25dfa",
+    "expires": 1798492970.2958322
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-8084dc3a147cdc908330027448ffbd29",
     "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-protect-tests"
+    "sofa:next-protect-tests",
+    "sofa:deferred:implement.protect-tests:2"
   ],
-  "updated": "2026-12-28T18:16:25Z",
+  "updated": "2026-12-28T20:27:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -299,7 +303,7 @@
       "disposition": "assessed",
       "design": "Risk high; cost M. Pre-implementation acceptance tests required.\n- Store: guard Tracker.reconcile state parsing. Append `unreadable state: <filename>`; continue scanning.\n- Store: validate positive-int `rev`; validate `status` against OPEN/IN_PROGRESS/CLOSED. Name iid and field. Remain read-only.\n- Controller: call Store.tracker.reconcile() inside diagnostics' ottoman block. Publish `health[\"ottoman\"][\"problems\"]`; set `ok` false and name problems in `error`.\n- Controller: add `held_count = len(held)` beside existing `interrupted_or_failed.issues`. Preserve id list. Empty-held shape unchanged.\n- Rejected launch-only reconcile: status exposure primary; overhead unmeasured. Record timings; excessive cost needs operator cadence decision.\n- Rejected new _adopt/_park_state: both absent at 19d2e8b. Grouped scope explicitly reconcile-only.\n- Original sensor `tests/sofa/test_tasklist_adopt_invalid.py` absent. Do not duplicate stale imported-event/parking assertions. Its rev/status intent remains in criteria below.\n- Boundaries: no store writes; no on-disk format change. `_records` parse stays out of scope. Master-read guard sofa-67bcbbcb and duplicate-park sofa-3655ea8c stay separate.\n- Guards: clean reconcile; existing missing-state/list-of-strings tests; controller tick tests; clean diagnostics behavior.\n- Binding: store criteria belong to grouped reconcile work; controller criteria to diagnostics work; cost/build to end-state. Plan ids pending. No named requirement lacks a criterion.\n- Acceptance cases named below are absent and unrun. Existing targeted guards ran; one unrelated Errno 27 occurred. See handover.",
       "impl": {
-        "referee_rounds": 23,
+        "referee_rounds": 26,
         "referee_questions": [
           "risk_approval | worktree | approve high risk for surface reconcile drift and the needs-inspection count in controller health? rollback: : remove the added `tracker.reconcile()` call and new health fields; status and launch return to current shape. no stored data, on-disk format, or migration involved. - src/ottoman/store.py reconcile() is read-only and leaves master/state files untouched, so rollback needs no data repair. - existing tests are extended only; no consumer migration.",
           "unprotected_criteria | protect-tests | rebase onto pr #103 commit 62934ab not run: no git or shell tool. supplied head already contains tracker._adopt, tracker._park_state and _adopt_defect in src/ottoman/store.py. missing controller guards: controllerdiagnosticstests.test_health_surfaces_reconcile_problems because diagnostics has no reconcile call or problems payload; controllerdiagnosticstests.test_health_counts_held_records because the held payload has no held_count; controllerdiagnosticstests.test_clean_health_preserves_existing_contract because no controllerdiagnosticstests harness exists in the supplied inventory. adding those cases at the supplied head would repeat a red protection state. sofa-diag-3-c4 still needs post-change timing evidence. supplied baseline unit-tests are red, so differential judgement is blocked until that baseline is repaired.",
@@ -323,7 +327,10 @@
           "unprotected_criteria | protect-tests | escalate stalled loop for process review. runner must rebase worktree onto supplied pr #103 commit 62934ab before further protection work. baseline is red, so guard judgements are meaningless. missing guards by touchpoint: src/ottoman/store.py lacks registered sensors for criteria 158b06c9-c1 through c5; invalid-rev/status byte-preservation guards are blocked because _adopt() and _park_state() write state and history while those criteria require unchanged bytes. tests/ottoman/test_store.py has related reconcile tests, but existing invalid-pair tests expect parking writes, not byte preservation. src/sofa/controller.py lacks sensors for reconcile problems under health[\"ottoman\"], held_count, and clean-health compatibility; current diagnostics only checks store opening and lists held ids. tests/sofa/test_controller_tick.py has no registered controllerdiagnosticstests cases. sofa-diag-3-c4 lacks before/after timings and cadence. no git, shell, or test execution is available in this step, so no rebase, mutation, or differential proof was performed.",
           "unprotected_criteria | protect-tests | baseline red: c9, scope guard, full-suite sensor. missing store guards: two unreadable states; corrupt-state continuation; invalid-rev bytes unchanged; invalid-status bytes unchanged; valid-pair rev/get contract. missing controller guards: reconcile problems; held count; clean-health compatibility. missing measurement: issue count, timings, cadence. blocked at src/ottoman/store.py: _adopt and _park_state write state, conflicting with byte-unchanged criteria. blocked at src/sofa/controller.py: no registered diagnostics-health cases or fixture. blocked at tests/ottoman/test_store.py and tests/sofa/test_controller_tick.py: stale base and red suite make additions untrustworthy. runner rebase onto 62934ab required first. no edits or repeated failing guards.",
           "unprotected_criteria | protect-tests | missing guards: controller reconcile-problem, held_count and clean-health cases lack collected cases; reconcile unreadable-state and invalid-rev/status criteria lack registered cases. src/ottoman/store.py stays unguardable until _adopt/_park_state byte conflicts resolve. tests/ottoman/test_store.py stays unguardable while baseline red. src/sofa/controller.py lacks reconcile health wiring and held_count. tests/sofa/test_controller_tick.py supplies no controllerdiagnosticstests. sofa-diag-3-c4 lacks timings and cadence.",
-          "unprotected_criteria | protect-tests | baseline red blocks every guard proof. missing store guards: trackertests.test_reconcile_names_all_unreadable_states, test_reconcile_continues_past_unreadable_state, test_reconcile_rejects_invalid_rev, test_reconcile_rejects_invalid_status, test_reconcile_accepts_valid_state. missing controller guards: controllerdiagnosticstests.test_health_surfaces_reconcile_problems, test_health_counts_held_records, test_clean_health_preserves_existing_contract. unguardable now: src/ottoman/store.py _adopt and _park_state write state/history; invalid-rev/status criteria require master/state bytes unchanged; existing park tests pin those writes. unguardable now: src/sofa/controller.py diagnostics lacks registered health cases; current code sets health[\"ottoman\"] = {\"ok\": true} without reconcile problems and emits no held_count. sofa-diag-3-c4 lacks issue count, before/after timings, cadence. no git/shell here; pr #103 commit 62934ab rebase impossible. round 20 needs process review, not another guard retry."
+          "unprotected_criteria | protect-tests | baseline red blocks every guard proof. missing store guards: trackertests.test_reconcile_names_all_unreadable_states, test_reconcile_continues_past_unreadable_state, test_reconcile_rejects_invalid_rev, test_reconcile_rejects_invalid_status, test_reconcile_accepts_valid_state. missing controller guards: controllerdiagnosticstests.test_health_surfaces_reconcile_problems, test_health_counts_held_records, test_clean_health_preserves_existing_contract. unguardable now: src/ottoman/store.py _adopt and _park_state write state/history; invalid-rev/status criteria require master/state bytes unchanged; existing park tests pin those writes. unguardable now: src/sofa/controller.py diagnostics lacks registered health cases; current code sets health[\"ottoman\"] = {\"ok\": true} without reconcile problems and emits no held_count. sofa-diag-3-c4 lacks issue count, before/after timings, cadence. no git/shell here; pr #103 commit 62934ab rebase impossible. round 20 needs process review, not another guard retry.",
+          "unprotected_criteria | protect-tests | missing guards block every touchpoint. baseline red blocks differential proof. src/ottoman/store.py: byte-preservation guards conflict with park writes. tests/ottoman/test_store.py: five criterion cases absent. src/sofa/controller.py: reconcile-problems and held_count sensors absent. tests/sofa/test_controller_tick.py: controllerdiagnosticstests absent. sofa-diag-3-c4: timings and cadence absent. pr 62934ab rebase unavailable; no git/shell.",
+          "unprotected_criteria | protect-tests | baseline red: c9, scope guard, full-suite sensor. missing guards: unreadable-state naming and continuation; invalid-rev and invalid-status byte preservation; valid-state acceptance; controller reconcile-problem health; numeric held count; clean-health compatibility; reconcile cost timings. unguardable now: src/ottoman/store.py _adopt/_park_state writes conflict with byte-unchanged criteria and an existing parked-on-disk test. src/sofa/controller.py and tests/sofa/test_controller_tick.py lack controllerdiagnosticstests. sofa-diag-3-c4 lacks measurement timings and cadence. no git/shell available: pr #103 commit 62934ab rebase and differential proofs impossible. runner must rebase, resolve conflicts, and restore green baseline before protect-tests. no guards declared: none proven. no edits returned: repeating previous failed state avoided.",
+          "unprotected_criteria | protect-tests | missing guards: unreadable-state naming and continuation (158b06c9-c1/c2); invalid-rev/status refusal with unchanged bytes (158b06c9-6864404b-sofa-diag-1-c1/c2); valid-state acceptance (158b06c9-6864404b-sofa-diag-1-c3); controller reconcile problems (sofa-diag-3-c1); held_count (sofa-diag-3-c2); clean-health compatibility (sofa-diag-3-c3); reconcile timings and cadence (sofa-diag-3-c4); green project checks. src/ottoman/store.py: required cases absent; _adopt/_park_state writes conflict with byte preservation. tests/ottoman/test_store.py: required cases unregistered; previous guard attempt red. src/sofa/controller.py: no diagnostics sensors for problems, held_count or clean health. tests/sofa/test_controller_tick.py: no controllerdiagnosticstests inventory; existing-file edit needs scope expansion. project checks: c9, scope guard and full-suite sensor red. no edits; mandated rebase and conflict resolution come first."
         ],
         "base": "b1f4c2749efaa5104bb06bcaeeb937d5098c5abd",
         "branch": "sofa/task-sofa-8084dc3a147cdc908330027448ffbd29",
@@ -582,6 +589,39 @@
             "criteria_changed": false,
             "request": "Baseline red blocks every guard proof.\nMissing store guards: TrackerTests.test_reconcile_names_all_unreadable_states, test_reconcile_continues_past_unreadable_state, test_reconcile_rejects_invalid_rev, test_reconcile_rejects_invalid_status, test_reconcile_accepts_valid_state.\nMissing controller guards: ControllerDiagnosticsTests.test_health_surfaces_reconcile_problems, test_health_counts_held_records, test_clean_health_preserves_existing_contract.\nUnguardable now: src/ottoman/store.py _adopt and _park_state write state/history; invalid-rev/status criteria require master/state bytes unchanged; existing park tests pin those writes.\nUnguardable now: src/sofa/controller.py diagnostics lacks registered health cases; current code sets health[\"ottoman\"] = {\"ok\": True} without reconcile problems and emits no held_count.\nsofa-diag-3-c4 lacks issue count, before/after timings, cadence.\nNo git/shell here; PR #103 commit 62934ab rebase impossible.\nRound 20 needs process review, not another guard retry.",
             "at": "2026-12-28T17:16:13Z"
+          },
+          {
+            "round": 24,
+            "kind": "unprotected_criteria",
+            "decision": "retry",
+            "root_cause": "Stale base blocks design.\nDesign cites absent _adopt()/_park_state() at 19d2e8b.\nPR #103 commit 62934ab unavailable here.\nBaseline red: C9, scope guard, full-suite sensor.\nsrc/ottoman/store.py park writes conflict with byte-unchanged criteria.\nsofa-diag-3-c4 lacks timings.\nNineteen referee retries made no progress.\nRound 20 requires process review.",
+            "instruction": "Escalate the stalled loop for process review and have the runner rebase worktree onto supplied PR #103 commit 62934ab because this referee lacks git/shell, then re-locate src/ottoman/store.py symbols and align the design with the health criteria before implementation, restoring a green baseline and resolving invalid-rev/status byte-preservation conflicts before protect-tests.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Missing guards block every touchpoint.\nBaseline red blocks differential proof.\nsrc/ottoman/store.py: byte-preservation guards conflict with park writes.\ntests/ottoman/test_store.py: five criterion cases absent.\nsrc/sofa/controller.py: reconcile-problems and held_count sensors absent.\ntests/sofa/test_controller_tick.py: ControllerDiagnosticsTests absent.\nsofa-diag-3-c4: timings and cadence absent.\nPR 62934ab rebase unavailable; no git/shell.",
+            "at": "2026-12-28T19:39:38Z"
+          },
+          {
+            "round": 25,
+            "kind": "unprotected_criteria",
+            "decision": "retry",
+            "root_cause": "Stale base blocks design.\nDesign cites absent _adopt()/_park_state() at 19d2e8b.\nPR #103 commit 62934ab unavailable here.\nBaseline red: C9, scope guard, full-suite sensor.\nsrc/ottoman/store.py park writes conflict with byte-unchanged criteria.\nsofa-diag-3-c4 lacks timings.\nNineteen referee retries made no progress.\nRound 20 requires process review.",
+            "instruction": "Escalate the stalled loop for process review and have the runner rebase worktree onto supplied PR #103 commit 62934ab because this referee lacks git/shell, then re-locate src/ottoman/store.py symbols and align the design with the health criteria before implementation, restoring a green baseline and resolving invalid-rev/status byte-preservation conflicts before protect-tests.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Baseline red: C9, scope guard, full-suite sensor. Missing guards: unreadable-state naming and continuation; invalid-rev and invalid-status byte preservation; valid-state acceptance; controller reconcile-problem health; numeric held count; clean-health compatibility; reconcile cost timings. Unguardable now: src/ottoman/store.py _adopt/_park_state writes conflict with byte-unchanged criteria and an existing parked-on-disk test. src/sofa/controller.py and tests/sofa/test_controller_tick.py lack ControllerDiagnosticsTests. sofa-diag-3-c4 lacks Measurement timings and cadence. No git/shell available: PR #103 commit 62934ab rebase and differential proofs impossible. Runner must rebase, resolve conflicts, and restore green baseline before protect-tests. No guards declared: none proven. No edits returned: repeating previous failed state avoided.",
+            "at": "2026-12-28T19:54:20Z"
+          },
+          {
+            "round": 26,
+            "kind": "unprotected_criteria",
+            "decision": "retry",
+            "root_cause": "Stale base blocks design.\nDesign cites absent _adopt()/_park_state() at 19d2e8b.\nPR #103 commit 62934ab unavailable here.\nBaseline red: C9, scope guard, full-suite sensor.\nsrc/ottoman/store.py park writes conflict with byte-unchanged criteria.\nsofa-diag-3-c4 lacks timings.\nNineteen referee retries made no progress.\nRound 20 requires process review.",
+            "instruction": "Escalate the stalled loop for process review and have the runner rebase worktree onto supplied PR #103 commit 62934ab because this referee lacks git/shell, then re-locate src/ottoman/store.py symbols and align the design with the health criteria before implementation, restoring a green baseline and resolving invalid-rev/status byte-preservation conflicts before protect-tests.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Missing guards: unreadable-state naming and continuation (158b06c9-c1/c2); invalid-rev/status refusal with unchanged bytes (158b06c9-6864404b-sofa-diag-1-c1/c2); valid-state acceptance (158b06c9-6864404b-sofa-diag-1-c3); controller reconcile problems (sofa-diag-3-c1); held_count (sofa-diag-3-c2); clean-health compatibility (sofa-diag-3-c3); reconcile timings and cadence (sofa-diag-3-c4); green project checks. src/ottoman/store.py: required cases absent; _adopt/_park_state writes conflict with byte preservation. tests/ottoman/test_store.py: required cases unregistered; previous guard attempt red. src/sofa/controller.py: no diagnostics sensors for problems, held_count or clean health. tests/sofa/test_controller_tick.py: no ControllerDiagnosticsTests inventory; existing-file edit needs scope expansion. Project checks: C9, scope guard and full-suite sensor red. No edits; mandated rebase and conflict resolution come first.",
+            "at": "2026-12-28T20:15:50Z"
           }
         ],
         "referee_directive": {
@@ -3991,5 +4031,5 @@
   },
   "acceptance_criteria": "health check on a temp repo with one mangled state (rev null) -> health reports an ottoman problem string containing the issue id, and health is not `ok: true`\ntwo records labelled sofa:needs-inspection, run the health check -> a numeric held count equals 2 alongside the existing id list",
   "master_sha256": "04d0720d15ccb77f9d938e6aade04bc18ca44c7bf009448ffb813d7ae008c938",
-  "notes": "Planning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply was rejected: unprotected-with-reasons needs evidence naming the missing guard. Return the whole answer again.; deferred 1; no retry charged\nProvider fault (provider_budget): model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 2; no retry charged"
 }
