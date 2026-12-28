@@ -16,7 +16,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa import report
+from sofa import decisions, report
 from sofa.storage import Store
 
 
@@ -128,6 +128,26 @@ class StalledDependentsTests(unittest.TestCase):
         text = report.render(data)
         self.assertIn("STALLED DEPENDENTS (3)", text)
         self.assertNotIn(d_plain["id"], text)
+
+    def test_offers_reason_names_parked_prerequisite(self):
+        # C4: the offers blockers entry for a ready-queue dependent withheld by an open blocks prerequisite must
+        # cite the prerequisite id and its park_reason (or 'held') through the shared stalled reason, not a bare
+        # sorted id list: the bare list names the prerequisite but not why it still holds the dependent. Both
+        # reason arms run here, so a regressed 'held' fallback cannot hide behind the parked arm.
+        _, store = self.store()
+        parked = store.create(title="parked prereq", description="d", issue_type="task",
+                              metadata={"sofa": {"next_step": "parked", "park_reason": "Correction limit 2 reached"}})
+        held = store.create(title="held prereq", description="d", issue_type="task",
+                            labels=["sofa:needs-inspection"])
+        d_parked = self.dependent(store, parked["id"], title="dep parked")
+        d_held = self.dependent(store, held["id"], title="dep held")
+        reasons = {b["item"]: b["reason"] for b in decisions.offers(store)["blockers"]}
+        self.assertNotEqual(reasons[d_parked["id"]], [parked["id"]])
+        self.assertIn(parked["id"], str(reasons[d_parked["id"]]))
+        self.assertIn("Correction limit 2 reached", str(reasons[d_parked["id"]]))
+        self.assertNotEqual(reasons[d_held["id"]], [held["id"]])
+        self.assertIn(held["id"], str(reasons[d_held["id"]]))
+        self.assertIn("held", str(reasons[d_held["id"]]))
 
     def test_failed_work_count_agrees_with_stalled_attribution(self):
         repo, store = self.store()
