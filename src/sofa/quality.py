@@ -254,7 +254,7 @@ def _git(repo, *args):
 def revision_of(repo):
     try:
         rev = _git(repo, "rev-parse", "HEAD^{commit}")
-        if re.fullmatch(r"[a-f0-9]{40}", rev):
+        if re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", rev):
             return rev
     except (OSError, subprocess.SubprocessError):
         pass
@@ -1644,7 +1644,8 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
     waiting for 06:00; later components follow at 06:00 on subsequent days. Each fire key is
     idempotent for its window; the items created here are run records only, never finding/work items.
     """
-    from .triggers import TRIGGER_KINDS, TriggersState, fire_key, parse_triggers
+    from .triggers import (TRIGGER_KINDS, TriggersState, fire_key, parse_triggers,
+                           pending_scheduled_item)
 
     repo = Path(repo)
     selected = set(processes) if processes is not None else set(QUALITY_PROCESS_ENTRY_STEPS)
@@ -1688,6 +1689,10 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
             mode = QUALITY_PROCESS_MODES[process_name]
             item_id = key if len(targets) == 1 else (
                 "sofa-" + hashlib.sha256((key + ":" + process_name).encode()).hexdigest()[:32])
+            existing = pending_scheduled_item(store, "quality-scan", process_name)
+            if existing is not None:
+                fired_item = str(existing.get("id") or fired_item)
+                continue
             title = {
                 "heatmap": "Monthly quality heatmap scan",
                 "project": "Monthly project-wide quality review",
@@ -1706,6 +1711,7 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
                     labels=["sofa:step:" + process_name + "." + first_step],
                     metadata={"sofa": {
                         "schema_version": 1,
+                        "work_class": "operations",
                         "source": {"path": source_path, "revision": revision,
                                    "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
                         "next_step": first_step,
@@ -2077,7 +2083,7 @@ def _review_intake_evidence(issue, revision):
         evidence["test_ref"] = issue["test_ref"].strip()
     else:
         evidence["command"] = sensor.strip()
-    if isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{40}", revision):
+    if isinstance(revision, str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", revision):
         evidence["revision"] = revision
     scenario = issue.get("description") or issue.get("suggested_change") or ""
     if scenario:
@@ -2232,7 +2238,7 @@ def run_project_review(repo, *, now=None, model_call=None, store=None, perspecti
     store = _open_review_store(repo, store)
     snapshot = latest_snapshot(repo)
     revision = (snapshot or {}).get("revision") or revision_of(repo)
-    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision or ""):
+    if not isinstance(revision, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", revision or ""):
         revision = revision_of(repo)
     files = list_repo_files(repo)
     bundle, _included, _omitted = _review_files_bundle(repo, files)
@@ -2322,7 +2328,7 @@ def run_daily_review(repo, *, now=None, model_call=None, store=None):
     priority = [_path_part(obs.get("location")) for obs in observations]
     bundle, _included, _omitted = _review_files_bundle(repo, comp_files, priority_paths=priority)
     revision = snapshot.get("revision") or revision_of(repo)
-    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision or ""):
+    if not isinstance(revision, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", revision or ""):
         revision = revision_of(repo)
     filed_all, reused_all, perspective_summaries = [], [], []
     leads_total = 0

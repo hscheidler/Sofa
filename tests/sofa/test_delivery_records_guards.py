@@ -20,14 +20,16 @@ import inspect
 import re
 import unittest
 
-from sofa.delivery import Delivery
+from sofa.delivery import DELIVERY_STEPS, Delivery
 
 _ADVANCE = inspect.getsource(Delivery._advance)
 
 
-def _branch(marker, end_marker):
-    """The source of one ``step == ...`` branch of ``Delivery._advance``."""
-    start = _ADVANCE.index(marker)
+def _branch(start_step, end_step):
+    """One Delivery._advance branch, delimited by DELIVERY_STEPS action values."""
+    start_marker = 'action == "%s"' % DELIVERY_STEPS[start_step].action
+    end_marker = 'action == "%s"' % DELIVERY_STEPS[end_step].action
+    start = _ADVANCE.index(start_marker)
     return _ADVANCE[start:_ADVANCE.index(end_marker, start)]
 
 
@@ -36,7 +38,7 @@ class CheckBuildCriterionRecords(unittest.TestCase):
     records bound to the head that ran them."""
 
     def test_check_build_stores_criterion_records_bound_to_verified_head(self):
-        block = _branch('step == "check-build"', 'step == "verify-done"')
+        block = _branch("check-build", "verify-done")
         self.assertRegex(
             block,
             r"run_criteria\(",
@@ -58,7 +60,7 @@ class VerifyDoneForwardsRecords(unittest.TestCase):
     and never to verify-quality."""
 
     def test_verify_done_forwards_stored_records_to_check_verification(self):
-        block = _branch('step == "verify-done"', 'step == "verify-quality"')
+        block = _branch("verify-done", "verify-quality")
         calls = re.findall(r"check_verification\(([^)]*)\)", block)
         self.assertTrue(calls, "verify-done must call check_verification")
         self.assertTrue(
