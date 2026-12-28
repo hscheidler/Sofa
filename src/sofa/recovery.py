@@ -285,9 +285,17 @@ class Recovery:
             d, decision = m.get("delivery"), m.get("decision")
             if decision:
                 gate = lookup(decision["id"])
+                next_step = m.get("next_step")
+                stale_wait = (decision.get("state") == "waiting"
+                              and (next_step not in (None, "human-gate") or item.get("status") == "closed"))
                 if gate.get("type") != "gate" or gate["status"] != ("open" if decision["state"] == "waiting" else "closed") or (
-                        decision["id"], "blocks") not in edges(store, iid):
-                    issues.append([iid, "decision and native gate disagree"])
+                        decision["id"], "blocks") not in edges(store, iid) or stale_wait:
+                    issues.append([iid, "decision and native gate disagree: waiter=" + iid
+                                   + " decision=" + str(decision.get("id"))
+                                   + " gate=" + str(gate.get("id"))
+                                   + " decision.state=" + str(decision.get("state"))
+                                   + " gate.status=" + str(gate.get("status"))
+                                   + " next_step=" + str(next_step)])
             if not d:
                 if item.get("assignee") == self.worker.actor:
                     issues.append([iid, "incomplete native claim"])

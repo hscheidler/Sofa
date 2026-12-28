@@ -670,6 +670,24 @@ def reconcile_cursors(repo, env, steps):
     return fixed
 
 
+def reconcile_decisions(repo, env=None, steps=None):
+    """Repair stale decision/native-gate pairs at launch and record every repaired pair.
+
+    A waiting decision whose waiter closed or moved past human-gate, or a terminal decision behind an open
+    native gate, keeps the item blocked out of its queue. ``decisions.tick`` is the one repair; this wrapper
+    runs it before dispatch and emits an activity record naming both the waiter and the native gate.
+    """
+    store = repo if hasattr(repo, "issue") else _store(repo)
+    from .decisions import tick
+    repaired = tick(store)
+    for entry in repaired:
+        gates = list(entry.get("gates") or [])
+        waiter = entry.get("waiter") or entry.get("id")
+        gate = gates[0] if gates else (entry.get("id") if entry.get("waiter") else None)
+        activity("decision.reconciled", waiter=waiter, gate=gate, gates=gates, state=entry.get("state"))
+    return len(repaired)
+
+
 def remember_research(repo, item, run):
     """Persist a failed or killed research attempt's inspection evidence onto its item.
 
@@ -2842,6 +2860,9 @@ def launch(repo, env, profile, step_logs, log, progress):
                         fixed = reconcile_cursors(repo, env, steps)
                         if fixed:
                             progress(f"Reconciled a stale step cursor on {fixed} work item(s)")
+                        repaired = reconcile_decisions(repo)
+                        if repaired:
+                            progress(f"Reconciled {repaired} stale decision/gate pair(s)")
                     boot = diagnostics(repo, env, profile, None, prepared=steps, progress=progress)
                     for name, check in boot["health"].items():
                         if not check["ok"] and name not in ("interrupted_or_failed", "budget"):
