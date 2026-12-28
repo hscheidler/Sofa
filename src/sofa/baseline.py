@@ -124,9 +124,10 @@ def run_baseline(box, directory, manifest, snapshot, *, timeout=None, allow_crc_
     ref = "refs/sofa/experiment"
     report.update(container_state=state, experiment_ref=ref, allow_crc_skip=allow_crc_skip)
     save(directory, report)
-    box.read("git", "init", "--bare", "--quiet", repo)
-    git = ("git", "--git-dir", repo)
     sha = report["base_revision"]
+    object_format = "sha256" if isinstance(sha, str) and len(sha) == 64 else "sha1"
+    box.read("git", "init", "--bare", "--quiet", f"--object-format={object_format}", repo)
+    git = ("git", "--git-dir", repo)
     box.read(*git, "fetch", "--quiet", "--no-tags", box.checkout, f"{sha}:{ref}")
     box.read(*git, "worktree", "add", "--quiet", "--detach", tree, ref)
     try:

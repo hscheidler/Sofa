@@ -1,11 +1,13 @@
 """The check plan a loaded profile resolves: `resolve_check_plan` emits the
 profile's own `project_checks` commands in file order, and the Chufu experiment
 keeps the reviewed [CHECKS[0], APPLICATION, CHECKS[1]] sandwich."""
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from sofa.baseline import APPLICATION, CHECKS, evidence
+from sofa.candidate_checks import REF, initialize, workspace
 from sofa.profile import load_profile, resolve_check_plan
 
 
@@ -154,6 +156,30 @@ class EvidenceParserTests(unittest.TestCase):
             counts, _ = evidence(expected)
             self.assertEqual(counts["total"], 4)
             self.assertEqual(counts["failed"], 1)
+
+
+
+class RevisionFormatTests(unittest.TestCase):
+    def test_initialize_and_workspace_follow_a_sha256_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            src = root / "src"
+            src.mkdir()
+            subprocess.run(["git", "-C", str(src), "init", "-q", "--object-format=sha256"], check=True)
+            subprocess.run(["git", "-C", str(src), "config", "user.email", "fixture@example.invalid"], check=True)
+            subprocess.run(["git", "-C", str(src), "config", "user.name", "Fixture"], check=True)
+            (src / "README.md").write_text("fixture\n")
+            subprocess.run(["git", "-C", str(src), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(src), "commit", "-q", "-m", "fixture"], check=True)
+            base = subprocess.check_output(["git", "-C", str(src), "rev-parse", "HEAD"], text=True).strip()
+            self.assertEqual(len(base), 64)
+            state = root / "experiment"
+            repo = initialize(state, src, base)
+            self.assertEqual(repo, state / "repo.git")
+            tree = workspace(state, "sofa-fixture")
+            self.assertEqual((tree / "README.md").read_text(), "fixture\n")
+            self.assertEqual(subprocess.check_output(
+                ["git", "-C", str(tree), "rev-parse", REF], text=True).strip(), base)
 
 
 if __name__ == "__main__":

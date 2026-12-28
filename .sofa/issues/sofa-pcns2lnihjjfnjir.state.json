@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-pcns2lnihjjfnjir",
-  "rev": 1,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T06:49:54Z",
-  "closed": null,
+  "updated": "2026-12-26T00:03:53Z",
+  "closed": {
+    "at": "2026-12-26T00:03:53Z",
+    "reason": "Duplicate of sofa-nddd7s33732lpfc7: sofa-nddd7s33732lpfc7 (open) same root problem, same component (delivery), same function: source_bodies spawns one git cat-file blob subprocess per touched path. Its expected output: one git process per packet via batched stdin, shared reader for source_bodies, commit_edits and both _advance sites. This item asks one bounded `git cat-file --batch` per revision and keeps blob_text as the single-excerpt path. One batched-read helper in src/sofa/delivery.py resolves both. Source confirms per-path recipe: src/sofa/delivery.py source_bodies loop calls blob_text(tree, entry[1]) per path; blob_text runs subprocess.check_output(_cat_file_argv(tree, \"blob\", sha)).decode(); commit_edits:332, _advance:1073, source_bodies context:1077, head_lines:1179 call blob_text. test_delivery_blob_helper_guard.py pins source_bodies calling blob_text once per path. Candidates rejected as different work: sofa-hyupub5afy2quzut/sofa-zg656h6f7hywuhp6/sofa-phvjmx43d6wvt5j3 = decode errors policy and skip metadata (fix exists without batching); sofa-nar4kawcwipppmue = char cap (SOURCE_CHAR_LIMIT already exists at delivery.py:158); sofa-hkqxxfwutvpd6ehc = readability helper extraction (closed); sofa-rlgsumslhxtx5iuz = _advance context recompute; sofa-sbdqeza5zkjh56tm = test style."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -60,8 +63,39 @@
         "command": "Extend tests/sofa/test_delivery_blob_helper_guard.py to call source_bodies with several paths under mocked subprocess.check_output and assert one git invocation; benchmark review-prepare/source_bodies on a 100-file diff against the current per-file implementation.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "The review-packet path reads source at base and head through source_bodies, which calls blob_text for each path and blob_text starts a separate `git cat-file blob` subprocess per object. For a change touching K src files this is O(K) process spawns per revision (2K for base+head), plus each blob is materialized/decoded before the source length limit can discard it. This adds avoidable latency and memory pressure to review-prepare on broad diffs. Use one `git cat-file --batch` stream per revision (or batch-check sizes first and read only accepted blobs) and enforce SOURCE_CHAR_LIMIT before decoding oversized objects."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision: src/sofa/delivery.py source_bodies loops sorted(set(paths)), skips bad mode, calls blob_text(tree, entry[1]) per path, then checks len(body) <= limit; blob_text runs subprocess.check_output(_cat_file_argv(tree, 'blob', sha)).decode() with bare decode, so oversized blob materialized before cap check. Per-path subprocess count is real. tests/sofa/test_delivery_blob_helper_guard.py test_source_bodies_uses_the_shared_blob_text_helper mocks blob_text and asserts called once per path; test_blob_text_is_the_single_cat_file_recipe asserts one 'cat-file' literal in module and argv ['git','-C','tree','cat-file','blob',oid]. tests/sofa/test_delivery_sources.py pins source_bodies output and packet line 'context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)'. Requested change is internal batching with same result dict; no output contract change. No benchmark run; sensor extension is unverified test work.",
+      "step_runs": [
+        "fe1f27a4ce5b4a24a22472a2224485fd",
+        "f675e0b9f2f24e35b392df5d14ed0799"
+      ],
+      "last_step_run": "70395d66361445a59fea833ef95aa8fa",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "sofa-nddd7s33732lpfc7 (open) same root problem, same component (delivery), same function: source_bodies spawns one git cat-file blob subprocess per touched path. Its expected output: one git process per packet via batched stdin, shared reader for source_bodies, commit_edits and both _advance sites. This item asks one bounded `git cat-file --batch` per revision and keeps blob_text as the single-excerpt path. One batched-read helper in src/sofa/delivery.py resolves both. Source confirms per-path recipe: src/sofa/delivery.py source_bodies loop calls blob_text(tree, entry[1]) per path; blob_text runs subprocess.check_output(_cat_file_argv(tree, \"blob\", sha)).decode(); commit_edits:332, _advance:1073, source_bodies context:1077, head_lines:1179 call blob_text. test_delivery_blob_helper_guard.py pins source_bodies calling blob_text once per path. Candidates rejected as different work: sofa-hyupub5afy2quzut/sofa-zg656h6f7hywuhp6/sofa-phvjmx43d6wvt5j3 = decode errors policy and skip metadata (fix exists without batching); sofa-nar4kawcwipppmue = char cap (SOURCE_CHAR_LIMIT already exists at delivery.py:158); sofa-hkqxxfwutvpd6ehc = readability helper extraction (closed); sofa-rlgsumslhxtx5iuz = _advance context recompute; sofa-sbdqeza5zkjh56tm = test style.",
+        "compared": [
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-336ee81f1454016ba1357cb50b264e48",
+          "sofa-4ueqju2hsvasmzso",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-hyupub5afy2quzut",
+          "sofa-nar4kawcwipppmue",
+          "sofa-nddd7s33732lpfc7",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-poi4qgpjzbpvbfoz",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-sbdqeza5zkjh56tm",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-zg656h6f7hywuhp6"
+        ]
+      },
+      "duplicate_of": "sofa-nddd7s33732lpfc7"
     }
   },
-  "master_sha256": "988111676373ddb0781d21b7af744a082f520dec4e27d28458bb38bfa610aca1"
+  "master_sha256": "0c2614a635b80a1b20e797d615f467749a43acb231e758973363e1cdfb5694da"
 }

@@ -83,8 +83,56 @@ def _decision_lock(store):
         handle.close()
 
 
+GATE_DETAIL_TEXT_FIELDS = ("problem", "decision", "consequences")
+GATE_OPTION_FIELDS = ("label", "answer", "consequence")
+
+
+def validate_gate_details(details):
+    """Validate and normalize the operator-facing problem/decision/consequences payload.
+
+    A gate that asks a person must present the situation, the exact decision, its consequences and either
+    concrete multiple-choice options or an explanation of why the answer has to be open text. The record
+    stores these fields beside the legacy ``question`` so old gates still render while new gates explain
+    themselves without requiring the operator to reverse-engineer referee metadata.
+    """
+    need(isinstance(details, dict), "gate details must be an object")
+    allowed = {*GATE_DETAIL_TEXT_FIELDS, "options", "alternatives"}
+    unknown = sorted(set(details) - allowed)
+    need(not unknown, "gate details has unknown field(s): " + ", ".join(unknown))
+    clean = {key: text(details.get(key), "gate " + key).strip()[:2000]
+             for key in GATE_DETAIL_TEXT_FIELDS}
+    raw_options = details.get("options", [])
+    need(isinstance(raw_options, list), "gate options must be an array")
+    options = []
+    for index, raw in enumerate(raw_options):
+        need(isinstance(raw, dict), f"gate option {index} must be an object")
+        extra = sorted(set(raw) - set(GATE_OPTION_FIELDS))
+        need(not extra, f"gate option {index} has unknown field(s): " + ", ".join(extra))
+        options.append({
+            "label": text(raw.get("label"), f"gate option {index} label").strip()[:300],
+            "answer": text(raw.get("answer"), f"gate option {index} answer").strip()[:2000],
+            "consequence": text(raw.get("consequence"), f"gate option {index} consequence").strip()[:1000],
+        })
+    alternatives = details.get("alternatives", "")
+    need(isinstance(alternatives, str), "gate alternatives must be text")
+    alternatives = alternatives.strip()[:2000]
+    need(bool(options) or bool(alternatives),
+         "gate details must provide options or explain why there are no alternatives")
+    clean["options"] = options
+    clean["alternatives"] = alternatives
+    return clean
+
+
+def _gate_detail_fields(details):
+    """All detail keys with explicit None when absent, so a reopened gate drops its predecessor's fields."""
+    fields = {key: None for key in (*GATE_DETAIL_TEXT_FIELDS, "options", "alternatives")}
+    if details is not None:
+        fields.update(validate_gate_details(details))
+    return fields
+
+
 def open_decision(store, item, run, question, policy, queue, resume, *, deadline=None,
-                  remind_at=None, escalate_to=None):
+                  remind_at=None, escalate_to=None, details=None):
     """Open, or re-open, the native gate that carries a waiting decision.
 
     The only native-gate constructor: runner.dispatch and controller dispatch consume an approved decision
@@ -136,6 +184,7 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     record = dict(id=gate["id"], run=run, owner=owner, question=question, deadline=deadline,
                   remind_at=remind_at, escalate_to=escalate_to, escalated_at=None,
                   design_revision_limit=policy.get("design_revision_limit"),
+                  **_gate_detail_fields(details),
                   state="waiting", queue=queue, resume=resume, answer=None, actor=None, at=None)
     item["metadata"]["sofa"]["decision"] = record
     # The reminder marker sits beside the decision record, so a re-opened gate on the same item would inherit
@@ -437,6 +486,9 @@ def supersede_decision(store, waiter, state="superseded", reason="", now=None):
                 # A concurrent close of the same gate won the race; read the status back instead of raising an
                 # error the caller cannot act on, because the decision pair is whole either way.
                 need(store.issue(d["id"]).get("status") == "closed", "gate close lost the race unresolved")
+        from .activity import activity
+        activity("decision.superseded", waiter=waiter, gate=d["id"], state=d.get("state"),
+                 reason=d.get("answer"))
         return d
 
 
@@ -447,7 +499,7 @@ def _repaired(store, item, gate_id, reason, now):
     this sweep reports names the waiter it settled. One helper keeps a sweep's results keyed by waiter id, so a
     consumer resolving ``r["id"]`` reads the repaired item rather than the gate that lived behind it.
     """
-    supersede_decision(store, item["id"], reason=reason, now=now)
+    supersede_decision(store, item["id"], reason=f"waiter={item['id']} gate={gate_id}: {reason}", now=now)
     return {"id": item["id"], "state": "superseded", "gates": [gate_id]}
 
 
@@ -492,12 +544,23 @@ def _repair_damaged_decision(store, item, *, past_gate):
     """
     if not past_gate and item["status"] != "closed":
         return []
+    dropped = False
     with _decision_lock(store):
         gates = [g for g in store.gates_for(item["id"]) if g.get("status") == "open"]
+        from .activity import activity
         for gate in gates:
-            store.resolve_gate(gate["id"], "superseded: decision record damaged")
+            reason = f"superseded: decision record damaged for waiter={item['id']} gate={gate['id']}"
+            store.resolve_gate(gate["id"], reason)
+            activity("decision.superseded", waiter=item["id"], gate=gate["id"], state="superseded",
+                     reason="decision record damaged")
         if "sofa:waiting" in store.issue(item["id"]).get("labels", []):
             store.update(item["id"], remove=["sofa:waiting"])
+            dropped = True
+    # Report only a real repair: a second sweep over a waiter with no open gate and no
+    # `sofa:waiting` label changed nothing, so it must return no entry (the launch wrapper
+    # would otherwise emit an incomplete decision.reconciled event and count a repair).
+    if not gates and not dropped:
+        return []
     # Reported like every other repair in this sweep: the label drop would otherwise be a silent mutation.
     return [{"id": item["id"], "state": "superseded", "gates": [g["id"] for g in gates]}]
 
@@ -746,7 +809,8 @@ def tick(store, now=None):
         elif state != "waiting":
             # A decision already made but not yet published -- the answer written, the native gate still open --
             # is completed by replaying it through ``decide``.
-            results.append(decide(store, item["id"], d["id"], state, d.get("actor"), d.get("answer"), now=now))
+            replayed = decide(store, item["id"], d["id"], state, d.get("actor"), d.get("answer"), now=now)
+            results.append(dict(replayed, waiter=item["id"]) if isinstance(replayed, dict) else replayed)
         elif past_gate:
             # An advanced waiter is repaired before the deadline and the reminder pass: a live question on a
             # waiter that moved on must not be reminded or escalated, and superseding closes its gate and drops

@@ -683,7 +683,8 @@ def fire_due_retrospective_items(store, repo, profile, revision, *, processes=No
     outside the legacy trigger block so existing schedule guards remain untouched).
     """
     from sofa.storage import StoreError
-    from sofa.triggers import TRIGGER_KINDS, TriggersState, fire_key, parse_triggers
+    from sofa.triggers import (TRIGGER_KINDS, TriggersState, fire_key, parse_triggers,
+                               pending_scheduled_item)
     from sofa.improvements import utcnow
 
     repo = Path(repo)
@@ -717,6 +718,10 @@ def fire_due_retrospective_items(store, repo, profile, revision, *, processes=No
                 continue
             item_id = key if len(targets) == 1 else (
                 key[:-8] + hashlib.sha256((key + ":" + process_name).encode()).hexdigest()[:8])
+            existing = pending_scheduled_item(store, "scheduled-review", process_name)
+            if existing is not None:
+                fired_item = str(existing.get("id") or fired_item)
+                continue
             if isinstance(proc.get("in"), str):
                 labels = ["sofa:q-" + proc["in"], "sofa:next-" + first, "sofa:step-pending"]
             else:
@@ -733,6 +738,7 @@ def fire_due_retrospective_items(store, repo, profile, revision, *, processes=No
                     external_ref="sofa:trigger-fire:" + item_id, labels=labels,
                     metadata={"sofa": {
                         "schema_version": 1,
+                        "work_class": "operations",
                         "source": {"path": source_path, "revision": revision,
                                    "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
                         "next_step": first,
