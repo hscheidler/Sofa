@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ba751f70e874c80ffabe95bcad965688",
-  "rev": 311,
-  "status": "open",
+  "rev": 317,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-ba751f70e874c80ffabe95bcad965688",
     "sofa:deferred:implement.implement:5",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-review-prepare",
-    "sofa:needs-inspection"
+    "sofa:deferred:implement.protect-tests:1"
   ],
-  "updated": "2026-12-25T22:01:46Z",
-  "closed": null,
+  "updated": "2026-12-28T02:48:53Z",
+  "closed": {
+    "at": "2026-12-28T02:48:53Z",
+    "reason": "Merged pull request #13: launch() recovers an interrupted deploy and resets on confirmation"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -76,7 +76,7 @@
         "src/sofa/triggers.py",
         "src/sofa/dashboard.py"
       ],
-      "next_step": "review-prepare",
+      "next_step": "closed-successful",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -150,8 +150,7 @@
       "impl": {
         "base": "202c1b9a35771e191226771ad1c214ae2f1759e2",
         "branch": "sofa/task-sofa-ba751f70e874c80ffabe95bcad965688",
-        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-ba751f70e874c80ffabe95bcad965688",
-        "head": "6d7d8cc39397f3ad14176bbc6e5cc960325a65ea",
+        "head": "fb6241235106834f864eb7b4ae856ae295643b3ea5a6b6e274f6383746bb6cbe",
         "candidate_ids": [
           "sofa-03998eebcc38e79a5462e84d7c92c130",
           "sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
@@ -3482,8 +3481,8 @@
         },
         "review": {
           "base": "202c1b9a35771e191226771ad1c214ae2f1759e2",
-          "head": "02977e1a9c9530f3aef62c6bb4216c522f713f03",
-          "stat": "src/sofa/controller.py    |  72 +++++++++++++++++\n tests/sofa/test_deploy.py | 193 ++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 265 insertions(+)",
+          "head": "99290ee830d2960999e7aa503c0a7ab8b174d56fcd5a6decf9fe23a1232c37ae",
+          "stat": "src/sofa/controller.py      |  85 ++++++++++\n src/sofa/dashboard.py       |   4 +-\n tests/sofa/test_deploy.py   | 394 +++++++++++++++++++++++++++++++++++++++++++-\n tests/sofa/test_triggers.py |   1 +\n 4 files changed, 482 insertions(+), 2 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -3510,8 +3509,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 2293,
-                  "passed": 2293
+                  "total": 2912,
+                  "passed": 2912
                 },
                 "failures": [],
                 "passed": true
@@ -3525,83 +3524,88 @@
               {
                 "id": "C7",
                 "verdict": "pass",
-                "evidence": "Task sofa-ba751f70e874c80ffabe95bcad965688. Inventory at head 02977e1a9c9530f3aef62c6bb4216c522f713f03 holds all three tests.sofa.test_deploy.RecoveryTests cases (recovers_and_confirms, record_is_not_confirmed, does_not_refire). Full unfiltered suite at head: exit 0, 2293/2293 passed; baseline 2290/2290 \u2014 +3 new cases, none removed. Three differential guard proofs pass: each RecoveryTests case failed with implementation reverted to 67a9b8c03c8d, so each guard is a real sensor, not a self-passing case. Diff matches the expected flow: src/sofa/controller.py recover_interrupted_deploy reads deploy.json state in pending/deploying/failed, checks settings threshold and pending>=threshold, calls install(repo) exactly once before start_controller; confirm_recovered_deploy runs after readiness and writes state=deployed with revision/deployed_revision=target only when installed_revision==target, else writes state=pending (never deploying) \u2014 counter reset bound to the confirmed leg alone. Idempotency pinned by the does_not_refire case across two consecutive launches. workflow_version reuse rule untouched. Note: criterion check text is prose, runner record status not-run (no shell command to run); pass rests on inventory + executed suite + guard proofs, not on that record."
+                "evidence": "Exit 0; 8 RecoveryTests OK. Command: `PYTHONPATH=src python -m unittest tests.sofa.test_deploy.RecoveryTests`. Differential proof passed; reverted base failed. Suite 2912/2912; baseline 2290/2290. Ruff/mypy exit 0; no new diagnostics. Reinstall precedes start. Confirmation follows readiness; target must match. Counter reset stays confirmation-only. Stale line hint only."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. One criterion, one diff, evidence sufficient.",
-              "missing": "none",
-              "wanted": "none",
-              "cost": "Effort went to reading diff and matching guard proofs to criterion flow.",
-              "friction": "Criterion check is prose, so runner record not-run; scored via inventory + suite + guard-proof route instead.",
+              "fit": "One criterion; right-sized verification.",
+              "missing": "None; runner supplied all evidence.",
+              "wanted": "None; no tooling gap found.",
+              "cost": "Diff and record comparison.",
+              "friction": "Stale line hint; symbol lookup.",
               "cheaper": "unsure",
-              "notes": "Scope expansion record for tests/sofa/test_deploy.py matched the diff exactly \u2014 insert-only, no re-derivation needed."
+              "notes": "No shell; no scope grading."
             },
             "handover": {
-              "done": "C7 verified pass for task sofa-ba751f70e874c80ffabe95bcad965688. launch() deploy recovery + confirmation landed at head 02977e1a9c9530f3aef62c6bb4216c522f713f03. Suite 2293/2293, lint and mypy clean, three differential guard proofs pass.",
-              "remains": "Nothing on this task. Runner owns routing on these verdicts.",
-              "next": "Runner: read criteria[0] verdict pass and integrity sensors-intact; route per process.",
-              "decided": "Pass on the not-run criterion record justified by inventory + executed suite + guard proofs; rejected unverifiable because executed evidence existed and unverifiable would stop the task needlessly.",
-              "invariants": "RecoveryTests cases must stay in the collected inventory. The three differential guard proofs must stay pass. Full unfiltered suite command and lint/types commands unchanged. tests/sofa/test_deploy.py existing cases stay unedited.",
-              "verified": "Suite exit 0 with 2293/2293 at head 02977e1a (baseline 2290/2290); three differential guard proofs pass at head; test inventory stamped at head contains the RecoveryTests cases.",
-              "assumed": "src/sofa/deploy.py internals (read_state, write_state, install, installed_revision) behave as the RecoveryTests fakes and real on-disk record model them; that file's source was not supplied and the diff does not touch it."
+              "done": "C7 pass recorded for sofa-ba751f70e874c80ffabe95bcad965688.",
+              "remains": "None here; review owns scope.",
+              "next": "Runner: route this task onward.",
+              "decided": "C7 pass; rejected stale-line failure.",
+              "invariants": "Keep RecoveryTests coverage and deploy.json contract pinned.",
+              "verified": "C7 exit 0; 8 tests OK. Suite 2912/2912; lint/types clean. Differential guard proof passed.",
+              "assumed": "Protection-commit diff not independently rerun."
             },
-            "report": {
-              "scope": "Changed files: src/sofa/controller.py, tests/sofa/test_deploy.py \u2014 both declared touchpoints. tests/sofa/test_deploy.py edit is insert-only (RecoveryTests + helpers after DeployedRecordTests); scope_expansions records it, no existing case or assertion edited.",
-              "reproduction": "Before: guards red \u2014 each RecoveryTests case failed with implementation reverted (differential proof; base launch() never reads deploy.json). After: green at head, suite exit 0.",
-              "diagnostics": "Baseline: ruff exit 0, mypy exit 0, unittest 2290/2290. Head: ruff exit 0, mypy exit 0, unittest 2293/2293. Diagnostics arrays empty both sides \u2014 no new compiler/analyzer diagnostic; suite passed unfiltered.",
-              "promises": "No public API change: launch() signature kept; recover_interrupted_deploy and confirm_recovered_deploy are new internal module functions. No CLI subcommand added (C4 boundary cases green in suite). Deploy safe-point block in Controller.advance() untouched. Recovery skips cleanly with no deploy module, no record, state=deployed, threshold 0, or pending below threshold \u2014 normal launch behavior unchanged.",
-              "unverified": "None. Runner record C7 is not-run (prose check), covered by inventory + executed full suite + three differential guard proofs. Citation gap noted: deploy.json cited but absent at base revision \u2014 new artifact introduced by this change family.",
-              "coverage": "Read: supplied diff, controller.py head snapshot (launch, recover/confirm functions, advance safe point), tests/sofa/test_deploy.py head snapshot (RecoveryTests bodies). Runner-executed: lint, types, full unittest suite at head and baseline, three guard proofs, test inventory stamped at head. Not reached: src/sofa/deploy.py source (diff leaves it untouched; recovery reaches it via _deploy_entry) and the rest of the repo."
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-ba751f70e874c80ffabe95bcad965688",
+              "notes": [
+                {
+                  "kind": "range",
+                  "criterion": "C7",
+                  "path": "src/sofa/controller.py",
+                  "range": "1164",
+                  "symbol": "sofa",
+                  "line": 1654,
+                  "message": "src/sofa/controller.py:1164 cites sofa, which head defines at line 1654",
+                  "head": "sofa = (item.get(\"metadata\") or {}).get(\"sofa\") or {}"
+                }
+              ],
+              "checked": 2,
+              "skipped": []
+            },
+            "executions": {
+              "C7": {
+                "id": "C7",
+                "status": "executed",
+                "exit": 0
+              }
             }
           },
           "prediction": {
-            "probability": 0.83,
+            "probability": 0.9,
             "checklist": {
-              "review-behavior": "Diff src/sofa/controller.py adds recover_interrupted_deploy (reinstall when state in pending/deploying/failed and pending >= settings threshold) and confirm_recovered_deploy (state=deployed only when installed_revision == target, else rewrite pending); launch() calls recovery before namespace test/start_controller and confirm after 'Controller PID ... is ready'. Matches C7: idempotent reinstall before start, confirm-only counter reset; no hunk touches workflow_version reuse rule.",
-              "review-test-evidence": "tests/sofa/test_deploy.py RecoveryTests adds three cases via _drive_launch_recovery: real deploy.json on disk, real REVISION_MARKER under patched deploy.LIB, all reinstall entry names recorded; asserts exactly one reinstall before start, confirmed deployed with T, non-target marker never confirmed (stays pending), confirmed record never re-fires. Limitation: no runner test-run results supplied to this step; pytest verdict outstanding.",
-              "review-readability": "Both new functions carry module docstrings stating crash semantics and safe-point rationale; inline comment cites prior signature deploying-state-unrecoverable; pure additions between reconcile_at_launch and launch, no moved or renamed code, no public API surface changed.",
-              "review-error-handling": "Guards verified in diff: entry presence check, isinstance-dict plus state whitelist, bool/int threshold and count checks, try/except ERRORS with activity('deploy.recovery_failed'), unconfirmed intent rewritten to pending rather than left deploying. Residual: install failure during recovery is swallowed and launch proceeds on old revision; record stays failed/deploying so next launch retries \u2014 bounded by design, not a new defect."
+              "review-behavior": "controller.py recover_interrupted_deploy: threshold gate, pre-start reinstall.\ncontroller.py confirm_recovered_deploy: post-readiness target-match confirmation; mismatch pending.",
+              "review-test-evidence": "tests/sofa/test_deploy.py RecoveryTests: eight cases; ordering, mismatch, faults, thresholds.\nCurrent-head C7 runner output absent.",
+              "review-readability": "controller.py recovery docstrings: states, legs, confirmation clear.\ndashboard.py _series_chart: None guard behavior-preserving.",
+              "review-error-handling": "controller.py _recovery_failed: activity faults contained.\nRecoveryTests: install/write/activity faults still start."
             },
             "retrospective": {
-              "fit": "Right-sized. Static diff review, one task, three tests.",
-              "missing": "No runner test output supplied. _deploy_entry, ERRORS, rollback, activity definitions absent from sources.",
-              "wanted": "Runner-executed pytest result for RecoveryTests; visible _deploy_entry body to confirm lazy resolution.",
-              "cost": "Reading diff; hunting _deploy_entry; re-reading launch hunk order twice.",
-              "friction": "Stale line hints (1164 vs actual ~2627); helper definitions not in supplied content.",
+              "fit": "Fit; static four-perspective review.",
+              "missing": "Current-head C7 runner output.",
+              "wanted": "Supply that runner output.",
+              "cost": "Diff reading; recovery-flow tracing.",
+              "friction": "Stale line hints only.",
               "cheaper": "unsure",
-              "notes": "Criterion C7 traced as implemented. Below-threshold deploying record not recovered immediately; self-heals when pending count reaches threshold. No previous_findings supplied, no round comparison possible."
+              "notes": "No commands executed."
             },
             "handover": {
-              "done": "Reviewed diff for task sofa-ba751f70e874c80ffabe95bcad965688. C7 mapped to src/sofa/controller.py recover_interrupted_deploy and confirm_recovered_deploy plus launch() call sites; RecoveryTests in tests/sofa/test_deploy.py mapped as executable pin.",
-              "remains": "Runner pytest verdict for RecoveryTests; sign-off on swallowed install-failure path; confirm below-threshold deploying edge is accepted scope.",
-              "next": "Run pytest tests/sofa/test_deploy.py::RecoveryTests and compare outcome with checklist key review-test-evidence.",
-              "decided": "No new open findings: pending-rewrite and retry-on-swallow fit documented design. Rejected alternative: file minor finding for stuck deploying record below threshold \u2014 count includes the record, self-heals at threshold.",
-              "invariants": "deployed state written only by confirm_recovered_deploy; recovery reinstall strictly before start_controller; workflow_version reuse rule untouched; rollback.pop_all after confirm.",
-              "verified": "Nothing executed. Static trace of diff hunks against C7 only.",
-              "assumed": "_deploy_entry, ERRORS, activity, rollback, reconcile_at_launch pre-exist and resolve lazily; deploy.installed_revision reads REVISION_MARKER under deploy.LIB; project_config already imported in test_deploy.py."
+              "done": "Reviewed 202c1b9..6d7d8cc; C7 diff.",
+              "remains": "Execute next command; triage failures.",
+              "next": "PYTHONPATH=src python -m unittest tests.sofa.test_deploy.RecoveryTests",
+              "decided": "Prediction only; rejected verdict issuance.",
+              "invariants": "controller.py: preserve workflow_version; confirmation-only reset.",
+              "verified": "No runs; static diff inspection.",
+              "assumed": "deploy.py install uses recorded target.\ndeploy.py deployed write resets counter."
             }
           },
           "criteria": [
             {
-              "artifact": "src/sofa/controller.py:1164 launch()",
-              "check": "tests/sofa/test_deploy.py::RecoveryTests: deploy.json state=deploying, target=T, .revision=T",
-              "expected": "next launch reinstalls idempotently, confirms, counter resets only there",
               "id": "C7",
-              "kind": "executable"
+              "kind": "executable",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_deploy.RecoveryTests",
+              "expected": "exit 0; 8 RecoveryTests pass.\nstate=deploying, target=T, .revision=T: one pre-start reinstall.\nConfirm deployed after readiness only at installed T.\nCounter reset only on confirmation.",
+              "artifact": "src/sofa/controller.py:1164 launch()"
             }
           ]
-        },
-        "pull_request": {
-          "branch": "sofa/task-sofa-ba751f70e874c80ffabe95bcad965688",
-          "head": "02977e1a9c9530f3aef62c6bb4216c522f713f03",
-          "base": "202c1b9a35771e191226771ad1c214ae2f1759e2",
-          "opened": true,
-          "number": 390,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/390",
-          "park_comment": "process review requested: repeated referee question: the added guard test failed the checks: unit\\-tests: FAIL: test\\_the\\_full\\_unfiltered\\_suite\\_command\\_stays\\_green (tests.sofa.test\\_closed\\_at\\_full\\_suite\\_sensor.FullSuiteSensor.test\\_the\\_full\\_unfiltered\\_suite\\_command\\_stays\\_green) \\| AssertionError: 1 != 0 : tore\\\\.(create\\|update\\|close)\"', \\| FAIL: test\\_every\\_catch\\_outside\\_git\\_is\\_a\\_pinned\\_form (tests.sofa.test\\_implement\\_git\\_catch\\_pin.CallersCatchOnlyTheRefusalChannel.test\\_every\\_catch\\_outside\\_git\\_is",
-          "abandoned": true,
-          "state": "closed"
         },
         "risk_audit": {
           "classified_risk": "high",
@@ -3790,86 +3794,6 @@
           "out_of_scope": {},
           "follow_ups": [],
           "base_probes": {}
-        },
-        "review_pending_key": "712af882f9343a981d07b3e898b30ab69aa83385a90941d77620bafaa07b36bd",
-        "review_posted_key": "712af882f9343a981d07b3e898b30ab69aa83385a90941d77620bafaa07b36bd",
-        "polish": {
-          "unconfirmed-deploy-branch-not-asserted-pending": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_deploy.py RecoveryTests.test_without_the_target_installed_the_record_is_not_confirmed",
-            "scenario": "A future edit drops the pending rewrite in confirm_recovered_deploy's unconfirmed branch (leaves the record at deploying, or the confirm leg does nothing at all) while the recovery reinstall and no-deployed-write behavior hold.",
-            "expected": "The unconfirmed leg's own documented promise is pinned: after an unconfirmed recovery the on-disk record reads state=pending with the recorded target preserved \u2014 never left at deploying \u2014 so the safe point and the next launch's recovery leg can retry it.",
-            "observed": "Test 2 asserts only assertNotEqual(state, deployed) plus the reinstall count and ordering. A record left at deploying \u2014 or an entirely removed confirm leg \u2014 satisfies every assertion, because the reinstall assertions are what fail at the differential base, not the state assertions. The state==pending write and the preserved target are unasserted anywhere in the suite.",
-            "evidence": "Diff of tests/sofa/test_deploy.py test_without_the_target_installed_the_record_is_not_confirmed (assertNotEqual on final.get('state')) against the code comment in confirm_recovered_deploy: 'An unconfirmed intent is recorded as pending, never left at deploying'; all three differential guard proofs pass with the pending-rewrite present, and no guard case targets its removal.",
-            "impact": "If the write regresses unseen, an unconfirmed deploy record stays deploying: the safe point makes no deploy request for it during the running session, so the retry is deferred to the next launch's recovery leg instead of the safe point \u2014 degraded retry latency, no wrong result and no data damage.",
-            "likelihood": "rare",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer (polish pass)",
-            "fix": "In test_without_the_target_installed_the_record_is_not_confirmed, replace/augment the state assertion with assertEqual(final.get('state'), 'pending') and assertEqual(final.get('target'), 't'*40), so dropping the pending rewrite or leaving the record at deploying fails the case.",
-            "cause": "unconfirmed-deploy-branch-not-asserted-pending",
-            "signature": "1a5184f38cf457c07b523ee8ff975ccd6517c381abb2404eea297fc1ff29d321"
-          },
-          "recovery-skip-and-fault-branches-untested": {
-            "attribution": "introduced",
-            "location": "src/sofa/controller.py recover_interrupted_deploy / confirm_recovered_deploy (via tests/sofa/test_deploy.py RecoveryTests)",
-            "scenario": "The new legs' non-happy-path branches: settings threshold 0 or non-int disables the feature, pending below threshold defers, missing deploy entry points bail, and an ERRORS fault from read_state/install/write_state must be swallowed so launch still proceeds; regressions in any of these change when reinstalls fire or turn a best-effort recovery into a launch crash on a faulting deploy store.",
-            "expected": "Each skip branch (threshold<=0 including bool, count<threshold, missing entries) leaves deploy.json untouched with no reinstall event, and an ERRORS fault in either leg is recorded via activity and leaves launch starting the controller with no confirmation write \u2014 matching the fault-tolerance bar the existing SafePointActivityFaultTests and StatusFaultTests set for the neighboring safe point.",
-            "observed": "No RecoveryTests (or other) case drives these branches: _drive_launch_recovery fakes settings\u21921 and pending\u21921 so the gate always passes, the recorder fakes cannot raise, and no case feeds a faulting read_state/install/write_state. A regression that fires recovery when disabled, reinstalls below threshold, or lets an exception escape either leg would keep the full suite green.",
-            "evidence": "Diff of _drive_launch_recovery (plain fakes: settings lambda doc: 1, pending lambda a_repo: 1, recorders returning fixed values) plus the RecoveryTests class bodies; inventory search shows no case naming the recovery legs' threshold, disable or fault behavior, and the three guard proofs cover only the happy path, the unconfirmed path and idempotency.",
-            "impact": "If such a regression lands unseen: recovery fires while the operator disabled it or below the intended merge batching (unexpected reinstalls of the recorded target), or a deploy-store fault during launch aborts the launch instead of degrading \u2014 degraded, not wrong-result; both are bounded because the install itself is the idempotent reinstall the pipeline would perform anyway.",
-            "likelihood": "rare",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer (polish pass)",
-            "fix": "Add RecoveryTests cases that drive launch with settings\u21920 and with pending\u21920 asserting zero reinstall events and an untouched deploy.json, plus one case whose install (or read_state) raises an ERRORS-class exception asserting the controller still starts and no state write occurs.",
-            "cause": "recovery-skip-and-fault-branches-untested",
-            "signature": "72b7698deb6def0d45323650d09950e5be9432eebd12e6dcb957d3168e07d0df"
-          },
-          "recovery-except-activity-unguarded": {
-            "attribution": "introduced",
-            "location": "src/sofa/controller.py recover_interrupted_deploy() and confirm_recovered_deploy() except ERRORS handlers",
-            "scenario": "An install/write fault is caught by the new handler, and the activity logger itself faults while recording deploy.recovery_failed (e.g. unreadable log target) \u2014 the same activity-fault mode the codebase already defends elsewhere (tests.sofa.test_deploy.SafePointActivityFaultTests.test_an_activity_fault_leaves_the_recovery_complete pins that discipline for the safe point, so activity faults are a treated failure class)",
-            "expected": "A recovery-path failure is always contained: the fault is swallowed or degraded, launch proceeds, and the record is left for the next launch's retry leg",
-            "observed": "activity(...) runs unguarded inside both except blocks; a fault raised there escapes the containment, propagates into launch()'s readiness try, and aborts the launch the recovery was supposed to protect \u2014 degrading exactly the path the handler exists to keep alive",
-            "evidence": "Diff at head 02977e1a: both handlers are `except ERRORS as exc: activity(\"deploy.recovery_failed\", reason=str(exc)); return None` with no guard around activity; contrast the pre-existing defended pattern pinned by SafePointActivityFaultTests.test_an_activity_fault_leaves_the_recovery_complete in the passing suite",
-            "impact": "When both the deploy operation and the log write fail, the launch aborts instead of degrading to the pre-change behavior (record stays, controller still starts); operator-visible as a failed launch whose recorded reason is a log-write fault",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Guard the activity calls in both new except handlers with the module's established activity-fault defense so a recovery failure can never propagate out of the handler",
-            "cause": "recovery-except-activity-unguarded",
-            "signature": "c02fcfa64ba96b348e5f3808a7dbf6b7ae1ee180f6285da9db29d947a9b1a5d7"
-          },
-          "recovery-containment-paths-untested": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_deploy.py RecoveryTests",
-            "scenario": "A regression removes or weakens the ERRORS containment in recover_interrupted_deploy/confirm_recovered_deploy (e.g. install raising during recovery, write_state raising during confirm), turning a failed recovery into a failed launch",
-            "expected": "A suite case pins that a faulting install or a faulting confirm write still lets launch start the controller and leaves the record retryable",
-            "observed": "The three new cases cover only the success, unconfirmed-target and idempotency paths; no case drives any recovery-path fault, so this containment could regress with the suite staying green",
-            "evidence": "tests/sofa/test_deploy.py RecoveryTests at head 02977e1a contains exactly test_a_deploying_record_with_the_target_installed_recovers_and_confirms, test_without_the_target_installed_the_record_is_not_confirmed, test_the_recovery_reinstalls_once_and_does_not_refire_on_a_deployed_record \u2014 none injects a fault into install/write_state; suite 2293/2293 gives no signal either way",
-            "impact": "The fault-tolerance promise of the feature is unpinned; a future regression would surface as aborted launches in the field, not as a red suite",
-            "likelihood": "regular",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add one RecoveryTests case that makes the patched install (and one that makes write_state) raise an ERRORS-class fault during a state=deploying launch, asserting the controller still starts and deploy.json is untouched for the next retry",
-            "cause": "recovery-containment-paths-untested",
-            "signature": "49b5b1b33ba94ed7abcf9a75335240343cd97c1c9b00bea53a73d602d2e0c2d0"
-          }
         },
         "review_findings_to_address": {
           "unconfirmed-deploy-branch-not-asserted-pending": {
@@ -4107,6 +4031,49 @@
               "reason": ""
             }
           }
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-ba751f70e874c80ffabe95bcad965688",
+          "head": "99290ee830d2960999e7aa503c0a7ab8b174d56fcd5a6decf9fe23a1232c37ae",
+          "base": "202c1b9a35771e191226771ad1c214ae2f1759e2",
+          "opened": true,
+          "number": 13,
+          "url": "https://github.com/hscheidler/Sofa/pull/13"
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2950,
+                "passed": 2950
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       },
       "step_carry": {
