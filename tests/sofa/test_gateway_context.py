@@ -552,3 +552,54 @@ class TokenEstimateSeamTests(unittest.TestCase):
     # Criterion c2-gateway-books-tokens lives on GatewayContextContractTests as
     # test_begin_request_books_the_token_estimate_not_raw_bytes: one class per guarded contract, one case
     # per criterion, no duplicate of the same assertions in a second class.
+
+
+class GatewayClientInterfaceGuardTests(unittest.TestCase):
+    """Criterion c1: keep the real client interface visible to _completion tests."""
+
+    def test_completion_timeout_and_tools_reach_the_real_litellm_client(self):
+        import inspect
+
+        from sofa.gateway import LiteLLM
+
+        try:
+            inspect.signature(LiteLLM.infer).bind(
+                None, None, None, None, None, timeout=1, tools=[])
+        except TypeError as exc:
+            self.fail(f"LiteLLM.infer rejects completion options: {exc}")
+
+        route = {"provider": "strata", "context_tokens": 10 ** 9,
+                 "input_usd_per_token": 1.0, "output_usd_per_token": 1.0}
+        gateway = LiteLLM("http://127.0.0.1:8000", "key", None,
+                          {"deployment-1": ("alias", route)}, 30)
+        ledger = LedgerStub(2)
+        events = []
+        script = [tool_round("c1"), final_round()]
+        calls = []
+
+        def fake_local_json(_url, headers, payload, timeout):
+            calls.append({"request": headers["x-litellm-call-id"],
+                          "payload": payload, "timeout": timeout})
+            return ({"usage": {"prompt_tokens": 11, "completion_tokens": 7},
+                     "choices": [script.pop(0)]},
+                    {"x-litellm-call-id": headers["x-litellm-call-id"],
+                     "x-litellm-model-id": "deployment-1"})
+
+        probe = {"command": "echo sofa-guard-probe", "exit_status": 0, "output": ""}
+        with tempfile.TemporaryDirectory() as source:
+            with mock.patch("sofa.gateway_optimizer.request_extra_body", return_value=None):
+                with mock.patch("sofa.gateway.local_json", side_effect=fake_local_json):
+                    with mock.patch("sofa.research.inspect", return_value=(probe, False)):
+                        result = _completion(
+                            ledger, "run-1", route, gateway,
+                            [{"role": "user", "content": "grade this work item"}], 256,
+                            source, recorder(events), {}, time.monotonic() + 600.0)
+        self.assertEqual("final answer", result[3]["content"])
+        self.assertEqual(2, len(calls))
+        first, second = calls
+        self.assertGreater(first["timeout"], 30)
+        self.assertLessEqual(first["timeout"], 360.0)
+        self.assertEqual([INSPECT], first["payload"]["tools"])
+        self.assertGreater(second["timeout"], 30)
+        self.assertLessEqual(second["timeout"], 600.0)
+        self.assertNotIn("tools", second["payload"])

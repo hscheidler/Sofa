@@ -154,11 +154,19 @@ class LiteLLM:
             raise ValueError("gateway reset timestamp has no timezone")
         return int(timestamp.timestamp())
 
-    def infer(self, request, route, messages, max_output):
+    def infer(self, request, route, messages, max_output, *, timeout=None, tools=None):
+        """One upstream completion.
+
+        `_completion` passes the per-request timeout and tool list as keyword options; accepting them here
+        keeps the trusted client's interface the one the tests stub. `timeout` bounds this request's HTTP
+        call, and `tools` rides the provider payload so the research loop can offer inspect_source.
+        """
         self.health(route)
         alias = next(a for a, r in self.deployments.values() if r == route)
         payload = {"model": alias, "messages": messages, "stream": False,
                    "max_tokens": max_output}
+        if tools is not None:
+            payload["tools"] = tools
         from . import gateway_optimizer
         extra_body = gateway_optimizer.request_extra_body(alias, self.optimizer, messages)
         if extra_body is not None:
@@ -166,7 +174,7 @@ class LiteLLM:
         try:
             data, headers = local_json(self.origin + "/v1/chat/completions",
                                        {**self.auth, "x-litellm-call-id": request},
-                                       payload, self.timeout)
+                                       payload, self.timeout if timeout is None else timeout)
         except HTTPError as exc:
             with exc:
                 try:

@@ -925,8 +925,15 @@ def validate_model_output(step, out, task, context):
         if not isinstance(guards, list) or not all(isinstance(g, dict) and str(g.get("case") or "").strip()
                                                    for g in guards):
             raise ValueError("guards must be an array of objects each naming a registered case")
+        edits = optional_edits(out)
+        if isinstance(edits, list) and edits:
+            try:
+                guard_edits(edits)
+            except Refused as exc:
+                raise ValueError(str(exc)) from exc
         if verdict == "unprotected-with-reasons" and not str(out.get("evidence") or "").strip():
-            raise ValueError("unprotected-with-reasons needs evidence naming the missing guard")
+            raise ValueError("unprotected-with-reasons needs evidence naming the missing guard: "
+                             "include a nonempty top-level evidence string")
     elif step == "implement":
         parse_scope_expansion(out)
         edits = optional_edits(out)
@@ -996,6 +1003,18 @@ def validate_model_output(step, out, task, context):
                 criteria(out["criteria"])
             except Refused as exc:
                 raise ValueError("invalid amended criteria: " + str(exc)) from exc
+        gate = out.get("operator_gate")
+        if out.get("decision") == "park":
+            if not isinstance(gate, dict):
+                raise ValueError("park needs operator_gate with problem, decision, consequences and "
+                                 "options or alternatives")
+            from .decisions import validate_gate_details
+            try:
+                validate_gate_details(gate)
+            except Refused as exc:
+                raise ValueError("operator_gate: " + str(exc)) from exc
+        elif gate is not None:
+            raise ValueError("operator_gate is only valid when decision is park")
     elif step == "merge-conflict":
         if out.get("outcome") not in ("resolved", "unresolvable"):
             raise ValueError("outcome must be resolved or unresolvable")
@@ -1376,17 +1395,22 @@ class Worker:
         own = list(STEP_KEYS.get(step, []))
         optional = {"implement": ["edits", "criteria", "noop", "scope_expansion", "resolved"],
                     "protect-tests": ["edits", "evidence", "scope_expansion"],
-                    "referee": ["allowed_paths", "criteria"]}.get(step, [])
+                    "referee": ["allowed_paths", "criteria", "operator_gate"]}.get(step, [])
         properties = {**schema.get("properties", {}),
                       **{k: {} for k in [*own, *optional] if k not in schema.get("properties", {})}}
         schema = {**schema, "properties": properties, "required": own}
         corrective_left = 1
         request = None
+        inferred = False
         try:
             while True:
-                request = self.ledger.begin_request(run, route, token_estimate(bound), cap)
-                self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
+                max_input = token_estimate(bound)
+                request = self.ledger.begin_request(run, route, max_input, cap)
+                inferred = True
                 receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
+                inferred = False
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=tin)
                 reported_cost = take_reported_cost(gateway, request)
                 if reported_cost is None:
                     self.ledger.settle(request, receipt, actual, tin, tout)
@@ -1428,11 +1452,25 @@ class Worker:
                     continue
                 break
         except NotDispatched as exc:
+            if inferred:
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=None)
             if request is not None and self._pending(request):
                 self.ledger.not_sent(request)
             self._defer(run, exc)
             raise
         except Exception as exc:
+            if inferred:
+                # Provider usage never arrived: keep the request diagnostic with unknown tokens.
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=None)
+                if isinstance(exc, TimeoutError):
+                    # A timeout otherwise reaches the operator as only "timed out", with no evidence of
+                    # whether the turn carried a body-sized context or a small one; record the request facts
+                    # and re-raise unchanged so the transient classification is preserved.
+                    self.log("implement.request_timeout", run=run, step=step, perspective=perspective,
+                             input_bound=bound, max_output_tokens=cap, max_input=max_input,
+                             findings_carried=len(context.get("previous_findings") or {}))
             self._cancel(run, f"{type(exc).__name__}: {exc}")
             raise
         return output, run
@@ -1940,6 +1978,39 @@ class Worker:
             except Refused:
                 pass
 
+    def guard_boundary(self, tree, impl, head):
+        """Return a commit usable as the differential proof's reverted boundary.
+
+        Prefer the recorded protection head, then the task base, but only when the commit exists and is
+        not HEAD (a protection commit at HEAD has no production diff to revert). A legacy SHA-1 revision
+        or another missing boundary falls back to the diff base, which resolves the branch's merged main
+        tip instead of making ``git diff`` crash the check-build step. Returns "" when no diff exists.
+        """
+        if not head:
+            return ""
+        for candidate in (impl.get("protection_head"), impl.get("base")):
+            if not isinstance(candidate, str) or not candidate or candidate == head:
+                continue
+            try:
+                self.git(tree, "rev-parse", "--verify", "--end-of-options", candidate + "^{commit}")
+            except Refused:
+                continue
+            return candidate
+        base = impl.get("base")
+        if not isinstance(base, str) or not base:
+            return ""
+        try:
+            resolved = self.diff_base(tree, base, head)
+        except Refused:
+            return ""
+        if not isinstance(resolved, str) or not resolved or resolved == head:
+            return ""
+        try:
+            self.git(tree, "rev-parse", "--verify", "--end-of-options", resolved + "^{commit}")
+        except Refused:
+            return ""
+        return resolved
+
     def prove_guard(self, tree, guard, unit):
         case, mutation = guard.get("case"), guard.get("mutation")
         entry = dict(criterion=guard.get("criterion"), case=case,
@@ -1962,13 +2033,8 @@ class Worker:
                 head = self.git(tree, "rev-parse", "HEAD")
             except Refused:
                 head = ""
-        if boundary and head and boundary == head:
-            # A protection commit recorded at the implementation head leaves no production diff to revert,
-            # so the differential proof would have nothing to run. Fall back to the task base: the guard
-            # then fails against the pre-change code instead of reporting no executable proof.
-            base = impl.get("base")
-            if base and base != head:
-                boundary = base
+        if head:
+            boundary = self.guard_boundary(tree, impl, head)
         if mutation_usable:
             proof = self._mutation_proof(tree, guard, unit, case, mutation, entry, head)
             if proof and proof.get("proof") == "pass":
@@ -2941,6 +3007,14 @@ class Worker:
                     return self.escalate_process_review(
                         task, m, question=f"referee park: {instruction}",
                         reason=f"{root_cause} {instruction}", resume=resume)
+                if isinstance(out.get("operator_gate"), dict):
+                    from .decisions import validate_gate_details
+                    try:
+                        gate_details = validate_gate_details(out["operator_gate"])
+                    except Refused as exc:
+                        raise ValueError("operator_gate: " + str(exc)) from exc
+                    return self.open_operator_gate(task, m, gate_details["decision"], resume,
+                                                   details=gate_details)
                 question = (f"Referee requests an operator decision for {task.get('id')}. Needed input: "
                             f"{instruction[:900]}. Root cause: {root_cause[:700]}. Resume cursor: {resume}. "
                             "Approve with the needed input to resume this step, or deny to park the task.")
@@ -2972,6 +3046,10 @@ class Worker:
                           and req.get("resume") != "referee" else "implement")
                 if amended is not None:
                     resume = "check-build"
+                elif resume == "protect-tests" and any(not p.startswith("tests/") for p in paths):
+                    # A protection exception that grants production paths belongs to implement:
+                    # protect-tests may only edit tests, so resuming there would be refused forever.
+                    resume = "implement"
             self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
                      allowed_paths=paths, criteria_changed=amended is not None)
             return resume
@@ -3360,19 +3438,26 @@ class Worker:
         log("implement.guard_repair", issue=task.get("id"), next=nxt, reason=str(reason)[:500])
         return nxt
 
-    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE):
+    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE, details=None):
         """Open a human decision gate when automation needs operator input, preserving branch and worktree."""
-        from .decisions import open_decision
+        from .decisions import open_decision, validate_gate_details
         if resume not in CURSORS or resume == "referee":
             resume = "implement"
+        if details is not None:
+            details = validate_gate_details(details)
+            question = details["decision"]
         policy = {"owner": self.op.get("owner") or "operator", "gate_seconds": 7 * 86400}
         store = getattr(self, "store", None)
         if store is not None and hasattr(store, "manual_gate") and hasattr(store, "gates_for"):
-            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume)
+            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume,
+                          details=details)
         else:
             # Lightweight test doubles without the gate store still get the durable decision shape.
-            m["decision"] = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
-                             "queue": queue, "resume": resume, "answer": None, "actor": None}
+            decision = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
+                        "queue": queue, "resume": resume, "answer": None, "actor": None}
+            if details is not None:
+                decision.update(details)
+            m["decision"] = decision
         log = getattr(self, "log", None) or (lambda *a, **k: None)
         log("implement.operator_gate", issue=task.get("id"), resume=resume, reason=question[:400])
         return "human-gate"
