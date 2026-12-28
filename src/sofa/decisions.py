@@ -862,6 +862,26 @@ def validate_task(store, task, *, resume=False):
              "criteria differ from issue definition")
 
 
+def _blocking_reasons(store, item):
+    """One entry per open ``blocks`` prerequisite of ``item``: its id and why it still holds the item.
+
+    The reason text comes from the T1 shared helper in ``report`` -- the same one the stalled-dependent
+    section renders -- so the offers blocker and the report cannot drift: the helper already encodes both
+    arms (a recorded park_reason with its documented fallback, and 'held' for a held prerequisite).
+    """
+    from .report import prerequisite_state, stall_reason
+    reasons = []
+    for prereq_id, kind in edges(store, item["id"]):
+        if kind != "blocks":
+            continue
+        prereq = store.issue(prereq_id)
+        state = prerequisite_state(prereq)
+        if state == "closed":
+            continue
+        reasons.append(prereq_id + " " + stall_reason(prereq, state))
+    return sorted(reasons)
+
+
 def offers(store, actor=None):
     """Return valid native-ready tasks or explicitly identify upstream work, decisions and blockers."""
     if actor is not None:
@@ -887,8 +907,7 @@ def offers(store, actor=None):
             for item in rows(store, "--label", label):
                 if item["id"] not in ids:
                     blocked.append({"item": item["id"], "reason": item.get("assignee") or
-                                    sorted(i for i, k in edges(store, item["id"]) if k == "blocks" and
-                                           store.issue(i)["status"] != "closed") or item["status"]})
+                                    _blocking_reasons(store, item) or item["status"]})
         ready.sort(key=lambda t: (t["priority"], t["created_at"], t["id"]))
         if actor and ready:
             tid = ready[0]["id"]

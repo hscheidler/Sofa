@@ -56,9 +56,10 @@ _DELIVERY_CONTRACT_TEXT = {
                      "permitted even when that path is declared or listed in scope_expansion (production changes "
                      "belong to implement). If the "
                      "inventory already holds a case for the criterion, return protected and reference that "
-                     "case instead of adding a duplicate. Editing an existing protected test or pin is allowed "
-                     "only when declared in scope_expansion ([{path, reason}]) and explained, and must never "
-                     "weaken or delete an assertion. " + EDIT,
+                     "case instead of adding a duplicate. Only new tests may be added to the protected tree; "
+                     "an existing test may be rewritten in place only when it is under test/ or tests/ and is "
+                     "either declared as a guard for a criterion or declared in scope_expansion "
+                     "([{path, reason}]), and no such edit may weaken or delete an assertion. " + EDIT,
     "implement": "Implement the linked criteria in the permitted files. Return edits when changes are needed. "
                  "Edits may be empty or omitted when the reply carries per-criterion acknowledgement with "
                  "head evidence (path plus symbol or content excerpt, or file:line as a hint) that head "
@@ -382,7 +383,7 @@ def acknowledgement(output, defined, line_count):
     return cited
 
 
-def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()):
+def commit_edits(tree, head, edits, scope, *, guards=False, guard_paths=(), expanded=()):
     """Build an isolated Git index. Invalid model output cannot partially edit a worktree."""
     clean(tree, head)
     current = files_at(tree, head)
@@ -394,11 +395,13 @@ def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()):
         path = checked_path(e["path"])
         old, new = e["old"], e["new"]
         need(path not in updates and isinstance(old, str) and isinstance(new, str) and old != new
-             and (path_in_scope(path, scope) or path.startswith("test/")),
+             and (path_in_scope(path, scope) or path.startswith("test/")
+                  or (guards and path.startswith("tests/"))),
              "edit outside scope or duplicate: " + path)
-        need(not guards or ((path not in current and path.startswith("test/"))
-                            or (path_in_scope(path, expanded) and path.startswith("test/"))),
-             "protection may only add new tests unless scope_expansion documents the existing test: " + path)
+        need(not guards or (path.startswith(("test/", "tests/"))
+                            and (path not in current or path in guard_paths
+                                 or path_in_scope(path, expanded))),
+             "protection may only add new tests or repair a declared guard path")
         if path in current:
             mode, blob = current[path]
             need(mode in ("100644", "100755") and old, "not an editable text blob: " + path)
@@ -431,8 +434,24 @@ def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()):
 
 
 def builtin_sensor(path):
-    return (path.startswith("test/") or path.endswith((".sh", ".cmake", "CMakeLists.txt", "Suppressions"))
+    return (path.startswith(("test/", "tests/"))
+            or path.endswith((".sh", ".cmake", "CMakeLists.txt", "Suppressions"))
             or path in (".clang-tidy", "CMakePresets.json"))
+
+
+def guard_repair_paths(guards):
+    """The declared guard paths that may be repaired in place: test-tree paths only.
+
+    The protection step may add new tests anywhere, but it may only rewrite an existing
+    test the task declared as a guard. A model-declared production path never widens the
+    set, so guards mode cannot turn into a way to edit src/.
+    """
+    paths = set()
+    for guard in guards or []:
+        path = (guard or {}).get("path")
+        if isinstance(path, str) and path.startswith(("test/", "tests/")) and builtin_sensor(path):
+            paths.add(path)
+    return paths
 
 
 def parse_verification(output, records=None):
@@ -1238,11 +1257,13 @@ class Delivery:
             out = invoke(step)
             expansions = parse_scope_expansion(out)
             expanded_paths = {entry["path"] for entry in expansions}
+            repairable = guard_repair_paths([g for g in (out.get("guards") or []) if isinstance(g, dict)])
             for entry in optional_edits(out) or []:
                 path = checked_path(entry["path"])
-                if path in blobs and not path_in_scope(path, scope) and not path_in_scope(path, expanded_paths):
-                    need(False, "editing existing test %s requires a scope_expansion entry naming the path and "
-                                "reason" % path)
+                if (path in blobs and not path_in_scope(path, scope)
+                        and not path_in_scope(path, expanded_paths) and path not in repairable):
+                    need(False, "editing existing test %s requires a scope_expansion entry naming the path "
+                                "and reason, or a guard declaration naming it" % path)
             if expansions:
                 apply_scope_expansion(task, m, d, expansions, "protect-tests")
                 scope = m["touchpoints"]
@@ -1267,7 +1288,8 @@ class Delivery:
                      (g["case"], g["path"]) in context["unit_cases"], "guard does not match the registered source")
             need({g["path"] for g in guards} <= {p for p in blobs if builtin_sensor(p)} |
                  {e["path"] for e in out["edits"]}, "guard must name an existing or newly added test")
-            head = commit_edits(tree, head, out["edits"], (), guards=True, expanded=expanded_paths)
+            head = commit_edits(tree, head, out["edits"], (), guards=True,
+                                guard_paths=guard_repair_paths(guards), expanded=expanded_paths)
             files = files_at(tree, head)
             sensors = {p for p in files if builtin_sensor(p)} | {g["path"] for g in guards}
             need(sensors <= files.keys() and all(builtin_sensor(g["path"]) for g in guards),

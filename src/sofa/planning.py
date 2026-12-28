@@ -7,6 +7,7 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+from .activity import activity
 from .checks import _is_shell_command
 from .model_values import canonical_enum
 from .storage import StoreError
@@ -204,19 +205,21 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
-def _fresh_closed(closed_at, since):
+def _fresh_closed(closed_at, since, *, issue=None, path=None, step=None):
     """Whether a closed row's flat stamp falls inside the recency window.
 
     A closed row can carry a missing, None, malformed or naive ``closed_at``. Parsing it unguarded raised
     inside the dedupe pool projection, so one bad row failed the step for every item in the queue. Fail
     closed: an unparseable, missing or naive stamp is treated as stale and kept out of the pool instead of
-    crashing the step.
+    crashing the step. A malformed stamp is also named on the activity channel so the failing row and its
+    source path are visible instead of a bare planning.py line.
     """
     if not closed_at:
         return False
     try:
         parsed = datetime.fromisoformat(str(closed_at).replace("Z", "+00:00"))
     except (TypeError, ValueError):
+        activity("issue.closed_at_invalid", issue=issue, closed_at=closed_at, path=path, step=step)
         return False
     if parsed.tzinfo is None:
         return False
@@ -455,7 +458,9 @@ def step_context(store, item, pin, observation):
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
                     (pin.get("process") == "operations-planning"
                      and (sofa.get("work_class") != "operations" or r.get("type") not in (None, "task"))) or
-                    (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
+                    (r["status"] == "closed" and not _fresh_closed(
+                        closed_at, since, issue=r["id"],
+                        path=(sofa.get("source") or {}).get("path"), step=pin["step"]))):
                 continue
             entry: dict[str, object] = pool_row(r)
             # The seven base keys come from pool_row, so a renamed or dropped pool key fails in one place
