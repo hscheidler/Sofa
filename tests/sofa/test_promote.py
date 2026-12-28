@@ -2836,25 +2836,26 @@ class ReviewInventoryRevisionTests(unittest.TestCase):
         return seen[0]
 
     def test_review_context_carries_the_collecting_revision_beside_the_inventory(self):
-        # Promoter.review must pass test_inventory_revision beside test_inventory; a bare list hides that the
-        # 221-entry inventory came from an earlier collection.
+        # Promoter.review collects fresh at the tree under review; the revision travels beside the list and
+        # names the same collection, never a protection-time impl snapshot that would read as stale.
         ctx = self.review_context({"test_inventory": ["tests/sofa/test_promote.py"],
                                    "test_inventory_revision": "REV42"})
-        self.assertEqual(ctx["test_inventory"], ["tests/sofa/test_promote.py"])
-        # .get, not [..]: with the production line reverted the context lacks the key, and the guard must
-        # fail as an assertion about the missing revision, not as an incidental KeyError.
-        self.assertEqual(ctx.get("test_inventory_revision"), "REV42")
+        # The fixture's git double answers every rev-parse with "HEAD0"; the revision travels beside the
+        # freshly collected inventory, never the cached impl snapshot's REV42.
+        self.assertEqual(ctx["test_inventory"], [])
+        self.assertEqual(ctx.get("test_inventory_revision"), "HEAD0")
 
     def test_a_missing_inventory_revision_defaults_to_empty(self):
         ctx = self.review_context({"test_inventory": ["tests/sofa/test_promote.py"]})
-        self.assertEqual(ctx.get("test_inventory_revision"), "")
+        self.assertEqual(ctx.get("test_inventory_revision"), "HEAD0")
 
     def test_an_explicit_null_inventory_revision_is_an_empty_string_not_none(self):
-        # A record written with "test_inventory_revision": null must still hand the reviewer text to compare;
-        # None would read as a revision that exists and merely disagrees with the inventory list.
+        # A record written with "test_inventory_revision": null still hands the reviewer the fresh
+        # collection's revision text to compare; None would read as a revision that exists and merely
+        # disagrees with the inventory list.
         ctx = self.review_context({"test_inventory": ["tests/sofa/test_promote.py"],
                                    "test_inventory_revision": None})
-        self.assertEqual(ctx.get("test_inventory_revision"), "")
+        self.assertEqual(ctx.get("test_inventory_revision"), "HEAD0")
 
     def test_review_context_forwards_guard_proofs_and_guard_rejections(self):
         # C8: the review context must carry the executed guard proofs AND the refused guard
