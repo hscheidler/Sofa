@@ -4184,13 +4184,18 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
 
     def _reply(self, status: int, content_type: str, body: bytes,
                headers: Mapping[str, str] | None = None) -> None:
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        for name, value in (headers or {}).items():
-            self.send_header(name, value)
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # A viewer navigating away or refreshing routinely drops the socket
+            # mid-response; that is not a server fault worth a traceback.
+            self.close_connection = True
 
     def _json(self, status: int, payload: Mapping[str, Any]) -> None:
         body = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")

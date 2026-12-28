@@ -30,6 +30,21 @@ class ProtectEvidenceContractTests(unittest.TestCase):
         out["evidence"] = "c1 cannot be guarded: no harness exists"
         self.assertIsNone(validate_model_output("protect-tests", out, task, {}))
 
+    def test_validator_rejects_production_edits_for_same_session_repair(self):
+        task = {"metadata": {"sofa": {"done_criteria": [], "impl": {}}}}
+        out = {"verdict": "protected", "guards": [],
+               "edits": [{"path": "src/sofa/report.py", "old": "a", "new": "b"}]}
+        with self.assertRaises(ValueError) as raised:
+            validate_model_output("protect-tests", out, task, {})
+        self.assertIn("protection may only touch tests: src/sofa/report.py", str(raised.exception))
+        out["edits"] = [{"path": "tests/sofa/test_x.py", "old": "a", "new": "b"}]
+        self.assertIsNone(validate_model_output("protect-tests", out, task, {}))
+
+    def test_contract_states_protection_edits_stay_under_tests(self):
+        text = DELIVERY_CONTRACTS["protect-tests"]
+        self.assertIn("every edit must stay under tests/", text)
+        self.assertIn("production changes belong to implement", text)
+
 
 class GuardBoundaryResolutionTests(unittest.TestCase):
     HEAD = "a" * 64

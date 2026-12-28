@@ -925,6 +925,12 @@ def validate_model_output(step, out, task, context):
         if not isinstance(guards, list) or not all(isinstance(g, dict) and str(g.get("case") or "").strip()
                                                    for g in guards):
             raise ValueError("guards must be an array of objects each naming a registered case")
+        edits = optional_edits(out)
+        if isinstance(edits, list) and edits:
+            try:
+                guard_edits(edits)
+            except Refused as exc:
+                raise ValueError(str(exc)) from exc
         if verdict == "unprotected-with-reasons" and not str(out.get("evidence") or "").strip():
             raise ValueError("unprotected-with-reasons needs evidence naming the missing guard: "
                              "include a nonempty top-level evidence string")
@@ -3021,6 +3027,10 @@ class Worker:
                           and req.get("resume") != "referee" else "implement")
                 if amended is not None:
                     resume = "check-build"
+                elif resume == "protect-tests" and any(not p.startswith("tests/") for p in paths):
+                    # A protection exception that grants production paths belongs to implement:
+                    # protect-tests may only edit tests, so resuming there would be refused forever.
+                    resume = "implement"
             self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
                      allowed_paths=paths, criteria_changed=amended is not None)
             return resume
