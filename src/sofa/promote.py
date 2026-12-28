@@ -528,11 +528,27 @@ class Promoter(Worker):
             if isinstance(entry, dict):
                 # Carry the old signature as the stable cause when an older record has no cause yet, so an
                 # echoed restatement lands on the same signature instead of looking like a new finding.
-                prior_entry = dict(entry)
-                prior_entry.setdefault("signature", signature)
-                if not prior_entry.get("cause"):
-                    prior_entry["cause"] = signature
-                previous_open[signature] = prior_entry
+                prior = dict(entry)
+                prior.setdefault("signature", signature)
+                if not prior.get("cause"):
+                    prior["cause"] = signature
+                previous_open[signature] = prior
+        diff_error = ""
+        try:
+            diff = render_diff(tree, self.diff_base(tree, base, head), head,
+                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+        except Exception as exc:
+            # An unrenderable diff (a fixture tree, an unknown revision, a lost worktree link) must not abort
+            # the review: base and head still name the range, and an empty diff reads as missing evidence
+            # instead of a crashed step. GuardProofsCompositionTests builds a stub-git fixture whose tree
+            # render_diff cannot render, and this call runs for every review. The fault is logged and the typed
+            # failure rides in the packet, so an empty diff caused by a failed render is traceable in-context
+            # instead of reading as no work.
+            log = getattr(self, "log", None)
+            if log:
+                log("promote.diff_unrenderable", issue=task.get("id"), error=str(exc)[:200])
+            diff = ""
+            diff_error = (type(exc).__name__ + ": " + str(exc))[:200]
         # Collect at the tree under review instead of forwarding the snapshot recorded at protection time:
         # a case added after that snapshot was judged against a stale list. Only a collection that yields
         # nothing (a stub or missing tree) falls back to the recorded snapshot.
@@ -542,7 +558,7 @@ class Promoter(Worker):
                        touchpoints=m.get("touchpoints", []),
                        scope_expansions=impl.get("scope_expansions", []),
                        base=base, head=head,
-                       diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
+                       diff=diff,
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        # Refused guard records travel beside the proofs: without them a reviewer judges
                        # protection from a packet that hides a stale mutation the rework must re-declare.
@@ -563,6 +579,8 @@ class Promoter(Worker):
                        # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
                        # handing the reviewers nothing would make a restated finding read as growth.
                        previous_findings=reanchor(previous_open, tree, head))
+        if diff_error:
+            context["diff_error"] = diff_error
         # Reuse the existing keyed per-step carry store for the long review fan-out: a completed
         # perspective is durable under head/base/names/checks/inventory, so a timeout or restart resumes
         # at the first unfinished perspective instead of paying for the finished ones again.
