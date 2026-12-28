@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
-  "rev": 39,
+  "rev": 46,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "04c45927820e8b59239cb086",
-    "expires": 1798482186.1045258
+    "token": "b7617278062b1fe93ab1e77a",
+    "expires": 1798485519.6104531
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-d0bf2df4d67a45c6b002e19340a4fd39",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:2",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-28T17:23:06Z",
+  "updated": "2026-12-28T18:18:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -84,7 +84,7 @@
         "src/sofa/implement.py:1091-1105",
         "whole tree"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "4a2178b1a2744741a74ed8d086be4e2f",
       "approval_required": true,
       "decision": {
@@ -550,7 +550,7 @@
             "at": "2026-12-28T16:07:33Z"
           }
         ],
-        "protection_head": "a7187027a62f7a834b859a5b33635d93e194ae43de7ba586e9a30783d62fc7fa",
+        "protection_head": "d6ec213205f5c8a364a80a2bf1b10f472fe6d5f39f6fc8cd4c1ec86b87324160",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3579,8 +3579,30 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "d6ec213205f5c8a364a80a2bf1b10f472fe6d5f39f6fc8cd4c1ec86b87324160",
-        "guards": [],
-        "corrections": 3,
+        "guards": [
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_closed_at_full_suite_sensor.py",
+            "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
+            "wrong_change": "Full-suite command becomes filtered, or a regression leaves the suite red while checks claim green.",
+            "evidence": "Supplied head run: 3025/3025 green. FullSuiteSensor pins the unfiltered suite command."
+          },
+          {
+            "criterion": "c5",
+            "path": "tests/sofa/test_implement.py",
+            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
+            "wrong_change": "Discovery uses a wrong root or path, replacing real collected cases with unittest.loader._FailedTest placeholders.",
+            "evidence": "Head case asserts SampleTests.test_f is present and no FailedTest rows appear."
+          },
+          {
+            "criterion": "c6",
+            "path": "tests/sofa/test_implement.py",
+            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_import_failure_placeholder_for_pending_guard",
+            "wrong_change": "Collection drops a genuine import-failure _FailedTest row, or Worker.pending_guard rejects a guard linked to that module.",
+            "evidence": "Head case imports sofa.no_such_dependency, asserts the placeholder row, and asserts pending_guard acceptance."
+          }
+        ],
+        "corrections": 5,
         "acknowledgement": {
           "criteria": [
             {
@@ -3718,7 +3740,6 @@
             }
           }
         },
-        "last_correction": "criterion c1 has no executed guard proof | criterion c5 has no executed guard proof | criterion c6 has no executed guard proof",
         "referee_rounds": 1,
         "referee_questions": [
           "correction_limit | implement | correction limit 4 reached: a noop advance needs a recorded implement_head: the candidate head must already be a commit this task produced; return the edits the criteria require"
@@ -3744,12 +3765,6 @@
             "at": "2026-12-28T17:05:58Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "c6 check prose; runner not-run. Suite 3025/3025 green. Mutation proof c6 pass. Loop noop-advanced; implement_head missing.",
-          "instruction": "Apply amended c6 binding; return required tests/sofa/test_implement.py edits; commit task-produced implement_head; rerun verify-done.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "d6ec213205f5c8a364a80a2bf1b10f472fe6d5f39f6fc8cd4c1ec86b87324160",
           "records": {
@@ -3784,7 +3799,23 @@
         },
         "guard_repair_seen": [
           "1688b310f9e9e75be8e1061326c36610cdb11739ed99ed5e282dac03fa485c59"
-        ]
+        ],
+        "last_correction": "a noop advance needs a recorded implement_head: the candidate head must already be a commit this task produced; return the edits the criteria require",
+        "process_review": {
+          "task": "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
+          "title": "Pin pending-guard placeholder retention and full-suite green",
+          "question": "correction_limit | implement | correction limit 4 reached: a noop advance needs a recorded implement_head: the candidate head must already be a commit this task produced; return the edits the criteria require",
+          "reason": "Correction limit 4 reached: a noop advance needs a recorded implement_head: the candidate head must already be a commit this task produced; return the edits the criteria require",
+          "resume": "implement",
+          "issue": "sofa-zxqh7qpvl7sjr5ko"
+        }
+      },
+      "remediation": {
+        "stale_main_retry": "f89ca2d504d66d9e641bb88bb48983a5175b67fcc2c76e757dde303a492ef361",
+        "actions": [
+          "check-build"
+        ],
+        "last": "check-build"
       }
     }
   },
