@@ -670,6 +670,24 @@ def reconcile_cursors(repo, env, steps):
     return fixed
 
 
+def reconcile_decisions(repo, env=None, steps=None):
+    """Repair stale decision/native-gate pairs at launch and record every repaired pair.
+
+    A waiting decision whose waiter closed or moved past human-gate, or a terminal decision behind an open
+    native gate, keeps the item blocked out of its queue. ``decisions.tick`` is the one repair; this wrapper
+    runs it before dispatch and emits an activity record naming both the waiter and the native gate.
+    """
+    store = repo if hasattr(repo, "issue") else _store(repo)
+    from .decisions import tick
+    repaired = tick(store)
+    for entry in repaired:
+        gates = list(entry.get("gates") or [])
+        waiter = entry.get("waiter") or entry.get("id")
+        gate = gates[0] if gates else (entry.get("id") if entry.get("waiter") else None)
+        activity("decision.reconciled", waiter=waiter, gate=gate, gates=gates, state=entry.get("state"))
+    return len(repaired)
+
+
 def remember_research(repo, item, run):
     """Persist a failed or killed research attempt's inspection evidence onto its item.
 
@@ -1639,15 +1657,23 @@ class Controller:
             remote = forge.remote(git, self.repo)
             if not remote or not token:
                 return
-            data, _ = local_json(forge.api_base(remote) + "/pulls?state=all&limit=50",
-                                 {"Authorization": "token " + token, "Accept": "application/json"},
-                                 None, 30)
-            rows = data if isinstance(data, list) else data.get("data", []) if isinstance(data, dict) else []
+            api = forge.api_base(remote) + forge.pull_list_path(remote, "all")
+            page_size = forge.pull_page_size(remote)
+            rows = []
+            for page in range(1, 21):
+                data, _ = local_json(f"{api}&page={page}", forge.headers(remote, token), None, 30)
+                batch = data if isinstance(data, list) else data.get("data", []) if isinstance(data, dict) else []
+                rows.extend(batch)
+                if len(batch) < page_size:
+                    break
             live = {}
             for row in rows:
                 if not isinstance(row, dict) or not isinstance(row.get("number"), int):
                     continue
-                state = "merged" if row.get("merged") else str(row.get("state") or "open").lower()
+                # GitHub's list response exposes merged_at rather than a merged boolean; a merged PR is
+                # closed with merged_at set, and both forges report the individual merged/state shape.
+                state = ("merged" if row.get("merged") or row.get("merged_at")
+                         else str(row.get("state") or "open").lower())
                 live[row["number"]] = state
             changed = 0
             for item in store.list(status="open"):
@@ -2916,6 +2942,9 @@ def launch(repo, env, profile, step_logs, log, progress):
                         fixed = reconcile_cursors(repo, env, steps)
                         if fixed:
                             progress(f"Reconciled a stale step cursor on {fixed} work item(s)")
+                        repaired = reconcile_decisions(repo)
+                        if repaired:
+                            progress(f"Reconciled {repaired} stale decision/gate pair(s)")
                     boot = diagnostics(repo, env, profile, None, prepared=steps, progress=progress)
                     for name, check in boot["health"].items():
                         if not check["ok"] and name not in ("interrupted_or_failed", "budget"):

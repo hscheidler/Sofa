@@ -946,6 +946,19 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertNotIn("Active item", html)
         self.assertNotIn('name="status"', html)
 
+    def test_scheduled_tasks_are_operations_not_unclassified(self):
+        rows = dashboard._item_rows([
+            {"id": "sched", "title": "Scheduled retrospective scan", "status": "open",
+             "parent": None, "pause": None, "priority": 2, "labels": [],
+             "metadata": {"sofa": {"origin": {"kind": "scheduled-review",
+                                                "process": "self-improvement"}}}},
+        ])
+        self.assertEqual(rows[0]["work_class"], "operations")
+        snapshot = _snapshot(items=[{**rows[0], "step": "scan-retrospectives"}])
+        html = dashboard._html(snapshot, "inputs", {"work_class": ["operations"]},
+                               csrf_token="tok").decode("utf-8")
+        self.assertIn("Scheduled retrospective scan", html)
+
     def test_inputs_filters_unclassified_work_and_issue_kind(self):
         items = [
             {"id": "issue-1", "title": "Unclassified source issue", "status": "open",
@@ -1498,6 +1511,84 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             review = by_step["validate-and-merge.adversarial-review"]
             self.assertEqual(review["executions"], 2)
             self.assertEqual(review["success_pct"], 50.0)
+
+    def test_completed_tab_has_release_notes_card_and_popup_endpoint(self):
+        now = datetime.now(timezone.utc)
+        rows = [
+            {"id": "issue-1", "title": "Fix logout crash", "status": "closed", "type": "defect",
+             "priority": "1", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+             "closing_reason": "done", "close_reason": "Merged pull request #1",
+             "description": "Customers can now log out without a crash.",
+             "closed_at": (now - timedelta(hours=2)).isoformat()},
+            {"id": "task-1", "title": "Fix logout test task", "status": "closed", "type": "task",
+             "priority": "2", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "task", "work_class": "defect",
+             "closing_reason": "done", "close_reason": "Merged pull request #1",
+             "description": "Too fine-grained.", "closed_at": (now - timedelta(hours=2)).isoformat()},
+            {"id": "issue-old", "title": "Old fix", "status": "closed", "type": "defect",
+             "priority": "2", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+             "closing_reason": "done", "close_reason": "Merged pull request #2",
+             "description": "Old work.", "closed_at": (now - timedelta(days=40)).isoformat()},
+            {"id": "issue-dup", "title": "Duplicate issue", "status": "closed", "type": "defect",
+             "priority": "2", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+             "closing_reason": "duplicate", "close_reason": "Duplicate of other",
+             "description": "Not value.", "closed_at": (now - timedelta(hours=2)).isoformat()},
+        ]
+        snapshot = _snapshot(completed_rows=rows)
+        html = dashboard._html(snapshot, "completed", csrf_token="tok").decode("utf-8")
+        self.assertIn("Release Notes", html)
+        self.assertIn("Generate Release Notes", html)
+        self.assertIn("last 24 hours", html)
+        self.assertIn("last week", html)
+        self.assertIn("last month", html)
+        self.assertIn('id="release-notes-popup"', html)
+        server, thread = _start_server(snapshot)
+        try:
+            port = server.server_address[1]
+            status, headers, body = _request(port, "GET", "/api/release-notes?timeframe=24h")
+            self.assertEqual(status, 200)
+            self.assertIn("text/html", headers.get("Content-Type", ""))
+            text = body.decode("utf-8")
+            self.assertIn("Fix logout crash", text)
+            self.assertIn("Customers can now log out without a crash.", text)
+            self.assertNotIn("Fix logout test task", text)
+            self.assertNotIn("Old fix", text)
+            self.assertNotIn("Duplicate issue", text)
+        finally:
+            _stop_server(server, thread)
+
+    def test_release_notes_uses_model_for_user_facing_summary(self):
+        now = datetime.now(timezone.utc)
+        rows = [{
+            "id": "issue-1", "title": "Fix logout crash", "status": "closed", "type": "defect",
+            "priority": "1", "queue": "done", "step": "done", "waiting": False,
+            "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+            "closing_reason": "done", "close_reason": "Merged pull request #1",
+            "description": "Customers can now log out without crashing.",
+            "closed_at": (now - timedelta(hours=1)).isoformat(),
+        }]
+        seen = []
+
+        def fake_call(repo):
+            def call(prompt):
+                seen.append(prompt)
+                return {"title": "Sign-out reliability",
+                        "summary": "Users can now sign out reliably without losing their work.",
+                        "highlights": ["Signing out no longer crashes the application."]}
+            return call
+
+        with mock.patch("sofa.quality.default_model_call", side_effect=fake_call),                 tempfile.TemporaryDirectory() as tmp:
+            snapshot = _snapshot(completed_rows=rows, repo=tmp)
+            html = dashboard._release_notes_html(snapshot, "24h")
+        self.assertEqual(len(seen), 1)
+        self.assertIn("user-visible workflow problems", seen[0])
+        self.assertIn("Do not mention files", seen[0])
+        self.assertIn("Sign-out reliability", html)
+        self.assertIn("Users can now sign out reliably", html)
+        self.assertIn("Signing out no longer crashes", html)
 
     def test_priority_labels_are_consistent_and_numerically_sortable(self):
         rows = [
