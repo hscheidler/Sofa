@@ -1401,11 +1401,16 @@ class Worker:
         schema = {**schema, "properties": properties, "required": own}
         corrective_left = 1
         request = None
+        inferred = False
         try:
             while True:
-                request = self.ledger.begin_request(run, route, token_estimate(bound), cap)
-                self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
+                max_input = token_estimate(bound)
+                request = self.ledger.begin_request(run, route, max_input, cap)
+                inferred = True
                 receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
+                inferred = False
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=tin)
                 reported_cost = take_reported_cost(gateway, request)
                 if reported_cost is None:
                     self.ledger.settle(request, receipt, actual, tin, tout)
@@ -1447,11 +1452,25 @@ class Worker:
                     continue
                 break
         except NotDispatched as exc:
+            if inferred:
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=None)
             if request is not None and self._pending(request):
                 self.ledger.not_sent(request)
             self._defer(run, exc)
             raise
         except Exception as exc:
+            if inferred:
+                # Provider usage never arrived: keep the request diagnostic with unknown tokens.
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=None)
+                if isinstance(exc, TimeoutError):
+                    # A timeout otherwise reaches the operator as only "timed out", with no evidence of
+                    # whether the turn carried a body-sized context or a small one; record the request facts
+                    # and re-raise unchanged so the transient classification is preserved.
+                    self.log("implement.request_timeout", run=run, step=step, perspective=perspective,
+                             input_bound=bound, max_output_tokens=cap, max_input=max_input,
+                             findings_carried=len(context.get("previous_findings") or {}))
             self._cancel(run, f"{type(exc).__name__}: {exc}")
             raise
         return output, run
