@@ -113,6 +113,23 @@ class ComponentDiscoveryTests(unittest.TestCase):
             self.assertTrue(any("model component grouping failed" in w for w in mapping["warnings"]))
 
 
+class RevisionFormatTests(unittest.TestCase):
+    def test_revision_of_accepts_a_sha256_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "sha256"
+            repo.mkdir()
+            _git(repo, "init", "-q", "--object-format=sha256")
+            _git(repo, "config", "user.email", "quality@example.com")
+            _git(repo, "config", "user.name", "Quality Test")
+            (repo / "file.txt").write_text("fixture\n")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-q", "-m", "fixture")
+            revision = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"],
+                                               text=True).strip()
+            self.assertEqual(len(revision), 64)
+            self.assertEqual(quality.revision_of(repo), revision)
+
+
 class QualityScanTests(unittest.TestCase):
     def test_scan_scores_components_relative_to_the_project(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -700,6 +717,60 @@ class QualitySchedulingTests(unittest.TestCase):
         self.assertEqual(project["command"][-2:], ["--review", "project"])
         self.assertNotIn("queue", daily)
         self.assertNotIn("queue", project)
+
+    def test_pending_daily_review_suppresses_next_day_fire(self):
+        from datetime import datetime, timezone
+
+        class Store:
+            def __init__(self):
+                self.items = {}
+
+            def issue(self, item_id):
+                if item_id not in self.items:
+                    raise KeyError(item_id)
+                return self.items[item_id]
+
+            def create(self, **fields):
+                self.items[fields["id"]] = fields
+
+            def list(self, **kwargs):
+                return list(self.items.values())
+
+            def close(self, item_id, reason):
+                self.items[item_id]["status"] = "closed"
+
+        profile = {"scheduling": {"triggers": [
+            {"kind": "schedule", "at": "06:00", "name": "daily-quality-scan",
+             "processes": ["quality-review-scan"], "note": "daily until next heatmap"}]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            quality_dir = repo / ".sofa" / "quality"
+            quality_dir.mkdir(parents=True)
+            (quality_dir / "latest.json").write_text(json.dumps({
+                "schema": 1, "revision": "a" * 40, "generated_at": "2023-11-14T02:57:34Z",
+                "component_map": {"origin": "structural", "components": 0, "hash": "h"},
+                "components": [], "observations": [], "scan": {"errors": []},
+            }), encoding="utf-8")
+            previous = os.environ.get("XDG_STATE_HOME")
+            os.environ["XDG_STATE_HOME"] = str(Path(tmp) / "state")
+            try:
+                store = Store()
+                day1 = datetime(2023, 11, 14, 6, 0, tzinfo=timezone.utc).timestamp()
+                self.assertEqual(len(quality.fire_due_heatmap_scans(
+                    store, repo, profile, "a" * 40, processes=["quality-review-scan"], now=day1)), 1)
+                day2 = datetime(2023, 11, 15, 6, 0, tzinfo=timezone.utc).timestamp()
+                self.assertEqual(quality.fire_due_heatmap_scans(
+                    store, repo, profile, "a" * 40, processes=["quality-review-scan"], now=day2), [])
+                self.assertEqual(len(store.items), 1)
+                next(iter(store.items.values()))["status"] = "closed"
+                day3 = datetime(2023, 11, 16, 6, 0, tzinfo=timezone.utc).timestamp()
+                self.assertEqual(len(quality.fire_due_heatmap_scans(
+                    store, repo, profile, "a" * 40, processes=["quality-review-scan"], now=day3)), 1)
+            finally:
+                if previous is None:
+                    os.environ.pop("XDG_STATE_HOME", None)
+                else:
+                    os.environ["XDG_STATE_HOME"] = previous
 
     def test_daily_first_review_fires_immediately_on_the_heatmap_day(self):
         from datetime import datetime, timezone

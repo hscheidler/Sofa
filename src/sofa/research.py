@@ -52,6 +52,8 @@ INSPECT = {"type": "function", "function": {
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
     "description": "Search this tracker's searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. The pool is open issues plus issues closed within the pool window; a search never sees open issues alone, because a closed issue inside the pool window is searchable too. A matching closed row therefore answers like an open one, so never assume a returned match is open. "
+                   "Every match carries its id, title, description cut at 800 characters, path, labels, status, "
+                   "closed_at, type and links; labels and links are cut at 20 entries. "
                    "Without path, labels or closed, matches are ranked by shared wording and limited to the 8 "
                    "closest. With path, every issue whose source path equals it is returned; with labels, every "
                    "issue holding all of them; with closed=only every closed issue inside the recent window; "
@@ -199,7 +201,11 @@ READ_ISSUE = {"type": "function", "function": {
     "parameters": {"type": "object", "properties": {"id": {"type": "string"},
                                                     "step_log": {"type": "string"},
                                                     "then_answer": {"type": "boolean"}},
-                   "required": ["then_answer"], "additionalProperties": False}}}
+                   "required": ["then_answer"],
+                   # Exactly one of id|step_log, stated in the schema a provider reads, not only in the
+                   # description; oneOf rather than anyOf so a call naming both is refused.
+                   "oneOf": [{"required": ["id"]}, {"required": ["step_log"]}],
+                   "additionalProperties": False}}}
 _READ_ARGS = "invalid read_issue arguments"
 # One read_issue result is bounded the way one search row is: many labels, links, gates or step runs must not
 # inflate a single tool result. Every capped list feeds the truncated flag, and the step-log bound lives here
@@ -546,9 +552,14 @@ def snapshot(tree, revision, refs=(), upstream=None):
         source.mkdir()
         commit = subprocess.check_output(["git", "--git-dir", gitdir, "rev-parse", "--verify", "--end-of-options",
                                           revision+"^{commit}"], env=env, text=True).strip()
+        object_format = subprocess.check_output(
+            ["git", "--git-dir", gitdir, "rev-parse", "--show-object-format"],
+            env=env, text=True).strip()
         # A private repository holding only the commits reachable from the revision: no other branches, stashes,
-        # unreachable objects, config, hooks or remotes. The shell mounts it read-only.
-        subprocess.run(["git", "init", "-q", "--bare", "--template=", str(history)], env=env, check=True)
+        # unreachable objects, config, hooks or remotes. It uses the source repository's object format so a
+        # SHA-256 commit can be packed and checked out unchanged. The shell mounts it read-only.
+        subprocess.run(["git", "init", "-q", "--bare", "--template=", f"--object-format={object_format}",
+                        str(history)], env=env, check=True)
         # A step must not read another work item. The tracker is committed to this repository, so the private
         # history would carry it even though the checkout drops it, and `git show`/`git log -p` would surface
         # another item's text. Pack the history with a sparse filter that omits the tracker blobs, so the

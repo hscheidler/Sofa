@@ -19,12 +19,13 @@ import time
 from pathlib import Path
 from urllib.error import HTTPError
 
+from . import forge
 from .citations import staleness
 from .delivery import review_result
 from .decisions import open_decision
 from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .gateway import local_json
-from diwan import PROJECT_ACTOR as ACTOR, Refused
+from diwan import PROJECT_ACTOR as ACTOR, Refused, encode
 from .model_values import (FINDING_STATUSES, REVIEW_VERDICTS, SEVERITIES,
                            canonical_enum, canonicalize_finding_fields, canonicalize_step_output)
 from .planning import cursor_labels, need
@@ -619,6 +620,9 @@ class Promoter(Worker):
                 report["findings"] = [self.mark_addressed_at_head(f, impl.get("guards") or [], tree, head)
                                       for f in report["findings"]]
         decision, in_scope, out_of_scope = self.decide(reports, names)
+        raw_findings = [f for report in reports.values() if isinstance(report, dict)
+                        and isinstance(report.get("findings"), list)
+                        for f in report["findings"] if isinstance(f, dict)]
         # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
         # base is introduced by this change after all, so it belongs in scope and must not become a follow-up item.
@@ -655,13 +659,47 @@ class Promoter(Worker):
                           for key, f in out_of_scope.items()]
         else:
             follow_ups = [observe(task, m, key, f) for key, f in out_of_scope.items()]
+        addressed = sum(1 for f in in_scope.values() if finding_status(f) == "addressed")
+        # Restatements of one finding are grouped by cause and signature within this round. A group of n
+        # open findings counts n-1 collapsed restatements, so 3->2 and 2->1; grouping does not depend on
+        # a previous round's keys, and addressed/follow-up findings never count.
+        groups = {}
+        for f in raw_findings:
+            if f.get("attribution") == "pre-existing-unrelated":
+                continue
+            if finding_status(f) != "open":
+                continue
+            cause = str(f.get("cause") or f.get("signature") or "").strip()
+            if not cause or cause.lower() == "none":
+                continue
+            groups[cause] = groups.get(cause, 0) + 1
+        collapsed = sum(n - 1 for n in groups.values() if n > 1)
+        counts = {"collapsed_restatements": collapsed, "already_addressed": addressed}
+        self.log("implement.review_counts", issue=task["id"], **counts)
+        # Review-payload size facts: history is the stored previous round, carried is what the prompt
+        # actually handed the reviewers, and bytes is the encoded context length so unbounded growth is
+        # visible without reading the stored finding set by hand.
+        prior_findings = previous.get("findings") if isinstance(previous, dict) else None
+        context_counts = {"history": len(prior_findings)
+                          if isinstance(prior_findings, (dict, list, tuple, str)) else 0,
+                          "carried": len(previous_open),
+                          "open": len(open_findings),
+                          "addressed": addressed,
+                          "follow_up": len(out_of_scope),
+                          "bytes": len(encode({k: v for k, v in context.items()
+                                               if k != "assigned_perspective"}).encode("utf-8"))}
         impl["adversarial_review"] = dict(head=head, base=base, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, open=open_findings,
                                           out_of_scope=out_of_scope, follow_ups=follow_ups,
-                                          base_probes=base_probes)
+                                          base_probes=base_probes,
+                                          collapsed_restatements=collapsed,
+                                          already_addressed=addressed,
+                                          context_counts=context_counts)
+        self.log("implement.review_context", issue=task["id"], **context_counts)
         self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
-                 findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
+                 findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups,
+                 **counts)
         number = (impl.get("pull_request") or {}).get("number")
         posted_key = impl.get("review_posted_key")
         # Round identity is the carry key, not the head: a same-head rework round has a new key,
@@ -772,6 +810,11 @@ class Promoter(Worker):
                  f"Reviewers: {', '.join(review.get('reviewers') or []) or 'none'}"]
         if verdicts:
             lines.append("Verdicts: " + ", ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
+        counts = (review.get("collapsed_restatements"), review.get("already_addressed"))
+        if any(c is not None for c in counts):
+            lines.append("Findings: collapsed_restatements=%s, already_addressed=%s"
+                         % (counts[0] if counts[0] is not None else 0,
+                            counts[1] if counts[1] is not None else 0))
         base = review.get("base")
         if base:
             lines.append("Reviewed base: `%s`" % base)
@@ -826,7 +869,7 @@ class Promoter(Worker):
             return False
         try:
             local_json(self.api(remote) + f"/issues/{number}/comments",
-                       {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 60)
+                       forge.headers(remote, token), {"body": body}, 60)
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
             return False
@@ -931,8 +974,8 @@ class Promoter(Worker):
         name = declared_profile(template)
         source = (load_profile(name=name)[0].get("source") or {}).get("path") or "internal"
         base = (m.get("impl") or {}).get("base")
-        need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
-             "review has no reviewed 40-character base commit: " + repr(base))
+        need(isinstance(base, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", base),
+             "review has no reviewed full base commit: " + repr(base))
         # Object ids are lowercase hex; record the canonical spelling so the anchor matches the base the
         # review diff was taken from, whichever case a caller supplied.
         revision = base.lower()
@@ -1126,7 +1169,7 @@ class Promoter(Worker):
             # Compatibility for callers that still stage a turn head on the worker; review no longer
             # writes it, so an earlier turn's head can never leak into this one.
             head = getattr(self, "_review_head", None)
-        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
+        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", base)):
             return "unprobed"
         try:
             self.git(self.repo, "cat-file", "-e", base)
@@ -1157,7 +1200,7 @@ class Promoter(Worker):
         path was added (absent) or renamed from a base path, and the symbol is re-probed at that path.
         Without a usable head the two cannot be told apart, so the answer is 'unprobed'.
         """
-        if not (isinstance(head, str) and re.fullmatch(r"[0-9a-fA-F]{40}", head)):
+        if not (isinstance(head, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", head)):
             # Missing evidence must not take the blame-the-change direction: without a head a new path and a
             # renamed one are indistinguishable, so the finding stays out of scope and is filed as a follow-up.
             return "unprobed"
@@ -1773,6 +1816,7 @@ class Promoter(Worker):
         """
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -2025,6 +2069,7 @@ class Promoter(Worker):
         turn can reconcile them — a rework on the old base would reproduce the same conflict."""
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -2077,13 +2122,13 @@ class Promoter(Worker):
 
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):
-        return f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+        return forge.api_base(remote)
 
     def pull_request_state(self, number):
         remote, token = self.remote(), self.forge_token()
         need(remote and token, "review and merge require a forge token")
         data, _ = local_json(self.api(remote) + f"/pulls/{number}",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 60)
+                             forge.headers(remote, token), None, 60)
         return data
 
     def merge_pull_request(self, task, number):
@@ -2095,10 +2140,10 @@ class Promoter(Worker):
             # from a None remote (that raised TypeError before the refusal was read).
             self.log("merge.forge_unavailable", issue=task["id"], number=number)
             return False
+        method, path, payload = forge.merge_request(remote, number)
         try:
-            local_json(self.api(remote) + f"/pulls/{number}/merge",
-                       {"Authorization": "token " + token, "Accept": "application/json"},
-                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 120, allow_empty=True)
+            local_json(self.api(remote) + path, forge.headers(remote, token),
+                       payload, 120, allow_empty=True, method=method)
         except HTTPError as exc:
             body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
@@ -2108,7 +2153,7 @@ class Promoter(Worker):
                 # a transient retry rather than a fatal hold.
                 raise Refused("forge merge is temporarily unavailable and will be retried: HTTP %s %s"
                               % (exc.code, body[:160])) from exc
-            if exc.code in (405, 423):  # not mergeable: a conflict or a required check is red
+            if exc.code in forge.merge_not_mergeable_codes(remote):
                 return False
             raise Refused(f"forge refused the merge: HTTP {exc.code} {body[:200]}") from exc
         return True

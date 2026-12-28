@@ -10,6 +10,7 @@ import sys
 import uuid
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
+from typing import Any, NamedTuple
 
 from .review import finding_signature
 from .candidate_checks import (REF, check_evidence, checks_pass, clean, git, inventory_evidence,
@@ -25,7 +26,7 @@ from .sandbox import CAPACITY_PROBE
 
 EDIT = ("edits is an array of {path,old,new}: to change a file that already exists, give a non-empty old that "
         "matches that file exactly once; use an empty old only to create a file that does not yet exist.")
-DELIVERY_CONTRACTS = {
+_DELIVERY_CONTRACT_TEXT = {
     "related-tasks": "Return related (task IDs from supplied relationships) and evidence.",
     "risk-audit": "Audit the actual revision-bound change against the classified risk and select the review "
                   "perspective subset that suffices to approve it. Return change_risk (low/medium/high/extreme; "
@@ -40,6 +41,9 @@ DELIVERY_CONTRACTS = {
                  "not_reproduced_kind: missing-information, environment-mismatch or not-in-current-build, naming "
                  "the missing evidence, environment fact or revision fact that prevented reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
+                     "for unprotected-with-reasons also return a nonempty top-level evidence string naming "
+                     "the missing guard and what is missing at each unguardable touchpoint (evidence only "
+                     "inside guards or unguardable entries does not satisfy this); "
                      "guards: one {criterion,path,case,wrong_change,evidence} per criterion, plus an optional "
                      "mutation {path,old,new}. case is a registered unit test name from the supplied inventory, "
                      "or one your edits add; path names the test file and wrong_change states the plausible "
@@ -47,7 +51,10 @@ DELIVERY_CONTRACTS = {
                      "deterministically by running its case at head and against the implementation reverted "
                      "(differential proof); an optional exact {path,old,new} mutation is only a fast path, and "
                      "a stale preimage falls back to the differential proof instead of a correction. The "
-                     "permitted set is the task's declared touchpoints plus the new-test allowance. If the "
+                     "permitted set is the task's declared touchpoints under tests/ plus the new-test allowance; every "
+                     "edit must stay under tests/ and no edit to src/, config/ or any other production path is "
+                     "permitted even when that path is declared or listed in scope_expansion (production changes "
+                     "belong to implement). If the "
                      "inventory already holds a case for the criterion, return protected and reference that "
                      "case instead of adding a duplicate. Editing an existing protected test or pin is allowed "
                      "only when declared in scope_expansion ([{path, reason}]) and explained, and must never "
@@ -63,8 +70,14 @@ DELIVERY_CONTRACTS = {
                "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative files, "
                "directories or globs needed for a visible, justified exception, empty otherwise); instruction "
                "(one actionable sentence); optional criteria (a replacement array preserving intent and assertion "
-               "strength when a criterion binding is malformed). Never grant unrelated paths and never weaken a "
-               "regression guard merely to make verification pass.",
+               "strength when a criterion binding is malformed); and when decision is park, operator_gate "
+               "({problem, decision, consequences, options, alternatives}) written for a person: problem explains "
+               "the situation and why automation is blocked, decision states the exact choice or input needed, "
+               "consequences explains what follows from approval, denial and each tradeoff, options is a "
+               "nonempty array of {label, answer, consequence} choices when the decision is multiple-choice "
+               "(otherwise []), and alternatives explains why no fixed options exist or what alternatives were "
+               "considered. Never grant unrelated paths and never weaken a regression guard merely to make "
+               "verification pass.",
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. You receive the three-way "
                       "diffs, exact line-numbered source windows from both ours and theirs around each hunk, and "
                       "previous attempts. Return outcome resolved, rework or unresolvable, edits, and reason. "
@@ -119,6 +132,47 @@ DELIVERY_CONTRACTS = {
 }
 
 
+class StepSpec(NamedTuple):
+    """One workflow step: prompt contract, process graph, successor and advance action."""
+
+    contract: str
+    process: str
+    successor: str
+    action: str = ""
+
+
+# One ordered vocabulary for delivery. Contract steps carry prose; internal steps carry
+# the successor the coordinator advances to. _advance, freeze_delivery and
+# DELIVERY_CONTRACTS read this table, so consumers never copy names or the process mapping.
+DELIVERY_STEPS = {
+    "related-tasks": StepSpec(_DELIVERY_CONTRACT_TEXT["related-tasks"], "implement", "protect-tests", "related"),
+    "risk-audit": StepSpec(_DELIVERY_CONTRACT_TEXT["risk-audit"], "validate-and-merge", ""),
+    "reproduce": StepSpec(_DELIVERY_CONTRACT_TEXT["reproduce"], "internal-defect", ""),
+    "protect-tests": StepSpec(_DELIVERY_CONTRACT_TEXT["protect-tests"], "implement", "implement", "protect"),
+    "implement": StepSpec(_DELIVERY_CONTRACT_TEXT["implement"], "implement", "check-build", "implement"),
+    "referee": StepSpec(_DELIVERY_CONTRACT_TEXT["referee"], "implement", ""),
+    "merge-conflict": StepSpec(_DELIVERY_CONTRACT_TEXT["merge-conflict"], "validate-and-merge", ""),
+    "verify-done": StepSpec(_DELIVERY_CONTRACT_TEXT["verify-done"], "implement", "verify-quality", "done"),
+    "verify-quality": StepSpec(_DELIVERY_CONTRACT_TEXT["verify-quality"], "implement", "review-prepare",
+                              "quality"),
+    "adversarial-review": StepSpec(_DELIVERY_CONTRACT_TEXT["adversarial-review"], "validate-and-merge", "merge",
+                                   "review"),
+    "check-build": StepSpec("", "implement", "verify-done", "check"),
+    "review-prepare": StepSpec("", "implement", "adversarial-review", "prepare"),
+    "merge": StepSpec("", "validate-and-merge", "closed-successful", "merge"),
+    "closed-successful": StepSpec("", "implement", "", "closed"),
+}
+DELIVERY_CONTRACTS = {step: spec.contract for step, spec in DELIVERY_STEPS.items() if spec.contract}
+
+
+def _step_for_action(action: str) -> str:
+    """The DELIVERY_STEPS name carrying ``action``; lookups follow a table rename."""
+    for step, spec in DELIVERY_STEPS.items():
+        if spec.action == action:
+            return step
+    raise ValueError("unknown delivery action: " + str(action))
+
+
 # The two questions delivery may hand to a person. Both are unsettleable by a sensor: a blocked
 # review has no evidence left to manufacture, and a merge approval is an owner decision. Routing an
 # agent-settleable question through gate() would park the item behind a person for nothing.
@@ -134,11 +188,11 @@ def freeze_delivery(settings, capacity, *, owner, local_models=()):
     """Additional operator-owned local deployments, never hosted aliases or paid fallback."""
     from .runner import freeze
     bundles = {}
-    for step in DELIVERY_CONTRACTS:
-        b = freeze(settings, capacity,
-                   process=("validate-and-merge" if step in ("adversarial-review", "merge-conflict", "risk-audit")
-                            else "internal-defect" if step == "reproduce" else "implement"),
-                   step=step, gate_owner=text(owner, "decision owner"))
+    for step, spec in DELIVERY_STEPS.items():
+        if not spec.contract:
+            continue
+        b = freeze(settings, capacity, process=spec.process, step=step,
+                   gate_owner=text(owner, "decision owner"))
         local, = [r for r in b["routes"] if r["provider"] == "strata"]
         b["routes"] = [local] + [{**local, "model": text(m, "local model"), "version": m}
                                  for m in local_models if m != local["model"]]
@@ -768,6 +822,23 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings
 
 
+class DeliveryState(NamedTuple):
+    """Typed view of one delivery; consumers read this instead of metadata['sofa']['delivery'].
+
+    current_step is the stored cursor the delivery will run next (the store's next_step),
+    including non-step cursors such as parked or human-gate;
+    successor is the step after it read from DELIVERY_STEPS, empty for a non-step cursor.
+    """
+
+    current_step: str
+    successor: str
+    round: int
+    base: str
+    head: str
+    open_findings: Mapping[str, Any]
+    evidence: Mapping[str, Any]
+
+
 class Delivery:
     """Trusted coordinator API. Never expose this object, Git refs or the ledger as model tools."""
     actor = "sofa-delivery"
@@ -786,6 +857,30 @@ class Delivery:
             db.execute("CREATE TABLE IF NOT EXISTS deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,"
                        "repo TEXT,state TEXT,evidence TEXT)")
 
+    def state_of(self, task) -> DeliveryState:
+        """Typed delivery state read at the boundary, never decoded by consumers."""
+        m = (task.get("metadata") or {}).get("sofa") or {}
+        d = m.get("delivery") or {}
+        cursor = m.get("next_step") or ""
+        non_step = cursor in ("human-gate", "parked")
+        spec = None if non_step else DELIVERY_STEPS.get(cursor)
+        if cursor and not non_step and spec is None:
+            raise ValueError("unknown delivery cursor: " + str(cursor))
+        keys = ("baseline", "precheck", "verification", "prediction", "review", "criterion_records",
+                "proofs", "guards", "protected", "merge_check", "approval_gate")
+        return DeliveryState(current_step=cursor, successor=spec.successor if spec else "",
+                             round=d.get("round", 0), base=d.get("base", ""), head=d.get("head", ""),
+                             open_findings=d.get("open_findings") or {},
+                             evidence={key: d[key] for key in keys if key in d})
+
+    def current_step(self, iid) -> str:
+        """The step a delivery will run next; consumers never copy step names."""
+        return self.state_of(self.store.issue(iid)).current_step
+
+    def delivery_state(self, iid) -> DeliveryState:
+        """Typed state for one delivery id, read from the store by accessor."""
+        return self.state_of(self.store.issue(iid))
+
     @classmethod
     def for_task(cls, state, ledger, store, bundles, *, ports=None):
         """Build a delivery for one task without hand-wiring every collaborator.
@@ -803,7 +898,7 @@ class Delivery:
                    transport=port("transport"), select_route=port("select_route"))
 
     def capacity(self):
-        limits = self.bundles["implement"]["host_limits"]
+        limits = self.bundles[_step_for_action("implement")]["host_limits"]
         c = json.loads(subprocess.check_output([sys.executable, "-c", CAPACITY_PROBE, str(self.state)]))
         need(c["cpu"] >= limits["cpu"] and c["memory"] >= limits["memory_bytes"] + limits["min_free_memory_bytes"]
              and c["disk"] >= limits["workspace_bytes"] + limits["min_free_disk_bytes"], "insufficient host capacity")
@@ -838,7 +933,7 @@ class Delivery:
         base = git(self.state / "repo.git", "rev-parse", REF)
         clean(tree, base)
         git(tree, "merge-base", "--is-ancestor", m["base"], base)
-        p = self.bundles["implement"]["policy"]
+        p = self.bundles[_step_for_action("implement")]["policy"]
         risk = p["risk"][m["assessment"]["change_risk"]]
         sev = p["severity"].get(m["assessment"]["severity"], {})
         perspectives = list(dict.fromkeys(risk["review_perspectives"] + sev.get("review_extra_perspectives", [])))
@@ -972,8 +1067,8 @@ class Delivery:
         # guard mutates; naming that concatenation in a local made its pre-change mutation stale at head.
         question = PERSON_ONLY_PREFIX + question
         key = digest([task["id"], d["head"], d["round"], len(d["history"]), resume])
-        open_decision(self.store, task, key, question + " " + d["head"], self.bundles["implement"]["policy"],
-                      "pull-request", resume)
+        open_decision(self.store, task, key, question + " " + d["head"],
+                      self.bundles[_step_for_action("implement")]["policy"], "pull-request", resume)
         m["decision"]["revision"] = d["head"]
         if "recovery_event" in m:
             m["decision"]["recovery_event"] = m["recovery_event"]
@@ -1088,7 +1183,9 @@ class Delivery:
             d["review"]["findings"] = labelled(d["review"]["findings"])
         need(d["version"] == self.version and d["inputs"] == digest(
             [m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]]), "delivery inputs or policy changed")
-        if step == "closed-successful":
+        spec = DELIVERY_STEPS.get(step)
+        action = spec.action if spec else ""
+        if action == "closed":
             if task["status"] != "closed":
                 self.store.close(iid, "Accepted experiment revision " + d["head"])
             return step
@@ -1142,7 +1239,7 @@ class Delivery:
             d["history"].append(dict(step=name, head=head, round=d["round"], run=run))
             return dict(out, run=run)
         def check(phase):
-            result = run_checks(tree, head, phase, timeout=self.bundles["implement"]["timeout"],
+            result = run_checks(tree, head, phase, timeout=self.bundles[_step_for_action("implement")]["timeout"],
                                 allow_crc_skip=self.rules["allow_crc_skip"])
             if any(r["exit"] in (124, 126, 127, 137) for r in result["checks"]):
                 d["history"].append(dict(step=step, head=head, round=d["round"],
@@ -1150,14 +1247,14 @@ class Delivery:
                 persist(self.store, task)
                 raise Refused("check incomplete; inspect before retrying the same round: " + result["directory"])
             return result
-        if step == "related-tasks":
+        if action == "related":
             out = invoke(step)
             need(set(seq(out["related"], "related", empty=True)) <= {v[0] for v in m["required_links"]},
                  "invented relationship")
             d["related"] = dict(items=out["related"], evidence=text(out["evidence"], "related evidence"))
-            nxt = "protect-tests"
-        elif step == "protect-tests":
-            baseline = check("check-build")
+            nxt = DELIVERY_STEPS[step].successor
+        elif action == "protect":
+            baseline = check(_step_for_action("check"))
             context["baseline"] = d["baseline"] = baseline
             if not baseline["passed"]:
                 m.update(next_step="parked", park_reason="Pre-implementation base checks failed: " + baseline["directory"])
@@ -1214,15 +1311,17 @@ class Delivery:
             need(sensors <= files.keys() and all(builtin_sensor(g["path"]) for g in guards),
                  "guard does not resolve to committed sensor")
             if out["edits"]:
-                baseline = run_checks(tree, head, "check-build", timeout=self.bundles["implement"]["timeout"],
+                baseline = run_checks(tree, head, _step_for_action("check"),
+                                      timeout=self.bundles[_step_for_action("implement")]["timeout"],
                                       allow_crc_skip=self.rules["allow_crc_skip"])
                 need(baseline["passed"], "new guard broke baseline")
                 d["baseline"] = baseline
-            d["proofs"] = prove_guards(tree, head, guards, scope, baseline, timeout=self.bundles["implement"]["timeout"],
+            d["proofs"] = prove_guards(tree, head, guards, scope, baseline,
+                                       timeout=self.bundles[_step_for_action("implement")]["timeout"],
                                        allow_crc_skip=self.rules["allow_crc_skip"])
             d.update(head=head, guards=guards, protected={p: files[p] for p in sorted(sensors)})
-            nxt = "implement"
-        elif step == "implement":
+            nxt = DELIVERY_STEPS[step].successor
+        elif action == "implement":
             context.update(guards=d["guards"], related=d["related"], findings=d.get("open_findings", {}))
             # Label at the point of use too: the implementer reads each prior finding's own recorded
             # revision, never the candidate head this round compares against. The packet line above stays
@@ -1247,8 +1346,8 @@ class Delivery:
                         return 0
                     return len(blob_text(tree, entry[1]).splitlines()) or 1
                 d["history"][-1]["no_op"] = acknowledgement(out, defined, head_lines)
-            nxt = "check-build"
-        elif step == "check-build":
+            nxt = DELIVERY_STEPS[step].successor
+        elif action == "check":
             result = check(step)
             d["precheck"] = result
             changed = [p for p, v in d["protected"].items() if blobs.get(p) != v]
@@ -1266,10 +1365,11 @@ class Delivery:
             # alias also keeps this branch from shadowing the module-level ``run_criteria`` adapter below.
             from .checks import run_criteria
             executable = [c for c in m["done_criteria"] if isinstance(c, dict)]
-            rows = run_criteria(tree, executable, timeout=self.bundles["implement"]["timeout"])
+            rows = run_criteria(tree, executable,
+                                timeout=self.bundles[_step_for_action("implement")]["timeout"])
             d["criterion_records"] = {"head": head, "records": {r["id"]: r for r in rows}}
-            nxt = "verify-done"
-        elif step == "verify-done":
+            nxt = DELIVERY_STEPS[step].successor
+        elif action == "done":
             # The records check-build stored are the run behind each verdict; records bound to another revision
             # describe a run that is not this head, so the criteria are executed here instead.
             records = (d.get("criterion_records") or {}).get("records")
@@ -1279,7 +1379,8 @@ class Delivery:
                 # same call the check-build branch makes. A delivery object built without __init__ (a test seam)
                 # names no bundle, so the adapter's bounded default applies instead of raising here.
                 bundles = getattr(self, "bundles", None)
-                configured = (bundles.get("implement") or {}).get("timeout") if isinstance(bundles, dict) else None
+                configured = ((bundles.get(_step_for_action("implement")) or {}).get("timeout")
+                              if isinstance(bundles, dict) else None)
                 executions = globals()["run_criteria"](tree, defined, timeout=configured)
                 records = executions
             context.update(checks=d["precheck"], guards=d["guards"], executions=executions)
@@ -1313,8 +1414,8 @@ class Delivery:
                     return "parked"
                 self.correct(task, step, "unmet criterion or test integrity: " + reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
-            nxt = "verify-quality"
-        elif step == "verify-quality":
+            nxt = DELIVERY_STEPS[step].successor
+        elif action == "quality":
             context.update(verification=d["verification"], checklist=self.bundles[step]["checklist"])
             out = invoke(step)
             p = out["probability"]
@@ -1322,14 +1423,14 @@ class Delivery:
                  and set(out["checklist"]) == set(context["checklist"])
                  and all(text(v, "prediction evidence") for v in out["checklist"].values()), "invalid review prediction")
             d["prediction"] = dict(out, head=head)
-            nxt = "review-prepare"
-        elif step == "review-prepare":
+            nxt = DELIVERY_STEPS[step].successor
+        elif action == "prepare":
             need(type(open_review) is bool, "coordinator must decide whether to open review")
             if not open_review:
                 self.correct(task, step, "coordinator declined to open review")
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
-            nxt = "adversarial-review"
-        elif step == "adversarial-review":
+            nxt = DELIVERY_STEPS[step].successor
+        elif action == "review":
             reports = {}
             context.update(verification=d["verification"], checks=d["precheck"], previous_findings=d.get("open_findings", {}),
                            permissions="read-only", tokens=self.bundles[step]["tokens"])
@@ -1386,8 +1487,8 @@ class Delivery:
             if required:
                 self.gate(task, "merge", "Approve reviewed candidate")
                 return "human-gate"
-            nxt = "merge"
-        elif step == "merge":
+            nxt = DELIVERY_STEPS[step].successor
+        elif action == "merge":
             if "merge_check" not in d:
                 d["merge_check"] = check(step)
                 persist(self.store, task)
@@ -1395,14 +1496,16 @@ class Delivery:
                 self.correct(task, step, "failed merge checks: " + d["merge_check"]["directory"])
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             self.accept(task, tree)
-            nxt = "closed-successful"
+            nxt = DELIVERY_STEPS[step].successor
         else:
             raise ValueError("unknown delivery step: " + step)
         m["next_step"] = nxt
         # A manual approval re-claim refreshed the native issue; publish the locally advanced cursor.
         task["metadata"]["sofa"] = m
+        after = DELIVERY_STEPS.get(nxt)
+        closing = after is not None and after.action == "closed"
         persist(self.store, task, remove=cursor_labels(task),
-                actor=self.actor if nxt == "closed-successful" else None)
-        if nxt == "closed-successful":
+                actor=self.actor if closing else None)
+        if closing:
             self.store.close(iid, "Accepted experiment revision " + head)
         return nxt
