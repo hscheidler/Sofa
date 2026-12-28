@@ -163,6 +163,159 @@ class ProtectContractTests(unittest.TestCase):
         sentence = DELIVERY_CONTRACTS["protect-tests"]
         self.assertIn("declared touchpoints", sentence)
         self.assertIn("new-test allowance", sentence)
+        # commit_edits now also permits rewriting an existing test-tree path the task declared as a guard, so
+        # the contract the protection step reads must state the widened set: an understated permission makes
+        # that step refuse a legitimate repair turn.
+        self.assertIn("as a guard for a criterion", sentence)
+        self.assertIn("rewritten in place", sentence)
+
+
+class GuardRepairWiringTests(unittest.TestCase):
+    """The protect-tests step must hand its validated declared guards to commit_edits.
+
+    The unit cases pin commit_edits and guard_repair_paths separately; this one pins the wiring between
+    them and the delivery-level refusal, so dropping the keyword, re-sourcing it, or letting a non-guards
+    caller inherit the repair set turns the suite red here instead of surfacing later as an operational
+    refusal in a real repair turn.
+    """
+
+    def test_the_delivery_call_site_hands_the_validated_guards_to_commit_edits(self):
+        import sofa.delivery
+        source = Path(sofa.delivery.__file__).read_text(encoding="utf-8")
+        # The wired call wraps across two lines at head, so pin it on whitespace-normalized
+        # text: a single-line needle breaks on formatting alone and then senses nothing.
+        flat = " ".join(source.split())
+        self.assertIn("guards=True, guard_paths=guard_repair_paths(guards)", flat)
+        self.assertIn("expanded=expanded_paths)", flat)                # scope expansions still forwarded
+        self.assertIn("commit_edits(tree, head, edits, scope)", flat)   # implement stays blocked
+        # The repair set is computed from the validated guard declarations, never from a model-declared
+        # production path, and the delivery pre-check consults that same set before applying edits.
+        self.assertIn("repairable = guard_repair_paths(", flat)
+        self.assertIn("path not in repairable", flat)
+
+    def test_the_wired_repair_rewrites_a_declared_guard_and_refuses_an_undeclared_edit(self):
+        from sofa.delivery import commit_edits, guard_repair_paths
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests" / "sofa").mkdir(parents=True)
+            (tree / "tests" / "sofa" / "test_declared.py").write_text("declared = 1\n", encoding="utf-8")
+            for args in (["git", "init", "-q"], ["git", "add", "-A"],
+                         ["git", "-c", "user.name=t", "-c", "user.email=t", "commit", "-qm", "base"]):
+                subprocess.run(args, cwd=str(tree), check=True, capture_output=True)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(tree), check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            # Exactly what the protect-tests branch computes: only the test-tree guard is repairable, a
+            # model-declared production path never widens the set.
+            repair = guard_repair_paths([{"path": "tests/sofa/test_declared.py"},
+                                         {"path": "src/sofa/delivery.py"}])
+            self.assertEqual(repair, {"tests/sofa/test_declared.py"})
+            rev = commit_edits(tree, head,
+                               [{"path": "tests/sofa/test_declared.py", "old": "declared = 1",
+                                 "new": "declared = 2"}], (),
+                               guards=True, guard_paths=repair)
+            blob = subprocess.run(["git", "show", rev + ":tests/sofa/test_declared.py"], cwd=str(tree),
+                                  check=True, capture_output=True, text=True).stdout
+            self.assertEqual(blob, "declared = 2\n")
+            # A routine implement caller (no guards mode, no repair set) still cannot reach that existing
+            # tests/ file at the delivery layer, not only in implement.py.
+            with self.assertRaises(Refused):
+                commit_edits(tree, rev,
+                             [{"path": "tests/sofa/test_declared.py", "old": "declared = 2",
+                               "new": "declared = 3"}], ())
+
+    def test_the_delivery_protect_tests_step_commits_a_declared_guard_repair(self):
+        import sofa.delivery as delivery_mod
+        from sofa.delivery import Delivery, digest
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "work"
+            tree.mkdir()
+            (tree / "tests").mkdir()
+            (tree / "tests" / "test_guard.py").write_text("declared = 1\n", encoding="utf-8")
+            for args in (["git", "init", "-q"], ["git", "add", "-A"],
+                         ["git", "-c", "user.name=t", "-c", "user.email=t", "commit", "-qm", "base"]):
+                subprocess.run(args, cwd=str(tree), check=True, capture_output=True)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(tree), check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            state = root / "state"
+            state.mkdir()
+            task = {"id": "sofa-1", "title": "t", "description": "d", "status": "in_progress",
+                    "assignee": Delivery.actor,
+                    "labels": ["sofa:q-ready-for-implementation", "sofa:next-protect-tests"],
+                    "metadata": {"sofa": {
+                        "next_step": "protect-tests",
+                        "done_criteria": [{"id": "c1", "kind": "checklist",
+                                           "artifact": "tests/test_guard.py",
+                                           "check": "x", "expected": "y"}],
+                        "assessment": {"change_risk": "low"}, "parent": None,
+                        "touchpoints": ["src/sofa/delivery.py"], "required_links": [], "impl": {}}}}
+            m = task["metadata"]["sofa"]
+            d = {"version": "v", "inputs": digest([m["done_criteria"], m["assessment"],
+                                                   m["parent"], m["touchpoints"]]),
+                 "base": head, "head": head, "workspace": tree.name, "round": 0, "history": [],
+                 "perspectives": ["review-behavior"], "cap": 2, "reviewers": 1, "gate": False}
+            m["delivery"] = d
+
+            class _Store:
+                def issue(self, iid):
+                    return task
+
+                def update(self, item, **kwargs):
+                    return {"id": item}
+
+            class _Cursor:
+                def fetchone(self):
+                    return (0,)
+
+            class _Tx:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *exc):
+                    return False
+
+                def execute(self, *args, **kwargs):
+                    return _Cursor()
+
+            class _Ledger:
+                def transaction(self):
+                    return _Tx()
+
+                def check_holds(self, db):
+                    pass
+
+                def active_event(self, db):
+                    return None
+
+            delivery = object.__new__(Delivery)
+            delivery.state = state
+            delivery.store = _Store()
+            delivery.ledger = _Ledger()
+            delivery.version = "v"
+            delivery.rules = {"allow_crc_skip": False}
+            delivery.bundles = {"implement": {"timeout": 30}}
+            delivery.capacity = lambda: None
+            reply = {"verdict": "protected-after-additions",
+                     "guards": [{"criterion": "c1", "path": "tests/test_guard.py",
+                                 "case": "tests.test_guard.GuardTests.test_declared",
+                                 "wrong_change": "guard stays green", "evidence": "declared"}],
+                     "edits": [{"path": "tests/test_guard.py", "old": "declared = 1",
+                                "new": "declared = 2"}]}
+            delivery.model = lambda name, task_, context, **kw: (reply, "run-1")
+            report = {"passed": True, "checks": [{"name": "unit-tests", "exit": 0, "failures": []}],
+                      "directory": str(root / "report")}
+            with mock.patch.object(delivery_mod, "workspace", lambda state_, iid: tree), \
+                    mock.patch.object(delivery_mod, "run_checks", lambda *a, **k: report), \
+                    mock.patch.object(delivery_mod, "inventory_evidence",
+                                      lambda report_: mock.Mock(cases=[])), \
+                    mock.patch.object(delivery_mod, "prove_guards", lambda *a, **k: []):
+                self.assertEqual(delivery._advance("sofa-1", None), "implement")
+            blob = subprocess.run(["git", "show", d["head"] + ":tests/test_guard.py"], cwd=str(tree),
+                                  check=True, capture_output=True, text=True).stdout
+            self.assertEqual(blob, "declared = 2\n")
 
 
 class TestInventoryTests(unittest.TestCase):
