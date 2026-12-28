@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "id": "sofa-0a8aa2d58bcb4ddb1600fbe0cb845f56",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-0a8aa2d58bcb4ddb1600fbe0cb845f56",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-27T05:40:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "cbb4b5d08ed84188b4906140aa9bd6e5",
+      "parent": "sofa-qawd6jgf6jav3fdz",
+      "base": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Confirmed by source inspection.\n- src/sofa/recovery.py:25 current_operation ContextVar.\n- Set at recovery.py:405, reset at :436.\n- Read in candidate_checks.py:114-118, delivery.py:353-354, 582-583, 831-832, 1020-1021.\n- Requested tests.sofa.test_delivery exists.\n- test_delivery_pin_actor.py:71 patches current_operation.\n- test_recovery.py:36 sets it.\n- Direct Delivery.advance path in delivery_conformance.py runs without operation, so blanket refusal would break it.\n- Primary recovery path binds event (op.id, iid) at delivery.py:1026, but no principal/head check.\n- Stale/absent context mostly outside normal path: rare.\n- Impact: degraded correctness and security posture, localized, all normal recovery flows still work.\n- Severity boundary: rare secondary-path defect with workaround -> minor.\n- Work-class: refactoring quality item per description, but behavior changes (explicit binding, refusal). Per skill, requested behavior change is enhancement. Record rejected refactoring reading.\n- Risk: spans delivery.py, candidate_checks.py, recovery.py, multiple tests; new context object and signature additions. Existing coverage not protecting refusal behavior. Public signatures gain parameters. Rollback: revert commit; no data migration.\n- Cost band l: several components, compatible signature additions, tests extended.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the change; restore ContextVar reads and current_operation.set in recovery. No persistent schema or data migration. Affected callers in delivery/checks must revert together.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Security hardening. Remove hidden delegation. Explicit operation binding improves testability."
+      },
+      "pool": "chufu",
+      "process_version": "99ad8b4efc24d50cf10b990b487f49066f03100c2e107ca6a12cb1472edc2445",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_delivery.py \u2014 original intake sensor section; src/sofa/delivery.py:Delivery; src/sofa/candidate_checks.py:run_checks",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery",
+          "expected": "Exit 0; zero failures. New cases invoke Delivery model and candidate run_checks with missing recovery context during an active event and with stale task, head, or operation kind. Each refuses before gateway, ledger, edit, or check delegation. Original intake sensor retained.",
+          "id": "C1-original-context-sensor",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py:commit_edits; src/sofa/delivery.py:prove_guards; src/sofa/candidate_checks.py:run_checks",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_operation_context.OperationContextDispatchTests",
+          "expected": "Exit 0; zero failures. Matching explicit context delegates exactly once. Wrong task, wrong binding head, wrong kind, and missing required recovery context refuse before edit or check. Mutation proof distinguishes checked revision from binding head.",
+          "id": "C2-explicit-surface-dispatch",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/recovery.py:Recovery; src/sofa/recovery.py:Operation",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_operation_context.RecoveryBindingTests",
+          "expected": "Exit 0; zero failures. Recovery execute constructs frozen event, task, and head context and passes it to _advance. Active event with absent, orphan, or mismatched context refuses. No ambient ContextVar read occurs.",
+          "id": "C3-recovery-binding",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py \u2014 direct advance call section",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_operation_context.DirectDeliveryTests",
+          "expected": "Exit 0; zero failures. Explicit None with no active ledger event preserves direct local model, check, and commit behavior. Existing direct advance caller remains supported.",
+          "id": "C4-direct-path-regression",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery_pin_actor.py:DeliveryPinAdmission",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_pin_actor.DeliveryPinAdmission.test_delivery_pin_key_input_has_no_claim_actor_and_admitted_actor_is_project",
+          "expected": "Exit 0; zero failures. Delivery pin digest and PROJECT_ACTOR admission assertions remain unchanged. Any ContextVar test migration preserves assertion strength.",
+          "id": "C5-pin-admission-regression",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml \u2014 [tool.ruff.lint] select section",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0; no new ruff diagnostic; configured E4/E9/F rules unchanged.",
+          "id": "C6-lint-build",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml \u2014 [tool.mypy] files section",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0; no new mypy diagnostic across the configured files.",
+          "id": "C7-type-build",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml \u2014 project_checks.sofa commands section",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0; full unfiltered suite; zero failures; no new compiler, analyzer, or sanitizer diagnostic. No absolute suite count is a pass condition.",
+          "id": "C8-full-unit-build",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-qawd6jgf6jav3fdz",
+          "parent-child"
+        ],
+        [
+          "sofa-d69f2347a2c9155cff62e79e678d9910",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/recovery.py:current_operation",
+        "src/sofa/recovery.py:Recovery.execute",
+        "src/sofa/recovery.py:Operation",
+        "src/sofa/delivery.py:Delivery.model",
+        "src/sofa/delivery.py:Delivery.advance",
+        "src/sofa/delivery.py:Delivery._advance",
+        "tests/sofa/test_delivery.py",
+        "tests/sofa/test_delivery_operation_context.py:RecoveryBindingTests",
+        "tests/sofa/test_delivery_operation_context.py:DirectDeliveryTests",
+        "tests/sofa/test_delivery_pin_actor.py:DeliveryPinAdmission",
+        "tests/sofa/test_recovery.py:current_operation"
+      ],
+      "next_step": "referee",
+      "released_by": "cbb4b5d08ed84188b4906140aa9bd6e5",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for bind recovery context explicitly and remove ambient contextvar? rollback: revert the change; restore contextvar reads and current_operation.set in recovery. no persistent schema or data migration. affected callers in delivery/checks must revert together."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Bind recovery context explicitly and remove ambient ContextVar? Rollback: Revert the change; restore ContextVar reads and current_operation.set in recovery. No persistent schema or data migration. Affected callers in delivery/checks must revert together.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery -> Exit 0; zero failures. New cases invoke Delivery model and candidate run_checks with missing recovery context during an active event and with stale task, head, or operation kind. Each refuses before gateway, ledger, edit, or check delegation. Original intake sensor retained.\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_operation_context.OperationContextDispatchTests -> Exit 0; zero failures. Matching explicit context delegates exactly once. Wrong task, wrong binding head, wrong kind, and missing required recovery context refuse before edit or check. Mutation proof distinguishes checked revision from binding head.\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_operation_context.RecoveryBindingTests -> Exit 0; zero failures. Recovery execute constructs frozen event, task, and head context and passes it to _advance. Active event with absent, orphan, or mismatched context refuses. No ambient ContextVar read occurs.\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_operation_context.DirectDeliveryTests -> Exit 0; zero failures. Explicit None with no active ledger event preserves direct local model, check, and commit behavior. Existing direct advance caller remains supported.\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_pin_actor.DeliveryPinAdmission.test_delivery_pin_key_input_has_no_claim_actor_and_admitted_actor_is_project -> Exit 0; zero failures. Delivery pin digest and PROJECT_ACTOR admission assertions remain unchanged. Any ContextVar test migration preserves assertion strength.\npython -m ruff check . -> Exit 0; no new ruff diagnostic; configured E4/E9/F rules unchanged.\npython -m mypy src/sofa src/ottoman src/diwan -> Exit 0; no new mypy diagnostic across the configured files.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Exit 0; full unfiltered suite; zero failures; no new compiler, analyzer, or sanitizer diagnostic. No absolute suite count is a pass condition.",
+  "master_sha256": "65d36aaabc5b5f4b237e80092266535a3f372cd0abee59055f302b066e3f6d65"
+}

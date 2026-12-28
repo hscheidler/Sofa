@@ -519,10 +519,27 @@ def _decision_recommendation(sofa: Mapping[str, Any], decision: Mapping[str, Any
             evidence or _plain_text(description, 500) or title, "assessment")
 
 
+def _decision_options(decision: Mapping[str, Any]) -> list[dict[str, str]]:
+    raw = decision.get("options")
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return []
+    options = []
+    for entry in raw:
+        if not isinstance(entry, Mapping):
+            continue
+        label = _plain_text(entry.get("label"), 300)
+        answer = _plain_text(entry.get("answer"), 2000)
+        consequence = _plain_text(entry.get("consequence"), 1000)
+        if label and answer:
+            options.append({"label": label, "answer": answer, "consequence": consequence})
+    return options
+
+
 def _decision_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
     """Waiting operator decisions projected for the Inbox cards.
 
-    Each row carries the concise situation, the problem to solve, the question, the compact
+    Each row carries the concise situation, the problem to solve, the exact decision needed, its
+    consequences and either multiple-choice options or why the answer is open-ended, the compact
     relative deadline, and a recommendation with its justification. The gate id is kept only
     for the hidden form field.
     """
@@ -539,14 +556,23 @@ def _decision_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
         description = str(_field(issue, "description") or "")
         sections = _description_sections(description)
         assessment = _mapping_of(sofa.get("assessment"))
-        situation = _plain_text(
+        structured_problem = _plain_text(decision.get("problem"), 900)
+        situation = "" if structured_problem else (_plain_text(
             sections.get("observed") or sofa.get("problem")
             or sofa.get("evidence") or assessment.get("basis") or description, 600
-        ) or title
-        problem = _plain_text(
+        ) or title)
+        problem = structured_problem or _plain_text(
             sofa.get("problem") or sections.get("expected") or sections.get("suggested change")
             or title, 500
         )
+        decision_needed = _plain_text(decision.get("decision") or decision.get("question"), 800)
+        consequences = _plain_text(decision.get("consequences"), 1000)
+        if not consequences:
+            resume = str(decision.get("resume") or "")
+            if resume:
+                consequences = (f"Approving resumes `{resume}` with your answer; denying parks this item.")
+        alternatives = _plain_text(decision.get("alternatives"), 1500)
+        options = _decision_options(decision)
         recommendation, justification, source = _decision_recommendation(
             sofa, decision, sections, description, title)
         deadline = str(decision.get("deadline") or "")
@@ -554,11 +580,15 @@ def _decision_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
             "title": title,
             "gate": str(decision.get("id") or ""),
             "question": str(decision.get("question") or ""),
+            "decision_needed": decision_needed,
             "owner": str(decision.get("owner") or ""),
             "deadline": deadline,
             "deadline_left": _deadline_label(deadline),
             "situation": situation,
             "problem": problem,
+            "consequences": consequences,
+            "options": options,
+            "alternatives": alternatives,
             "recommendation": recommendation,
             "recommendation_reason": justification,
             "recommendation_source": source,
@@ -1992,7 +2022,8 @@ def _render_inbox_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
                       token: str = "") -> list[str]:
     lines = ['<section class="card"><div class="card-head"><div><h2>Inbox</h2>'
              '<div class="card-sub">Open operator decisions, ordered by deadline. Each card shows the '
-             'current situation, problem, question and recommendation.</div></div></div>']
+             'problem, the exact decision needed, its consequences, the available choices or why the answer '
+             'is open-ended, and a recommendation with its source.</div></div></div>']
     decisions = snapshot.get("decisions")
     if isinstance(decisions, Sequence) and not isinstance(decisions, (str, bytes)) and decisions:
         lines.append('<div class="decision-list">')
@@ -2007,7 +2038,14 @@ def _render_inbox_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
             source_label = "Referee" if source == "referee" else "Assessment"
             situation = str(row.get("situation") or "")
             problem = str(row.get("problem") or "")
-            question = str(row.get("question") or "")
+            decision_needed = str(row.get("decision_needed") or row.get("question") or "")
+            consequences = str(row.get("consequences") or "")
+            alternatives = str(row.get("alternatives") or "")
+            raw_options = row.get("options")
+            options = [option for option in raw_options
+                       if isinstance(option, Mapping) and str(option.get("label") or "")
+                       and str(option.get("answer") or "")] if isinstance(raw_options, Sequence) \
+                and not isinstance(raw_options, (str, bytes)) else []
             recommendation = str(row.get("recommendation") or "")
             why = str(row.get("recommendation_reason") or "")
             lines.append('<article class="decision-card">')
@@ -2021,9 +2059,24 @@ def _render_inbox_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
             if problem:
                 lines.append('<div class="decision-section"><h4>Problem to solve</h4>'
                              f'<p>{_esc(problem)}</p></div>')
-            if question:
-                lines.append('<div class="decision-section"><h4>Question</h4>'
-                             f'<p>{_esc(question)}</p></div>')
+            if decision_needed:
+                lines.append('<div class="decision-section"><h4>Question / decision needed</h4>'
+                             f'<p>{_esc(decision_needed)}</p></div>')
+            if consequences:
+                lines.append('<div class="decision-section"><h4>Consequences</h4>'
+                             f'<p>{_esc(consequences)}</p></div>')
+            if options:
+                lines.append('<div class="decision-section"><h4>Choices</h4><ul class="decision-choices">')
+                for option in options:
+                    consequence = str(option.get("consequence") or "")
+                    lines.append('<li><strong>' + _esc(option.get("label") or "") + '</strong>'
+                                 + (f'<div class="muted">{_esc(consequence)}</div>' if consequence else "")
+                                 + '</li>')
+                lines.append('</ul></div>')
+            if alternatives:
+                heading = "Alternatives considered" if options else "Why this is open-ended"
+                lines.append(f'<div class="decision-section"><h4>{heading}</h4>'
+                             f'<p>{_esc(alternatives)}</p></div>')
             if recommendation:
                 lines.append('<div class="decision-recommendation"><h4>Recommendation '
                              f'<span class="badge accent">{_esc(source_label)}</span></h4>'
@@ -2035,7 +2088,16 @@ def _render_inbox_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
                 '<form class="decision-form" method="post" action="/api/control">'
                 f'<input type="hidden" name="action" value="decide">{_token_input(token)}'
                 f'<input type="hidden" name="gate" value="{_esc(gate)}">'
-                '<label>Answer <input name="answer" required></label>'
+            )
+            if options:
+                choices = "".join(
+                    f'<option value="{_esc(str(option.get("answer") or ""))}">'
+                    f'{_esc(str(option.get("label") or ""))}</option>' for option in options)
+                form += ('<label>Choose an option <select name="answer" required>'
+                         f'<option value="">— choose —</option>{choices}</select></label>')
+            else:
+                form += '<label>Answer <input name="answer" required></label>'
+            form += (
                 '<button type="submit" class="primary" name="decision" value="approved">Approve</button>'
                 '<button type="submit" class="danger" name="decision" value="denied">Deny</button>'
             )
