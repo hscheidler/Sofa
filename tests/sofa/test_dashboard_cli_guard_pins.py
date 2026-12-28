@@ -18,7 +18,11 @@ GUARD_FILE = Path(__file__).resolve().parent / "test_dashboard.py"
 # (in-process and through the `python -m sofa.project` probe), the dispatch
 # needle and the shared exception path.
 NEEDLES = (
-    "{init,import-chufu-todo,file,report,dashboard,",
+    "public_names = {",
+    'name for name in actions.choices if not name.startswith("_")',
+    "self.assertEqual(listed, public_names)",
+    'self.assertNotIn("_controller", listed)',
+    'self.assertNotIn("_plan", listed)',
     'assertIn("read-only", text.lower())',
     'assertIn("read-only", probe.stdout.lower())',
     'args.action == "dashboard"',
