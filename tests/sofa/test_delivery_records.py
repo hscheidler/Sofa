@@ -18,9 +18,16 @@ from pathlib import Path
 from unittest import mock
 
 from sofa import checks, delivery as delivery_module
-from sofa.delivery import DELIVERY_CONTRACTS, Delivery, check_verification, digest
+from sofa.delivery import DELIVERY_CONTRACTS, DELIVERY_STEPS, Delivery, check_verification, digest
 
 ACCEPTS_RECORDS = "records" in inspect.signature(check_verification).parameters
+
+
+def _advance_branch(source, start_step, end_step):
+    """One Delivery._advance branch, delimited by DELIVERY_STEPS action values."""
+    start = source.index('action == "%s"' % DELIVERY_STEPS[start_step].action)
+    end = source.index('action == "%s"' % DELIVERY_STEPS[end_step].action, start)
+    return source[start:end]
 
 
 def passed(*cids):
@@ -42,11 +49,10 @@ class CheckBuildRecords(unittest.TestCase):
     def test_records_stored_with_verified_head_and_one_record_per_executable_criterion(self):
         from sofa.delivery import Delivery
         source = inspect.getsource(Delivery._advance)
-        start = source.index('step == "check-build"')
-        block = source[start:source.index('step == "verify-done"', start)]
+        block = _advance_branch(source, "check-build", "verify-done")
         self.assertIn("from .checks import run_criteria", block,
                       "check-build must run the executable done criteria; a criterion nobody ran is never a pass")
-        self.assertRegex(block, r"rows = run_criteria\(tree, executable, timeout=",
+        self.assertRegex(block, r"rows = run_criteria\(tree, executable,\s*timeout=",
                          "the executable criteria must run at the revision check-build verified")
         self.assertRegex(block, r'criterion_records"\] = \{"head": head, "records": ',
                          "each record must be bound to the head that ran it, so verify-done can cross-check")
@@ -71,8 +77,7 @@ class VerifyDoneWiring(unittest.TestCase):
     def test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality(self):
         from sofa.delivery import Delivery
         source = inspect.getsource(Delivery._advance)
-        start = source.index('step == "verify-done"')
-        block = source[start:source.index('step == "verify-quality"', start)]
+        block = _advance_branch(source, "verify-done", "verify-quality")
         self.assertIn('records = (d.get("criterion_records") or {}).get("records")', block,
                       "verify-done must read the records check-build stored for this revision")
         self.assertIn("check_verification(out, defined, records=records, executions=executions)", block,
@@ -87,8 +92,10 @@ class VerifyDoneWiring(unittest.TestCase):
             r"check_verification\(out, defined, records=records, executions=executions\)", block)), 1,
                          "the gate judges each verdict against the stored run, in one four-argument call")
         self.assertLess(block.index("check_verification(out, defined, records=records, executions=executions)"),
-                        block.index('nxt = "verify-quality"'),
+                        block.index("nxt = DELIVERY_STEPS[step].successor"),
                         "verify-quality is reached only after the records-carrying gate passes")
+        self.assertEqual(DELIVERY_STEPS["verify-done"].successor, "verify-quality",
+                         "verify-done's table successor must be verify-quality")
 
 
 class VerificationUnverifiable(unittest.TestCase):
