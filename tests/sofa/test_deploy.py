@@ -260,7 +260,11 @@ class SettingsTests(unittest.TestCase):
         # exists; the deployed caller is filed as its own work item.
         if deploy is None:
             return
-        reader = getattr(deploy, "settings", None) or profile.settings
+        reader = profile.settings
+        self.assertIs(type(reader(absent)), int,
+                      "an absent after_merges must read as numeric int")
+        self.assertIs(type(reader(_with_self_deploy(base, 0))), int,
+                      "a disabled after_merges must read as numeric int")
         self.assertEqual(reader(absent), 1,
                          "an absent self_deploy block must default to 1")
         self.assertEqual(reader(_with_self_deploy(base, 0)), 0,
@@ -1570,5 +1574,393 @@ class DeployedRecordTests(unittest.TestCase):
                          "the failed record must keep the intent target for the retry")
 
 
+class _RecoveryLedgerStub:
+    """A diwan Ledger stand-in for the launch recovery path: no pause to clear."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def clear_unreconciled_pause(self):
+        return False
+
+    def paused_reason(self):
+        return None
+
+    def resume(self, operator=None):
+        return None
+
+
+class _RecoveryStoreStub:
+    """The issue-store stand-in launch's orphaned-claim sweep reads: no claims."""
+
+    def list(self, **kwargs):
+        return []
+
+
+def _drive_launch_recovery(repo, record, marker, events, legs=None):
+    """Run the real controller.launch() once under launch fakes.
+
+    The deploy record is real on disk through the real write_state and the
+    installed revision is a real .revision marker beside a patched deploy.LIB,
+    so the recovery reads exactly the state a crashed process left behind. The
+    controller subprocess, workflow validation, issue store, ledger and boot
+    diagnostics are faked, and every plausible reinstall entry point is
+    recorded, so the recovery action is observed by name, never assumed.
+    Returns the readiness mapping launch returned.
+    """
+    import io
+    from contextlib import nullcontext
+    from unittest import mock
+
+    from sofa import controller as controller_module
+
+    # Record absent seams, but let a reverted launch reach behavioral assertions.
+    for seam in ("recover_interrupted_deploy", "confirm_recovered_deploy"):
+        if not callable(getattr(controller_module, seam, None)):
+            events.append(("missing_seam", seam))
+
+    def fake_log_path(path, _flag):
+        candidate = Path(path)
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        return candidate
+
+    def fake_prepare_step_logs(folder):
+        Path(folder).mkdir(parents=True, exist_ok=True)
+
+    target = (record or {}).get("target") or "t" * 40
+    state_base = Path(project_config.state_dir(str(repo)))
+    state_base.mkdir(parents=True, exist_ok=True)
+    if record is not None:
+        deploy.write_state(str(repo), dict(record))
+    prefix = Path(repo).parent / "libexec" / "sofa"
+    prefix.mkdir(parents=True, exist_ok=True)
+    (prefix / deploy.REVISION_MARKER).write_text(marker + "\n")
+
+    original_read_state = deploy.read_state
+    original_write_state = deploy.write_state
+    original_installed = deploy.installed_revision
+
+    def wrapped_read_state(a_repo):
+        return original_read_state(a_repo)
+
+    def wrapped_write_state(a_repo, payload):
+        events.append(("write", dict(payload)))
+        return original_write_state(a_repo, payload)
+
+    def wrapped_installed(*args, **kwargs):
+        return original_installed()
+
+    def record_reinstall(name):
+        def recorder(*args, **kwargs):
+            events.append(("reinstall", name))
+            return str(prefix) if name == "install" else None
+        return recorder
+
+    def fake_start(a_repo, env, listener, log, rollback, progress):
+        events.append(("start",))
+        return {"pid": 4242, "state": "running",
+                "workflow_version": controller_module.version({})}
+
+    plain = {
+        "read_state": wrapped_read_state,
+        "write_state": wrapped_write_state,
+        "installed_revision": wrapped_installed,
+        "pending": lambda a_repo: 1,
+        "settings": lambda doc: 1,
+        "head": lambda a_repo: target,
+        "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+    }
+    patchers = [
+        mock.patch.object(controller_module, "log_path", fake_log_path, create=True),
+        mock.patch.object(controller_module, "prepare_step_logs", fake_prepare_step_logs, create=True),
+        mock.patch.object(controller_module, "controller_log",
+                          lambda path: nullcontext(io.StringIO()), create=True),
+        mock.patch.object(controller_module, "write_json", lambda *args, **kwargs: None, create=True),
+        mock.patch.object(controller_module, "ledger_path",
+                          lambda a_repo: Path(a_repo) / ".sofa" / "ledger.db", create=True),
+        mock.patch.object(controller_module, "concurrency", lambda a_repo: 1, create=True),
+        mock.patch.object(controller_module, "workflow", lambda *args, **kwargs: {}),
+        mock.patch.object(controller_module, "request", lambda a_repo, action: None),
+        mock.patch.object(controller_module, "project_store", lambda *args, **kwargs: None),
+        mock.patch.object(controller_module, "reconcile_at_launch",
+                          lambda *args, **kwargs: None),
+        mock.patch.object(controller_module, "recover_planning_attempt",
+                          lambda *args, **kwargs: None),
+        mock.patch.object(controller_module, "reconcile_cursors",
+                          lambda *args, **kwargs: 0),
+        mock.patch.object(controller_module, "diagnostics",
+                          lambda *args, **kwargs: {"health": {}}),
+        mock.patch.object(controller_module, "command", lambda *args, **kwargs: None),
+        mock.patch.object(controller_module, "startup_banner",
+                          lambda *args, **kwargs: None),
+        mock.patch.object(controller_module, "activity", lambda *args, **kwargs: None),
+        mock.patch.object(controller_module, "Ledger", _RecoveryLedgerStub),
+        mock.patch.object(controller_module, "_store", lambda a_repo: _RecoveryStoreStub()),
+        mock.patch.object(controller_module, "start_controller", fake_start),
+        mock.patch.object(deploy, "LIB", prefix),
+    ]
+    for name, fn in plain.items():
+        patchers.append(mock.patch.object(controller_module, name, fn, create=True))
+        patchers.append(mock.patch.object(deploy, name, fn, create=True))
+    for name in ("install", "run", "request_deploy", "request", "reinstall",
+                 "deploy_now", "trigger_deploy"):
+        recorder = record_reinstall(name)
+        patchers.append(mock.patch.object(deploy, name, recorder, create=True))
+        if name != "request":  # controller.request is the control socket, not a deploy action
+            patchers.append(mock.patch.object(controller_module, name, recorder,
+                                              create=True))
+    # Overrides last, so a case can make one leg fault or answer what the plain
+    # fakes do not; a later start wins on the same attribute name.
+    for name, fn in (legs or {}).items():
+        patchers.append(mock.patch.object(controller_module, name, fn, create=True))
+        patchers.append(mock.patch.object(deploy, name, fn, create=True))
+    for patcher in patchers:
+        patcher.start()
+    try:
+        try:
+            return controller_module.launch(
+                Path(repo), {}, Path(repo) / ".sofa" / "project.json", None, None,
+                lambda msg: None)
+        except Exception as exc:  # noqa: BLE001 - faults become events so behavioral assertions run
+            events.append(("launch_error", f"{type(exc).__name__}: {exc}"))
+            return None
+    finally:
+        for patcher in reversed(patchers):
+            patcher.stop()
+
+
+def _assert_clean_recovery_drive(test, events):
+    """Fail on missing seams or launch faults after behavioral assertions."""
+    test.assertEqual(
+        [event for event in events if event[0] in ("missing_seam", "launch_error")],
+        [],
+        "the launch drive must reach recovery behavior without a seam or launch fault",
+    )
+
+
+class RecoveryTests(unittest.TestCase):
+    """C7: launch() recovers an interrupted deploy before start and confirms
+    only the installed target.
+
+    Criterion scenario: deploy.json state=deploying, target=T, .revision=T.
+    The recovery is one idempotent reinstall before the controller starts, the
+    record confirms deployed with the installed revision, and a record whose
+    installed revision is not the target is never confirmed. The counter reset
+    is pinned through that state machine: deployed only on the confirmed leg.
+    """
+
+    def test_a_deploying_record_with_the_target_installed_recovers_and_confirms(self):
+        """C7: state=deploying, target=T, .revision=T => exactly one idempotent
+        reinstall before start, then the record confirms deployed with T."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            events = []
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events)
+            final = deploy.read_state(str(repo))
+            self.assertEqual(final.get("state"), "deployed",
+                             "a recovered deploy must confirm, not stay deploying")
+            self.assertEqual(final.get("revision", final.get("deployed_revision")),
+                             "t" * 40,
+                             "the confirmed record must name the installed revision")
+            reinstalls = [i for i, event in enumerate(events) if event[0] == "reinstall"]
+            self.assertTrue(reinstalls, "the recovery must reinstall before start")
+            self.assertEqual(len(reinstalls), 1,
+                             "the recovery must reinstall exactly once, idempotently")
+            starts = [i for i, event in enumerate(events) if event[0] == "start"]
+            self.assertTrue(starts, "the launch must still start the controller")
+            self.assertLess(reinstalls[0], starts[0],
+                            "the reinstall must run before the controller starts")
+            writes = [i for i, event in enumerate(events) if event[0] == "write"]
+            self.assertTrue(writes, "the confirmed record must be written")
+            self.assertLess(starts[0], writes[-1],
+                            "the confirmation must follow controller readiness")
+            _assert_clean_recovery_drive(self, events)
+
+    def test_without_the_target_installed_the_record_is_not_confirmed(self):
+        """C7: state=deploying, target=T, .revision behind => the recovery
+        reinstalls before start, but the record is never confirmed deployed."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            events = []
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "b" * 40, events)
+            final = deploy.read_state(str(repo))
+            self.assertNotEqual(final.get("state"), "deployed",
+                                "the record must not confirm while the installed "
+                                "revision is behind the recorded target")
+            self.assertEqual(final.get("state"), "pending",
+                             "an unconfirmed intent must read pending, never deploying")
+            self.assertEqual(final.get("target"), "t" * 40,
+                             "the unconfirmed record must keep the intent target for the retry")
+            reinstalls = [i for i, event in enumerate(events) if event[0] == "reinstall"]
+            self.assertTrue(reinstalls, "the recovery reinstall must fire before start")
+            self.assertEqual(len(reinstalls), 1,
+                             "the recovery reinstalls exactly once regardless of "
+                             "the installed revision")
+            starts = [i for i, event in enumerate(events) if event[0] == "start"]
+            self.assertTrue(starts, "the launch must still start the controller")
+            self.assertLess(reinstalls[0], starts[0],
+                            "the reinstall must run before the controller starts")
+            _assert_clean_recovery_drive(self, events)
+
+    def test_the_recovery_reinstalls_once_and_does_not_refire_on_a_deployed_record(self):
+        """C7: one launch reinstalls exactly once; a following launch on the
+        confirmed record reinstalls nothing, so the recovery is idempotent."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            events = []
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events)
+            _drive_launch_recovery(repo, None, "t" * 40, events)
+            reinstalls = [event for event in events if event[0] == "reinstall"]
+            self.assertEqual(len(reinstalls), 1,
+                             "exactly one recovery reinstall; a confirmed record "
+                             "must never re-fire it")
+            final = deploy.read_state(str(repo))
+            self.assertEqual(final.get("state"), "deployed",
+                             "the relaunch must leave the confirmed record deployed")
+            _assert_clean_recovery_drive(self, events)
+
+    def test_a_faulting_reinstall_still_starts_the_controller_and_keeps_the_record(self):
+        """Finding 49b5b1b3: an ERRORS fault in the recovery reinstall must not
+        abort the launch; the record stays for the next launch's retry leg."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            events = []
+
+            def faulting_install(*args, **kwargs):
+                events.append(("reinstall", "install"))
+                raise OSError("install failed")
+
+            result = _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events, legs={"install": faulting_install})
+            self.assertIsNotNone(result,
+                                 "a faulted recovery reinstall must not abort the launch")
+            final = deploy.read_state(str(repo))
+            self.assertEqual(final.get("state"), "deploying",
+                             "a faulted recovery must leave the record for the retry")
+            self.assertEqual(final.get("target"), "t" * 40,
+                             "the retry record must keep the intent target")
+            self.assertTrue([event for event in events if event[0] == "reinstall"],
+                            "the recovery must attempt the reinstall before start")
+            self.assertEqual([event for event in events if event[0] == "write"], [],
+                             "a faulted recovery must not confirm the deploy")
+            self.assertTrue([event for event in events if event[0] == "start"],
+                            "the launch must still start the controller after a recovery fault")
+            _assert_clean_recovery_drive(self, events)
+
+    def test_a_faulting_confirm_write_still_starts_the_controller(self):
+        """Finding 49b5b1b3: a faulting confirm write is contained the same way."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            events = []
+
+            def faulting_write(*args, **kwargs):
+                events.append(("write_fault",))
+                raise OSError("state write failed")
+
+            result = _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events, legs={"write_state": faulting_write})
+            self.assertIsNotNone(result,
+                                 "a faulted confirm write must not abort the launch")
+            final = deploy.read_state(str(repo))
+            self.assertEqual(final.get("state"), "deploying",
+                             "a faulted confirm write must leave the record retryable")
+            self.assertTrue([event for event in events if event[0] == "write_fault"],
+                            "the confirm leg must have faulted")
+            self.assertTrue([event for event in events if event[0] == "start"],
+                            "a faulted confirm write must not abort the launch")
+            _assert_clean_recovery_drive(self, events)
+
+    def test_an_activity_fault_during_recovery_still_starts_the_controller(self):
+        """Finding c02fcfa6: a faulting activity record must not become a second fault."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            events = []
+
+            def faulting_install(*args, **kwargs):
+                events.append(("reinstall", "install"))
+                raise OSError("install failed")
+
+            def faulting_activity(*args, **kwargs):
+                events.append(("activity_fault",))
+                raise OSError("log directory gone")
+
+            result = _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events,
+                                   legs={"install": faulting_install,
+                                         "activity": faulting_activity})
+            self.assertIsNotNone(result,
+                                 "an activity fault must not abort the launch")
+            final = deploy.read_state(str(repo))
+            self.assertTrue([event for event in events if event[0] == "reinstall"],
+                            "the recovery must attempt the reinstall before start")
+            self.assertEqual(final.get("state"), "deploying",
+                             "a faulted recovery must leave the record for the retry")
+            self.assertEqual(final.get("target"), "t" * 40)
+            self.assertTrue([event for event in events if event[0] == "activity_fault"],
+                            "the recovery fault must attempt to record its reason")
+            self.assertEqual([event for event in events if event[0] == "write"], [],
+                             "a faulted recovery must not confirm the deploy")
+            self.assertTrue([event for event in events if event[0] == "start"],
+                            "an activity fault must not abort the launch")
+            _assert_clean_recovery_drive(self, events)
+
+    def test_a_disabled_threshold_reinstalls_nothing_and_keeps_the_record(self):
+        """Finding 72b7698d: after_merges=0 disables the recovery entirely."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            events = []
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events)
+            self.assertTrue([event for event in events if event[0] == "reinstall"],
+                            "positive control: recovery must fire before the skip branch")
+            events.clear()
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events, legs={"settings": lambda doc: 0})
+            self.assertEqual([event for event in events if event[0] == "reinstall"], [],
+                             "after_merges=0 must reinstall nothing")
+            self.assertEqual([event for event in events if event[0] == "write"], [],
+                             "a disabled recovery must not write the record")
+            final = deploy.read_state(str(repo))
+            self.assertEqual(final.get("state"), "deploying",
+                             "a disabled recovery must leave the record untouched")
+            self.assertEqual(final.get("target"), "t" * 40)
+            self.assertTrue([event for event in events if event[0] == "start"],
+                            "the launch must still start the controller")
+            _assert_clean_recovery_drive(self, events)
+
+    def test_pending_below_the_threshold_reinstalls_nothing(self):
+        """Finding 72b7698d: the pending count below the threshold defers."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            events = []
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events)
+            self.assertTrue([event for event in events if event[0] == "reinstall"],
+                            "positive control: recovery must fire before the skip branch")
+            events.clear()
+            _drive_launch_recovery(repo, {"state": "deploying", "target": "t" * 40},
+                                   "t" * 40, events, legs={"pending": lambda a_repo: 0})
+            self.assertEqual([event for event in events if event[0] == "reinstall"], [],
+                             "pending below the threshold must reinstall nothing")
+            self.assertEqual([event for event in events if event[0] == "write"], [])
+            final = deploy.read_state(str(repo))
+            self.assertEqual(final.get("state"), "deploying")
+            self.assertTrue([event for event in events if event[0] == "start"],
+                            "the launch must still start the controller")
+            _assert_clean_recovery_drive(self, events)
+
+
 if __name__ == "__main__":
     unittest.main()
+
