@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-rhvimmkjpms5fupa",
-  "rev": 1,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T06:30:55Z",
-  "closed": null,
+  "updated": "2026-12-25T22:50:02Z",
+  "closed": {
+    "at": "2026-12-25T22:50:02Z",
+    "reason": "Duplicate of sofa-qawd6jgf6jav3fdz: Same root problem, same component. Original sofa-qawd6jgf6jav3fdz: pass operation explicitly instead of ambient current_operation. Both locate src/sofa/delivery.py:Delivery.model/commit_edits/prove_guards reading op = current_operation.get() (delivery.py:353, 583, 832, 1021). Both expected explicit operation context. Original asks explicit context in Delivery/run_checks plus refusal on missing/mismatch; this item asks explicit argument or injected provider with documented no-op default. Refusal vs no-op default is one detail to merge, not separate work. candidate_checks.py:116 also reads global, named in original only. Distinct detail: tests/sofa/test_delivery_pin_actor.py:71 patches current_operation, must drop patch. Rejected sofa-wq7iso4ybogwhb72 (readability split of model, broader), sofa-oe2qy5fwxkry27a4 (constructor ports), sofa-cbomak2jsqnegu2z (cancellation race), sofa-2anmvpmxlwralm43 (accept durability), sofa-u3ziftrgz7lfqumt (ledger schema). One fix (explicit op context) resolves both qawd and this item."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -59,8 +62,50 @@
         "command": "Add a test calling the delivery path with an explicit operation context and with none, assert both documented behaviors, remove the `mock.patch(\"sofa.recovery.current_operation\")` dependency from `tests/sofa/test_delivery_pin_actor.py`, and run `python -m unittest tests.sofa.test_delivery_pin_actor`.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "Delivery methods branch on the ambient `current_operation` context variable from `sofa.recovery`. Callers outside the recovery driver, or nested operations, cannot see from the API that results depend on ambient state, and tests must patch the global to make behavior deterministic."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observations confirmed by source inspection. src/sofa/delivery.py commit_edits reads op = current_operation.get() (line ~353), model reads op at ~582, prove_guards at ~831, _advance at ~1020. src/sofa/recovery.py defines current_operation = ContextVar('sofa_recovery_event', default=None) (~line 25) and sets Operation at ~405, resets at ~436. src/sofa/candidate_checks.py:114 also reads the global. Existing behavior when op absent is a de facto default: commit_edits skips op.edit, model stores recovery_event None and calls gateway.health, prove_guards uses uuid suffix and git worktree add, _advance rejects when an active recovery event exists. tests/sofa/test_delivery_pin_actor.py:71 patches sofa.recovery.current_operation with a Mock whose get() returns None, so test only passes because code calls .get() on the patched object. Delivery.__init__ (~725) and Delivery.for_task (~740) take no operation parameter or provider. Suggested change is internal structure preserving behavior, matching refactoring. Test run not performed: sensor python -m unittest tests.sofa.test_delivery_pin_actor remains unverified.",
+      "step_runs": [
+        "00394c085fcc40dda00a0a3256c92f02",
+        "b9f22a13d44f4406bf9fca03905ca13c"
+      ],
+      "last_step_run": "9b690d9faadf4c08886d586e35a030d5",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-burvvbwckw7pqxnt": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:commit_edits, Delivery.model, prove_guards\nObserved: Whether Delivery records or delegates a recovery operation depends on global context not present in the public method signature.\nExpected: An explicit operation/recovery port or method argument, with None documented as 'no active operation'; delivery internals should not perform ambient context lookup.\nEvidence: `op = current_operation.get()` is read in `commit_edits`, `model`, and `prove_guards`; tests/sofa/test_delivery_pin_actor.py patches `sofa.recovery.current_operation` with a mock returning None before calling `Delivery.model`.\nSuggested change: Inject the active operation or a recovery adapter into Delivery/model/commit_edits/prove_guards, and remove `current_operation.get()` reads from delivery code.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: `python -m unittest tests.sofa.test_delivery_pin_actor`; add a unit test that calls the same Delivery method with different current_operation values and asserts the explicitly passed operation controls behavior.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_pin_actor.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\ncommit_edits, Delivery.model, and prove_guards read `current_operation.get()` and change behavior based on hidden context rather than their arguments. The same explicit inputs can behave differently depending on an ambient context variable, and consumers/tests must patch recovery state to control Delivery.\nFinding key: delivery-ambient-operation",
+        "sofa-gdiq7bizxw3jvvp5": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.model, commit_edits, prove_guards\nObserved: Delivery behavior and recovery attribution depend on hidden mutable context; callers cannot supply or verify the operation from the method arguments.\nExpected: The operation or run identity is an explicit parameter to the delivery transition, with recovery context resolved at the orchestration boundary and no ambient state read inside delivery helpers.\nEvidence: Recorded observation: module-global current_operation is imported from .recovery and read inside commit_edits, model, and prove_guards via op = current_operation.get(); candidate_checks.py also branches on the same ambient operation.\nSuggested change: Thread an operation/run context object through Delivery.model, commit_edits, and prove_guards, or pass the resolved operation explicitly from the caller. Keep context-variable lookup only in the outer recovery dispatcher and reset/check it on every transition.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_delivery_pin_actor; add a test invoking model/commit_edits with an explicit operation and with current_operation unset or pointing elsewhere, asserting identical delivery behavior and correct recovery attribution.\nAffected paths: src/sofa/delivery.py, src/sofa/recovery.py, tests/sofa/test_delivery_pin_actor.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.model, commit_edits, and prove_guards depend on current_operation.get() from the recovery module, making ledger/recovery behavior depend on ambient context rather than on the operation performing the transition. This obscures ownership of recovery state and allows a missing or stale context to alter replay, cancellation, or proof behavior without appearing in the method signature.\nFinding key: delivery-current-operation-ambient",
+        "sofa-zcdswrmzkm7jzlft": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:current_operation.get(); src/sofa/candidate_checks.py:run_checks\nObserved: Behavior depends on hidden context rather than explicit arguments, and the boundary contract between delivery, candidate checks, and recovery is undocumented and unverifiable by type or construction.\nExpected: Pass the operation/check runner explicitly through Delivery and candidate-check entry points, with a declared protocol/dataclass for the check request and result. Tests should be able to substitute an operation without installing global context.\nEvidence: `src/sofa/candidate_checks.py:run_checks` performs a function-local `from .recovery import current_operation` and dispatches to `op.check(tree, revision, phase, options)` with untyped ambient state. `src/sofa/delivery.py` reads `current_operation.get()` in `commit_edits`, `model`, and `prove_guards`; the options dictionary keys `timeout`, `allow_crc_skip`, and `confirm_failure` are defined only by call-site usage.\nSuggested change: Define an explicit operation/check-runner port and pass it to `run_checks`, `commit_edits`, `model`, and `prove_guards`; remove context-variable branching from the check path.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add `tests/sofa/test_delivery_operation_injection_guard.py` that runs candidate checking with two explicit operation doubles and no context variable, then run `python -m unittest tests.sofa.test_delivery_operation_injection_guard tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_records_guards`.\nAffected paths: src/sofa/delivery.py, src/sofa/candidate_checks.py, src/sofa/recovery.py, tests/sofa/test_delivery_pin_actor.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery and candidate checking depend on an ambient `current_operation` context variable and an implicitly duck-typed `op.check(...)` contract. Whether checks execute directly or through an ambient operation changes at runtime, so callers and tests cannot see the effective dependency from the function signature. The operation object's required `check(tree, revision, phase, options)` shape and option keys exist only at the call site.\nFinding key: delivery-ambient-operation"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component. Original sofa-qawd6jgf6jav3fdz: pass operation explicitly instead of ambient current_operation. Both locate src/sofa/delivery.py:Delivery.model/commit_edits/prove_guards reading op = current_operation.get() (delivery.py:353, 583, 832, 1021). Both expected explicit operation context. Original asks explicit context in Delivery/run_checks plus refusal on missing/mismatch; this item asks explicit argument or injected provider with documented no-op default. Refusal vs no-op default is one detail to merge, not separate work. candidate_checks.py:116 also reads global, named in original only. Distinct detail: tests/sofa/test_delivery_pin_actor.py:71 patches current_operation, must drop patch. Rejected sofa-wq7iso4ybogwhb72 (readability split of model, broader), sofa-oe2qy5fwxkry27a4 (constructor ports), sofa-cbomak2jsqnegu2z (cancellation race), sofa-2anmvpmxlwralm43 (accept durability), sofa-u3ziftrgz7lfqumt (ledger schema). One fix (explicit op context) resolves both qawd and this item.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-aiqxujfpmzkzm4lp",
+          "sofa-bvlpdcr64rvxwlrh",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-cd2dpxepi2szua23",
+          "sofa-defwd7yivxpn2ec5",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-huqdtnz42juiy3mn",
+          "sofa-oe2qy5fwxkry27a4",
+          "sofa-qawd6jgf6jav3fdz",
+          "sofa-qmqlydq2oeobtfku",
+          "sofa-qxavjnorzhwn2s7x",
+          "sofa-rkhlujsq6gyncqg6",
+          "sofa-rsm32j7sgf747nt3",
+          "sofa-s3fwfcmflubwy36d",
+          "sofa-tkz252yeykbckwbp",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-wq7iso4ybogwhb72",
+          "sofa-y3nxklqzlnlpsf7s"
+        ]
+      },
+      "duplicate_of": "sofa-qawd6jgf6jav3fdz"
     }
   },
-  "master_sha256": "f3a28bcbb8f6ac999f29cb4fbf0336ca0660038fd93af47fbbd58b0149d31713"
+  "master_sha256": "7388db70eeda1b0307304a94a52a3280ed7780aa0ca8c6927112a3d365ddd705"
 }

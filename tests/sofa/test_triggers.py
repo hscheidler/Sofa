@@ -1638,6 +1638,7 @@ class AdvanceTriggerWiringTests(unittest.TestCase):
         controller.pool_models = set()
         controller.draining = False
         controller.poll_at = 0
+        controller.deploy_probe_at = float("inf")
         controller.lock = threading.Lock()
         controller.trigger_requests = [
             {"trigger": "manual", "key": "k1", "body": "manual fire body"}

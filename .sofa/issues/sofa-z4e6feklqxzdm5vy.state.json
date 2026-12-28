@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-z4e6feklqxzdm5vy",
-  "rev": 1,
-  "status": "open",
+  "rev": 21,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T06:20:15Z",
-  "closed": null,
+  "updated": "2026-12-27T04:47:38Z",
+  "closed": {
+    "at": "2026-12-25T13:21:24Z",
+    "reason": "Duplicate of sofa-pkrzbf2qm65qw2sp: Current src/sofa/delivery.py:blob_text does `subprocess.check_output(_cat_file_argv(tree, \"blob\", sha)).decode()` with no explicit encoding/errors policy. source_bodies calls blob_text and skips entries when `entry is None or entry[0] not in (\"100644\", \"100755\")` or `len(body) > limit`, with docstring 'skipped, never truncated: a missing key is visible to the reader'. No call site catches UnicodeDecodeError. candidates[0] sofa-pkrzbf2qm65qw2sp has identical title-scope and expected contract: fixed UTF-8 decode policy in blob_text plus per-path status distinguishing absent, binary, too-large, and decode-failure, in the same functions of the same component, same sensor path tests/sofa/test_delivery_sources.py. One fix satisfies both. candidates[1] sofa-y3nxklqzlnlpsf7s and candidates[2] sofa-zg656h6f7hywuhp6/candidates[3] sofa-hyupub5afy2quzut cover same root problem plus extra hardening scope (aggregate budget, bounded reads), so those are related, not the canonical duplicate; candidates[4] sofa-pcns2lnihjjfnjir, candidates[5] sofa-nar4kawcwipppmue, candidates[6] sofa-hkqxxfwutvpd6ehc are performance/readability, candidates[7] sofa-phvjmx43d6wvt5j3 is a review finding restricted to undecodable-blob skip rule (subset), candidates[8] sofa-omocqzidhhbnm44r and candidates[9] sofa-d7pc657wzucpvpw6 are gateway component, candidates[10] sofa-1ae982b495813e598aea348bbf54d256 is packet gap reporting not blob decode/status. Original ID: sofa-pkrzbf2qm65qw2sp (open, internal tracker, same component delivery)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -19,7 +22,7 @@
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "entry_sha256": "d2355dfdad7e763b132958ccafc8daaebb829537742dc9c61f4e8c26e9a14457"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,8 +62,39 @@
         "command": "Add tests.sofa.test_delivery_sources cases using a non-UTF-8 blob and a file over SOURCE_CHAR_LIMIT; assert deterministic packet entries with explicit statuses and no unexplained missing keys.",
         "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
         "scenario": "blob_text decodes git output with a bare .decode(), while source_bodies silently omits paths whose body exceeds SOURCE_CHAR_LIMIT or is non-text and uses a missing dictionary key as the only signal. A non-UTF-8 blob can therefore abort review-packet assembly, and an oversized or binary file is indistinguishable from an absent file, leaving incomplete review evidence with no recorded reason."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observation confirmed: src/sofa/delivery.py blob_text does `return subprocess.check_output(_cat_file_argv(tree, \"blob\", sha)).decode()` with no encoding/errors policy. Delivery._advance builds `context[\"sources\"] = {p: blob_text(tree, blobs[p][1]) ...}` and `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; neither call site catches UnicodeDecodeError, so a non-UTF-8 blob aborts review-packet assembly. source_bodies calls blob_text at delivery.py:185 and silently skips entries when `entry is None or entry[0] not in (\"100644\", \"100755\")` or `len(body) > limit`; its docstring states this is deliberate: \"skipped, never truncated: a missing key is visible to the reader\". tests/sofa/test_delivery_sources.py test_a_path_absent_from_the_revision_has_no_body asserts `set(bodies) == {TOUCHED}`, and test_delivery_blob_text_guard.py only feeds b\"hello\\n\". tests/sofa/test_delivery_sources.py also asserts `inspect.getsource(Delivery._advance)` contains the current source_bodies assignment, so a return-shape change touches that guard. No test covers non-UTF-8 or over-limit blobs. Split assessment: bare .decode() escaping packet assembly is an uncontracted crash (defect); adding explicit per-path status map changes the documented skip-and-omit contract plus tests (behavior change, closest to enhancement but driven by the defect). Unknown: whether binary detection should inspect NUL bytes vs rely on mode, and preferred encoding/errors policy.",
+      "step_runs": [
+        "4eaffb559cbf4195858eae51e54e20f6",
+        "1a8db0963ed34b87997c4d3dcfb298f9"
+      ],
+      "last_step_run": "2f43e1851ec8470290317ceb7a912b27",
+      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-jqat24h6drd6yspc": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:blob_text\nObserved: A Latin-1 or other non-UTF-8 tracked source blob raises UnicodeDecodeError out of review packet construction; callers cannot tell whether a missing body was binary or too large.\nExpected: Pinned-revision reads should decode with an explicit errors policy and report or consistently represent skipped/truncated bodies so review can proceed and callers can distinguish reasons.\nEvidence: The recorded implementation decodes subprocess output with bare .decode() and source_bodies skips bodies over SOURCE_CHAR_LIMIT and non-text modes, with a missing key as the only signal. The review packet path calls source_bodies for diff-touched source paths.\nSuggested change: Decode with an explicit UTF-8 replacement/errors policy (or return bytes with encoding metadata), and expose a structured result or skip reason for binary and oversized bodies instead of silently omitting keys.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Create a temp git repo containing a src file with invalid UTF-8 bytes and an oversized source file; call source_bodies/Delivery review preparation and assert no unhandled decode failure and that skip/truncation evidence is recorded.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_sources.py, tests/sofa/test_delivery_blob_text_guard.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nblob_text decodes git cat-file output with a bare .decode(), and source_bodies silently omits bodies over SOURCE_CHAR_LIMIT or non-text modes. A tracked non-UTF-8 source file can abort review packet assembly, while oversized/binary omissions are indistinguishable to callers.\nFinding key: blob-text-decode-skip"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Current src/sofa/delivery.py:blob_text does `subprocess.check_output(_cat_file_argv(tree, \"blob\", sha)).decode()` with no explicit encoding/errors policy. source_bodies calls blob_text and skips entries when `entry is None or entry[0] not in (\"100644\", \"100755\")` or `len(body) > limit`, with docstring 'skipped, never truncated: a missing key is visible to the reader'. No call site catches UnicodeDecodeError. candidates[0] sofa-pkrzbf2qm65qw2sp has identical title-scope and expected contract: fixed UTF-8 decode policy in blob_text plus per-path status distinguishing absent, binary, too-large, and decode-failure, in the same functions of the same component, same sensor path tests/sofa/test_delivery_sources.py. One fix satisfies both. candidates[1] sofa-y3nxklqzlnlpsf7s and candidates[2] sofa-zg656h6f7hywuhp6/candidates[3] sofa-hyupub5afy2quzut cover same root problem plus extra hardening scope (aggregate budget, bounded reads), so those are related, not the canonical duplicate; candidates[4] sofa-pcns2lnihjjfnjir, candidates[5] sofa-nar4kawcwipppmue, candidates[6] sofa-hkqxxfwutvpd6ehc are performance/readability, candidates[7] sofa-phvjmx43d6wvt5j3 is a review finding restricted to undecodable-blob skip rule (subset), candidates[8] sofa-omocqzidhhbnm44r and candidates[9] sofa-d7pc657wzucpvpw6 are gateway component, candidates[10] sofa-1ae982b495813e598aea348bbf54d256 is packet gap reporting not blob decode/status. Original ID: sofa-pkrzbf2qm65qw2sp (open, internal tracker, same component delivery).",
+        "compared": [
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-hyupub5afy2quzut",
+          "sofa-nar4kawcwipppmue",
+          "sofa-nddd7s33732lpfc7",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-pcns2lnihjjfnjir",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-pkrzbf2qm65qw2sp",
+          "sofa-y3nxklqzlnlpsf7s",
+          "sofa-zg656h6f7hywuhp6"
+        ]
+      },
+      "duplicate_of": "sofa-nar4kawcwipppmue"
     }
   },
-  "master_sha256": "9daceccf10c7260418b5e5b14674c13ca65fe1cca0f807e5eb13a70d22eaab6b"
+  "master_sha256": "21de60eb70a1590e1e3a3f4246014ef7073fa1e25ca9fa1018764173f6029395"
 }

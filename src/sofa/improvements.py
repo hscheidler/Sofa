@@ -293,7 +293,7 @@ def evidence_from_metadata(meta):
     revision = ev.get("revision")
     if not all(isinstance(v, str) and v.strip() for v in (location, sensor, expected, observed)):
         return None
-    if revision is not None and not (isinstance(revision, str) and re.fullmatch(r"[0-9a-fA-F]{40}", revision)):
+    if revision is not None and not (isinstance(revision, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", revision)):
         return None
     return {"location": location.strip(), "sensor": sensor.strip(), "expected": expected.strip(),
             "observed": observed.strip(), "revision": (revision or "").strip().lower(),
@@ -519,6 +519,7 @@ def fire_due_reviews(store, repo, profile, revision, *, now=None):
                 labels=["sofa:q-" + proc["in"], "sofa:next-" + first, "sofa:step-pending"],
                 metadata={"sofa": {
                     "schema_version": 1,
+                    "work_class": "operations",
                     "source": {"path": source_path, "revision": revision, "entry_sha256": digest},
                     "next_step": first,
                     "origin": {"kind": "scheduled-review", "process": process_name,

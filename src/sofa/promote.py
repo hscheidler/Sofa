@@ -19,9 +19,11 @@ import time
 from pathlib import Path
 from urllib.error import HTTPError
 
+from . import forge
 from .citations import staleness
 from .delivery import review_result
 from .decisions import open_decision
+from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .gateway import local_json
 from diwan import PROJECT_ACTOR as ACTOR, Refused
 from .model_values import (FINDING_STATUSES, REVIEW_VERDICTS, SEVERITIES,
@@ -528,17 +530,33 @@ class Promoter(Worker):
             if isinstance(entry, dict):
                 # Carry the old signature as the stable cause when an older record has no cause yet, so an
                 # echoed restatement lands on the same signature instead of looking like a new finding.
-                prior_entry = dict(entry)
-                prior_entry.setdefault("signature", signature)
-                if not prior_entry.get("cause"):
-                    prior_entry["cause"] = signature
-                previous_open[signature] = prior_entry
+                prior = dict(entry)
+                prior.setdefault("signature", signature)
+                if not prior.get("cause"):
+                    prior["cause"] = signature
+                previous_open[signature] = prior
+        diff_error = ""
+        try:
+            diff = render_diff(tree, self.diff_base(tree, base, head), head,
+                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+        except Exception as exc:
+            # An unrenderable diff (a fixture tree, an unknown revision, a lost worktree link) must not abort
+            # the review: base and head still name the range, and an empty diff reads as missing evidence
+            # instead of a crashed step. GuardProofsCompositionTests builds a stub-git fixture whose tree
+            # render_diff cannot render, and this call runs for every review. The fault is logged and the typed
+            # failure rides in the packet, so an empty diff caused by a failed render is traceable in-context
+            # instead of reading as no work.
+            log = getattr(self, "log", None)
+            if log:
+                log("promote.diff_unrenderable", issue=task.get("id"), error=str(exc)[:200])
+            diff = ""
+            diff_error = (type(exc).__name__ + ": " + str(exc))[:200]
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []),
                        touchpoints=m.get("touchpoints", []),
                        scope_expansions=impl.get("scope_expansions", []),
                        base=base, head=head,
-                       diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
+                       diff=diff,
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        # Refused guard records travel beside the proofs: without them a reviewer judges
                        # protection from a packet that hides a stale mutation the rework must re-declare.
@@ -559,6 +577,8 @@ class Promoter(Worker):
                        # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
                        # handing the reviewers nothing would make a restated finding read as growth.
                        previous_findings=reanchor(previous_open, tree, head))
+        if diff_error:
+            context["diff_error"] = diff_error
         # Reuse the existing keyed per-step carry store for the long review fan-out: a completed
         # perspective is durable under head/base/names/checks/inventory, so a timeout or restart resumes
         # at the first unfinished perspective instead of paying for the finished ones again.
@@ -807,7 +827,7 @@ class Promoter(Worker):
             return False
         try:
             local_json(self.api(remote) + f"/issues/{number}/comments",
-                       {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 60)
+                       forge.headers(remote, token), {"body": body}, 60)
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
             return False
@@ -912,8 +932,8 @@ class Promoter(Worker):
         name = declared_profile(template)
         source = (load_profile(name=name)[0].get("source") or {}).get("path") or "internal"
         base = (m.get("impl") or {}).get("base")
-        need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
-             "review has no reviewed 40-character base commit: " + repr(base))
+        need(isinstance(base, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", base),
+             "review has no reviewed full base commit: " + repr(base))
         # Object ids are lowercase hex; record the canonical spelling so the anchor matches the base the
         # review diff was taken from, whichever case a caller supplied.
         revision = base.lower()
@@ -1107,7 +1127,7 @@ class Promoter(Worker):
             # Compatibility for callers that still stage a turn head on the worker; review no longer
             # writes it, so an earlier turn's head can never leak into this one.
             head = getattr(self, "_review_head", None)
-        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
+        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", base)):
             return "unprobed"
         try:
             self.git(self.repo, "cat-file", "-e", base)
@@ -1138,7 +1158,7 @@ class Promoter(Worker):
         path was added (absent) or renamed from a base path, and the symbol is re-probed at that path.
         Without a usable head the two cannot be told apart, so the answer is 'unprobed'.
         """
-        if not (isinstance(head, str) and re.fullmatch(r"[0-9a-fA-F]{40}", head)):
+        if not (isinstance(head, str) and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", head)):
             # Missing evidence must not take the blame-the-change direction: without a head a new path and a
             # renamed one are indistinguishable, so the finding stays out of scope and is filed as a follow-up.
             return "unprobed"
@@ -1754,6 +1774,7 @@ class Promoter(Worker):
         """
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -2006,6 +2027,7 @@ class Promoter(Worker):
         turn can reconcile them — a rework on the old base would reproduce the same conflict."""
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
+        self.clear_untracked_store_snapshots(tree)
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -2058,13 +2080,13 @@ class Promoter(Worker):
 
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):
-        return f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+        return forge.api_base(remote)
 
     def pull_request_state(self, number):
         remote, token = self.remote(), self.forge_token()
         need(remote and token, "review and merge require a forge token")
         data, _ = local_json(self.api(remote) + f"/pulls/{number}",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 60)
+                             forge.headers(remote, token), None, 60)
         return data
 
     def merge_pull_request(self, task, number):
@@ -2076,10 +2098,10 @@ class Promoter(Worker):
             # from a None remote (that raised TypeError before the refusal was read).
             self.log("merge.forge_unavailable", issue=task["id"], number=number)
             return False
+        method, path, payload = forge.merge_request(remote, number)
         try:
-            local_json(self.api(remote) + f"/pulls/{number}/merge",
-                       {"Authorization": "token " + token, "Accept": "application/json"},
-                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 120, allow_empty=True)
+            local_json(self.api(remote) + path, forge.headers(remote, token),
+                       payload, 120, allow_empty=True, method=method)
         except HTTPError as exc:
             body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
@@ -2089,7 +2111,7 @@ class Promoter(Worker):
                 # a transient retry rather than a fatal hold.
                 raise Refused("forge merge is temporarily unavailable and will be retried: HTTP %s %s"
                               % (exc.code, body[:160])) from exc
-            if exc.code in (405, 423):  # not mergeable: a conflict or a required check is red
+            if exc.code in forge.merge_not_mergeable_codes(remote):
                 return False
             raise Refused(f"forge refused the merge: HTTP {exc.code} {body[:200]}") from exc
         return True

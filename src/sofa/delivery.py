@@ -15,6 +15,7 @@ from .review import finding_signature
 from .candidate_checks import (REF, check_evidence, checks_pass, clean, git, inventory_evidence,
                                proof_evidence, run_checks, workspace)
 from .decisions import offers, open_decision, validate_task
+from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .gateway import bridge
 from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
 from .model_values import canonicalize_step_output
@@ -39,6 +40,9 @@ DELIVERY_CONTRACTS = {
                  "not_reproduced_kind: missing-information, environment-mismatch or not-in-current-build, naming "
                  "the missing evidence, environment fact or revision fact that prevented reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
+                     "for unprotected-with-reasons also return a nonempty top-level evidence string naming "
+                     "the missing guard and what is missing at each unguardable touchpoint (evidence only "
+                     "inside guards or unguardable entries does not satisfy this); "
                      "guards: one {criterion,path,case,wrong_change,evidence} per criterion, plus an optional "
                      "mutation {path,old,new}. case is a registered unit test name from the supplied inventory, "
                      "or one your edits add; path names the test file and wrong_change states the plausible "
@@ -46,7 +50,10 @@ DELIVERY_CONTRACTS = {
                      "deterministically by running its case at head and against the implementation reverted "
                      "(differential proof); an optional exact {path,old,new} mutation is only a fast path, and "
                      "a stale preimage falls back to the differential proof instead of a correction. The "
-                     "permitted set is the task's declared touchpoints plus the new-test allowance. If the "
+                     "permitted set is the task's declared touchpoints under tests/ plus the new-test allowance; every "
+                     "edit must stay under tests/ and no edit to src/, config/ or any other production path is "
+                     "permitted even when that path is declared or listed in scope_expansion (production changes "
+                     "belong to implement). If the "
                      "inventory already holds a case for the criterion, return protected and reference that "
                      "case instead of adding a duplicate. Editing an existing protected test or pin is allowed "
                      "only when declared in scope_expansion ([{path, reason}]) and explained, and must never "
@@ -62,8 +69,14 @@ DELIVERY_CONTRACTS = {
                "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative files, "
                "directories or globs needed for a visible, justified exception, empty otherwise); instruction "
                "(one actionable sentence); optional criteria (a replacement array preserving intent and assertion "
-               "strength when a criterion binding is malformed). Never grant unrelated paths and never weaken a "
-               "regression guard merely to make verification pass.",
+               "strength when a criterion binding is malformed); and when decision is park, operator_gate "
+               "({problem, decision, consequences, options, alternatives}) written for a person: problem explains "
+               "the situation and why automation is blocked, decision states the exact choice or input needed, "
+               "consequences explains what follows from approval, denial and each tradeoff, options is a "
+               "nonempty array of {label, answer, consequence} choices when the decision is multiple-choice "
+               "(otherwise []), and alternatives explains why no fixed options exist or what alternatives were "
+               "considered. Never grant unrelated paths and never weaken a regression guard merely to make "
+               "verification pass.",
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. You receive the three-way "
                       "diffs, exact line-numbered source windows from both ours and theirs around each hunk, and "
                       "previous attempts. Return outcome resolved, rework or unresolvable, edits, and reason. "
@@ -153,6 +166,22 @@ def files_at(tree, revision):
             mode, _, blob = info.split()
             result[path] = [mode, blob]
     return result
+
+
+def render_diff_or_empty(tree, base, head, *, note=None):
+    """The numbered diff a transition context carries, or "" when the range cannot be rendered.
+
+    A fixture tree, an unknown revision or a lost worktree link must not abort a step: base and head still name
+    the range, and an empty diff reads as missing evidence instead of crashing the transition. ``note`` receives
+    the exception so the caller keeps the failure visible - a silent empty string cannot be told apart from a
+    range that carries no changes.
+    """
+    try:
+        return render_diff(tree, base, head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+    except Exception as exc:
+        if note is not None:
+            note(exc)
+        return ""
 
 
 SOURCE_CHAR_LIMIT = 200_000
@@ -1065,11 +1094,23 @@ class Delivery:
         defined = criteria(m["done_criteria"])
         blobs = files_at(tree, head)
         scope = m["touchpoints"]
+        def note_unrenderable(exc):
+            # This surface has no step logger, so its history is the durable, operator-visible record: an empty
+            # diff caused by a failed render stays distinguishable from a range that carries no changes.
+            d["history"].append(dict(step=step, head=head, round=d["round"], note="diff unrenderable",
+                                     error=(type(exc).__name__ + ": " + str(exc))[:200]))
+        # The transition renders the range itself, with the numbered window and char bound, so this context
+        # build is the one the criterion reads for Delivery._advance; a failed render still degrades to an
+        # empty diff through the note below.
+        try:
+            diff = render_diff(tree, d["base"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+        except Exception as exc:
+            note_unrenderable(exc)
+            diff = ""
         context = dict(task=iid, description=task["description"], criteria=m["done_criteria"], base=d["base"],
                        head=head, assessment=m["assessment"], touchpoints=scope, round=d["round"],
                        scope_expansions=(m.get("impl") or {}).get("scope_expansions") or [],
-                       relationships=m["required_links"], previous=d["history"][-4:],
-                       diff=git(tree, "diff", "--no-ext-diff", d["base"], head))
+                       relationships=m["required_links"], previous=d["history"][-4:], diff=diff)
         context["sources"] = {p: blob_text(tree, blobs[p][1]) for p in
                               set(scope) | {g["path"] for g in d.get("guards", [])} if p in blobs}
         touched_src = [p for p in git(tree, "diff", "--name-only", "--no-renames", d["base"], head).splitlines()

@@ -16,6 +16,7 @@ from sofa.planning import criteria
 from sofa.runner import answer_schema
 
 SHA = "a" * 40
+SHA256 = "a" * 64
 CRITERION = {"id": "c1", "kind": "executable", "check": "true", "expected": "the guard is red",
              "artifact": "a.py"}
 
@@ -30,6 +31,7 @@ class WiringTests(unittest.TestCase):
 
     def test_criteria_accepts_a_pinned_revision(self):
         self.assertEqual(criteria([{**CRITERION, "revision": SHA}])["c1"]["revision"], SHA)
+        self.assertEqual(criteria([{**CRITERION, "revision": SHA256}])["c1"]["revision"], SHA256)
 
     def test_criteria_accepts_omission(self):
         self.assertNotIn("revision", criteria([dict(CRITERION)])["c1"])

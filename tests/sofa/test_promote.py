@@ -4097,5 +4097,53 @@ class StoredSignatureEchoContractTests(unittest.TestCase):
         self.assertEqual(list(findings), ["b" * 64])
 
 
+class IntegrateMainUntrackedStoreTests(unittest.TestCase):
+    def test_untracked_store_snapshot_does_not_block_main_merge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            remote = root / "remote.git"
+            subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+            seed = root / "seed"
+            seed.mkdir()
+            subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)
+            for key, value in (("user.name", "T"), ("user.email", "t@example.com")):
+                subprocess.run(["git", "-C", str(seed), "config", key, value], check=True)
+            (seed / "src").mkdir()
+            (seed / "src" / "base.py").write_text("base\n")
+            subprocess.run(["git", "-C", str(seed), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(seed), "commit", "-q", "-m", "base"], check=True)
+            subprocess.run(["git", "-C", str(seed), "remote", "add", "origin", str(remote)], check=True)
+            subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "main"], check=True)
+
+            task = root / "task"
+            subprocess.run(["git", "clone", "-q", str(seed), str(task)], check=True)
+            subprocess.run(["git", "-C", str(task), "checkout", "-q", "-b", "task"], check=True)
+            for key, value in (("user.name", "T"), ("user.email", "t@example.com")):
+                subprocess.run(["git", "-C", str(task), "config", key, value], check=True)
+            (task / "src" / "task.py").write_text("task\n")
+            subprocess.run(["git", "-C", str(task), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(task), "commit", "-q", "-m", "task"], check=True)
+            (task / ".sofa" / "history").mkdir(parents=True)
+            (task / ".sofa" / "history" / "item.jsonl").write_text("stale\n")
+            (task / "keep.txt").write_text("keep\n")
+
+            (seed / ".sofa" / "history").mkdir(parents=True)
+            (seed / ".sofa" / "history" / "item.jsonl").write_text("main\n")
+            (seed / "src" / "main.py").write_text("main\n")
+            subprocess.run(["git", "-C", str(seed), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(seed), "commit", "-q", "-m", "main"], check=True)
+            subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "main"], check=True)
+
+            p = Promoter(str(task), ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
+            changed, conflicts = p.integrate_main(str(task))
+            self.assertEqual(conflicts, [])
+            self.assertTrue(changed)
+            self.assertEqual((task / ".sofa" / "history" / "item.jsonl").read_text(), "main\n")
+            self.assertTrue((task / "src" / "main.py").is_file())
+            self.assertTrue((task / "keep.txt").is_file())
+            status = subprocess.check_output(["git", "-C", str(task), "status", "--porcelain"],
+                                             text=True).strip()
+            self.assertEqual(status, "?? keep.txt")
+
 if __name__ == "__main__":
     unittest.main()
