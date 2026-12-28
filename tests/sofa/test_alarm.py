@@ -89,6 +89,12 @@ class TrustedSourceTest(AlarmSensorCase):
                          hashlib.sha256(description.encode()).hexdigest())
 
 
+    def test_alarm_accepts_a_sha256_revision(self):
+        revision = "b" * 64
+        saved, _ = self.raise_one(revision=revision)
+        row = self.store.issue(saved["id"])
+        self.assertEqual(row["metadata"]["sofa"]["source"]["revision"], revision)
+
     def test_padded_alarm_body_digest_is_written_once_with_no_corrective_update(self):
         updates = []
         real_update = self.store.update

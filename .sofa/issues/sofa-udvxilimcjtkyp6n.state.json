@@ -1,21 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-udvxilimcjtkyp6n",
-  "rev": 6,
+  "rev": 14,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "ea38c81471b412651c7edfc2",
-    "expires": 1798199703.716234
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T10:57:03Z",
+  "updated": "2026-12-25T23:54:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,11 +64,105 @@
       "disposition": "assessed",
       "evidence": "Verified src/sofa/delivery.py:Delivery.accept. Implicit shape: unguarded d[\"base\"]/d[\"head\"]; d[\"review\"][\"reports\"]; d[\"perspectives\"]; d[\"precheck\"]/d[\"merge_check\"]; d[\"proofs\"] and d[\"protected\"] used in one condition. Collapsed diagnosis: single need(...) combines proof presence, review verdict/head, verification head, executed records and protected-file equality, wording \"missing independent verification, protected sensor or LGTM on this candidate\". Silent repair: m.setdefault(\"done_criteria\", []) at entry, added by commit 5e4b4f51c with comment saying candidate need should refuse it \u2014 comment and code disagree. Tests hand-build the whole nested fixture (tests/sofa/test_delivery_accept_receipts.py accept_log) and pin the old message via test_candidate_need_keeps_the_existing_refusal_message, so test expectations conflict with distinct-reason wording. Need comes from .planning/need; Refused from diwan. No defect observed: no contract states distinct reasons; behavior change is internal contract quality. Check/sensor not run by me; research time stopped before running python -m unittest tests.sofa.test_delivery_accept_receipts.",
       "step_runs": [
-        "152fa068a2914ff2ae5a6543c4633e99"
+        "152fa068a2914ff2ae5a6543c4633e99",
+        "c064ff96bcd344159d92bcaa945b8735",
+        "48134c6ddbfa4d128af37481716e85e8"
       ],
-      "last_step_run": "7cc94aa92dc54457b20aaeb5c5d971aa",
+      "last_step_run": "c3b0f201d12d4b0c89f217f9180af83b",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "planned",
+      "duplicate_sources": {
+        "sofa-zhl7ltxinp2m2kov": "Work class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component delivery \u00b7 class level\nLocation: src/sofa/delivery.py:Delivery.accept\nObserved: A missing durable field can be silently defaulted to an empty value or fail through an untyped nested lookup, so acceptance behavior depends on how the record was damaged or which schema produced it.\nExpected: Persisted delivery records have an owned schema/version; malformed, truncated, or incompatible records produce one controlled refusal naming the missing/invalid field and are not modified in place.\nEvidence: accept indexes raw nested fields such as d['review']['verdict'], d['verification']['head'], d['protocol'], d['baseline'] and d['criterion_records'], and rewrites a missing key via m.setdefault('done_criteria', []); the surrounding comment acknowledges a durable record can 'lose its done criteria' and that a bare KeyError must not escape.\nSuggested change: Introduce a delivery-state codec/version field used by writers and readers. Validate all required nested keys before acceptance, remove the setdefault repair, and raise Refused on corruption or unsupported versions while leaving the source record untouched.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a Delivery.accept test with task metadata missing done_criteria and each required delivery head field; assert Refused with a field-specific message and unchanged metadata. Existing acceptance suites: python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_accept_receipts.py, tests/sofa/test_delivery_accept_replay.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.accept reads the durable task['metadata']['sofa']['delivery'] structure by raw key and silently repairs a missing done_criteria field with setdefault('done_criteria', []). A truncated, partially written, or old-format delivery record is therefore converted into an apparently valid empty value instead of being refused, while other missing nested keys (review/verification/criterion_records heads) can still escape as KeyError or an opaque refusal. Define a single versioned decoder for persisted delivery state that validates required fields and refuses corrupt records without mutating them; migrations must be explicit and versioned.\nFinding key: delivery-state-raw-setdefault",
+        "sofa-hblaccmaa4i3ykcs": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.accept\nObserved: Acceptance mutates a durable candidate while reading it and handles only one missing field specially; different corrupt records produce either silent empty criteria or an unclassified KeyError.\nExpected: Acceptance is read-only until its final commit, validates all required candidate fields through one schema/validator, and refuses missing or malformed fields with a clear Refused error without changing the task.\nEvidence: Recorded observation: accept indexes d['review'], d['verification'], d['protected'], d['baseline'], and d['criterion_records'] directly, and rewrites a missing key with m.setdefault('done_criteria', []); the guard comment says a durable record 'lost its done criteria' and a bare KeyError must not escape.\nSuggested change: Extract a candidate-state validator that checks required delivery fields and returns a typed or explicitly refused result. Remove setdefault from accept; if legacy repair is needed, implement it as a dedicated migration that persists atomically before acceptance.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_accept_receipts; add a case with done_criteria removed that asserts Refused and asserts the task metadata is unchanged.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_accept_replay.py, tests/sofa/test_delivery_accept_receipts.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.accept reads deep fields from the durable delivery record and silently repairs one missing invariant by assigning m['done_criteria'] = [] via setdefault. A candidate that lost its done criteria can therefore be processed as having zero criteria, while other missing fields still raise bare KeyError. Acceptance should validate the candidate state up front and refuse corrupt or old-shaped records explicitly; any migration should be a separate, explicit state transition.\nFinding key: delivery-accept-mutates-missing-criteria",
+        "sofa-bvlpdcr64rvxwlrh": "Work class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component delivery \u00b7 function level\nLocation: src/sofa/delivery.py:Delivery.accept\nObserved: Distinct acceptance failures collapse into the same opaque refusal.\nExpected: Each acceptance invariant has a named check and a refusal identifying the failed fact and relevant head or path so callers and tests can distinguish recovery cases.\nEvidence: Review notes record a single `need(...)` asserting seven conjunction clauses: base != head, proofs set equality, LGTM verdict, review/verification/record heads, verified flag, and all protected file blobs.\nSuggested change: Extract small validation helpers or separate need(...) calls with specific messages, keeping a final combined predicate only after each branch has been checked with context.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add tests in tests/sofa/test_delivery_accept_receipts.py for missing proof, mismatched review head, mismatched verification head, and protected-file drift, asserting distinct refusal messages.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_accept_receipts.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\naccept packs proof, review, verification, and protected-file preconditions into one need(...) conjunction, producing one opaque refusal for any failure. Operators and tests cannot tell which invariant failed, which makes recovery and retry decisions harder. Validate each precondition separately with contextual refusal messages.\nFinding key: accept-opaque-refusal-guard",
+        "sofa-sxucf3t7nzhhye6o": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/delivery.py:Delivery.accept\nObserved: Readers must mentally evaluate the whole conjunction and earlier side effects to understand why a candidate is accepted or refused.\nExpected: Named validation steps with distinct refusal messages or structured failures, called from a short acceptance pipeline.\nEvidence: Observation records a single `need(...)` containing seven conjunction clauses: `base != head`, proofs present, proof criteria matching, review verdict LGTM, review head, verification head, criterion-records head, verified criteria and all file blobs matching. The method also performs defaults, verification and evidence checks before final persistence.\nSuggested change: Extract checks such as `_require_candidate_head`, `_require_review_lgtm`, `_require_verification_binding`, `_require_proofs` and `_require_evidence`; have accept call them in order and return specific refusal messages instead of one compound `need`.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Run `python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay`; add focused tests asserting which precondition is reported when each guard fails.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.accept combines done_criteria defaulting, head/blob retrieval, execution-record resolution, a try/except around check_verification, one large acceptance guard, review aggregation, receipt rebinding, evidence verification and persist/promote handling. The key decision is a single opaque conjunction, so a refusal does not say which invariant failed.\nFinding key: delivery-accept-preconditions"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate covers whole problem; two cover only one slice each. sofa-sxucf3t7nzhhye6o: big need split named preconditions; sofa-bvlpdcr64rvxwlrh: big need split named invariants, distinct refusal facts. Both are the big need only. sofa-324zizbqwnwhfsdi: remove m.setdefault('done_criteria', []) repair only. Item adds: implicit nested shape, documented candidate state/validator, validate fields before side effects; missing key causes KeyError/unrelated refusal; test fixture hand-builds full task. One fix only removes setdefault (sofa-324...); one fix only splits need guards (sofa-sxucf); neither makes shape explicit. Others reject: check_verification cause loss (sofa-vdaga4dgxni4qpii), guard broad assert, criterion_records container, ports contract, general mutation.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-2jhxfummpczobqlu",
+          "sofa-324zizbqwnwhfsdi",
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-7lfbojym6qgdn6vz",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-bvlpdcr64rvxwlrh",
+          "sofa-c2syapaalam3r53s",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-flq6hpaulw7vofqv",
+          "sofa-fprj3wd5b2grnt4b",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-qmqlydq2oeobtfku",
+          "sofa-qneep5zfp7prsicu",
+          "sofa-qz7y6a66m4vcedpv",
+          "sofa-sbdqeza5zkjh56tm",
+          "sofa-sxucf3t7nzhhye6o",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-vm7vezfmoigc5hgq"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery.accept",
+          "sensor": "`python -m unittest tests.sofa.test_delivery_accept_receipts`; add a table-driven test for each precondition asserting a distinct refusal type/message and that a task missing `done_criteria` is not silently mutated.",
+          "expected": "A documented candidate/acceptance state object or validator with explicit required fields and named invariants, separate refusal reasons for each failed precondition, and no implicit repair of caller state.",
+          "observed": "The legal input shape and sequencing are implicit in dotted dict access; distinct invalid states collapse into one refusal and missing done_criteria is silently mutated into existence.",
+          "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
+          "scenario": "Delivery.accept requires a large, undocumented nested task/state shape and collapses many independent preconditions into one opaque refusal. It also repairs missing durable state in place. Callers cannot reliably construct a valid candidate or determine which invariant failed, and a missing key can surface as a KeyError or an unrelated refusal."
+        }
+      },
+      "assessment": {
+        "basis": "Source read: src/sofa/delivery.py:936-995 Delivery.accept; need at src/sofa/planning.py:170 raises diwan.Refused (src/diwan/__init__.py:14, plain RuntimeError subclass, no codes); m.setdefault(\"done_criteria\", []) at delivery.py:941 was added by commit 5e4b4f51c whose comment says the candidate need refuses a record that lost criteria - comment and code disagree. Test conflict: test_delivery_accept_receipts.py:141-147 pins the current refusal substring and test_delivery_records.py:699 pins \"missing independent verification\"; recommendation asks for distinct reasons, so tests must be rewritten. Single production caller: delivery.py:1328. Check run: python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_accept_replay -> 6 tests OK; AcceptWiring -> 4 tests OK (baseline guard, not post-change). Rejected alternative: severity major (multi-caller component with repeated defects) - one caller, no filed defects; rejected. Rejected alternative: clarifiation-needed - repository evidence settles scope and test conflict; rejected. Boundary check: the suggested change is internal refactoring - Delivery.accept signature and task/state format unchanged (no public API, wire format, or file format change); distinct refusal messages are internal to the Refused exception text, not a customer-facing contract. No threshold statistic named this item (quality review finding, not a measured threshold); heatmap component score 0.07, coverage 0.7539, revision 4cba72c0.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Readily reversible: git revert of the delivery.py refactor restores prior code; no on-disk format or delivery-record change, ledger state untouched; acceptance rights are driven by tests rerun. Residual risk: behavior-preserving refactor must re-run tests.sofa.test_delivery* and test_criterion_execution; mocked internals mean a green suite alone is weak evidence.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Value per factor. Local reasoning: accept at src/sofa/delivery.py:936 reads about 15 nested keys across metadata.sofa.delivery (base, head, proofs, protected, review.verdict, review.head, review.reports, review.approval_required, verification.head, criterion_records.head, precheck, merge_check, baseline, perspectives, round) and task.metadata.sofa.done_criteria with no documented shape; a reader must open delivery builders (delivery.py:795 dict(...)) and 3 test fixtures to know the shape. How much cheaper later work is: accept is called from one production site (delivery.py:1328, merge branch); acceptance has had 71 commits in the last 30 days (3032 total) so it is a hot surface, and 4 test files hand-build the full nested candidate (test_delivery_accept_receipts.py accept_log, test_delivery_accept_replay.py, test_delivery_records.py _accept, test_criterion_execution.py), so an explicit view cuts fixture and reader cost per later change. Development weight: single component (delivery), one production caller, but tests across 4 files and 2405 lines of delivery tests depend on it. Confusion cost: high in principle, lowered in practice - the repository has no accepted proposal for distinct refusal reasons; the test that pins the old single need message (test_candidate_need_keeps_the_existing_refusal_message, test_delivery_records.py:599) is itself a c8 must-hold guard, so the suggestion conflicts with an earlier done criterion unless revised. Spread: low - accept is the one acceptance gate; callers are internal (delivery.py merge branch). Fix risk: medium-high - accept holds every gate for the accepted head (ledger insert/update, REF update, approval gate), behaviour is behavior-preserving only if refusal text is kept, and tests mock internals (clean, files_at, checks_pass, git) so refactor can break wiring unseen. No defect has been observed against this shape; no contract requires distinct reasons."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A documented candidate/acceptance state object or validator with explicit required fields and named invariants, separate refusal reasons for each failed precondition, and no implicit repair of caller state.\",\"location\":\"src/sofa/delivery.py:Delivery.accept\",\"observed\":\"The legal input shape and sequencing are implicit in dotted dict access; distinct invalid states collapse into one refusal and missing done_criteria is silently mutated into existence.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"Delivery.accept requires a large, undocumented nested task/state shape and collapses many independent preconditions into one opaque refusal. It also repairs missing durable state in place. Callers cannot reliably construct a valid candidate or determine which invariant failed, and a missing key can surface as a KeyError or an unrelated refusal.\",\"sensor\":\"`python -m unittest tests.sofa.test_delivery_accept_receipts`; add a table-driven test for each precondition asserting a distinct refusal type/message and that a task missing `done_criteria` is not silently mutated.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -m unittest tests.sofa.test_delivery_accept_receipts`; add a table-driven test for each precondition asserting a distinct refusal type/message and that a task missing `done_criteria` is not silently mutated.",
+          "expected": "A documented candidate/acceptance state object or validator with explicit required fields and named invariants, separate refusal reasons for each failed precondition, and no implicit repair of caller state. (observed: The legal input shape and sequencing are implicit in dotted dict access; distinct invalid states collapse into one refusal and missing done_criteria is silently mutated into existence.)",
+          "artifact": "`python"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Make Delivery.accept's candidate-state contract explicit and validate preconditions with distinct refusals",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.accept\nObserved: The legal input shape and sequencing are implicit in dotted dict access; distinct invalid states collapse into one refusal and missing done_criteria is silently mutated into existence.\nExpected: A documented candidate/acceptance state object or validator with explicit required fields and named invariants, separate refusal reasons for each failed precondition, and no implicit repair of caller state.\nEvidence: accept reads `task[\"metadata\"][\"sofa\"][\"delivery\"]` sub-dicts including `protected`, `baseline`, `proofs`, `review[\"verdict\"]`, `review[\"reports\"]`, `verification[\"head\"]`, and `criterion_records`, and calls `m.setdefault(\"done_criteria\", [])`. A single `need(...)` combines proof presence, review verdict/head, verification head, executed records, and file-integrity equality into one refusal. tests/sofa/test_delivery_accept_receipts.py constructs this entire hand-built nested fixture to reach acceptance.\nSuggested change: Extract a typed or explicitly validated DeliveryCandidate/acceptance-state view, validate fields before any side effect, emit distinct Refused reasons (or coded errors), and mutate state only through an explicit transition function.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: medium\nCheck/sensor: `python -m unittest tests.sofa.test_delivery_accept_receipts`; add a table-driven test for each precondition asserting a distinct refusal type/message and that a task missing `done_criteria` is not silently mutated.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_accept_receipts.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.accept requires a large, undocumented nested task/state shape and collapses many independent preconditions into one opaque refusal. It also repairs missing durable state in place. Callers cannot reliably construct a valid candidate or determine which invariant failed, and a missing key can surface as a KeyError or an unrelated refusal.\nFinding key: accept-implicit-state-contract\n\nPinned intake evidence: {\"expected\":\"A documented candidate/acceptance state object or validator with explicit required fields and named invariants, separate refusal reasons for each failed precondition, and no implicit repair of caller state.\",\"location\":\"src/sofa/delivery.py:Delivery.accept\",\"observed\":\"The legal input shape and sequencing are implicit in dotted dict access; distinct invalid states collapse into one refusal and missing done_criteria is silently mutated into existence.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"Delivery.accept requires a large, undocumented nested task/state shape and collapses many independent preconditions into one opaque refusal. It also repairs missing durable state in place. Callers cannot reliably construct a valid candidate or determine which invariant failed, and a missing key can surface as a KeyError or an unrelated refusal.\",\"sensor\":\"`python -m unittest tests.sofa.test_delivery_accept_receipts`; add a table-driven test for each precondition asserting a distinct refusal type/message and that a task missing `done_criteria` is not silently mutated.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-1d0dcd2c3b2dd03617998ea484c233d4"
+      ]
     }
   },
   "master_sha256": "0c64f119b5580026416dd59e0ee99ba64d3f4ac607c3a4a3ae3ef34a4e9bfc94",

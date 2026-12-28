@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-zhl7ltxinp2m2kov",
-  "rev": 4,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T10:29:28Z",
-  "closed": null,
+  "updated": "2026-12-25T13:11:24Z",
+  "closed": {
+    "at": "2026-12-25T13:11:24Z",
+    "reason": "Duplicate of sofa-udvxilimcjtkyp6n: Candidate sofa-udvxilimcjtkyp6n names same location Delivery.accept and same durable metadata defect as sofa-zhl7ltxinp2m2kov: raw nested access to task['metadata']['sofa']['delivery'] fields including protected, baseline, proofs, review verdict, review reports, verification head and criterion_records, plus m.setdefault('done_criteria', []). Source confirms m.setdefault(\"done_criteria\", []) at src/sofa/delivery.py:941 and untyped d['review']['verdict'], d['verification']['head'], d['protected'], d['precheck'], d['baseline'] reads in accept. Both expect validation before acceptance, controlled Refused, and no implicit repair of caller state. Rejected sofa-324zizbqwnwhfsdi as original: it covers only missing done_criteria and lacks the broader nested-field validation contract. Rejected sofa-sxucf3t7nzhhye6o and sofa-bvlpdcr64rvxwlrh: readability/error-message refactors of guard conjunction, not durable-field validation. Rejected sofa-m4kd7shnrskyjm7e: same validation pattern in quality.py snapshot reader, different component. Current item adds schema version/codec detail; this is refinement within same root problem and same fix boundary, not separate work. Candidate m4kd7 is different component."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -66,12 +67,40 @@
       "disposition": "assessed",
       "evidence": "Verified at 4cba72c: Delivery.accept (src/sofa/delivery.py) calls m.setdefault('done_criteria', []) then d = m['delivery'] and unguarded d['base'], d['head'], d['review']['verdict'], d['verification']['head'], d['baseline'], d['protected'], d['precheck']. Comment explicitly expects that a bare KeyError must not escape accept. So a damaged record is either mutated (setdefault) or raises raw KeyError instead of Refused. Tests tests/sofa/test_delivery_accept_receipts.py and test_delivery_accept_replay.py construct well-formed done_criteria/delivery metadata only; no corruption case for missing done_criteria or heads. Check not run. Unknown: exact refusal message format; whether adding version field is required or optional, but validation/refusal is the defect fix.",
       "step_runs": [
-        "3663d0f6268a4acc9d45ec460d3f1474"
+        "3663d0f6268a4acc9d45ec460d3f1474",
+        "177c1dcca13446a5a3796a6dbbb52d4c"
       ],
-      "last_step_run": "552783bda97e4895b32bfadce9dab013",
+      "last_step_run": "a43a72de55ff4ffab5ef87aae51459cb",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-hblaccmaa4i3ykcs": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.accept\nObserved: Acceptance mutates a durable candidate while reading it and handles only one missing field specially; different corrupt records produce either silent empty criteria or an unclassified KeyError.\nExpected: Acceptance is read-only until its final commit, validates all required candidate fields through one schema/validator, and refuses missing or malformed fields with a clear Refused error without changing the task.\nEvidence: Recorded observation: accept indexes d['review'], d['verification'], d['protected'], d['baseline'], and d['criterion_records'] directly, and rewrites a missing key with m.setdefault('done_criteria', []); the guard comment says a durable record 'lost its done criteria' and a bare KeyError must not escape.\nSuggested change: Extract a candidate-state validator that checks required delivery fields and returns a typed or explicitly refused result. Remove setdefault from accept; if legacy repair is needed, implement it as a dedicated migration that persists atomically before acceptance.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_delivery_accept_replay tests.sofa.test_delivery_accept_receipts; add a case with done_criteria removed that asserts Refused and asserts the task metadata is unchanged.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_accept_replay.py, tests/sofa/test_delivery_accept_receipts.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.accept reads deep fields from the durable delivery record and silently repairs one missing invariant by assigning m['done_criteria'] = [] via setdefault. A candidate that lost its done criteria can therefore be processed as having zero criteria, while other missing fields still raise bare KeyError. Acceptance should validate the candidate state up front and refuse corrupt or old-shaped records explicitly; any migration should be a separate, explicit state transition.\nFinding key: delivery-accept-mutates-missing-criteria"
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-udvxilimcjtkyp6n names same location Delivery.accept and same durable metadata defect as sofa-zhl7ltxinp2m2kov: raw nested access to task['metadata']['sofa']['delivery'] fields including protected, baseline, proofs, review verdict, review reports, verification head and criterion_records, plus m.setdefault('done_criteria', []). Source confirms m.setdefault(\"done_criteria\", []) at src/sofa/delivery.py:941 and untyped d['review']['verdict'], d['verification']['head'], d['protected'], d['precheck'], d['baseline'] reads in accept. Both expect validation before acceptance, controlled Refused, and no implicit repair of caller state. Rejected sofa-324zizbqwnwhfsdi as original: it covers only missing done_criteria and lacks the broader nested-field validation contract. Rejected sofa-sxucf3t7nzhhye6o and sofa-bvlpdcr64rvxwlrh: readability/error-message refactors of guard conjunction, not durable-field validation. Rejected sofa-m4kd7shnrskyjm7e: same validation pattern in quality.py snapshot reader, different component. Current item adds schema version/codec detail; this is refinement within same root problem and same fix boundary, not separate work. Candidate m4kd7 is different component.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-324zizbqwnwhfsdi",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-bvlpdcr64rvxwlrh",
+          "sofa-c2syapaalam3r53s",
+          "sofa-fdzimwj64ojvxg7x",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-qneep5zfp7prsicu",
+          "sofa-sf7xmjzr6urwmi4g",
+          "sofa-sxucf3t7nzhhye6o",
+          "sofa-udvxilimcjtkyp6n",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-wo3xfopd7qfnaazg"
+        ]
+      },
+      "duplicate_of": "sofa-udvxilimcjtkyp6n"
     }
   },
-  "master_sha256": "1c5c162cfb656d515311f3c65147ba3e7fc4a5a8dfc8f43f2fde87a24109822b"
+  "master_sha256": "94c34aab2200a721551f5c52dba87094272e26c4486b27cfc4c3c268240ccc97"
 }
