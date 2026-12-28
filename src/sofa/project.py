@@ -485,12 +485,9 @@ def build_parser():
     parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
     # A subcommand registered with help= is printed under "positional arguments", and
     # tests/sofa/test_project_help_listing_guard.py requires every name listed there to appear in this
-    # usage metavar. That metavar is itself pinned verbatim by the CLI help contract in
-    # tests/sofa/test_dashboard.py, so a new action is registered without help= instead: it stays
-    # dispatchable while both guards keep reading exactly the text they read before.
-    actions = parser.add_subparsers(dest="action", required=True,
-                                    metavar="{init,import-chufu-todo,file,report,dashboard,"
-                                            "launch,shutdown,status,gateway,list}")
+    # usage metavar. The metavar is derived from the public choices at the end of this function, so a new
+    # registration is named automatically while the internal `_`-prefixed actions stay hidden.
+    actions = parser.add_subparsers(dest="action", required=True)
     init = actions.add_parser("init", help="initialize project configuration and the local issue store")
     _add_project_argument(init)
     init.add_argument("--workflow", choices=["sofa", "chufu", "none"],
@@ -555,12 +552,12 @@ def build_parser():
     _add_project_argument(listing, documented=True)
     # The table can be capped without a second global flag: --count only shortens the rows the
     # controller's own ordering produced, so the scheduler and the listing still agree on which
-    # task comes first. Default zero keeps `sofa list` printing every claimable task, and the
-    # subparser help text and the parent usage metavar stay exactly what the guards pin.
+    # task comes first. Default zero keeps `sofa list` printing every claimable task; the
+    # subparser help text stays unchanged.
     listing.add_argument("--count", type=int, default=0, metavar="N",
                          help="cap the listed rows (default: every claimable task)")
-    # No help= on purpose: see the subparsers comment above, where listing a new name in the usage
-    # metavar would break the pinned help contract. description= still reaches `reconcile-prs --help`.
+    # No help= on purpose: this action stays dispatchable without adding a line to the parent help
+    # listing; the derived usage metavar still names it. description= reaches `reconcile-prs --help`.
     reconciling = actions.add_parser("reconcile-prs",
                                      description="comment and close parked pull requests")
     _add_project_argument(reconciling, documented=True)
@@ -582,6 +579,11 @@ def build_parser():
     quality_review.add_argument("--mode", choices=["project", "daily"], default="project",
                                 help="project-wide perspectives or the next daily component review")
     quality_review.add_argument("--json", action="store_true", help="print the review summary as JSON")
+    # Derived after every registration: a hand-written literal drifts from the parser, and the
+    # fault-injection sensor adds a subparser before this point to prove the derivation follows.
+    actions.metavar = "{" + ",".join(
+        name for name in actions.choices if not name.startswith("_")
+    ) + "}"
     return parser
 
 
