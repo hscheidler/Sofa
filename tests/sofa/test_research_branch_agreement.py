@@ -9,7 +9,9 @@ outside this sandbox — its absence is not a question for a human.
 
 import hashlib
 import json
+import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -30,8 +32,32 @@ def _sentences(text):
     return text.replace("\n", ". ").split(". ")
 
 _ROOT = Path(__file__).resolve().parents[2]
-_GATEWAY = (_ROOT / "src" / "sofa" / "gateway.py").read_text(encoding="utf-8")
-_RUNNER = (_ROOT / "src" / "sofa" / "runner.py").read_text(encoding="utf-8")
+
+
+class _LazySource:
+    """Read production text at assertion time, never during test collection."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def _text(self):
+        return (_ROOT / "src" / "sofa" / self.name).read_text(encoding="utf-8")
+
+    def __contains__(self, needle):
+        return needle in self._text()
+
+    def count(self, needle):
+        return self._text().count(needle)
+
+    def index(self, needle):
+        return self._text().index(needle)
+
+    def __repr__(self):
+        return "<lazy source %s>" % self.name
+
+
+_GATEWAY = _LazySource("gateway.py")
+_RUNNER = _LazySource("runner.py")
 
 
 class TestResearchBranchAgreement(unittest.TestCase):
@@ -270,3 +296,40 @@ class TestResearchBranchAgreement(unittest.TestCase):
         self.assertIn("git diff origin/<branch>", prompt)
         self.assertNotIn(_PRESENT_BRANCH, possibly_absent)
         self.assertNotIn(_PRESENT_BRANCH, fields["missing"])
+
+
+class ResearchRefsCriterionSensors(unittest.TestCase):
+    """Attribute each criterion failure to a registered guard case."""
+
+    def _assert_criterion_green(self, case):
+        env = dict(os.environ)
+        env["PYTHONPATH"] = "src"
+        completed = subprocess.run(
+            [sys.executable, "-m", "unittest", case],
+            cwd=_ROOT, env=env, capture_output=True, text=True, check=False)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    def test_refs_event_emitted_criterion_sensor(self):
+        self._assert_criterion_green(
+            "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement."
+            "test_research_records_requested_and_fetched_refs")
+
+    def test_refs_log_matches_prompt_criterion_sensor(self):
+        self._assert_criterion_green(
+            "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement."
+            "test_refs_log_agrees_with_prompt")
+
+    def test_possibly_absent_verify_criterion_sensor(self):
+        self._assert_criterion_green(
+            "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement."
+            "test_possibly_absent_branch_has_verify_instruction")
+
+    def test_absent_branch_not_promised_criterion_sensor(self):
+        self._assert_criterion_green(
+            "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement."
+            "test_absent_branch_is_not_promised_available")
+
+    def test_fetched_branch_advertised_criterion_sensor(self):
+        self._assert_criterion_green(
+            "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement."
+            "test_fetched_branch_is_advertised")
