@@ -77,7 +77,15 @@ class RootReadmeVisitorContent(unittest.TestCase):
 
     def test_every_operator_heading_stays_below_the_visitor_block(self) -> None:
         headings = readme_heading_lines()
-        last_visitor = max(heading_number(headings, heading) for heading in VISITOR_HEADINGS)
+        numbers = [heading_number(headings, heading) for heading in VISITOR_HEADINGS]
+        for heading, number in zip(VISITOR_HEADINGS, numbers):
+            self.assertNotEqual(number, -1, f"visitor heading missing: {heading}")
+        self.assertEqual(
+            numbers,
+            sorted(numbers),
+            "the five visitor headings are not in the documented order",
+        )
+        last_visitor = max(numbers)
         for heading in ABSENT_OPERATOR_HEADINGS:
             self.assertEqual(
                 heading_number(headings, heading),
