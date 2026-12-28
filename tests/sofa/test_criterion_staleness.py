@@ -554,8 +554,10 @@ class ReviewPacketCase(unittest.TestCase):
             self.assertEqual(ctx["guards"], guards)
             self.assertEqual(ctx["checks"], m["impl"]["last_check"]["checks"])
             self.assertEqual(ctx["previous_findings"], {})
+            # The fixture's git double answers rev-parse with "rev"; the context carries the revision of
+            # the fresh collection, not a cached impl snapshot.
             self.assertEqual(ctx["test_inventory"], [])
-            self.assertEqual(ctx["test_inventory_revision"], "")
+            self.assertEqual(ctx["test_inventory_revision"], "rev")
 
 
 if __name__ == "__main__":
