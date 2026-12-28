@@ -40,6 +40,7 @@ class TestResearchBranchAgreement(unittest.TestCase):
     def test_possibly_absent_branch_has_verify_instruction(self):
         """c1: a rev-parse --verify instruction is present; the unconditional promise is gone."""
         self.assertIn("rev-parse --verify", _GATEWAY)
+        self.assertIn("git rev-parse --verify --quiet origin/<branch>", _GATEWAY)
         self.assertIn("possibly-absent", _GATEWAY)
         self.assertNotIn("is available as origin/<branch>", _RUNNER)
         availability = "is available as origin/<branch>"
@@ -207,6 +208,12 @@ class TestResearchBranchAgreement(unittest.TestCase):
 
     def test_research_records_requested_and_fetched_refs(self):
         """refs-event-emitted: one ordered event names requested, fetched and missing refs."""
+        self.assertIn('record("research.refs"', _RUNNER)
+        self.assertIn("requested=refs_requested", _RUNNER)
+        self.assertIn("fetched=list(refs)", _RUNNER)
+        self.assertIn("missing=[name for name in refs_requested if name not in refs]", _RUNNER)
+        self.assertLess(_RUNNER.index('record("research.refs"'),
+                        _RUNNER.index("read_issue = issue_detail_suppliers"))
         events, timeline, _messages, _snapshot_refs = self._run_research_dispatch()
         fields = self._refs_event(events)
         self.assertCountEqual(fields["requested"], [_PRESENT_BRANCH, _ABSENT_BRANCH])
@@ -217,6 +224,11 @@ class TestResearchBranchAgreement(unittest.TestCase):
 
     def test_refs_log_agrees_with_prompt(self):
         """refs-log-matches-prompt: available and possibly-absent sets match the ref log."""
+        self.assertIn("Only a branch the ref log marks fetched is available as origin/<branch>", _GATEWAY)
+        self.assertIn('record("research.refs"', _RUNNER)
+        self.assertIn("requested=refs_requested", _RUNNER)
+        self.assertIn("fetched=list(refs)", _RUNNER)
+        self.assertIn("missing=[name for name in refs_requested if name not in refs]", _RUNNER)
         events, _timeline, messages, snapshot_refs = self._run_research_dispatch()
         prompt = self._research_prompt(messages)
         fields = self._refs_event(events)
@@ -230,6 +242,10 @@ class TestResearchBranchAgreement(unittest.TestCase):
 
     def test_absent_branch_is_not_promised_available(self):
         """absent-branch criterion: concrete absent ref gets verify wording, never availability."""
+        self.assertIn("possibly-absent", _GATEWAY)
+        self.assertIn("git rev-parse --verify --quiet origin/<branch>", _GATEWAY)
+        self.assertIn("Only a branch the ref log marks fetched is available as origin/<branch>", _GATEWAY)
+        self.assertIn('record("research.refs"', _RUNNER)
         events, _timeline, messages, _snapshot_refs = self._run_research_dispatch()
         prompt = self._research_prompt(messages)
         fields = self._refs_event(events)
@@ -241,6 +257,9 @@ class TestResearchBranchAgreement(unittest.TestCase):
 
     def test_fetched_branch_is_advertised(self):
         """present-branch criterion: fetched ref keeps availability and concrete diff wording."""
+        self.assertIn("Only a branch the ref log marks fetched is available as origin/<branch>", _GATEWAY)
+        self.assertIn("git diff origin/<branch>", _GATEWAY)
+        self.assertIn('record("research.refs"', _RUNNER)
         events, _timeline, messages, _snapshot_refs = self._run_research_dispatch()
         prompt = self._research_prompt(messages)
         fields = self._refs_event(events)
