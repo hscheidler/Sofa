@@ -1657,6 +1657,136 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn(["worktree", "prune"], log["git"])   # no stale admin entry outlives the directory
 
 
+class ReviewContextDiagnosticsTests(unittest.TestCase):
+    def test_review_record_and_context_event(self):
+        from diwan import encode
+        events, seen = [], []
+        p = promoter(FakeStore())
+        p.perspectives = lambda m: (["review-behavior"], 1)
+        p.tree_of = lambda m: "/wt"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.git = lambda tree, *args: "HEAD0" if args[:1] == ("rev-parse",) else "SHA0"
+        p.log = lambda event, **kw: events.append((event, kw))
+        p.comment = lambda number, body: None
+        p.finalize = lambda run, out: None
+        p.send_to_polish = lambda task, m: "implement"
+        p.project_validate = lambda task, m, nxt, **kw: nxt
+        p.probe_base = lambda finding, base, head=None: "present"
+        p.record_observation = lambda task, m, key, f, head=None, probes=None: {
+            "id": "sofa-follow-" + key, "title": "follow-up"}
+        previous = {"old-%d" % i: finding("minor") for i in range(174)}
+        current = []
+        for i in range(4):
+            f = finding("minor")
+            f.update(status="open", cause="open-%d" % i, signature="open-%d" % i,
+                     location="src/sofa/open-%d.py" % i)
+            current.append(f)
+        for i in range(125):
+            f = finding("major")
+            f.update(status="addressed", cause="addressed-%d" % i,
+                     signature="addressed-%d" % i, location="src/sofa/addressed-%d.py" % i)
+            current.append(f)
+        for i in range(45):
+            f = finding("minor", "pre-existing-unrelated")
+            f.update(status="follow-up", cause="follow-%d" % i, signature="follow-%d" % i,
+                     location="src/sofa/follow-%d.py" % i)
+            current.append(f)
+
+        def model_turn(task, step, context, **kw):
+            seen.append(context)
+            return report("LGTM", current), "run-1"
+
+        p.model_turn = model_turn
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        t["metadata"]["sofa"]["impl"] = {
+            "base": "BASE0",
+            "adversarial_review": {"decision": "rework", "findings": previous, "open": previous}}
+        self.assertEqual(p.review(t, t["metadata"]["sofa"]), "implement")
+        context = dict(seen[0])
+        context.pop("assigned_perspective", None)
+        found = [kw for name, kw in events if name == "implement.review_context"]
+        self.assertEqual(len(found), 1)
+        event = found[0]
+        self.assertEqual(event.get("history"), 174)
+        self.assertEqual(event.get("carried"), len(seen[0]["previous_findings"]))
+        self.assertEqual(event.get("open"), 4)
+        self.assertEqual(event.get("addressed"), 125)
+        self.assertEqual(event.get("follow_up"), 45)
+        self.assertEqual(event.get("bytes"), len(encode(context).encode("utf-8")))
+        review = t["metadata"]["sofa"]["impl"]["adversarial_review"]
+        keys = ("history", "carried", "open", "addressed", "follow_up", "bytes")
+        self.assertEqual(review.get("context_counts"), {key: event.get(key) for key in keys})
+        for key in ("decision", "reviewers", "verdicts", "findings", "open", "out_of_scope", "follow_ups"):
+            self.assertIn(key, review)
+
+    def test_request_bound_per_perspective(self):
+        import sofa.implement as implement_module
+        events = []
+        p = promoter(FakeStore())
+        p.perspectives = lambda m: (["p1", "p2"], 2)
+        p.tree_of = lambda m: "/wt"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.git = lambda tree, *args: "HEAD0" if args[:1] == ("rev-parse",) else "SHA0"
+        p.log = lambda event, **kw: events.append((event, kw))
+        p.comment = lambda number, body: None
+        p.finalize = lambda run, out: None
+        p.project_validate = lambda task, m, nxt, **kw: nxt
+        p.band = lambda step, meta=None: {"budget_class": "standard", "max_iterations": 1}
+
+        class Ledger:
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, estimate, cap):
+                return "request-1"
+
+            def settle(self, *args, **kwargs):
+                pass
+
+        p.ledger = Ledger()
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap):
+                content = json.dumps({"verdict": "LGTM", "change_risk": "low",
+                                      "evidence": "x", "findings": []})
+                choice = {"finish_reason": "stop",
+                          "message": {"role": "assistant", "content": content}}
+                return "receipt", 0, 1, 1, [choice]
+
+        def fake_bundle(*args, **kwargs):
+            return {"prompt": "", "perspectives": {"p1": "one", "p2": "two"}}
+
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        t["priority"] = 2
+        t["metadata"]["sofa"]["impl"] = {"base": "BASE0"}
+        with patch.object(implement_module, "bundle_for_step", side_effect=fake_bundle), \
+                patch.object(implement_module, "answer_schema", return_value={"properties": {}}), \
+                patch.object(implement_module, "result",
+                             side_effect=lambda content, bundle: json.loads(content)), \
+                patch.object(implement_module, "reserve_classes",
+                             return_value={"standard": {"tokens": 1000, "usd": 0}}), \
+                patch.object(implement_module, "take_reported_cost", return_value=None), \
+                patch.object(implement_module, "answer_problem", return_value=None), \
+                patch.object(implement_module, "operator_boundary_note", return_value=""), \
+                patch("sofa.project_planner.StaticModel", Gateway):
+            self.assertEqual(p.review(t, t["metadata"]["sofa"]), "merge")
+        requests = [kw for name, kw in events if name == "implement.request"]
+        self.assertEqual(len(requests), 2)
+        for event in requests:
+            self.assertIsInstance(event.get("input_bound"), int)
+            self.assertGreater(event["input_bound"], 0)
+        contexts = [kw for name, kw in events if name == "implement.review_context"]
+        self.assertEqual(len(contexts), 1)
+
+
 class ReviewContextTests(unittest.TestCase):
     """bd22f0c6 / b8515f6b: the review prompt reads the previous round's open set the way
     review_convergence reads it - membership, not truthiness - so a legacy record still hands its findings

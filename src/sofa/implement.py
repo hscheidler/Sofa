@@ -925,6 +925,12 @@ def validate_model_output(step, out, task, context):
         if not isinstance(guards, list) or not all(isinstance(g, dict) and str(g.get("case") or "").strip()
                                                    for g in guards):
             raise ValueError("guards must be an array of objects each naming a registered case")
+        edits = optional_edits(out)
+        if isinstance(edits, list) and edits:
+            try:
+                guard_edits(edits)
+            except Refused as exc:
+                raise ValueError(str(exc)) from exc
         if verdict == "unprotected-with-reasons" and not str(out.get("evidence") or "").strip():
             raise ValueError("unprotected-with-reasons needs evidence naming the missing guard: "
                              "include a nonempty top-level evidence string")
@@ -1395,11 +1401,16 @@ class Worker:
         schema = {**schema, "properties": properties, "required": own}
         corrective_left = 1
         request = None
+        inferred = False
         try:
             while True:
-                request = self.ledger.begin_request(run, route, token_estimate(bound), cap)
-                self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
+                max_input = token_estimate(bound)
+                request = self.ledger.begin_request(run, route, max_input, cap)
+                inferred = True
                 receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
+                inferred = False
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=tin)
                 reported_cost = take_reported_cost(gateway, request)
                 if reported_cost is None:
                     self.ledger.settle(request, receipt, actual, tin, tout)
@@ -1441,11 +1452,25 @@ class Worker:
                     continue
                 break
         except NotDispatched as exc:
+            if inferred:
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=None)
             if request is not None and self._pending(request):
                 self.ledger.not_sent(request)
             self._defer(run, exc)
             raise
         except Exception as exc:
+            if inferred:
+                # Provider usage never arrived: keep the request diagnostic with unknown tokens.
+                self.log("implement.request", run=run, step=step, model=route["model"],
+                         input_bound=bound, input_tokens=None)
+                if isinstance(exc, TimeoutError):
+                    # A timeout otherwise reaches the operator as only "timed out", with no evidence of
+                    # whether the turn carried a body-sized context or a small one; record the request facts
+                    # and re-raise unchanged so the transient classification is preserved.
+                    self.log("implement.request_timeout", run=run, step=step, perspective=perspective,
+                             input_bound=bound, max_output_tokens=cap, max_input=max_input,
+                             findings_carried=len(context.get("previous_findings") or {}))
             self._cancel(run, f"{type(exc).__name__}: {exc}")
             raise
         return output, run
@@ -3021,6 +3046,10 @@ class Worker:
                           and req.get("resume") != "referee" else "implement")
                 if amended is not None:
                     resume = "check-build"
+                elif resume == "protect-tests" and any(not p.startswith("tests/") for p in paths):
+                    # A protection exception that grants production paths belongs to implement:
+                    # protect-tests may only edit tests, so resuming there would be refused forever.
+                    resume = "implement"
             self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
                      allowed_paths=paths, criteria_changed=amended is not None)
             return resume
