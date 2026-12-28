@@ -1,17 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-y5mloriqmfafn5jq",
-  "rev": 4,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:q-internal-defects",
+    "sofa:next-reproduce"
   ],
-  "updated": "2026-12-25T23:35:33Z",
+  "updated": "2026-12-27T06:41:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -36,12 +37,40 @@
       "disposition": "assessed",
       "evidence": "Process-review item, not original task. Repeated loop mechanism found. Worker.correct (src/sofa/implement.py:3279-3291) calls request_referee, else escalate_process_review. request_referee (implement.py:2811-2831) dedupes fields (kind, resume, reason) with difflib, not semantic progress. apply_model_step referee (implement.py:2918) sets impl[\"corrections\"] = correction_limit - 1. Then after referee decides, next failure hits same limit and same question may not be recognized if reason differs only slightly? Actually similar. Concrete failure: test_litellm_gateway_infer_attaches_provider_preferences KeyError extra_body and test_static_model_routes_per_project_setting_and_context_size in tests/sofa/test_gateway_optimizer.py. These tests are in checkout and read extra_body on gateway requests. Failure indicates implementation/gateway call missing extra_body, likely gateway_optimizer routes or gateway infer does not attach provider prefs. Referee loop likely repeats because correction limit reached 4, referee retry sets corrections to 3, next check same failure increments to 4 (not > limit) so no referee, then next to 5 triggers referee with same or similar reason; repeats exhausted corrections. Actually correction_limit=4: after referee reset to 3, correct increments to 4 not > limit, next to 5 > limit -> referee again. Referee likely returns retry/allow exception repeatedly with same root cause; request_referee repeat check should catch same question (same kind/resume/reason) and trigger process review, but bug: referee_question_repeats similarity threshold may consider reason differ due diagnostics. Need not fix. Disposition assessed: defect in process artifact/code. Evidence: tests/sofa/test_referee.py has test_same_referee_question_twice_escalates_process_review; existing safeguard. But observed loop reached correction limit 4 again, so gap: process-review item created only on repeat, but item still got created with same question. Fix loop in process.",
       "step_runs": [
-        "c410c187edf5402f8f405b8a98a9b51a"
+        "c410c187edf5402f8f405b8a98a9b51a",
+        "a62db7a1f421459c983f83dfa2f7c605"
       ],
-      "last_step_run": "80211b3653154c23b39c46cd65de587b",
-      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe"
+      "last_step_run": "43c6cc85d25a48a49ca1d389a15314f0",
+      "process_version": "99ad8b4efc24d50cf10b990b487f49066f03100c2e107ca6a12cb1472edc2445",
+      "next_step": "reproduce",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item is process-review for sofa-21df567b53d85a8d8d10dc5bc4bbf86b only; candidates are different task IDs/loops. Code: src/sofa/implement.py:referee_question_repeats uses difflib; Worker.correct requests referee then escalate_process_review; apply_model_step referee sets corrections to correction_limit-1. Item metadata already gives diagnosis but no existing candidate covers same task ID.",
+        "compared": [
+          "sofa-2ln7tm4xzulwjbac",
+          "sofa-2ralwmtrmhic74rd",
+          "sofa-3mr3mc4mvbz5gqbp",
+          "sofa-44re5hrn7sc2xag7",
+          "sofa-4xsxjtudtk3whko2",
+          "sofa-5vfu6jvbn4bgwmdt",
+          "sofa-67ykfayqgt7aradc",
+          "sofa-cylm7x5o2n3ag7sl",
+          "sofa-fwhvhpvfxr3ok62a",
+          "sofa-jizthewjqjofsiwc",
+          "sofa-jl45g76wbupnqunp",
+          "sofa-jmgydjlvie4v2pho",
+          "sofa-kwef3aasvmybxcl4",
+          "sofa-ngqfvzgxpzbiqsoy",
+          "sofa-px7465mczf35pvm6",
+          "sofa-rn4boxxosgvdwoxd",
+          "sofa-ur7ce5g2fqkyh4h3",
+          "sofa-wburkw4up3pfhlyb",
+          "sofa-xjssd6gh3xjlmjks",
+          "sofa-zib5grov576hqy6c"
+        ]
+      }
     }
   },
-  "master_sha256": "0b21837180b11f8623339d7585055f158f759307a27ae48026032e6ac539ae93"
+  "master_sha256": "0b21837180b11f8623339d7585055f158f759307a27ae48026032e6ac539ae93",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

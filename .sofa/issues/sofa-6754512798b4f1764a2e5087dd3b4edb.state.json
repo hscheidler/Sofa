@@ -1,19 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-6754512798b4f1764a2e5087dd3b4edb",
-  "rev": 147,
+  "rev": 196,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "756ad0a534ae45fcbcf5e852",
+    "expires": 1798431040.4733388
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-6754512798b4f1764a2e5087dd3b4edb",
     "sofa:deferred:implement.review-prepare:5",
-    "sofa:next-merge",
-    "sofa:q-pull-request",
-    "sofa:needs-inspection"
+    "sofa:deferred:implement.implement:1",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-27T03:09:44Z",
+  "updated": "2026-12-28T03:11:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -77,7 +81,7 @@
         "tests/sofa/test_gateway_context.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "merge",
+      "next_step": "check-build",
       "released_by": "a6c865fbf1da4b53b825d5284aa679bb",
       "approval_required": false,
       "source": {
@@ -214,7 +218,7 @@
         "base": "62760da2aba4d05491b238e61423c54c6e96e049",
         "branch": "sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6754512798b4f1764a2e5087dd3b4edb",
-        "head": "359214294fc3be994cb9d7b01077276763260365cc276af700ad121ec8e1302b",
+        "head": "91436d9e3c7c079b610fb2442a77391dd3dcd9ed82a80ee6dfeda68f1a2f6577",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-02ef278376fec7918d13bd065246095d",
@@ -458,8 +462,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 2907,
-                "passed": 2907
+                "total": 2946,
+                "passed": 2946
               },
               "failures": [],
               "passed": true
@@ -527,24 +531,21 @@
           ],
           "passed": false
         },
-        "corrections": 1,
-        "implement_head": "c7017c6478ff28260e80e8da015ade90f29f5a43",
+        "corrections": 2,
+        "implement_head": "f1af24f5c4dca5affbee09e750484cf8c857e2dd192f7117a6efa83220542424",
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "c1",
-              "path": "src/sofa/implement.py",
-              "excerpt": "        except Exception as exc:\n            if inferred and isinstance(exc, TimeoutError):\n                # A timeout otherwise reaches the operator as only \"timed out\", with no evidence of\n                # whether the turn carried a body-sized context or a small one; record the request facts\n                # and re-raise unchanged so the transient classification is preserved.\n                self.log(\"implement.request_timeout\", run=run, step=step, perspective=perspective,\n                         input_bound=bound, max_output_tokens=cap, max_input=max_input,\n                         findings_carried=len(context.get(\"previous_findings\") or {}))\n            self._cancel(run, f\"{type(exc).__name__}: {exc}\")\n            raise"
+              "evidence": "tests/sofa/test_implement.py test_timeout_logs_request_facts_and_reraises; src/sofa/implement.py Worker.model_turn except Exception logs implement.request_timeout and re-raises."
             },
             {
               "id": "c2",
-              "path": "src/sofa/implement.py",
-              "excerpt": "                max_input = token_estimate(bound)\n                request = self.ledger.begin_request(run, route, max_input, cap)\n                inferred = True\n                receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)\n                inferred = False\n                self.log(\"implement.request\", run=run, step=step, model=route[\"model\"],\n                         input_bound=bound, input_tokens=tin)"
+              "evidence": "tests/sofa/test_implement.py test_request_log_carries_input_bound_and_provider_tokens; src/sofa/implement.py Worker.model_turn implement.request carries input_bound and input_tokens=tin."
             },
             {
               "id": "c3",
-              "path": "tests/sofa/test_implement.py",
-              "excerpt": "            with self.assertRaises(TimeoutError) as caught:\n                w.model_turn(task_, \"implement\", context)\n        self.assertIs(caught.exception, original)"
+              "evidence": "tests/sofa/test_implement.py ModelTurnTests; src/sofa/failure.py classify and src/sofa/report.py TRANSIENT/failure_class preserved; TimeoutError identity re-raised unchanged."
             }
           ]
         },
@@ -552,24 +553,25 @@
           {
             "id": "c1",
             "path": "src/sofa/implement.py",
-            "excerpt": "        except Exception as exc:\n            if inferred and isinstance(exc, TimeoutError):\n                # A timeout otherwise reaches the operator as only \"timed out\", with no evidence of\n                # whether the turn carried a body-sized context or a small one; record the request facts\n                # and re-raise unchanged so the transient classification is preserved.\n                self.log(\"implement.request_timeout\", run=run, step=step, perspective=perspective,\n                         input_bound=bound, max_output_tokens=cap, max_input=max_input,\n                         findings_carried=len(context.get(\"previous_findings\") or {}))\n            self._cancel(run, f\"{type(exc).__name__}: {exc}\")\n            raise"
+            "excerpt": "                    self.log(\"implement.request_timeout\", run=run, step=step, perspective=perspective,"
           },
           {
             "id": "c2",
             "path": "src/sofa/implement.py",
-            "excerpt": "                max_input = token_estimate(bound)\n                request = self.ledger.begin_request(run, route, max_input, cap)\n                inferred = True\n                receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)\n                inferred = False\n                self.log(\"implement.request\", run=run, step=step, model=route[\"model\"],\n                         input_bound=bound, input_tokens=tin)"
+            "excerpt": "                self.log(\"implement.request\", run=run, step=step, model=route[\"model\"],\n                         input_bound=bound, input_tokens=tin)"
           },
           {
             "id": "c3",
             "path": "tests/sofa/test_implement.py",
-            "excerpt": "            with self.assertRaises(TimeoutError) as caught:\n                w.model_turn(task_, \"implement\", context)\n        self.assertIs(caught.exception, original)"
+            "excerpt": "    def test_not_dispatched_after_begin_request_logs_request_and_defers(self):"
           }
         ],
-        "referee_rounds": 3,
+        "referee_rounds": 4,
         "referee_questions": [
           "correction_limit | implement | correction limit 2 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : ============================================================ | fail: test_strata_comment_keeps_rate_below_cap_with_no_equality_claim (tests.sofa.test_strata_headroom_comment_guard.strataheadr",
           "correction_limit | implement | correction limit 2 reached: check-build failed: types: src/sofa/dashboard.py:1070: error: argument 1 to \"float\" has incompatible type \"any | none\"; expected \"str | buffer | supportsfloat | supportsindex\" [arg-type]",
-          "correction_limit | implement | correction limit 2 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it; c2 not-run: no shell command to run: check is empty or prose, a human must confirm it; c3 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
+          "correction_limit | implement | correction limit 2 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it; c2 not-run: no shell command to run: check is empty or prose, a human must confirm it; c3 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+          "correction_limit | implement | correction limit 2 reached: check-build failed: lint: f821 undefined name `token_estimate` | --> tests/sofa/test_implement.py:1571:26 | |"
         ],
         "referee_history": [
           {
@@ -604,6 +606,17 @@
             "criteria_changed": true,
             "request": "Correction limit 2 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it; c2 not-run: no shell command to run: check is empty or prose, a human must confirm it; c3 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
             "at": "2026-12-25T10:50:03Z"
+          },
+          {
+            "round": 4,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Lint failure is mechanical. tests/sofa/test_implement.py:1571 calls bare token_estimate. The test imports impl only. No bare binding exists. src/sofa/implement.py uses that module global.",
+            "instruction": "In tests/sofa/test_implement.py ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens, replace `token_estimate(bound)` with `impl.token_estimate(bound)`, change nothing else, then run ruff, criteria c1-c3, and the full unfiltered suite.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 2 reached: check-build failed: lint: F821 Undefined name `token_estimate` | --> tests/sofa/test_implement.py:1571:26 | |",
+            "at": "2026-12-27T05:14:31Z"
           }
         ],
         "process_review": {
@@ -824,6 +837,7 @@
           "tests.sofa.test_alarm.SeverityRecordTest.test_raise_creates_severity_record_and_issue",
           "tests.sofa.test_alarm.SilenceWindowTest.test_silenced_alarm_records_but_opens_no_issue",
           "tests.sofa.test_alarm.TrustedSourceHealingTest.test_re_raise_heals_a_torn_source_digest",
+          "tests.sofa.test_alarm.TrustedSourceTest.test_alarm_accepts_a_sha256_revision",
           "tests.sofa.test_alarm.TrustedSourceTest.test_alarm_issue_is_trusted_internal_source",
           "tests.sofa.test_alarm.TrustedSourceTest.test_padded_alarm_body_digest_is_written_once_with_no_corrective_update",
           "tests.sofa.test_bindings_named_fields.BindingsNamedFields.test_fields_are_named_and_ordered",
@@ -863,6 +877,7 @@
           "tests.sofa.test_candidate_checks.EvidenceParserTests.test_parser_selection_reads_formats_not_file_or_tool_names",
           "tests.sofa.test_candidate_checks.EvidenceParserTests.test_ruff_mypy_diagnostics_prevent_pass",
           "tests.sofa.test_candidate_checks.EvidenceParserTests.test_unittest_summary_parsed",
+          "tests.sofa.test_candidate_checks.RevisionFormatTests.test_initialize_and_workspace_follow_a_sha256_checkout",
           "tests.sofa.test_candidate_evidence_boundary.CandidateEvidenceBoundaryTests.test_typed_evidence_is_parsed_in_candidate_checks_and_consumed_by_delivery",
           "tests.sofa.test_carry.CompleteTests.test_complete_true_when_every_expected_part_present",
           "tests.sofa.test_carry.InputKeyTests.test_key_covers_every_input",
@@ -960,6 +975,10 @@
           "tests.sofa.test_concurrency_limit_single_source.RegistryPendingMarkerTest.test_absent_registry_records_pending_not_silent_pass",
           "tests.sofa.test_concurrency_limit_single_source.RegistryPresentLegRunsTest.test_present_registry_runs_the_parity_leg",
           "tests.sofa.test_context_management_guard.ContextManagementGuardTest.test_opencode_compaction_stays_disabled",
+          "tests.sofa.test_controller.LaunchDecisionReconcileTest.test_conforming_human_gate_pair_is_left_waiting",
+          "tests.sofa.test_controller.LaunchDecisionReconcileTest.test_launch_leaves_conforming_human_gate_pair_waiting",
+          "tests.sofa.test_controller.LaunchDecisionReconcileTest.test_launch_reconciles_stale_pair_before_diagnostics_and_records_it",
+          "tests.sofa.test_controller.LaunchDecisionReconcileTest.test_stale_waiting_waiter_is_superseded_and_recorded",
           "tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_absent_stall_timeout_disables_stall_and_deadline_alarms",
           "tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout",
           "tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_missed_deadline_alarm_uses_stall_timeout",
@@ -1241,6 +1260,7 @@
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_completed_levels_time_and_reason_chips",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_completed_outcome_summary_and_closing_reason_filter_and_sort",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_completed_spend_charts_are_daily_stacked_last_week_by_model",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_completed_tab_has_release_notes_card_and_popup_endpoint",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_controller_reason_optional_and_agent_model_and_open_code_error_message",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_controls_css_splits_horizontally_and_reason_stays_one_line",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_in_progress_drops_status_queue_and_shows_model",
@@ -1251,6 +1271,7 @@
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_item_popup_payload_includes_details_links_history_and_comments",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_priority_labels_are_consistent_and_numerically_sortable",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_provider_spend_relabels_billing_provider_and_keeps_historical_models_separate",
+          "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_release_notes_uses_model_for_user_facing_summary",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_settings_budget_shows_no_limit_instead_of_not_read_yet_after_a_read",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_settings_budget_shows_unmetered_local_provider_and_model_names",
           "tests.sofa.test_dashboard_m3.FeedbackRoundTwoTests.test_settings_lists_model_pools_and_assistant_pool",
@@ -1268,6 +1289,7 @@
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_inputs_only_show_open_items_without_status_filter",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_inputs_waiting_column_counts_blocked_dependents",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_referee_history_populates_inbox_recommendation",
+          "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_scheduled_tasks_are_operations_not_unclassified",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_status_controller_controls_start_stop_update_and_no_hero",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_successful_update_requests_dashboard_shutdown_for_reexec",
           "tests.sofa.test_dashboard_m3.FeedbackUiTests.test_top_bar_status_is_on_all_tabs_and_assistant_branding",
@@ -1298,25 +1320,34 @@
           "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes",
           "tests.sofa.test_decision_lock.DecisionLockTest.test_lock_is_exclusive_across_threads",
           "tests.sofa.test_decision_lock.DecisionLockTest.test_lock_is_reentrant_in_one_thread",
+          "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_closing_gated_waiter_unwinds_pair_and_stale_pair_names_ids",
+          "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_conforming_human_gate_pair_reports_no_issue",
+          "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_conforming_pair_is_clean_and_disagreement_names_all_ids",
+          "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_disagreeing_decision_pair_is_reported_with_existing_message",
+          "tests.sofa.test_decision_pair_audit_guard.DecisionPairAuditBoundaryTests.test_tick_repairs_waiter_that_left_human_gate_and_stale_pair_names_ids",
+          "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_c1_disagreement_message_names_every_pair_field",
+          "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_c2_conforming_pair_is_clean_and_disagreement_is_named",
+          "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_f3543e18_c1_close_unwinds_and_reports_and_boot_reconcile_records",
+          "tests.sofa.test_decision_pair_diagnostics_guard.DecisionPairDiagnosticsGuardTests.test_f3543e18_c2_tick_repairs_advanced_waiter_and_audit_names_ids",
           "tests.sofa.test_decision_unwind.DecisionUnwindOnCloseTest.test_closing_gated_waiter_supersedes_pair",
           "tests.sofa.test_decision_unwind_in_writer.DecisionUnwindInsideWriterTest.test_closing_under_the_writer_does_not_re_take_the_flock",
           "tests.sofa.test_decision_unwind_in_writer.DecisionUnwindInsideWriterTest.test_terminal_decision_with_open_gate_is_repaired_on_close",
           "tests.sofa.test_decisions.ManualGateTests.test_a_live_gate_keeps_blocking_readiness_after_a_repair",
           "tests.sofa.test_decisions.ManualGateTests.test_a_reopened_gate_does_not_inherit_the_previous_answer",
+          "tests.sofa.test_decisions.ManualGateTests.test_apiforge_closed_reads_closed_and_merged_and_refuses_unreadable",
           "tests.sofa.test_decisions.ManualGateTests.test_approved_gate_leaves_pr_reconcile_unset",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_accepts_an_identical_replay_and_stays_unchanged",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_refuses_a_conflicting_replay",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_refuses_a_gate_that_is_not_wired_to_the_waiter",
           "tests.sofa.test_decisions.ManualGateTests.test_forge_closed_probe_contains_refusals",
-          "tests.sofa.test_decisions.ManualGateTests.test_ghforge_closed_reads_closed_and_merged_and_refuses_unreadable",
           "tests.sofa.test_decisions.ManualGateTests.test_manual_gate_is_a_prerequisite_of_its_waiter",
           "tests.sofa.test_decisions.ManualGateTests.test_open_gate_blocks_readiness_until_it_closes",
           "tests.sofa.test_decisions.ManualGateTests.test_park_sets_pr_reconcile_pending_and_makes_no_forge_call",
           "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_clears_a_pending_marker_when_a_close_refuses_but_the_forge_is_closed",
           "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_clears_when_the_forge_says_already_closed",
           "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_cli_prints_the_report_and_exits_nonzero_on_failure",
-          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_cli_reports_a_real_gh_failure_per_item",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_cli_reports_a_real_forge_failure_per_item",
           "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_cli_sweeps_through_the_real_forge_adapter",
           "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_comments_closes_and_clears_pending",
           "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_keeps_the_close_stage_when_the_forge_says_still_open",
@@ -1707,6 +1738,15 @@
           "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_shared_repo_helper_bootstraps_a_committed_fixture",
           "tests.sofa.test_git_repo_helper_boundary_guard.FixtureHelperBoundaryTests.test_a_path_dict_value_is_written_as_a_symlink_to_its_target",
           "tests.sofa.test_git_repo_helper_boundary_guard.FixtureHelperBoundaryTests.test_the_shared_git_wrapper_raises_on_a_failing_command",
+          "tests.sofa.test_github_forge.GitHubControllerSyncTests.test_sync_uses_github_list_endpoint_and_reads_merged_at",
+          "tests.sofa.test_github_forge.GitHubForgeHelpersTests.test_api_base_and_headers_follow_github_contract",
+          "tests.sofa.test_github_forge.GitHubForgeHelpersTests.test_close_and_reopen_use_github_patch_with_bearer_auth",
+          "tests.sofa.test_github_forge.GitHubForgeHelpersTests.test_merge_request_uses_github_put_endpoint",
+          "tests.sofa.test_github_forge.GitHubPromoterTests.test_merge_pull_request_uses_github_put",
+          "tests.sofa.test_github_forge.GitHubPromoterTests.test_promoter_api_base_follows_the_remote_forge",
+          "tests.sofa.test_github_forge.GitHubPromoterTests.test_pull_request_state_uses_github_api_and_bearer_auth",
+          "tests.sofa.test_github_forge.GitHubWorkerTests.test_find_pull_request_uses_github_pagination_and_bearer_header",
+          "tests.sofa.test_github_forge.GitHubWorkerTests.test_push_and_open_creates_github_pull_request_with_bearer_auth",
           "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_a_nested_suppression_table_is_detected_by_the_sensor",
           "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_planning_meta_pin_cases_stay_collected",
           "tests.sofa.test_green_build_protection_guards.GreenBuildProtection.test_ruff_and_mypy_tables_gain_no_suppression_keys",
@@ -1777,6 +1817,7 @@
           "tests.sofa.test_implement.ModelTurnTests.test_malformed_edits_are_rejected_and_reasked_instead_of_crashing",
           "tests.sofa.test_implement.ModelTurnTests.test_merge_conflict_is_told_to_reason_concisely",
           "tests.sofa.test_implement.ModelTurnTests.test_non_timeout_infer_failure_logs_request_and_reraises",
+          "tests.sofa.test_implement.ModelTurnTests.test_not_dispatched_after_begin_request_logs_request_and_defers",
           "tests.sofa.test_implement.ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
           "tests.sofa.test_implement.ModelTurnTests.test_the_verify_done_context_carries_only_records_bound_to_the_candidate_head",
           "tests.sofa.test_implement.ModelTurnTests.test_the_verify_done_context_carries_the_recorded_baseline",
@@ -2539,6 +2580,7 @@
           "tests.sofa.test_promote.FollowupProbeTests.test_the_legacy_ref_is_the_documented_triple_digest",
           "tests.sofa.test_promote.FollowupRevisionAnchorTests.test_file_followup_anchors_to_the_reviewed_base_and_cited_paths_exist_there",
           "tests.sofa.test_promote.FollowupSnapshotTests.test_every_cited_location_is_present_at_the_recorded_revision",
+          "tests.sofa.test_promote.IntegrateMainUntrackedStoreTests.test_untracked_store_snapshot_does_not_block_main_merge",
           "tests.sofa.test_promote.MergeConflictTests.test_a_clean_trial_merge_on_a_forge_refusal_keeps_the_rework_route",
           "tests.sofa.test_promote.MergeConflictTests.test_a_committed_resolution_is_not_replayed_on_reentry",
           "tests.sofa.test_promote.MergeConflictTests.test_a_conflict_after_an_operator_approved_gate_returns_to_merge",
@@ -2737,6 +2779,7 @@
           "tests.sofa.test_quality.QualitySchedulingTests.test_daily_first_review_fires_immediately_on_the_heatmap_day",
           "tests.sofa.test_quality.QualitySchedulingTests.test_default_workflow_enables_heatmap_for_init",
           "tests.sofa.test_quality.QualitySchedulingTests.test_monthly_schedule_fires_once_per_month_first_day",
+          "tests.sofa.test_quality.QualitySchedulingTests.test_pending_daily_review_suppresses_next_day_fire",
           "tests.sofa.test_quality.QualitySchedulingTests.test_quality_process_is_emitted_as_compute_worker_outside_planning_order",
           "tests.sofa.test_quality.QualitySchedulingTests.test_review_processes_are_emitted_as_compute_workers",
           "tests.sofa.test_quality.QualitySchedulingTests.test_smell_skills_cover_metrics_loops_seams_and_coverage",
@@ -2751,6 +2794,7 @@
           "tests.sofa.test_quality.ReviewHookupTests.test_quality_scheduler_fires_project_and_daily_reviews",
           "tests.sofa.test_quality.ReviewHookupTests.test_refactoring_intake_evidence_fast_tracks",
           "tests.sofa.test_quality.ReviewHookupTests.test_review_bundle_fair_shares_budget_so_large_source_does_not_hide_tests",
+          "tests.sofa.test_quality.RevisionFormatTests.test_revision_of_accepts_a_sha256_checkout",
           "tests.sofa.test_quality_html.RenderHtmlTests.test_baseline_renders_self_contained_heatmap_and_escapes_content",
           "tests.sofa.test_quality_html.RenderHtmlTests.test_changes_since_previous_show_score_rank_status_family_and_presence_deltas",
           "tests.sofa.test_quality_html.RenderHtmlTests.test_history_trends_and_observations_are_summarized",
@@ -2770,6 +2814,8 @@
           "tests.sofa.test_reaper.ReaperTests.test_a_missing_command_is_a_usage_error",
           "tests.sofa.test_reaper.ReaperTests.test_an_orphaned_grandchild_is_waited_out",
           "tests.sofa.test_reaper.ReaperTests.test_the_child_status_is_preserved",
+          "tests.sofa.test_recovery.DecisionPairRecoveryTest.test_closing_gated_waiter_supersedes_pair",
+          "tests.sofa.test_recovery.DecisionPairRecoveryTest.test_stale_pair_is_named_and_reconciled_at_boot",
           "tests.sofa.test_recovery.RecoveryEvidence.test_coordinator_replay_fences_other_admission",
           "tests.sofa.test_recovery.RecoveryEvidence.test_gateway_forbidden_budget_is_not_a_credential_repair",
           "tests.sofa.test_recovery.RecoveryEvidence.test_recovery_holds_fence_both_new_and_existing_authority",
@@ -2961,6 +3007,10 @@
           "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_pythonpath_is_set_only_inside_the_source_branch",
           "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_tmp_binds_a_writable_tmp_before_remount_ro",
           "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_without_tmp_there_is_no_tmp_bind_and_the_default_argv_holds",
+          "tests.sofa.test_research.SearchDescriptionGuards.test_description_does_not_claim_open_only_tracker",
+          "tests.sofa.test_research.SearchDescriptionGuards.test_description_names_recently_closed_part_of_pool",
+          "tests.sofa.test_research.SearchDescriptionGuards.test_gateway_hint_names_recently_closed_part_of_pool",
+          "tests.sofa.test_research.SearchDescriptionGuards.test_search_result_keeps_match_shape",
           "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_absent_branch_is_not_a_human_question",
           "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_branch_presence_is_described_as_conditional",
           "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_possibly_absent_branch_has_verify_instruction",
@@ -3051,6 +3101,7 @@
           "tests.sofa.test_retrospective_memory.RetrospectiveScanMemoryTests.test_isolated_script_entrypoint_writes_memory_files",
           "tests.sofa.test_retrospective_memory.RetrospectiveScheduleTests.test_controller_scheduler_wires_retrospective_items",
           "tests.sofa.test_retrospective_memory.RetrospectiveScheduleTests.test_hourly_and_weekly_schedules_fire_idempotently",
+          "tests.sofa.test_retrospective_memory.RetrospectiveScheduleTests.test_pending_scheduled_item_suppresses_redundant_next_fire_and_dedupes",
           "tests.sofa.test_retrospective_memory.RetrospectiveScheduleTests.test_project_planner_emits_weekly_retrospective_worker",
           "tests.sofa.test_review_cause_contract.ReviewCauseContract.test_contracts_and_docs_agree_on_cause_key",
           "tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_a_new_major_finding_still_escalates",
@@ -3249,6 +3300,7 @@
           "tests.sofa.test_runner.ValidateStepCitationGate.test_a_citation_absent_at_base_is_refused_and_a_present_one_accepted",
           "tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry",
           "tests.sofa.test_runner.WorktreeTests.test_empty_source_and_profile_source",
+          "tests.sofa.test_runner.WorktreeTests.test_sha256_checkout_uses_a_sha256_source_store_and_snapshot",
           "tests.sofa.test_runner.WorktreeTests.test_symlinked_source_file_is_refused",
           "tests.sofa.test_runner_dispatch_request.DispatchRequestSurface.test_dispatch_accepts_an_explicit_request",
           "tests.sofa.test_runner_dispatch_request.DispatchRequestSurface.test_dispatch_request_constructs_without_the_17_arguments",
@@ -3523,106 +3575,83 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "883ff38f178eb16636a0fc565759722ad3f404ba",
+        "test_inventory_revision": "91436d9e3c7c079b610fb2442a77391dd3dcd9ed82a80ee6dfeda68f1a2f6577",
         "guard_proofs": [
           {
             "criterion": "c1",
             "case": "tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises",
-            "path": "src/sofa/implement.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "883ff38f178eb16636a0fc565759722ad3f404ba"
+            "path": null,
+            "head": "91436d9e3c7c079b610fb2442a77391dd3dcd9ed82a80ee6dfeda68f1a2f6577",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           },
           {
             "criterion": "c2",
             "case": "tests.sofa.test_implement.ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
-            "path": "src/sofa/implement.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "883ff38f178eb16636a0fc565759722ad3f404ba"
+            "path": null,
+            "head": "91436d9e3c7c079b610fb2442a77391dd3dcd9ed82a80ee6dfeda68f1a2f6577",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           },
           {
             "criterion": "c3",
             "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
-            "path": "src/sofa/implement.py",
+            "path": null,
+            "head": "91436d9e3c7c079b610fb2442a77391dd3dcd9ed82a80ee6dfeda68f1a2f6577",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "883ff38f178eb16636a0fc565759722ad3f404ba"
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 48c9d6e53322"
           }
         ],
         "guard_rejections": [],
-        "protection_head": "d8b749bfbd7b2f39c53edc5ac67e73eb953205e1",
+        "protection_head": "91436d9e3c7c079b610fb2442a77391dd3dcd9ed82a80ee6dfeda68f1a2f6577",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises",
-            "wrong_change": "Worker.model_turn drops or renames implement.request_timeout, omits request facts, or replaces the TimeoutError.",
-            "evidence": "Registered ModelTurnTests case. Assertions pin one record, all request fields, and identical exception identity.",
+            "wrong_change": "Worker.model_turn drops implement.request_timeout, emits wrong request facts, or replaces TimeoutError.",
+            "evidence": "Registered case. Prior differential weak at 91436d9e. Fresh unique head mutation drops timeout record.",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "self.log(\"implement.request_timeout\", run=run, step=step, perspective=perspective,",
-              "new": "self.log(\"implement.request_timeout_dropped\", run=run, step=step, perspective=perspective,"
+              "old": "                    self.log(\"implement.request_timeout\", run=run, step=step, perspective=perspective,\n                             input_bound=bound, max_output_tokens=cap, max_input=max_input,\n                             findings_carried=len(context.get(\"previous_findings\") or {}))",
+              "new": "                    pass"
             }
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
-            "wrong_change": "Worker.model_turn logs implement.request without provider input_tokens or without input_bound.",
-            "evidence": "Registered ModelTurnTests case. Assertions pin tin=37 together with input_bound.",
+            "wrong_change": "Worker.model_turn logs success without provider input_tokens, or books raw bytes instead of token_estimate.",
+            "evidence": "Registered case. Prior differential weak at 91436d9e. Fresh unique head mutation hides provider tokens.",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "input_bound=bound, input_tokens=tin)",
-              "new": "input_bound=bound)"
+              "old": "                self.log(\"implement.request\", run=run, step=step, model=route[\"model\"],\n                         input_bound=bound, input_tokens=tin)",
+              "new": "                self.log(\"implement.request\", run=run, step=step, model=route[\"model\"],\n                         input_bound=bound, input_tokens=None)"
             }
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_closed_at_full_suite_sensor.py",
             "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
-            "wrong_change": "model_turn re-raises a different exception, transient timeout classification changes, or the unfiltered suite goes red.",
-            "evidence": "Registered FullSuiteSensor case. Configured command runs the complete unfiltered suite, including classifier cases and c1.",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "            self._cancel(run, f\"{type(exc).__name__}: {exc}\")\n            raise\n        return output, run",
-              "new": "            self._cancel(run, f\"{type(exc).__name__}: {exc}\")\n            raise Refused(str(exc))\n        return output, run"
-            }
+            "wrong_change": "model_turn changes exception identity or transient classification, or any registered case turns the unfiltered suite red.",
+            "evidence": "Registered FullSuiteSensor case. Differential proof passed at 91436d9e. Unfiltered suite remains sensor."
           }
         ],
         "guard_proof_carry": {
-          "head": "883ff38f178eb16636a0fc565759722ad3f404ba",
-          "digest": "ae50140b39f1ec2b30b32d4a8ddc1b2ac9891cf0ef5e1422db43ffea5c62a797",
+          "head": "91436d9e3c7c079b610fb2442a77391dd3dcd9ed82a80ee6dfeda68f1a2f6577",
+          "digest": "7a20026b7850e18598dfce541a1baa7b65d50592f88202acbfe6645a3d5f721b",
           "proofs": [
-            {
-              "criterion": "c1",
-              "case": "tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises",
-              "path": "src/sofa/implement.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "883ff38f178eb16636a0fc565759722ad3f404ba"
-            },
-            {
-              "criterion": "c2",
-              "case": "tests.sofa.test_implement.ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
-              "path": "src/sofa/implement.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "883ff38f178eb16636a0fc565759722ad3f404ba"
-            },
             {
               "criterion": "c3",
               "case": "tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green",
-              "path": "src/sofa/implement.py",
+              "path": null,
+              "head": "91436d9e3c7c079b610fb2442a77391dd3dcd9ed82a80ee6dfeda68f1a2f6577",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "883ff38f178eb16636a0fc565759722ad3f404ba"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 48c9d6e53322"
             }
           ]
         },
@@ -3632,36 +3661,36 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Command exit 0; guard proof pass. ModelTurnTests.test_timeout_logs_request_facts_and_reraises ran green. It pins one implement.request_timeout record, all request facts, findings_carried=2, and identical TimeoutError identity. Mutation proof failed the guard case at head 883ff38f178eb16636a0fc565759722ad3f404ba."
+              "evidence": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises -> exit 0, OK. Guard mutation proof pass. Staleness size-cap skip noted."
             },
             {
               "id": "c2",
               "verdict": "pass",
-              "evidence": "Command exit 0; guard proof pass. ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens ran green. It pins exactly one implement.request record with input_bound and input_tokens=37 together. Mutation proof failed the guard case at the same head."
+              "evidence": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens -> exit 0, OK. input_bound plus tin=37 pinned. Guard mutation proof pass."
             },
             {
               "id": "c3",
               "verdict": "pass",
-              "evidence": "Ruff exit 0; mypy exit 0. Full unfiltered suite exit 0; 2907/2907 passed. FullSuiteSensor guard proof pass. No current diagnostics. Baseline failures are gone; executed head evidence decides, not the c1 staleness skip."
+              "evidence": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, 2926/2926. Lint/types exit 0. Baseline unit red; no new diagnostic. Guard proof pass; exception identity pinned."
             }
           ],
           "retrospective": {
-            "fit": "Step fit verification scope.",
-            "missing": "none",
+            "fit": "Right-sized; three criteria.",
+            "missing": "None; executed records supplied.",
             "wanted": "none",
-            "cost": "Read diff and records.",
-            "friction": "none",
+            "cost": "Reading diff and records.",
+            "friction": "Truncated suite output.",
             "cheaper": "unsure",
-            "notes": "c1 staleness skip noted. Executed evidence decided."
+            "notes": "Baseline red; candidate green."
           },
           "handover": {
-            "done": "c1, c2, c3 pass. Sensors stay intact.",
-            "remains": "None. Review owns scope judgment.",
+            "done": "c1-c3 pass; sensors-intact.",
+            "remains": "None; verification complete.",
             "next": "Runner advances to verify-quality.",
-            "decided": "Used executed records only. Rejected summary claims as evidence.",
-            "invariants": "TimeoutError identity unchanged. Existing tests unedited.",
-            "verified": "Runner checks green. Three guard proofs pass.",
-            "assumed": "No shell access. Supplied records authoritative."
+            "decided": "Executed records decide; scope stays review-owned.",
+            "invariants": "Worker.model_turn re-raises unchanged; tests unweakened.",
+            "verified": "Same lint/types commands clean; suite 2926 green; guards pass.",
+            "assumed": "No independent shell run; supplied evidence only."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6754512798b4f1764a2e5087dd3b4edb",
@@ -3702,13 +3731,13 @@
           }
         ],
         "criterion_records": {
-          "head": "883ff38f178eb16636a0fc565759722ad3f404ba",
+          "head": "91436d9e3c7c079b610fb2442a77391dd3dcd9ed82a80ee6dfeda68f1a2f6577",
           "records": {
             "c1": {
               "id": "c1",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises",
               "exit": 0,
-              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.021s\n\nOK\n",
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.020s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3717,7 +3746,7 @@
               "id": "c2",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
               "exit": 0,
-              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.021s\n\nOK\n",
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.024s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3726,7 +3755,7 @@
               "id": "c3",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "...................install: gateway present: /fast/tmp00d9hlw3/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp5xqr0x1m/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp5xqr0x1m/prefix/lib/sofa/venvs/gateway/bin/litellm\n..................install: gateway probe failed (Command 'import litellm.proxy.proxy_server' timed out after 60 seconds); repairing\ninstall: installing the LiteLLM gateway (needs network): /fast/tmp17fn5utx/lib/sofa/venvs/gateway\ninstall: installed the LiteLLM gateway: /fast/tmp17fn5utx/lib/sofa/venvs/gateway/bin/litellm\n.install: gateway probe failed (Command 'import litellm.proxy.proxy_server' timed out after 60 seconds); repairing\ninstall: installing the LiteLLM gateway (needs network): /fast/tmpbt80iiyx/lib/sofa/venvs/gateway\ninstall: installed the LiteLLM gateway: /fast/tmpbt80iiyx/lib/sofa/venvs/gateway/bin/litellm\ninstall: gateway probe failed (probe denied); remove /fast/tmpbvj69ccs/lib/sofa/venvs/gateway and reinstall with --gateway\n.install: installing the LiteLLM gateway (needs network): /fast/tmpk8ru9lap/lib/sofa/venvs/gateway\ninstall: installed the LiteLLM gateway: /fast/tmpk8ru9lap/lib/sofa/venvs/gateway/bin/litellm\n.install: gateway present: /fast/tmpoqyxo4zi/lib/sofa/venvs/gateway/bin/litellm\n...install: creating the LiteLLM gateway venv: /fast/tmpyarlqx1m/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpyarlqx1m/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.....corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n....................................................................corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n.....................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n................................................................................................................................................................................................{\"time\":\"2026-12-25T13:06:28.513256+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T13:06:28.513382+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-iaqvcn_g/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-25T13:06:28.513650+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T13:06:28.513765+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-iaqvcn_g/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-25T13:06:28.514123+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-25T13:06:28.514256+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-iaqvcn_g/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n...........................fatal: cannot change to '/tmp/sofa-test': No such file or directory\n........fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n..................error: Could not access 'head'\n.error: Could not access 'head'\n.error: Could not access 'head'\n.error: Could not access 'head'\n.error: Could not access 'head'\n..............error: Could not access 'base'\nadversarial-review.carry_discarded reason=no_entry key=305b4af6089b35792d13fed3b0d297a5f9e299b2a12b796450cb91a835017517\n................................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7da27477d990>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................fatal: cannot change to '/tree': No such file or directory\n........................................................................................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7da273a954e0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7da272e722f0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7da272e723e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7da272e724d0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n..............................................................{\"time\":\"2026-12-25T13:06:48.781439+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-25T13:06:48.783454+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpexq2qgl5/.sofa/project.json\"}\n.............................................adversarial-review.carry_discarded reason=no_entry key=226c438dc8b96c891bcb147908d32be8eb7a383c6e247becb8a2847edd56c5c0\n.adversarial-review.carry_discarded reason=no_entry key=226c438dc8b96c891bcb147908d32be8eb7a383c6e247becb8a2847edd56c5c0\n.....................................................................................................................................................................................................fatal: ambiguous argument 'BASE0': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n.fatal: ambiguous argument 'BASE0': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n.......................................error: Could not access 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\nadversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n............fatal: bad object aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfatal: bad object aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n.fatal: bad object aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n.................................................................................................................................................................{\"time\":\"2026-12-25T13:06:56.595361+00:00\",\"event\":\"controller.started\",\"pid\":7416,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-25T13:06:56.595936+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-3vqrkirm/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T13:06:56.600492+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-uha_al0n/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-25T13:06:56.600877+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-3vqrkirm/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T13:06:56.601711+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-3vqrkirm/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T13:06:56.601913+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-guard-state-uha_al0n/sofa/projects/d2026b4efc2b88192faaf24c80852633712221ee1e569c0f06598ec987235424/operator.json'\"}\n{\"time\":\"2026-12-25T13:06:56.602910+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-25T13:06:56.746510+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-3vqrkirm/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-25T13:06:56.748790+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-25T13:06:56.949637+00:00\",\"event\":\"controller.stopped\",\"pid\":7416,\"error\":null}\n........................................................................................................................................................................{\"time\":\"2026-12-25T13:07:02.522755+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp3ew0v4bg/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-25T13:07:02.523143+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp6ni_xq9_/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-25T13:07:02.523363+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp6ni_xq9_/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n......................................................................................................................................................................................................................................................report\n.......................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n....................................  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.......................................................fatal: cannot change to '/wt': No such file or directory\nadversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..fatal: cannot change to '/wt': No such file or directory\n",
+              "output": "...................install: gateway present: /fast/tmpqtathzeb/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpgg2ay6m2/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpgg2ay6m2/prefix/lib/sofa/venvs/gateway/bin/litellm\n..................install: gateway probe failed (Command 'import litellm.proxy.proxy_server' timed out after 60 seconds); repairing\ninstall: installing the LiteLLM gateway (needs network): /fast/tmpzmia8_gh/lib/sofa/venvs/gateway\ninstall: installed the LiteLLM gateway: /fast/tmpzmia8_gh/lib/sofa/venvs/gateway/bin/litellm\n.install: gateway probe failed (Command 'import litellm.proxy.proxy_server' timed out after 60 seconds); repairing\ninstall: installing the LiteLLM gateway (needs network): /fast/tmp0b9ly358/lib/sofa/venvs/gateway\ninstall: installed the LiteLLM gateway: /fast/tmp0b9ly358/lib/sofa/venvs/gateway/bin/litellm\ninstall: gateway probe failed (probe denied); remove /fast/tmpx65c6j6m/lib/sofa/venvs/gateway and reinstall with --gateway\n.install: installing the LiteLLM gateway (needs network): /fast/tmpi7q83fwf/lib/sofa/venvs/gateway\ninstall: installed the LiteLLM gateway: /fast/tmpi7q83fwf/lib/sofa/venvs/gateway/bin/litellm\n.install: gateway present: /fast/tmp2e6imzm0/lib/sofa/venvs/gateway/bin/litellm\n...install: creating the LiteLLM gateway venv: /fast/tmp3vqwih0j/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp3vqwih0j/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.....corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n....................................................................corrupt memory note aaa-bad-expiry.md: note carries a non-string expires: 1700000000\n.......................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n....................................................................................................................................................................................................{\"time\":\"2026-12-28T02:48:14.143259+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-28T02:48:14.143436+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-gp9yoz1r/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-28T02:48:14.143981+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-28T02:48:14.144172+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-gp9yoz1r/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n.{\"time\":\"2026-12-28T02:48:14.144784+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n{\"time\":\"2026-12-28T02:48:14.144910+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-test-state-gp9yoz1r/sofa/projects/816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd/operator.json'\"}\n...........................fatal: cannot change to '/tmp/sofa-test': No such file or directory\n........fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n..................error: Could not access 'head'\n.error: Could not access 'head'\n.error: Could not access 'head'\n.error: Could not access 'head'\n.error: Could not access 'head'\n..............error: Could not access 'base'\nadversarial-review.carry_discarded reason=no_entry key=305b4af6089b35792d13fed3b0d297a5f9e299b2a12b796450cb91a835017517\n................................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7541e5b2d6c0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................fatal: cannot change to '/tree': No such file or directory\n............................................................................................/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7541e4f18e50>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...{\"time\":\"2026-12-28T02:48:33.150743+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-6ksjakkkdnq7gimw\",\"gate\":\"sofa-flx2jdu6antx4ac4\",\"state\":\"superseded\",\"reason\":\"superseded: plan revised\"}\n....{\"time\":\"2026-12-28T02:48:33.209173+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-vtbvfaqjdeil6ypb\",\"gate\":\"sofa-eelzx3orl7u6jm67\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-vtbvfaqjdeil6ypb gate=sofa-eelzx3orl7u6jm67: waiter left human-gate\"}\n.....{\"time\":\"2026-12-28T02:48:33.315590+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-cq27dtr5kggaxo36\",\"gate\":\"sofa-pptcqt5nsyhpc5ly\",\"state\":\"superseded\",\"reason\":\"superseded: plan revised\"}\n.{\"time\":\"2026-12-28T02:48:33.330704+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-5rzxuk2dqcivebvs\",\"gate\":\"sofa-ciqtg2asg5f65nqw\",\"state\":\"superseded\",\"reason\":\"superseded: plan revised\"}\n.{\"time\":\"2026-12-28T02:48:33.347134+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-6btjpnjfpjhqcyyk\",\"gate\":\"sofa-4xfpxc7qqcx5q5iw\",\"state\":\"superseded\",\"reason\":\"superseded: crashed\"}\n.{\"time\":\"2026-12-28T02:48:33.364684+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-lwilfznd56m3nur6\",\"gate\":\"sofa-ro3f6v3wn4ct5kpz\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-lwilfznd56m3nur6 gate=sofa-ro3f6v3wn4ct5kpz: waiter left human-gate\"}\n......................................{\"time\":\"2026-12-28T02:48:34.152900+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-6yhhvbef2xlen3u5\",\"gate\":\"sofa-g7zucyxrf2kbj6iy\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-28T02:48:34.193528+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-2iuq3uit7giaded7\",\"gate\":\"sofa-yl2jqma32eo5s47u\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-2iuq3uit7giaded7 gate=sofa-yl2jqma32eo5s47u: waiter left human-gate\"}\n.{\"time\":\"2026-12-28T02:48:34.224503+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-m64h3eoudbrbfet7\",\"gate\":\"sofa-jwgqdpi72iibdw5c\",\"state\":\"superseded\",\"reason\":\"waiter left human-gate\"}\n....{\"time\":\"2026-12-28T02:48:34.269617+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-adcuiyewkkgphlvw\",\"gate\":\"sofa-i5slycydshxnzfmm\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-28T02:48:34.278946+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-adcuiyewkkgphlvw\",\"gate\":\"sofa-i5slycydshxnzfmm\",\"state\":\"approved\",\"reason\":\"go\"}\n.{\"time\":\"2026-12-28T02:48:34.290762+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-yt5eslkqqmkfhbdt\",\"gate\":\"sofa-4yyyud6ziu7f3hph\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-yt5eslkqqmkfhbdt gate=sofa-4yyyud6ziu7f3hph: waiter left human-gate\"}\n.{\"time\":\"2026-12-28T02:48:34.305145+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-wg6q5yzw3bzmacy6\",\"gate\":\"sofa-gjrjepnvfm2fbv4f\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-28T02:48:34.317156+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-wg6q5yzw3bzmacy6\",\"gate\":\"sofa-gjrjepnvfm2fbv4f\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-wg6q5yzw3bzmacy6 gate=sofa-gjrjepnvfm2fbv4f: waiter closed\"}\n.{\"time\":\"2026-12-28T02:48:34.327833+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-bdxiafueq6wdjjsm\",\"gate\":\"sofa-gca5m4ycwcnnaiz7\",\"state\":\"superseded\",\"reason\":\"duplicate of another report\"}\n{\"time\":\"2026-12-28T02:48:34.336747+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-bdxiafueq6wdjjsm\",\"gate\":\"sofa-gca5m4ycwcnnaiz7\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-bdxiafueq6wdjjsm gate=sofa-gca5m4ycwcnnaiz7: waiter closed\"}\n.{\"time\":\"2026-12-28T02:48:34.362778+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-kr25umnlkmsdaqj5\",\"gate\":\"sofa-2ckh5mrfqq22oswe\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-kr25umnlkmsdaqj5 gate=sofa-2ckh5mrfqq22oswe: waiter left human-gate\"}\n.{\"time\":\"2026-12-28T02:48:34.385060+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-wcm3w57wzmajjlhd\",\"gate\":\"sofa-aw4woy3545dit4qn\",\"state\":\"superseded\",\"reason\":\"decision record damaged\"}\n.{\"time\":\"2026-12-28T02:48:34.401919+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-l5y5t6ocssb2fk5i\",\"gate\":\"sofa-entojeragjuynhye\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-l5y5t6ocssb2fk5i gate=sofa-entojeragjuynhye: waiter left human-gate\"}\n..{\"time\":\"2026-12-28T02:48:34.442082+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-n7etvbho6sjubg4i\",\"gate\":\"sofa-wfxcdag2crzdemas\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-n7etvbho6sjubg4i gate=sofa-wfxcdag2crzdemas: waiter left human-gate\"}\n.{\"time\":\"2026-12-28T02:48:34.460835+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-3ymxyjidcdepn53w\",\"gate\":\"sofa-h3cdapqspdgzqajl\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-3ymxyjidcdepn53w gate=sofa-h3cdapqspdgzqajl: waiter left human-gate\"}\n...{\"time\":\"2026-12-28T02:48:34.499595+00:00\",\"event\":\"decision.superseded\",\"waiter\":\"sofa-jfnnhpirvvx5fzz4\",\"gate\":\"sofa-cp3noki35u6bsgld\",\"state\":\"superseded\",\"reason\":\"waiter=sofa-jfnnhpirvvx5fzz4 gate=sofa-cp3noki35u6bsgld: waiter left human-gate\"}\n............................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7541e4f1b6a0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...............fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n.fatal: cannot change to '/ws/ws': No such file or directory\n............................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7541e4f1b880>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................................{\"time\":\"2026-12-28T02:48:35.036207+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-28T02:48:35.037877+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpt0h7nzwd/.sofa/project.json\"}\n..../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7541e4f1b790>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................adversarial-review.carry_discarded reason=no_entry key=45190f6b0ef703ef01429dc5fb7c9b526fdfc548f1f86dec7b3f3a94aba02d60\n.adversarial-review.carry_discarded reason=no_entry key=45190f6b0ef703ef01429dc5fb7c9b526fdfc548f1f86dec7b3f3a94aba02d60\n..............................................................................................................................................................................................................fatal: ambiguous argument 'BASE0': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n.fatal: ambiguous argument 'BASE0': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n.......................................error: Could not access 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\nadversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.............fatal: ambiguous argument 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\nfatal: ambiguous argument 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n.fatal: ambiguous argument 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n.................................................................................................................................................................{\"time\":\"2026-12-28T02:48:44.021572+00:00\",\"event\":\"controller.started\",\"pid\":7736,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-28T02:48:44.021931+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-tin9i271/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-28T02:48:44.025340+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-0yl5k15u/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-28T02:48:44.025687+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-tin9i271/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-28T02:48:44.026098+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-tin9i271/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-28T02:48:44.026235+00:00\",\"event\":\"pull_requests.sync_failed\",\"error\":\"FileNotFoundError: [Errno 2] No such file or directory: '/fast/sofa-guard-state-0yl5k15u/sofa/projects/53f6b1d85bf0d72ce80bc9a0c193c1e1e72ba52ef7ba7b9233a9fee214d3cf46/operator.json'\"}\n{\"time\":\"2026-12-28T02:48:44.026585+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-28T02:48:44.173513+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-tin9i271/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-28T02:48:44.179006+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-28T02:48:44.379811+00:00\",\"event\":\"controller.stopped\",\"pid\":7736,\"error\":null}\n........................................................................................................................................................................{\"time\":\"2026-12-28T02:48:51.150067+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmptzby_ovp/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-28T02:48:51.150586+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp6ml3wwbv/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-28T02:48:51.150913+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp6ml3wwbv/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n......................................................................................................................................................................................................................................................report\n.......................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
@@ -3735,35 +3764,35 @@
         },
         "prediction": {
           "checklist": {
-            "review-behavior": "src/sofa/implement.py Worker.model_turn: bare raise preserves TimeoutError; failure.py and report.py remain unchanged.",
-            "review-test-evidence": "tests/sofa/test_implement.py adds timeout, provider-token, and non-timeout tests. No c1-c3 results supplied.",
-            "review-readability": "src/sofa/implement.py: inferred flag is clear; nested exception logging remains dense.",
-            "review-error-handling": "src/sofa/implement.py: inferred guards failure logging; non-timeout propagation tested. New NotDispatched logging lacks direct added coverage."
+            "review-behavior": "c1; src/sofa/implement.py Worker.model_turn logs requested timeout facts. Bare raise preserves exception identity.",
+            "review-test-evidence": "c1-c3; tests/sofa/test_implement.py adds three focused tests. Runner results absent.",
+            "review-readability": "src/sofa/implement.py comments explain unknown tokens. Scope expansion records impl.token_estimate fix.",
+            "review-error-handling": "c1, c3; inferred guard covers in-flight failures. TimeoutError propagates unchanged."
           },
           "retrospective": {
-            "fit": "Fit small two-file diff.",
-            "missing": "Missing c1-c3 runner results.",
-            "wanted": "Want c1-c3 exit codes.",
-            "cost": "Reading diff; tracing exceptions.",
-            "friction": "Stale lines; used symbols.",
+            "fit": "Fit focused logging change.",
+            "missing": "Runner results for c1-c3 absent.",
+            "wanted": "Supply c1-c3 exits and diagnostics.",
+            "cost": "Tracing retry exception paths.",
+            "friction": "Stale line hints required symbol tracing.",
             "cheaper": "unsure",
-            "notes": "Static review only."
+            "notes": "Static supplied-diff review only."
           },
           "handover": {
-            "done": "Reviewed supplied Worker.model_turn diff.",
-            "remains": "Run c2; run c3.",
-            "next": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises",
-            "decided": "Estimated pass from static evidence. Rejected certainty without test runs.",
-            "invariants": "Preserve exception identity; transient classification.",
-            "verified": "No commands ran; static tracing only.",
-            "assumed": "Diff context matches repository head."
+            "done": "Reviewed Worker.model_turn diff and three tests.",
+            "remains": "Run c1, c2, then c3.",
+            "next": "Run PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises.",
+            "decided": "Scoped logging to in-flight infer. Rejected post-infer failure logging.",
+            "invariants": "Preserve exception identity. Preserve transient classification. Emit one timeout record.",
+            "verified": "Inspected supplied diff. No commands executed.",
+            "assumed": "Stub interfaces suit model_turn. Full suite passes. Both unverified."
           },
-          "probability": 0.82
+          "probability": 0.9
         },
         "review": {
           "base": "62760da2aba4d05491b238e61423c54c6e96e049",
-          "head": "359214294fc3be994cb9d7b01077276763260365cc276af700ad121ec8e1302b",
-          "stat": "src/sofa/implement.py        |  23 +++++-\n tests/sofa/test_implement.py | 170 +++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 191 insertions(+), 2 deletions(-)",
+          "head": "486e358a14d007e4efa42f526a7d2fab166ab979510365e4af106fb255301279",
+          "stat": "src/sofa/implement.py        |  23 +++++-\n tests/sofa/test_implement.py | 175 +++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 196 insertions(+), 2 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -3790,8 +3819,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 2907,
-                  "passed": 2907
+                  "total": 2926,
+                  "passed": 2926
                 },
                 "failures": [],
                 "passed": true
@@ -3805,36 +3834,36 @@
               {
                 "id": "c1",
                 "verdict": "pass",
-                "evidence": "Command exit 0; guard proof pass. ModelTurnTests.test_timeout_logs_request_facts_and_reraises ran green. It pins one implement.request_timeout record, all request facts, findings_carried=2, and identical TimeoutError identity. Mutation proof failed the guard case at head 883ff38f178eb16636a0fc565759722ad3f404ba."
+                "evidence": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises -> exit 0, OK. Guard mutation proof pass. Staleness size-cap skip noted."
               },
               {
                 "id": "c2",
                 "verdict": "pass",
-                "evidence": "Command exit 0; guard proof pass. ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens ran green. It pins exactly one implement.request record with input_bound and input_tokens=37 together. Mutation proof failed the guard case at the same head."
+                "evidence": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens -> exit 0, OK. input_bound plus tin=37 pinned. Guard mutation proof pass."
               },
               {
                 "id": "c3",
                 "verdict": "pass",
-                "evidence": "Ruff exit 0; mypy exit 0. Full unfiltered suite exit 0; 2907/2907 passed. FullSuiteSensor guard proof pass. No current diagnostics. Baseline failures are gone; executed head evidence decides, not the c1 staleness skip."
+                "evidence": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, 2926/2926. Lint/types exit 0. Baseline unit red; no new diagnostic. Guard proof pass; exception identity pinned."
               }
             ],
             "retrospective": {
-              "fit": "Step fit verification scope.",
-              "missing": "none",
+              "fit": "Right-sized; three criteria.",
+              "missing": "None; executed records supplied.",
               "wanted": "none",
-              "cost": "Read diff and records.",
-              "friction": "none",
+              "cost": "Reading diff and records.",
+              "friction": "Truncated suite output.",
               "cheaper": "unsure",
-              "notes": "c1 staleness skip noted. Executed evidence decided."
+              "notes": "Baseline red; candidate green."
             },
             "handover": {
-              "done": "c1, c2, c3 pass. Sensors stay intact.",
-              "remains": "None. Review owns scope judgment.",
+              "done": "c1-c3 pass; sensors-intact.",
+              "remains": "None; verification complete.",
               "next": "Runner advances to verify-quality.",
-              "decided": "Used executed records only. Rejected summary claims as evidence.",
-              "invariants": "TimeoutError identity unchanged. Existing tests unedited.",
-              "verified": "Runner checks green. Three guard proofs pass.",
-              "assumed": "No shell access. Supplied records authoritative."
+              "decided": "Executed records decide; scope stays review-owned.",
+              "invariants": "Worker.model_turn re-raises unchanged; tests unweakened.",
+              "verified": "Same lint/types commands clean; suite 2926 green; guards pass.",
+              "assumed": "No independent shell run; supplied evidence only."
             },
             "criterion_staleness": {
               "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6754512798b4f1764a2e5087dd3b4edb",
@@ -3868,30 +3897,30 @@
           },
           "prediction": {
             "checklist": {
-              "review-behavior": "src/sofa/implement.py Worker.model_turn: bare raise preserves TimeoutError; failure.py and report.py remain unchanged.",
-              "review-test-evidence": "tests/sofa/test_implement.py adds timeout, provider-token, and non-timeout tests. No c1-c3 results supplied.",
-              "review-readability": "src/sofa/implement.py: inferred flag is clear; nested exception logging remains dense.",
-              "review-error-handling": "src/sofa/implement.py: inferred guards failure logging; non-timeout propagation tested. New NotDispatched logging lacks direct added coverage."
+              "review-behavior": "c1; src/sofa/implement.py Worker.model_turn logs requested timeout facts. Bare raise preserves exception identity.",
+              "review-test-evidence": "c1-c3; tests/sofa/test_implement.py adds three focused tests. Runner results absent.",
+              "review-readability": "src/sofa/implement.py comments explain unknown tokens. Scope expansion records impl.token_estimate fix.",
+              "review-error-handling": "c1, c3; inferred guard covers in-flight failures. TimeoutError propagates unchanged."
             },
             "retrospective": {
-              "fit": "Fit small two-file diff.",
-              "missing": "Missing c1-c3 runner results.",
-              "wanted": "Want c1-c3 exit codes.",
-              "cost": "Reading diff; tracing exceptions.",
-              "friction": "Stale lines; used symbols.",
+              "fit": "Fit focused logging change.",
+              "missing": "Runner results for c1-c3 absent.",
+              "wanted": "Supply c1-c3 exits and diagnostics.",
+              "cost": "Tracing retry exception paths.",
+              "friction": "Stale line hints required symbol tracing.",
               "cheaper": "unsure",
-              "notes": "Static review only."
+              "notes": "Static supplied-diff review only."
             },
             "handover": {
-              "done": "Reviewed supplied Worker.model_turn diff.",
-              "remains": "Run c2; run c3.",
-              "next": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises",
-              "decided": "Estimated pass from static evidence. Rejected certainty without test runs.",
-              "invariants": "Preserve exception identity; transient classification.",
-              "verified": "No commands ran; static tracing only.",
-              "assumed": "Diff context matches repository head."
+              "done": "Reviewed Worker.model_turn diff and three tests.",
+              "remains": "Run c1, c2, then c3.",
+              "next": "Run PYTHONPATH=src python -m unittest tests.sofa.test_implement.ModelTurnTests.test_timeout_logs_request_facts_and_reraises.",
+              "decided": "Scoped logging to in-flight infer. Rejected post-infer failure logging.",
+              "invariants": "Preserve exception identity. Preserve transient classification. Emit one timeout record.",
+              "verified": "Inspected supplied diff. No commands executed.",
+              "assumed": "Stub interfaces suit model_turn. Full suite passes. Both unverified."
             },
-            "probability": 0.82
+            "probability": 0.9
           },
           "criteria": [
             {
@@ -3919,25 +3948,25 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb",
-          "head": "359214294fc3be994cb9d7b01077276763260365cc276af700ad121ec8e1302b",
+          "head": "486e358a14d007e4efa42f526a7d2fab166ab979510365e4af106fb255301279",
           "base": "62760da2aba4d05491b238e61423c54c6e96e049",
           "opened": true,
           "number": 3,
-          "url": "https://github.com/hscheidler/Sofa/pull/3"
+          "url": "https://github.com/hscheidler/Sofa/pull/3",
+          "note": "pull request already open"
         },
         "risk_audit": {
           "classified_risk": "low",
-          "change_risk": "medium",
-          "raised": true,
+          "change_risk": "low",
+          "raised": false,
           "perspectives": [
             "review-behavior",
-            "review-test-evidence",
-            "review-error-handling"
+            "review-test-evidence"
           ],
           "reviewers": 1,
-          "rationale": "Classified low assumed additive logging.\nActual diff moves implement.request.\nInfer failures lose that event.\nSuccess logs gain provider tokens.\nTwo files change one component.\nNew tests pin main paths.\nMedium fits internal correction.\nError review needs exception placement.\nOne reviewer covers local scope.",
-          "evidence": "Inspected src/sofa/implement.py Worker.model_turn diff.\nimplement.request now follows gateway.infer.\nIt adds input_tokens=tin.\nInfer failures lose earlier request log.\nimplement.request_timeout adds timeout request facts.\ninferred guards TimeoutError logging.\nDiff retains bare raise.\ntests/sofa/test_implement.py ModelTurnTests adds two tests.\nTimeout test checks exception identity.\nTimeout test checks logged request fields.\nSuccess test checks provider tokens.\ntests/sofa/test_gateway_context.py has no diff.\nNo public API or wire edit.\nNo migration or persistent-format edit.\nRollback reverts two local files.",
-          "head": "d8b749bfbd7b2f39c53edc5ac67e73eb953205e1"
+          "rationale": "Low risk remains justified.\nOne function group changes locally.\nNew tests pin diagnostic paths.\nNo public contract changes appear.\nLocal revert restores prior behavior.\nBehavior and test review suffice.\nOne reviewer fits low cap.",
+          "evidence": "Inspected src/sofa/implement.py Worker.model_turn diff.\nChecked implement.request success and failure logging.\nChecked implement.request_timeout fields and re-raise.\nInspected tests/sofa/test_implement.py ModelTurnTests additions.\nNo migration or format edit appears.\nNo runner test results were supplied.",
+          "head": "486e358a14d007e4efa42f526a7d2fab166ab979510365e4af106fb255301279"
         },
         "criterion_staleness": {
           "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6754512798b4f1764a2e5087dd3b4edb",
@@ -3952,18 +3981,16 @@
           ]
         },
         "adversarial_review": {
-          "head": "d8b749bfbd7b2f39c53edc5ac67e73eb953205e1",
+          "head": "486e358a14d007e4efa42f526a7d2fab166ab979510365e4af106fb255301279",
           "base": "62760da2aba4d05491b238e61423c54c6e96e049",
-          "decision": "polish",
+          "decision": "rework",
           "reviewers": [
             "review-behavior",
-            "review-test-evidence",
-            "review-error-handling"
+            "review-test-evidence"
           ],
           "verdicts": {
             "review-behavior": "LGTM",
-            "review-test-evidence": "LGTM",
-            "review-error-handling": "LGTM"
+            "review-test-evidence": "reject"
           },
           "findings": {
             "implement-request-log-skipped-on-non-timeout-infer-failure": {
@@ -3971,253 +3998,235 @@
               "location": "src/sofa/implement.py \u2014 Worker.model_turn, gateway.infer call and following except Exception block",
               "scenario": "After begin_request succeeds, gateway.infer raises an exception that is not TimeoutError.",
               "expected": "The attempted request retains the pre-change implement.request diagnostic, the original exception propagates, and no implement.request_timeout record is emitted for that non-timeout failure.",
-              "observed": "At head, the only implement.request call is after gateway.infer returns. A non-timeout exception from infer therefore skips that record; the new exception branch emits implement.request_timeout only for TimeoutError. Thus the non-timeout failure path loses the former request diagnostic.",
-              "evidence": "The supplied diff moves self.log(\"implement.request\", ...) from before gateway.infer to after it. The added c1 and c2 cases cover timeout and success respectively, while the green head suite does not flag this non-timeout logging change. This is a diagnostics-only regression; cancellation, deferral and ledger paths remain.",
+              "observed": "Addressed at head by the same inferred-guarded implement.request log with input_tokens=None and bare raise. The added non-timeout test asserts exactly one request record, the recomputed bound, input_tokens=None, an empty request_timeout list, and identical exception identity. This is restated under its original cause and signature alongside 6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566, which the previous round stored separately.",
+              "evidence": "The head diff, implementer response, executed full suite, and passing guard proofs confirm the fix; no new cause is introduced.",
               "impact": "degraded",
               "likelihood": "always",
-              "evidence-strength": "static-reasoning",
+              "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Preserve an implement.request attempt record on the non-timeout infer-exception path while retaining the single post-infer success record containing input_tokens and the dedicated TimeoutError record. Add a ModelTurnTests case with a stubbed non-timeout infer failure that asserts the attempt record, absence of implement.request_timeout, and identical re-raised exception.",
+              "fix": "No further action; the non-timeout attempt record, absence of a timeout record, and unchanged re-raise are pinned at head.",
               "cause": "implement-request-log-skipped-on-non-timeout-infer-failure",
-              "signature": "4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e"
+              "signature": "4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e",
+              "reviewed_responses": [
+                "implement-request-log-skipped-on-non-timeout-infer-failure"
+              ]
             },
             "c2-request-log-bound-value-not-asserted": {
               "attribution": "introduced",
               "location": "tests/sofa/test_implement.py \u2014 ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
               "scenario": "A regression keeps the input_bound key present but logs a value other than the actual request bound while provider input_tokens remains 37.",
-              "expected": "Criterion c2 fails unless the single implement.request record carries both the actual input_bound=bound value and provider input_tokens=tin.",
-              "observed": "The added test asserts input_tokens equals 37 but checks input_bound only with assertIn; it never computes or compares the expected bound. The supplied c2 mutation removes input_tokens, so that proof does not establish sensitivity to a wrong input_bound value. The current source does pass input_bound=bound, so this is an evidence gap rather than an observed wrong value at head.",
-              "evidence": "The exact assertions in the supplied test diff contain self.assertIn(\"input_bound\", requests[0]) and no equality assertion for that field. The c2 guard proof mutates only input_bound=bound, input_tokens=tin to input_bound=bound, leaving wrong-value mutations unaddressed by this criterion's evidence.",
+              "expected": "The single implement.request record carries the actual input_bound=bound and provider input_tokens=tin, and the test compares the exact bound value rather than merely checking key presence.",
+              "observed": "Addressed at head. The test captures the messages, recomputes bound with the same byte formula, asserts assertEqual(bound, requests[0][\"input_bound\"]), checks impl.token_estimate(bound) against the booked max_input, and asserts input_tokens equals 37. The implementer response confirms the same change.",
+              "evidence": "The supplied head test contains the exact equality assertion, so a wrong logged bound now fails directly; the former presence-only evidence gap is gone. The c2 execution exited 0 and its supplied guard proof passed.",
               "impact": "indirect",
               "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
+              "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Capture the messages in the c2 stub, compute the expected bound using the same method as c1, and replace the presence-only assertion with assertEqual(bound, requests[0][\"input_bound\"]). Prove the strengthened case sensitive with a mutation that changes only the logged bound value.",
+              "fix": "No further action; the demanded exact-value assertion is present and executed at head.",
               "cause": "c2-request-log-bound-value-not-asserted",
-              "signature": "9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe"
+              "signature": "9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe",
+              "reviewed_responses": [
+                "c2-request-log-bound-value-not-asserted"
+              ]
             },
             "implement-request-log-skipped-on-infer-failure": {
               "attribution": "introduced",
               "location": "src/sofa/implement.py \u2014 Worker.model_turn, the gateway.infer call and the following implement.request log call",
               "scenario": "ledger.begin_request succeeds and gateway.infer raises a non-TimeoutError exception, such as a provider refusal or connection failure.",
-              "expected": "The begun request retains the implement.request diagnostic that the base emitted before gateway.infer; provider input tokens can be recorded as unavailable when no usage response arrived.",
-              "observed": "At head, inferred is set True and gateway.infer runs before the only implement.request call. A non-TimeoutError exception jumps directly to the exception handler, which emits implement.request_timeout only for TimeoutError and otherwise proceeds to _cancel and raise. Consequently no implement.request record is emitted for this failure path.",
-              "evidence": "The base diff orders begin_request, self.log(\"implement.request\", ...), then gateway.infer. The head orders begin_request, inferred=True, gateway.infer, inferred=False, then self.log(\"implement.request\", ..., input_tokens=tin). The added exception handler contains only the conditional implement.request_timeout log before _cancel and the bare raise. The green suite does not supply a non-timeout infer-failure log assertion.",
+              "expected": "The begun request retains its implement.request diagnostic, using input_tokens=None when provider usage never arrived; success retains exactly one request record, timeout retains its dedicated record, and the original exception propagates unchanged.",
+              "observed": "Addressed at head. When inferred is True, the generic exception handler emits implement.request with input_bound=bound and input_tokens=None before _cancel and the bare raise. ModelTurnTests.test_non_timeout_infer_failure_logs_request_and_reraises pins one request record, its bound, input_tokens=None, no implement.request_timeout event, and identical ValueError identity.",
+              "evidence": "The supplied head diff contains the handler and regression test; the implementer response identifies both, and the full suite plus c1/c3 guard proofs passed.",
               "impact": "degraded",
               "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
+              "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer for sofa-6754512798b4f1764a2e5087dd3b4edb",
+              "fix": "No further action; the requested failure-path diagnostic and regression test are present at head.",
+              "cause": "implement-request-log-skipped-on-infer-failure",
+              "signature": "6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566",
+              "reviewed_responses": [
+                "implement-request-log-skipped-on-infer-failure"
+              ]
+            },
+            "not-dispatched-request-log-branch-unexecuted": {
+              "attribution": "introduced",
+              "location": "src/sofa/implement.py \u2014 Worker.model_turn, except NotDispatched as exc and its if inferred implement.request log; tests/sofa/test_implement.py \u2014 ModelTurnTests",
+              "scenario": "ledger.begin_request succeeds, inferred becomes True, and gateway.infer raises NotDispatched before provider usage returns.",
+              "expected": "The new attempt-diagnostic surface is executed and pinned: exactly one implement.request carries the current input_bound and input_tokens=None, no implement.request_timeout is emitted, and the existing not_sent/defer/unchanged-exception behavior remains intact.",
+              "observed": "Head adds the if inferred implement.request log in except NotDispatched, but none of the supplied added cases raises NotDispatched: c1 uses TimeoutError, c2 succeeds, and the non-timeout case uses ValueError. None of the c1-c3 guard mutations targets this branch, and the inventory names no NotDispatched model_turn case. The green suite supplies pass totals, not evidence that this added branch ran.",
+              "evidence": "Direct inspection of the supplied except NotDispatched diff, the three added ModelTurnTests cases, the test inventory and all three supplied guard proofs. No executed result for this specific branch was supplied; evidence is therefore silent rather than proof of wrong logging.",
+              "impact": "degraded",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "evidence-needed",
               "status": "open",
               "owner": "implementer for sofa-6754512798b4f1764a2e5087dd3b4edb",
-              "fix": "Preserve an implement.request record on every infer-exception path, using input_tokens=None when provider usage never arrived, while retaining exactly one request record on success and the existing request_timeout record on timeout. Add a ModelTurnTests case in tests/sofa/test_implement.py whose gateway raises a non-TimeoutError and assert both the request diagnostic and unchanged exception identity.",
-              "cause": "implement-request-log-skipped-on-infer-failure",
-              "signature": "6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566"
+              "fix": "Add a ModelTurnTests case whose gateway raises NotDispatched after begin_request. Assert one implement.request with the computed input_bound and input_tokens=None, no implement.request_timeout, identical exception identity, and the existing pending-request/defer behavior; run that case and the full unfiltered suite and supply the executed results for this branch.",
+              "cause": "not-dispatched-request-log-branch-unexecuted",
+              "signature": "c8dceba95e26edd3e7b396e3fb87abf50509627fbbc0b707f5adebf4fed93eea"
             }
           },
           "open": {
-            "implement-request-log-skipped-on-non-timeout-infer-failure": {
+            "not-dispatched-request-log-branch-unexecuted": {
               "attribution": "introduced",
-              "location": "src/sofa/implement.py \u2014 Worker.model_turn, gateway.infer call and following except Exception block",
-              "scenario": "After begin_request succeeds, gateway.infer raises an exception that is not TimeoutError.",
-              "expected": "The attempted request retains the pre-change implement.request diagnostic, the original exception propagates, and no implement.request_timeout record is emitted for that non-timeout failure.",
-              "observed": "At head, the only implement.request call is after gateway.infer returns. A non-timeout exception from infer therefore skips that record; the new exception branch emits implement.request_timeout only for TimeoutError. Thus the non-timeout failure path loses the former request diagnostic.",
-              "evidence": "The supplied diff moves self.log(\"implement.request\", ...) from before gateway.infer to after it. The added c1 and c2 cases cover timeout and success respectively, while the green head suite does not flag this non-timeout logging change. This is a diagnostics-only regression; cancellation, deferral and ledger paths remain.",
+              "location": "src/sofa/implement.py \u2014 Worker.model_turn, except NotDispatched as exc and its if inferred implement.request log; tests/sofa/test_implement.py \u2014 ModelTurnTests",
+              "scenario": "ledger.begin_request succeeds, inferred becomes True, and gateway.infer raises NotDispatched before provider usage returns.",
+              "expected": "The new attempt-diagnostic surface is executed and pinned: exactly one implement.request carries the current input_bound and input_tokens=None, no implement.request_timeout is emitted, and the existing not_sent/defer/unchanged-exception behavior remains intact.",
+              "observed": "Head adds the if inferred implement.request log in except NotDispatched, but none of the supplied added cases raises NotDispatched: c1 uses TimeoutError, c2 succeeds, and the non-timeout case uses ValueError. None of the c1-c3 guard mutations targets this branch, and the inventory names no NotDispatched model_turn case. The green suite supplies pass totals, not evidence that this added branch ran.",
+              "evidence": "Direct inspection of the supplied except NotDispatched diff, the three added ModelTurnTests cases, the test inventory and all three supplied guard proofs. No executed result for this specific branch was supplied; evidence is therefore silent rather than proof of wrong logging.",
               "impact": "degraded",
-              "likelihood": "always",
+              "likelihood": "unknown",
               "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Preserve an implement.request attempt record on the non-timeout infer-exception path while retaining the single post-infer success record containing input_tokens and the dedicated TimeoutError record. Add a ModelTurnTests case with a stubbed non-timeout infer failure that asserts the attempt record, absence of implement.request_timeout, and identical re-raised exception.",
-              "cause": "implement-request-log-skipped-on-non-timeout-infer-failure",
-              "signature": "4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e"
-            },
-            "c2-request-log-bound-value-not-asserted": {
-              "attribution": "introduced",
-              "location": "tests/sofa/test_implement.py \u2014 ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
-              "scenario": "A regression keeps the input_bound key present but logs a value other than the actual request bound while provider input_tokens remains 37.",
-              "expected": "Criterion c2 fails unless the single implement.request record carries both the actual input_bound=bound value and provider input_tokens=tin.",
-              "observed": "The added test asserts input_tokens equals 37 but checks input_bound only with assertIn; it never computes or compares the expected bound. The supplied c2 mutation removes input_tokens, so that proof does not establish sensitivity to a wrong input_bound value. The current source does pass input_bound=bound, so this is an evidence gap rather than an observed wrong value at head.",
-              "evidence": "The exact assertions in the supplied test diff contain self.assertIn(\"input_bound\", requests[0]) and no equality assertion for that field. The c2 guard proof mutates only input_bound=bound, input_tokens=tin to input_bound=bound, leaving wrong-value mutations unaddressed by this criterion's evidence.",
-              "impact": "indirect",
-              "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Capture the messages in the c2 stub, compute the expected bound using the same method as c1, and replace the presence-only assertion with assertEqual(bound, requests[0][\"input_bound\"]). Prove the strengthened case sensitive with a mutation that changes only the logged bound value.",
-              "cause": "c2-request-log-bound-value-not-asserted",
-              "signature": "9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe"
-            },
-            "implement-request-log-skipped-on-infer-failure": {
-              "attribution": "introduced",
-              "location": "src/sofa/implement.py \u2014 Worker.model_turn, the gateway.infer call and the following implement.request log call",
-              "scenario": "ledger.begin_request succeeds and gateway.infer raises a non-TimeoutError exception, such as a provider refusal or connection failure.",
-              "expected": "The begun request retains the implement.request diagnostic that the base emitted before gateway.infer; provider input tokens can be recorded as unavailable when no usage response arrived.",
-              "observed": "At head, inferred is set True and gateway.infer runs before the only implement.request call. A non-TimeoutError exception jumps directly to the exception handler, which emits implement.request_timeout only for TimeoutError and otherwise proceeds to _cancel and raise. Consequently no implement.request record is emitted for this failure path.",
-              "evidence": "The base diff orders begin_request, self.log(\"implement.request\", ...), then gateway.infer. The head orders begin_request, inferred=True, gateway.infer, inferred=False, then self.log(\"implement.request\", ..., input_tokens=tin). The added exception handler contains only the conditional implement.request_timeout log before _cancel and the bare raise. The green suite does not supply a non-timeout infer-failure log assertion.",
-              "impact": "degraded",
-              "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
+              "severity": "unknown",
+              "disposition": "evidence-needed",
               "status": "open",
               "owner": "implementer for sofa-6754512798b4f1764a2e5087dd3b4edb",
-              "fix": "Preserve an implement.request record on every infer-exception path, using input_tokens=None when provider usage never arrived, while retaining exactly one request record on success and the existing request_timeout record on timeout. Add a ModelTurnTests case in tests/sofa/test_implement.py whose gateway raises a non-TimeoutError and assert both the request diagnostic and unchanged exception identity.",
-              "cause": "implement-request-log-skipped-on-infer-failure",
-              "signature": "6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566"
+              "fix": "Add a ModelTurnTests case whose gateway raises NotDispatched after begin_request. Assert one implement.request with the computed input_bound and input_tokens=None, no implement.request_timeout, identical exception identity, and the existing pending-request/defer behavior; run that case and the full unfiltered suite and supply the executed results for this branch.",
+              "cause": "not-dispatched-request-log-branch-unexecuted",
+              "signature": "c8dceba95e26edd3e7b396e3fb87abf50509627fbbc0b707f5adebf4fed93eea"
             }
           },
           "out_of_scope": {},
           "follow_ups": [],
-          "base_probes": {}
+          "base_probes": {},
+          "survived": {}
         },
-        "review_pending_key": "0be8c34aa2c991ea2e420b3c687565a46f849f6b3dbca83c86b4abe031daf333",
-        "review_posted_key": "0be8c34aa2c991ea2e420b3c687565a46f849f6b3dbca83c86b4abe031daf333",
-        "polish": {
-          "implement-request-log-skipped-on-non-timeout-infer-failure": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py \u2014 Worker.model_turn, gateway.infer call and following except Exception block",
-            "scenario": "After begin_request succeeds, gateway.infer raises an exception that is not TimeoutError.",
-            "expected": "The attempted request retains the pre-change implement.request diagnostic, the original exception propagates, and no implement.request_timeout record is emitted for that non-timeout failure.",
-            "observed": "At head, the only implement.request call is after gateway.infer returns. A non-timeout exception from infer therefore skips that record; the new exception branch emits implement.request_timeout only for TimeoutError. Thus the non-timeout failure path loses the former request diagnostic.",
-            "evidence": "The supplied diff moves self.log(\"implement.request\", ...) from before gateway.infer to after it. The added c1 and c2 cases cover timeout and success respectively, while the green head suite does not flag this non-timeout logging change. This is a diagnostics-only regression; cancellation, deferral and ledger paths remain.",
-            "impact": "degraded",
-            "likelihood": "always",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Preserve an implement.request attempt record on the non-timeout infer-exception path while retaining the single post-infer success record containing input_tokens and the dedicated TimeoutError record. Add a ModelTurnTests case with a stubbed non-timeout infer failure that asserts the attempt record, absence of implement.request_timeout, and identical re-raised exception.",
-            "cause": "implement-request-log-skipped-on-non-timeout-infer-failure",
-            "signature": "4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e"
-          },
-          "c2-request-log-bound-value-not-asserted": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_implement.py \u2014 ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
-            "scenario": "A regression keeps the input_bound key present but logs a value other than the actual request bound while provider input_tokens remains 37.",
-            "expected": "Criterion c2 fails unless the single implement.request record carries both the actual input_bound=bound value and provider input_tokens=tin.",
-            "observed": "The added test asserts input_tokens equals 37 but checks input_bound only with assertIn; it never computes or compares the expected bound. The supplied c2 mutation removes input_tokens, so that proof does not establish sensitivity to a wrong input_bound value. The current source does pass input_bound=bound, so this is an evidence gap rather than an observed wrong value at head.",
-            "evidence": "The exact assertions in the supplied test diff contain self.assertIn(\"input_bound\", requests[0]) and no equality assertion for that field. The c2 guard proof mutates only input_bound=bound, input_tokens=tin to input_bound=bound, leaving wrong-value mutations unaddressed by this criterion's evidence.",
-            "impact": "indirect",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Capture the messages in the c2 stub, compute the expected bound using the same method as c1, and replace the presence-only assertion with assertEqual(bound, requests[0][\"input_bound\"]). Prove the strengthened case sensitive with a mutation that changes only the logged bound value.",
-            "cause": "c2-request-log-bound-value-not-asserted",
-            "signature": "9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe"
-          },
-          "implement-request-log-skipped-on-infer-failure": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py \u2014 Worker.model_turn, the gateway.infer call and the following implement.request log call",
-            "scenario": "ledger.begin_request succeeds and gateway.infer raises a non-TimeoutError exception, such as a provider refusal or connection failure.",
-            "expected": "The begun request retains the implement.request diagnostic that the base emitted before gateway.infer; provider input tokens can be recorded as unavailable when no usage response arrived.",
-            "observed": "At head, inferred is set True and gateway.infer runs before the only implement.request call. A non-TimeoutError exception jumps directly to the exception handler, which emits implement.request_timeout only for TimeoutError and otherwise proceeds to _cancel and raise. Consequently no implement.request record is emitted for this failure path.",
-            "evidence": "The base diff orders begin_request, self.log(\"implement.request\", ...), then gateway.infer. The head orders begin_request, inferred=True, gateway.infer, inferred=False, then self.log(\"implement.request\", ..., input_tokens=tin). The added exception handler contains only the conditional implement.request_timeout log before _cancel and the bare raise. The green suite does not supply a non-timeout infer-failure log assertion.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer for sofa-6754512798b4f1764a2e5087dd3b4edb",
-            "fix": "Preserve an implement.request record on every infer-exception path, using input_tokens=None when provider usage never arrived, while retaining exactly one request record on success and the existing request_timeout record on timeout. Add a ModelTurnTests case in tests/sofa/test_implement.py whose gateway raises a non-TimeoutError and assert both the request diagnostic and unchanged exception identity.",
-            "cause": "implement-request-log-skipped-on-infer-failure",
-            "signature": "6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566"
-          }
-        },
+        "review_pending_key": "8ec4f833a25f7363fac9413bb5c63ece479102fbfadaeb713a58f17764bd25ea",
+        "review_posted_key": "8ec4f833a25f7363fac9413bb5c63ece479102fbfadaeb713a58f17764bd25ea",
         "review_findings_to_address": {
-          "implement-request-log-skipped-on-non-timeout-infer-failure": {
+          "not-dispatched-request-log-branch-unexecuted": {
             "attribution": "introduced",
-            "location": "src/sofa/implement.py \u2014 Worker.model_turn, gateway.infer call and following except Exception block",
-            "scenario": "After begin_request succeeds, gateway.infer raises an exception that is not TimeoutError.",
-            "expected": "The attempted request retains the pre-change implement.request diagnostic, the original exception propagates, and no implement.request_timeout record is emitted for that non-timeout failure.",
-            "observed": "At head, the only implement.request call is after gateway.infer returns. A non-timeout exception from infer therefore skips that record; the new exception branch emits implement.request_timeout only for TimeoutError. Thus the non-timeout failure path loses the former request diagnostic.",
-            "evidence": "The supplied diff moves self.log(\"implement.request\", ...) from before gateway.infer to after it. The added c1 and c2 cases cover timeout and success respectively, while the green head suite does not flag this non-timeout logging change. This is a diagnostics-only regression; cancellation, deferral and ledger paths remain.",
+            "location": "src/sofa/implement.py \u2014 Worker.model_turn, except NotDispatched as exc and its if inferred implement.request log; tests/sofa/test_implement.py \u2014 ModelTurnTests",
+            "scenario": "ledger.begin_request succeeds, inferred becomes True, and gateway.infer raises NotDispatched before provider usage returns.",
+            "expected": "The new attempt-diagnostic surface is executed and pinned: exactly one implement.request carries the current input_bound and input_tokens=None, no implement.request_timeout is emitted, and the existing not_sent/defer/unchanged-exception behavior remains intact.",
+            "observed": "Head adds the if inferred implement.request log in except NotDispatched, but none of the supplied added cases raises NotDispatched: c1 uses TimeoutError, c2 succeeds, and the non-timeout case uses ValueError. None of the c1-c3 guard mutations targets this branch, and the inventory names no NotDispatched model_turn case. The green suite supplies pass totals, not evidence that this added branch ran.",
+            "evidence": "Direct inspection of the supplied except NotDispatched diff, the three added ModelTurnTests cases, the test inventory and all three supplied guard proofs. No executed result for this specific branch was supplied; evidence is therefore silent rather than proof of wrong logging.",
             "impact": "degraded",
-            "likelihood": "always",
+            "likelihood": "unknown",
             "evidence-strength": "static-reasoning",
             "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Preserve an implement.request attempt record on the non-timeout infer-exception path while retaining the single post-infer success record containing input_tokens and the dedicated TimeoutError record. Add a ModelTurnTests case with a stubbed non-timeout infer failure that asserts the attempt record, absence of implement.request_timeout, and identical re-raised exception.",
-            "cause": "implement-request-log-skipped-on-non-timeout-infer-failure",
-            "signature": "4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e",
-            "head_location": "src/sofa/implement.py \u2014 Worker.model_turn, gateway.infer call and following except Exception block",
-            "head_revision": "d8b749bfbd7b2f39c53edc5ac67e73eb953205e1"
-          },
-          "c2-request-log-bound-value-not-asserted": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_implement.py \u2014 ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
-            "scenario": "A regression keeps the input_bound key present but logs a value other than the actual request bound while provider input_tokens remains 37.",
-            "expected": "Criterion c2 fails unless the single implement.request record carries both the actual input_bound=bound value and provider input_tokens=tin.",
-            "observed": "The added test asserts input_tokens equals 37 but checks input_bound only with assertIn; it never computes or compares the expected bound. The supplied c2 mutation removes input_tokens, so that proof does not establish sensitivity to a wrong input_bound value. The current source does pass input_bound=bound, so this is an evidence gap rather than an observed wrong value at head.",
-            "evidence": "The exact assertions in the supplied test diff contain self.assertIn(\"input_bound\", requests[0]) and no equality assertion for that field. The c2 guard proof mutates only input_bound=bound, input_tokens=tin to input_bound=bound, leaving wrong-value mutations unaddressed by this criterion's evidence.",
-            "impact": "indirect",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Capture the messages in the c2 stub, compute the expected bound using the same method as c1, and replace the presence-only assertion with assertEqual(bound, requests[0][\"input_bound\"]). Prove the strengthened case sensitive with a mutation that changes only the logged bound value.",
-            "cause": "c2-request-log-bound-value-not-asserted",
-            "signature": "9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe",
-            "head_location": "tests/sofa/test_implement.py \u2014 ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens",
-            "head_revision": "d8b749bfbd7b2f39c53edc5ac67e73eb953205e1"
-          },
-          "implement-request-log-skipped-on-infer-failure": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py \u2014 Worker.model_turn, the gateway.infer call and the following implement.request log call",
-            "scenario": "ledger.begin_request succeeds and gateway.infer raises a non-TimeoutError exception, such as a provider refusal or connection failure.",
-            "expected": "The begun request retains the implement.request diagnostic that the base emitted before gateway.infer; provider input tokens can be recorded as unavailable when no usage response arrived.",
-            "observed": "At head, inferred is set True and gateway.infer runs before the only implement.request call. A non-TimeoutError exception jumps directly to the exception handler, which emits implement.request_timeout only for TimeoutError and otherwise proceeds to _cancel and raise. Consequently no implement.request record is emitted for this failure path.",
-            "evidence": "The base diff orders begin_request, self.log(\"implement.request\", ...), then gateway.infer. The head orders begin_request, inferred=True, gateway.infer, inferred=False, then self.log(\"implement.request\", ..., input_tokens=tin). The added exception handler contains only the conditional implement.request_timeout log before _cancel and the bare raise. The green suite does not supply a non-timeout infer-failure log assertion.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
+            "severity": "unknown",
+            "disposition": "evidence-needed",
             "status": "open",
             "owner": "implementer for sofa-6754512798b4f1764a2e5087dd3b4edb",
-            "fix": "Preserve an implement.request record on every infer-exception path, using input_tokens=None when provider usage never arrived, while retaining exactly one request record on success and the existing request_timeout record on timeout. Add a ModelTurnTests case in tests/sofa/test_implement.py whose gateway raises a non-TimeoutError and assert both the request diagnostic and unchanged exception identity.",
-            "cause": "implement-request-log-skipped-on-infer-failure",
-            "signature": "6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566",
-            "head_location": "src/sofa/implement.py \u2014 Worker.model_turn, the gateway.infer call and the following implement.request log call",
-            "head_revision": "d8b749bfbd7b2f39c53edc5ac67e73eb953205e1"
+            "fix": "Add a ModelTurnTests case whose gateway raises NotDispatched after begin_request. Assert one implement.request with the computed input_bound and input_tokens=None, no implement.request_timeout, identical exception identity, and the existing pending-request/defer behavior; run that case and the full unfiltered suite and supply the executed results for this branch.",
+            "cause": "not-dispatched-request-log-branch-unexecuted",
+            "signature": "c8dceba95e26edd3e7b396e3fb87abf50509627fbbc0b707f5adebf4fed93eea",
+            "head_location": "src/sofa/implement.py \u2014 Worker.model_turn, except NotDispatched as exc and its if inferred implement.request log; tests/sofa/test_implement.py \u2014 ModelTurnTests",
+            "head_revision": "486e358a14d007e4efa42f526a7d2fab166ab979510365e4af106fb255301279"
           }
         },
         "review_responses": {
-          "9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe": "c2 test now captures messages, computes bound, and asserts equality with requests[0]['input_bound']; input_tokens 37 preserved.",
-          "6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566": "model_turn logs implement.request with input_tokens=None on NotDispatched and non-timeout infer failure; new non-timeout test pins one request, no timeout event, same exception.",
-          "4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e": "same exception branch now logs implement.request with input_tokens=None before re-raising non-timeout failure; added ModelTurnTests case asserting request diagnostic, absent request_timeout, identical exception."
-        }
+          "not-dispatched-request-log-branch-unexecuted": "Added and registered test_not_dispatched_after_begin_request_logs_request_and_defers; ledger collection attrs renamed so not_sent/defer methods are reachable."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_c9_the_base_revision_planning_module_carries_no_citation_gate (tests.sofa.test_citation_gate.GapConfirmationTests.test_c9_the_base_revision_planning_module_carries_no_citation_gate)",
+                "AssertionError: '' is not true : C9 check needs git to read src/sofa/planning.py at the base revision",
+                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+                "AssertionError: 1 != 0 : itations\\|resolve(' src/sofa/planning.py`` before the",
+                "FAIL: test_c9_the_base_revision_planning_module_carries_no_citation_gate (tests.sofa.test_citation_gate.GapConfirmationTests.test_c9_the_base_revision_planning_module_carries_no_citation_gate)",
+                "AssertionError: '' is not true : C9 check needs git to read src/sofa/planning.py at the base revision",
+                "FAIL: test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards (tests.sofa.test_closed_at_scope_guard.ClosedAtScopeGuard.test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards)",
+                "AssertionError: git diff --name-only 114ef3a3928279e38379076bd1cf07f6de273d97 74118d288f585fc805050e05838d5aed1a8f720f failed: fatal: ambiguous argument '114ef3a3928279e38379076bd1cf07f6de273d97': unknown revision or path not in the working tree.",
+                "FAILED (failures=2, skipped=1)",
+                "FAIL: test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards (tests.sofa.test_closed_at_scope_guard.ClosedAtScopeGuard.test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards)",
+                "AssertionError: git diff --name-only 114ef3a3928279e38379076bd1cf07f6de273d97 74118d288f585fc805050e05838d5aed1a8f720f failed: fatal: ambiguous argument '114ef3a3928279e38379076bd1cf07f6de273d97': unknown revision or path not in the working tree.",
+                "FAILED (failures=3)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2918,
+                "passed": 2916,
+                "failed": 2
+              },
+              "failures": [
+                "test_c9_the_base_revision_planning_module_carries_no_citation_gate",
+                "test_the_full_unfiltered_suite_command_stays_green",
+                "test_c9_the_base_revision_planning_module_carries_no_citation_gate",
+                "test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards",
+                "test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_implement.py",
+            "reason": "The review finding c2 requires replacing the presence-only input_bound assertion in the existing test with an equality assertion; the task touchpoints already include this test file.",
+            "step": "implement",
+            "head": "359214294fc3be994cb9d7b01077276763260365cc276af700ad121ec8e1302b",
+            "at": "2026-12-27T05:10:03Z"
+          },
+          {
+            "path": "tests/sofa/test_implement.py",
+            "reason": "Referee-directed mechanical lint fix: bare token_estimate replaced with impl.token_estimate at line 1571; file already in touchpoints and prior scope expansion.",
+            "step": "implement",
+            "head": "46e66814f5357e3c6f5f2c70793727268d2359cf996e56fa74330038a90f0811",
+            "at": "2026-12-27T05:17:22Z"
+          },
+          {
+            "path": "tests/sofa/test_implement.py",
+            "reason": "Review finding requires adding a ModelTurnTests case whose gateway raises NotDispatched after begin_request; file is already in touchpoints.",
+            "step": "implement",
+            "head": "486e358a14d007e4efa42f526a7d2fab166ab979510365e4af106fb255301279",
+            "at": "2026-12-27T05:55:01Z"
+          },
+          {
+            "path": "tests/sofa/test_implement.py",
+            "reason": "Repair review-required NotDispatched guard mechanics. Ledger list attributes shadowed not_sent method, causing TypeError. Rename recording lists only; keep every assertion and the registered case name. File already a task touchpoint with prior expansions.",
+            "step": "protect-tests",
+            "head": "f1af24f5c4dca5affbee09e750484cf8c857e2dd192f7117a6efa83220542424",
+            "at": "2026-12-27T06:01:30Z"
+          }
+        ],
+        "guard_repair_seen": [
+          "ff2c996f972945e6de944d2d893edd8e5951436768c5db38f71faa734098e962",
+          "e06cf77f8c43382d9eeffb498acbc3ebf0f8406063273f3fa35a0df3d1312dff"
+        ]
       },
       "remediation": {
         "actions": [
@@ -4228,17 +4237,16 @@
         "stale_main_retry": "8024a12c0d6a48f332f38903cb33aa9b27dde282",
         "held_release": {
           "issue": "sofa-6754512798b4f1764a2e5087dd3b4edb",
-          "cause": "stale inspection hold released",
-          "at": "2026-12-27T01:52:56Z"
+          "cause": "released manually after GitHub merge and SHA-256 planning fixes",
+          "at": "2026-12-27T03:09:44Z"
         }
       },
       "step_carry": {
         "adversarial-review": {
-          "key": "0be8c34aa2c991ea2e420b3c687565a46f849f6b3dbca83c86b4abe031daf333",
+          "key": "8ec4f833a25f7363fac9413bb5c63ece479102fbfadaeb713a58f17764bd25ea",
           "parts": {
-            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-behavior, round 1. The open set is empty, so this round converged; previous_findings was empty, leaving no prior signatures to restate and no divergence. The supplied diff changes only Worker.model_turn logging/control flow and adds two ModelTurnTests. Static traces: begin_request books max_input=token_estimate(bound), and inferred is true only around gateway.infer; an infer TimeoutError emits one implement.request_timeout with run, step, perspective, input_bound, max_output_tokens, max_input, and findings_carried, then follows the existing _cancel path and bare raise, preserving exception identity and transient classification. A begin_request or post-infer TimeoutError has inferred false and does not emit a misleading infer-timeout record. Successful inference resets inferred, emits implement.request with input_bound=bound and provider input_tokens=tin, and leaves the reported-cost/settle flow unchanged. Non-Timeout exceptions retain the existing cancel/re-raise behavior. Runner-executed checks report ruff exit 0, mypy exit 0, and the full unfiltered unittest suite exit 0 with 2895/2895 passed and no diagnostics. Criteria c1, c2, and c3 are recorded executed with exit 0: c1 pins identical exception identity and every timeout field; c2 pins one request record with input_bound present and input_tokens=37, while the head call site supplies input_bound=bound; c3 pins the green full suite. All three supplied mutation guard proofs pass at head d8b749bfbd7b2f39c53edc5ac67e73eb953205e1, so the new paths were executed and are sensitive to the guarded wrong changes. Risk is low because this is one local function group plus tests, with no public API, dependency, or persistent-format change in the supplied diff and a credible revert rollback. Limitations: this reviewer ran no independent shell command or live provider call; c1 staleness skipped the oversized implement.py citation, c3 output was truncated but exit and counts are present, and tests/sofa/test_gateway_context.py was unchanged. No required criterion remains unverified.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: the review could trace the single changed function and rely on three executed criteria plus mutation proofs.\", \"missing\": \"none\", \"wanted\": \"none\", \"cost\": \"Reading the supplied diff, verification records, criteria, and guard proofs; no independent test execution was needed or performed.\", \"friction\": \"The c1 staleness leg skipped src/sofa/implement.py because the cited source exceeded the size cap, and c3 output was truncated; exit codes and counts remained available.\", \"cheaper\": \"unsure\", \"notes\": \"No files were modified; runner-executed results were treated as authoritative.\"}, \"handover\": {\"done\": \"review-behavior round 1 for sofa-6754512798b4f1764a2e5087dd3b4edb at head d8b749bfbd7b2f39c53edc5ac67e73eb953205e1 is complete with LGTM and zero findings; c1-c3, lint, types, the full suite, and guard proofs were assessed.\", \"remains\": \"No implementer action remains for this perspective; the runner and coordinator still own recording the review and subsequent delivery routing.\", \"next\": \"Runner: record this LGTM for task sofa-6754512798b4f1764a2e5087dd3b4edb and continue the existing delivery flow at head d8b749bfbd7b2f39c53edc5ac67e73eb953205e1; do not start a rework for this report.\", \"decided\": \"Chose LGTM over reject because no open defect or unmet criterion was evidenced and all new paths have executed proofs; chose it over blocked because the required runner evidence is present. Rejected filing speculative live-provider or unchanged-file concerns as findings.\", \"invariants\": \"Preserve bare re-raise and exception identity, transient TimeoutError classification, ledger max_input booking, and the pinned implement.request and implement.request_timeout field names; this review edited no files.\", \"verified\": \"Runner reports ruff and mypy exit 0, unittest 2895/2895 exit 0, c1-c3 executed exit 0, and three mutation proofs passing; these are runner results, not independently repeated by this reviewer.\", \"assumed\": \"The supplied diff and scope.changed_files are the complete candidate change; no independent git/base inspection or live gateway timeout was available.\"}}",
-            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Round 1, review-test-evidence only, comparing base 62760da2aba4d05491b238e61423c54c6e96e049 with head d8b749bfbd7b2f39c53edc5ac67e73eb953205e1. previous_findings was empty and implementer_responses was null, so no prior signature required restatement; the two minor causes below are new first-round signatures, constituting divergence only from the empty previous set, not repeated divergence. Runner checks: ruff exited 0 with no diagnostics; mypy exited 0; the unfiltered unittest command exited 0 with 2895/2895 passed; c1, c2 and c3 executed with exit 0; all three supplied mutation proofs passed at head. c1 proves one implement.request_timeout record with the required fields and identical TimeoutError identity. c2 proves one successful implement.request record with input_tokens=37 and an input_bound key. c3, the full suite, and the unchanged classifier files support preserved transient classification. Scope checked included the supplied Worker.model_turn and ModelTurnTests diff, success and timeout scenarios, exception identity, moved logging, and removed or weakened coverage. Limitations: no independent reviewer shell run or live provider timeout was performed; c1 staleness skipped src/sofa/implement.py over the size cap; c3 output was truncated although exit and counts are present; the base suite was already red with 2 failures and 2860/2862 passed; tests/sofa/test_gateway_context.py was unchanged. LGTM is returned because only minor findings remain open, with no open major, critical or unknown finding and no unexecuted new timeout or success path.\", \"findings\": [{\"id\": \"review-test-evidence-1\", \"signature\": \"implement-request-log-skipped-on-non-timeout-infer-failure\", \"cause\": \"implement-request-log-skipped-on-non-timeout-infer-failure\", \"attribution\": \"introduced\", \"location\": \"src/sofa/implement.py \\u2014 Worker.model_turn, gateway.infer call and following except Exception block\", \"scenario\": \"After begin_request succeeds, gateway.infer raises an exception that is not TimeoutError.\", \"expected\": \"The attempted request retains the pre-change implement.request diagnostic, the original exception propagates, and no implement.request_timeout record is emitted for that non-timeout failure.\", \"observed\": \"At head, the only implement.request call is after gateway.infer returns. A non-timeout exception from infer therefore skips that record; the new exception branch emits implement.request_timeout only for TimeoutError. Thus the non-timeout failure path loses the former request diagnostic.\", \"evidence\": \"The supplied diff moves self.log(\\\"implement.request\\\", ...) from before gateway.infer to after it. The added c1 and c2 cases cover timeout and success respectively, while the green head suite does not flag this non-timeout logging change. This is a diagnostics-only regression; cancellation, deferral and ledger paths remain.\", \"impact\": \"degraded\", \"likelihood\": \"always\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Preserve an implement.request attempt record on the non-timeout infer-exception path while retaining the single post-infer success record containing input_tokens and the dedicated TimeoutError record. Add a ModelTurnTests case with a stubbed non-timeout infer failure that asserts the attempt record, absence of implement.request_timeout, and identical re-raised exception.\"}, {\"id\": \"review-test-evidence-2\", \"signature\": \"c2-request-log-bound-value-not-asserted\", \"cause\": \"c2-request-log-bound-value-not-asserted\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_implement.py \\u2014 ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens\", \"scenario\": \"A regression keeps the input_bound key present but logs a value other than the actual request bound while provider input_tokens remains 37.\", \"expected\": \"Criterion c2 fails unless the single implement.request record carries both the actual input_bound=bound value and provider input_tokens=tin.\", \"observed\": \"The added test asserts input_tokens equals 37 but checks input_bound only with assertIn; it never computes or compares the expected bound. The supplied c2 mutation removes input_tokens, so that proof does not establish sensitivity to a wrong input_bound value. The current source does pass input_bound=bound, so this is an evidence gap rather than an observed wrong value at head.\", \"evidence\": \"The exact assertions in the supplied test diff contain self.assertIn(\\\"input_bound\\\", requests[0]) and no equality assertion for that field. The c2 guard proof mutates only input_bound=bound, input_tokens=tin to input_bound=bound, leaving wrong-value mutations unaddressed by this criterion's evidence.\", \"impact\": \"indirect\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Capture the messages in the c2 stub, compute the expected bound using the same method as c1, and replace the presence-only assertion with assertEqual(bound, requests[0][\\\"input_bound\\\"]). Prove the strengthened case sensitive with a mutation that changes only the logged bound value.\"}], \"retrospective\": {\"fit\": \"Right-sized for one changed function and its two added tests; the supplied diff, criteria, executed checks and mutation proofs were sufficient to reach a verdict.\", \"missing\": \"A readable c1 source excerpt was unavailable because the staleness pass skipped src/sofa/implement.py over the size cap, and the identities of the two baseline failures were not supplied.\", \"wanted\": \"Provide the c1 source excerpt within the inspection cap and name the two baseline failures so base-versus-head attribution requires less inference.\", \"cost\": \"Most effort went to comparing the moved implement.request log and each new assertion against c1-c3 and the supplied mutation proofs; no commands were re-run.\", \"friction\": \"The c1 size-cap skip and truncated c3 output limited direct inspection, so executed records and guard proofs had to be used without re-deriving stale line numbers.\", \"cheaper\": \"unsure\", \"notes\": \"Review only: no files were changed, no live systems were accessed, and no additional checks were executed by the reviewer.\"}, \"handover\": {\"done\": \"Completed round 1 of review-test-evidence for task sofa-6754512798b4f1764a2e5087dd3b4edb at head d8b749bfbd7b2f39c53edc5ac67e73eb953205e1. Returned LGTM with medium change_risk and two open minor findings.\", \"remains\": \"Bounded polish remains for causes implement-request-log-skipped-on-non-timeout-infer-failure and c2-request-log-bound-value-not-asserted, followed by the runner's merge routing. No major, critical or unknown rework was identified.\", \"next\": \"The implementer should open src/sofa/implement.py Worker.model_turn and tests/sofa/test_implement.py ModelTurnTests and apply the two finding fixes; the runner should then route the minor-only result through bounded polish and merge.\", \"decided\": \"Chose LGTM over reject because both open findings are minor diagnostics or test-evidence issues and every executable criterion passed. Chose LGTM over blocked because the runner supplied sufficient head evidence; the base suite's existing red state and the c1 size-cap skip are recorded as limitations rather than assumed away.\", \"invariants\": \"Preserve TimeoutError identity, the bare re-raise, transient classification, the full unfiltered suite command, and the pinned implement.request_timeout fields. This review modified no files.\", \"verified\": \"Runner-supplied evidence shows ruff and mypy exit 0, unittest 2895/2895 passing, c1-c3 exit 0, and three passing mutation proofs at head. The reviewer independently ran nothing.\", \"assumed\": \"No live provider timeout or production frequency measurement was available; the first finding's likelihood is conditional on its stated non-timeout infer-failure scenario. Unchanged test bodies outside the supplied diff were not independently inspected.\"}}",
-            "review-error-handling": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-error-handling, round 1, base 62760da2aba4d05491b238e61423c54c6e96e049, head d8b749bfbd7b2f39c53edc5ac67e73eb953205e1. Convergence: previous_findings was empty, so there were no previous signatures to recheck; this round reports one new signature, introduced|src/sofa/implement.py#Worker.model_turn|implement-request-log-skipped-on-infer-failure, which is divergence by definition (a genuinely new problem, not a restatement). Checks run by the runner and used as evidence: lint 'python -m ruff check .' exit 0 with no diagnostics; types 'python -m mypy src/sofa src/ottoman src/diwan' exit 0 with no diagnostics; unit-tests 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' exit 0 with 2895/2895 passed; criteria c1, c2 and c3 each have an executed exit-0 record, and all three supplied mutation guard proofs pass at head d8b749bfbd7b2f39c53edc5ac67e73eb953205e1. Failure paths checked: (1) TimeoutError during gateway.infer logs exactly one implement.request_timeout record carrying run, step, perspective, input_bound, max_output_tokens, max_input and findings_carried, then reaches the bare raise with identical exception identity, pinned by c1 and its guard mutation; (2) success after gateway.infer logs implement.request with input_bound and provider input_tokens together, pinned by c2 (tin=37) and its guard mutation; (3) begin_request and post-infer processing sit outside the inferred=True window, so their TimeoutError exceptions do not misreport a gateway timeout; (4) a non-TimeoutError exception from gateway.infer was traced statically and exposes the minor request-log regression recorded in findings. Missing evidence: no execution supplies a non-TimeoutError gateway.infer failure; the complete Worker.model_turn and Worker.log bodies were not supplied and c1's staleness inspection skipped src/sofa/implement.py because the cited source exceeded the size cap, so whether Worker.log itself can raise was not established and is not treated as a confirmed finding; c3 output was truncated though exit status and counts are present. Unreviewed areas: no independent shell run or live provider fault injection was performed, and tests/sofa/test_gateway_context.py was unchanged and not separately reviewed beyond the supplied inventory and suite result.\", \"findings\": [{\"id\": \"error-handling-1\", \"signature\": \"introduced|src/sofa/implement.py#Worker.model_turn|implement-request-log-skipped-on-infer-failure\", \"cause\": \"implement-request-log-skipped-on-infer-failure\", \"attribution\": \"introduced\", \"location\": \"src/sofa/implement.py \\u2014 Worker.model_turn, the gateway.infer call and the following implement.request log call\", \"scenario\": \"ledger.begin_request succeeds and gateway.infer raises a non-TimeoutError exception, such as a provider refusal or connection failure.\", \"expected\": \"The begun request retains the implement.request diagnostic that the base emitted before gateway.infer; provider input tokens can be recorded as unavailable when no usage response arrived.\", \"observed\": \"At head, inferred is set True and gateway.infer runs before the only implement.request call. A non-TimeoutError exception jumps directly to the exception handler, which emits implement.request_timeout only for TimeoutError and otherwise proceeds to _cancel and raise. Consequently no implement.request record is emitted for this failure path.\", \"evidence\": \"The base diff orders begin_request, self.log(\\\"implement.request\\\", ...), then gateway.infer. The head orders begin_request, inferred=True, gateway.infer, inferred=False, then self.log(\\\"implement.request\\\", ..., input_tokens=tin). The added exception handler contains only the conditional implement.request_timeout log before _cancel and the bare raise. The green suite does not supply a non-timeout infer-failure log assertion.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer for sofa-6754512798b4f1764a2e5087dd3b4edb\", \"fix\": \"Preserve an implement.request record on every infer-exception path, using input_tokens=None when provider usage never arrived, while retaining exactly one request record on success and the existing request_timeout record on timeout. Add a ModelTurnTests case in tests/sofa/test_implement.py whose gateway raises a non-TimeoutError and assert both the request diagnostic and unchanged exception identity.\"}], \"retrospective\": {\"fit\": \"Right-sized for the supplied two-file diff, focused criteria and runner-executed evidence.\", \"missing\": \"The complete Worker.model_turn and Worker.log bodies and an executed non-TimeoutError gateway.infer failure case were not supplied.\", \"wanted\": \"Provide the focused model_turn failure-path source and a runner execution for a non-timeout infer failure so the diagnostic regression and logging-failure behavior can be checked directly.\", \"cost\": \"Reading the diff, criteria, guard proofs, verification records and relevant test inventory.\", \"friction\": \"The c1 staleness check skipped src/sofa/implement.py because the cited source exceeded the size cap; c3 output was truncated although its exit status and counts were present.\", \"cheaper\": \"unsure\", \"notes\": \"No independent shell run was performed; the supplied runner checks and mutation proofs were used as evidence.\"}, \"handover\": {\"done\": \"Completed the review-error-handling pass for base 62760da2aba4d05491b238e61423c54c6e96e049 and head d8b749bfbd7b2f39c53edc5ac67e73eb953205e1. Assessed c1-c3, lint, types, the full suite and guard proofs; recorded one minor introduced diagnostics finding.\", \"remains\": \"Address error-handling-1 in the bounded polish pass by preserving implement.request on infer-exception paths and adding the non-timeout failure test; no major, critical or unknown finding remains.\", \"next\": \"Open src/sofa/implement.py at Worker.model_turn and tests/sofa/test_implement.py at ModelTurnTests, then implement and test the error-handling-1 fix.\", \"decided\": \"LGTM because the only confirmed open finding is a minor diagnostics regression. Reject was rejected because no open major, critical or unknown finding exists; blocked was rejected because the required perspective and criterion evidence ran.\", \"invariants\": \"TimeoutError identity and transient classification must remain unchanged. Gateway timeout must emit exactly one implement.request_timeout with the required request facts; success must emit exactly one implement.request carrying input_bound and input_tokens. Classifier files and public APIs must remain unchanged.\", \"verified\": \"Runner evidence: ruff exit 0, mypy exit 0, full unittest suite exit 0 with 2895/2895 passing, c1-c3 executed successfully, and all three supplied mutation proofs passed.\", \"assumed\": \"No live provider failure injection or independent shell run occurred. Worker.log failure behavior was not established and was not treated as a confirmed finding.\"}}"
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round 2 re-review by review-behavior, comparing base 62760da2aba4d05491b238e61423c54c6e96e049 with head 486e358a14d007e4efa42f526a7d2fab166ab979510365e4af106fb255301279. Static tracing of Worker.model_turn covered success, corrective re-ask, TimeoutError, non-TimeoutError, and NotDispatched paths: max_input is assigned before inferred becomes True; inferred is cleared when gateway.infer returns; both exception handlers preserve an implement.request record with input_tokens=None when inference did not return; only TimeoutError adds implement.request_timeout with the current bound, max_input, cap, perspective, and findings count; and the bare raise preserves exception identity. Supplied runner results: ruff exit 0, mypy exit 0, full unfiltered unittest suite 2926/2926 exit 0, c1/c2/c3 executions exit 0, and all three supplied mutation guard proofs pass. The head tests pin timeout fields and identical exception identity, the exact c2 input_bound value together with input_tokens=37, and non-timeout request logging with no request_timeout event and identical exception identity. Previous signatures 9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe, 6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566, and 4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e are addressed; no new signature was found, so this round converged without divergence. No independent shell, live-provider, or full-file review was performed; criterion staleness skipped src/sofa/implement.py because it exceeded the size cap, and behavior outside the supplied diff and executed inventory remains unreviewed.\", \"findings\": [{\"id\": \"c2-request-log-bound-value-not-asserted\", \"signature\": \"9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe\", \"cause\": \"c2-request-log-bound-value-not-asserted\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_implement.py \\u2014 ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens\", \"scenario\": \"A regression keeps the input_bound key present but logs a value other than the actual request bound while provider input_tokens remains 37.\", \"expected\": \"The single implement.request record carries the actual input_bound=bound and provider input_tokens=tin, and the test compares the exact bound value rather than merely checking key presence.\", \"observed\": \"Addressed at head. The test captures the messages, recomputes bound with the same byte formula, asserts assertEqual(bound, requests[0][\\\"input_bound\\\"]), checks impl.token_estimate(bound) against the booked max_input, and asserts input_tokens equals 37. The implementer response confirms the same change.\", \"evidence\": \"The supplied head test contains the exact equality assertion, so a wrong logged bound now fails directly; the former presence-only evidence gap is gone. The c2 execution exited 0 and its supplied guard proof passed.\", \"impact\": \"indirect\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"No further action; the demanded exact-value assertion is present and executed at head.\"}, {\"id\": \"implement-request-log-skipped-on-infer-failure\", \"signature\": \"6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566\", \"cause\": \"implement-request-log-skipped-on-infer-failure\", \"attribution\": \"introduced\", \"location\": \"src/sofa/implement.py \\u2014 Worker.model_turn, the gateway.infer call and the following implement.request log call\", \"scenario\": \"ledger.begin_request succeeds and gateway.infer raises a non-TimeoutError exception, such as a provider refusal or connection failure.\", \"expected\": \"The begun request retains its implement.request diagnostic, using input_tokens=None when provider usage never arrived; success retains exactly one request record, timeout retains its dedicated record, and the original exception propagates unchanged.\", \"observed\": \"Addressed at head. When inferred is True, the generic exception handler emits implement.request with input_bound=bound and input_tokens=None before _cancel and the bare raise. ModelTurnTests.test_non_timeout_infer_failure_logs_request_and_reraises pins one request record, its bound, input_tokens=None, no implement.request_timeout event, and identical ValueError identity.\", \"evidence\": \"The supplied head diff contains the handler and regression test; the implementer response identifies both, and the full suite plus c1/c3 guard proofs passed.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer for sofa-6754512798b4f1764a2e5087dd3b4edb\", \"fix\": \"No further action; the requested failure-path diagnostic and regression test are present at head.\"}, {\"id\": \"implement-request-log-skipped-on-non-timeout-infer-failure\", \"signature\": \"4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e\", \"cause\": \"implement-request-log-skipped-on-non-timeout-infer-failure\", \"attribution\": \"introduced\", \"location\": \"src/sofa/implement.py \\u2014 Worker.model_turn, gateway.infer call and following except Exception block\", \"scenario\": \"After begin_request succeeds, gateway.infer raises an exception that is not TimeoutError.\", \"expected\": \"The attempted request retains the pre-change implement.request diagnostic, the original exception propagates, and no implement.request_timeout record is emitted for that non-timeout failure.\", \"observed\": \"Addressed at head by the same inferred-guarded implement.request log with input_tokens=None and bare raise. The added non-timeout test asserts exactly one request record, the recomputed bound, input_tokens=None, an empty request_timeout list, and identical exception identity. This is restated under its original cause and signature alongside 6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566, which the previous round stored separately.\", \"evidence\": \"The head diff, implementer response, executed full suite, and passing guard proofs confirm the fix; no new cause is introduced.\", \"impact\": \"degraded\", \"likelihood\": \"always\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"No further action; the non-timeout attempt record, absence of a timeout record, and unchanged re-raise are pinned at head.\"}], \"retrospective\": {\"fit\": \"Right-sized for one local logging change: the supplied diff, focused tests, previous findings, implementer responses, and executed checks were sufficient to decide this perspective.\", \"missing\": \"The complete src/sofa/implement.py was not supplied; criterion staleness also skipped it because the cited source exceeded the size cap.\", \"wanted\": \"A bounded excerpt of the complete Worker.model_turn method at head would make verification of unchanged surrounding control flow more direct.\", \"cost\": \"Effort went to tracing the inferred flag across loop and exception paths and matching three previous signatures to the head diff and responses; no checks were re-run.\", \"friction\": \"The previous round stored the same non-timeout logging regression under two causes, so both had to be restated separately to preserve their signatures. The very large test inventory also required selective reading.\", \"cheaper\": \"unsure\", \"notes\": \"Runner-executed results were treated as authoritative; this review performed static reasoning only and did not access a live gateway.\"}, \"handover\": {\"done\": \"Completed round 2 review-behavior for sofa-6754512798b4f1764a2e5087dd3b4edb at head 486e358a14d007e4efa42f526a7d2fab166ab979510365e4af106fb255301279. Verdict is LGTM; c1-c3 and all three previous findings were assessed, and every previous open signature is now addressed.\", \"remains\": \"None for this perspective. Any other review perspective or merge decision remains with the runner and is outside this report.\", \"next\": \"Runner: advance sofa-6754512798b4f1764a2e5087dd3b4edb from this LGTM review toward merge; no implementer rework is requested by review-behavior.\", \"decided\": \"Chose LGTM because all previous findings are addressed, the new timeout/success/non-timeout paths have executed tests, and no new defect was found; rejected reject and blocked because no open blocking finding or missing required evidence remains. Restated the two overlapping prior non-timeout findings under their original causes rather than collapsing them or inventing a new cause.\", \"invariants\": \"Worker.model_turn must re-raise the identical exception and preserve transient TimeoutError classification. Success emits one implement.request with input_bound and provider input_tokens; infer failure emits the attempt record with input_tokens=None; only TimeoutError adds implement.request_timeout with run, step, perspective, input_bound, max_output_tokens, max_input, and findings_carried. Existing tests and classifiers must not be weakened.\", \"verified\": \"From supplied runner records, not independently re-run: python -m ruff check . exited 0; python -m mypy src/sofa src/ottoman src/diwan exited 0; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' passed 2926/2926; c1, c2, and c3 executions exited 0; all three supplied mutation proofs passed. Static tracing verified the head diff's inferred-flag and exception-handler control flow.\", \"assumed\": \"The supplied diff and head test excerpts faithfully represent the reviewed base-to-head change. No independent git-object read, shell execution, full-file read, or live-provider request was performed; areas outside that evidence are unreviewed.\"}}",
+            "review-test-evidence": "{\"verdict\": \"reject\", \"change_risk\": \"low\", \"evidence\": \"Re-review of the supplied previous_findings for review-test-evidence, covering base 62760da2aba4d05491b238e61423c54c6e96e049 and head 486e358a14d007e4efa42f526a7d2fab166ab979510365e4af106fb255301279, limited to Worker.model_turn request diagnostics and their ModelTurnTests evidence. The exact round ordinal was not supplied. Risk is low because this is a local diagnostics change in one function group plus its test module, with no public API change and a credible revert. Runner-reported checks passed: python -m ruff check . exited 0 with no diagnostics; python -m mypy src/sofa src/ottoman src/diwan exited 0 with no diagnostics; and the full unfiltered unittest suite exited 0 with 2926/2926 passing. Criteria c1, c2 and c3 have executed exit-0 records, and their supplied mutation proofs pass at the stated head. These prove the timeout record, success request tokens and unchanged generic-exception identity, but not execution of the added NotDispatched logging branch. Previous signatures 9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe, 6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566 and 4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e are now addressed, so the previous open set has closed. The round is nevertheless divergent because new open signature not-dispatched-request-log-branch-unexecuted was not in the previous set. Reject is decided by that finding: the added except NotDispatched/if inferred implement.request surface has no supplied executing or asserting test and no guard proof. A green suite total is not branch-execution evidence. Missing evidence includes an executed coverage record, NotDispatched ModelTurnTests result, or guard proof for that branch; no live provider timeout was exercised, and this reviewer ran no independent commands. Full base source beyond the supplied diff and live provider/ledger integration were not reviewed. The two addressed legacy request-log signatures are retained for per-signature convergence reporting although they describe the same corrected generic-exception defect.\", \"findings\": [{\"id\": \"c2-request-log-bound-value-not-asserted\", \"signature\": \"9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe\", \"cause\": \"c2-request-log-bound-value-not-asserted\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_implement.py \\u2014 ModelTurnTests.test_request_log_carries_input_bound_and_provider_tokens\", \"scenario\": \"A regression keeps input_bound present but logs a value other than the actual request bound while provider input_tokens remains 37.\", \"expected\": \"The single implement.request record carries the actual input_bound=bound value together with provider input_tokens=tin.\", \"observed\": \"Addressed at head: the test captures messages, computes bound, asserts equality with requests[0][input_bound], checks impl.token_estimate(bound) against seen[max_input], and asserts input_tokens equals 37.\", \"evidence\": \"The supplied head test diff contains the equality assertions; c2 exited 0, its supplied guard proof passed, and the full suite passed 2926/2926.\", \"impact\": \"indirect\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"No further action for this finding; the demanded bound-value equality assertion is present and executed.\"}, {\"id\": \"implement-request-log-skipped-on-infer-failure\", \"signature\": \"6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566\", \"cause\": \"implement-request-log-skipped-on-infer-failure\", \"attribution\": \"introduced\", \"location\": \"src/sofa/implement.py \\u2014 Worker.model_turn, the gateway.infer call and the following implement.request log call\", \"scenario\": \"ledger.begin_request succeeds and gateway.infer raises a non-TimeoutError exception, such as a provider refusal or connection failure.\", \"expected\": \"The begun request retains an implement.request diagnostic, with input_tokens=None when provider usage never arrived, and the original exception propagates.\", \"observed\": \"Addressed for the reported defect: the generic exception branch now logs implement.request with input_tokens=None when inferred, and test_non_timeout_infer_failure_logs_request_and_reraises asserts one request record, its bound, null tokens, no timeout record and identical ValueError identity.\", \"evidence\": \"The supplied head diff contains the exception-path log and test; the full unfiltered suite and lint/type checks passed. The separate new finding below concerns missing executed evidence for the distinct NotDispatched branch.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer for sofa-6754512798b4f1764a2e5087dd3b4edb\", \"fix\": \"No further action for the reported missing generic-exception log; the demanded code and non-timeout regression case are present.\"}, {\"id\": \"implement-request-log-skipped-on-non-timeout-infer-failure\", \"signature\": \"4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e\", \"cause\": \"implement-request-log-skipped-on-non-timeout-infer-failure\", \"attribution\": \"introduced\", \"location\": \"src/sofa/implement.py \\u2014 Worker.model_turn, gateway.infer call and following except Exception block\", \"scenario\": \"After begin_request succeeds, gateway.infer raises an exception that is not TimeoutError.\", \"expected\": \"The attempted request retains its implement.request diagnostic, the original exception propagates, and no implement.request_timeout record is emitted.\", \"observed\": \"Addressed at head: except Exception emits implement.request with input_tokens=None while inferred, emits implement.request_timeout only for TimeoutError, and re-raises unchanged. The added ValueError case pins the request record, absent timeout event and exception identity.\", \"evidence\": \"Supplied head source and test diff, implementer response for this signature, and the runner-reported green full suite confirm the correction.\", \"impact\": \"degraded\", \"likelihood\": \"always\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"No further action for this previously reported non-timeout logging defect.\"}, {\"id\": \"not-dispatched-request-log-branch-unexecuted\", \"signature\": \"not-dispatched-request-log-branch-unexecuted\", \"cause\": \"not-dispatched-request-log-branch-unexecuted\", \"attribution\": \"introduced\", \"location\": \"src/sofa/implement.py \\u2014 Worker.model_turn, except NotDispatched as exc and its if inferred implement.request log; tests/sofa/test_implement.py \\u2014 ModelTurnTests\", \"scenario\": \"ledger.begin_request succeeds, inferred becomes True, and gateway.infer raises NotDispatched before provider usage returns.\", \"expected\": \"The new attempt-diagnostic surface is executed and pinned: exactly one implement.request carries the current input_bound and input_tokens=None, no implement.request_timeout is emitted, and the existing not_sent/defer/unchanged-exception behavior remains intact.\", \"observed\": \"Head adds the if inferred implement.request log in except NotDispatched, but none of the supplied added cases raises NotDispatched: c1 uses TimeoutError, c2 succeeds, and the non-timeout case uses ValueError. None of the c1-c3 guard mutations targets this branch, and the inventory names no NotDispatched model_turn case. The green suite supplies pass totals, not evidence that this added branch ran.\", \"evidence\": \"Direct inspection of the supplied except NotDispatched diff, the three added ModelTurnTests cases, the test inventory and all three supplied guard proofs. No executed result for this specific branch was supplied; evidence is therefore silent rather than proof of wrong logging.\", \"impact\": \"degraded\", \"likelihood\": \"unknown\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"unknown\", \"disposition\": \"evidence-needed\", \"status\": \"open\", \"owner\": \"implementer for sofa-6754512798b4f1764a2e5087dd3b4edb\", \"fix\": \"Add a ModelTurnTests case whose gateway raises NotDispatched after begin_request. Assert one implement.request with the computed input_bound and input_tokens=None, no implement.request_timeout, identical exception identity, and the existing pending-request/defer behavior; run that case and the full unfiltered suite and supply the executed results for this branch.\"}], \"retrospective\": {\"fit\": \"Right-sized for a focused test-evidence re-review of Worker.model_turn and ModelTurnTests; the supplied diff, inventory and proofs were sufficient to identify the remaining branch-evidence gap.\", \"missing\": \"No executed branch-coverage record or NotDispatched guard result for src/sofa/implement.py Worker.model_turn; only pass/fail suite totals were supplied.\", \"wanted\": \"A runner-executed NotDispatched ModelTurnTests result naming the implement.request assertions for that same branch.\", \"cost\": \"Reading the supplied diff, previous findings, implementer responses, criteria, guard proofs and test inventory; no commands were re-run.\", \"friction\": \"Criterion staleness skipped c1's cited src/sofa/implement.py because the source exceeded the size cap, so symbols and quoted diff content had to be used instead of relying on line locations.\", \"cheaper\": \"unsure\", \"notes\": \"Runner results were treated as authoritative; the green suite was not treated as proof that every added branch executed.\"}, \"handover\": {\"done\": \"Reviewed the supplied base-to-head change and re-checked all three previous signatures. Signatures 9612672a8a696ef770a571773c190640bdcf2b012850009d53f02d67310e5afe, 6af10eaa04468a1709676a76a70ace35be9ec9a3e3ed2b250ea51372a62c5566 and 4df51b77feb878489142fb229f8357a8b6fcecae100a7f00c92f57c1c90b7d0e are addressed. New open finding not-dispatched-request-log-branch-unexecuted decides reject.\", \"remains\": \"Implementer must add and execute the NotDispatched ModelTurnTests evidence described in that finding, run the full unfiltered suite, and return the new signature for re-review.\", \"next\": \"Open src/sofa/implement.py Worker.model_turn at except NotDispatched and tests/sofa/test_implement.py ModelTurnTests; implement the fix recorded under cause not-dispatched-request-log-branch-unexecuted.\", \"decided\": \"Reject rather than LGTM because an added path lacks supplied executed evidence and has an open unknown finding. Blocked was rejected because the diff and inventory are sufficient to identify the evidence gap; the verdict rules route that open unknown finding to reject. Treating the 2926-test green total as branch coverage was also rejected.\", \"invariants\": \"Preserve identical TimeoutError propagation and transient classification, exactly one success implement.request with input_bound and provider tokens, the timeout request facts, and no implement.request_timeout for non-timeout failures.\", \"verified\": \"Runner-reported lint and types exited 0; the full suite passed 2926/2926; c1-c3 exited 0 and their supplied mutation proofs passed. This reviewer ran no independent commands.\", \"assumed\": \"The exact review-round ordinal and any indirect coverage inside unnamed existing tests were not supplied. The new finding is therefore unknown, not a claim that wrong NotDispatched logging was observed; no live provider or ledger integration was exercised.\"}}"
           },
           "complete": false
         }
@@ -4247,5 +4255,5 @@
   },
   "acceptance_criteria": "Worker.model_turn with gateway.infer raising TimeoutError; capture self.log. -> implement.request_timeout event present with run, step, perspective, input_bound, max_output_tokens and findings_carried; original TimeoutError re-raised.",
   "master_sha256": "a2e6531930e41472fbfb07c4018784cd1c4ac17f9191ef4fa2738a3fc95c3acb",
-  "notes": "Planning paused: ValueError: cited symbol not defined: src/sofa/implement.py:_cancel; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 2; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 3; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 4; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 5; no retry charged\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 2/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 3/3, held for inspection\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 2/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 3/3, held for inspection"
+  "notes": "Planning paused: ValueError: cited symbol not defined: src/sofa/implement.py:_cancel; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 2; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 3; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 4; no retry charged\nPlanning paused: Refused: git -c exited 1: remote: \nremote: Forgejo: Quota exceeded        \nTo codeberg.org:hscheidler/Sofa.git\n ! [remote rejected]   sofa/task-sofa-6754512798b4f1764a2e5087dd3b4edb -> sofa/task-sofa-6754512798b4f1764a2e5087dd; deferred 5; no retry charged\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 2/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 3/3, held for inspection\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 2/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 3/3, held for inspection\nPlanning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block (a JSON array of {id, path, excerpt} objects) alone, or the edits the criteria require. Return the whole answer again.; deferred 1; no retry charged\nSofa step implement.check-build exited 1; attempt 1/3, queued for retry\nSofa step implement.check-build exited 1; attempt 2/3, queued for retry\nSofa step implement.check-build exited 1; attempt 3/3, held for inspection"
 }
