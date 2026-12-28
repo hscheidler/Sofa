@@ -47,6 +47,34 @@ def classify_question(question):
         return "scope", []
     return "other", []
 
+# A gate question is free text. Classify it at open time so an operator sees at a glance how many
+# human gates asked a person to read code: a citation of `path:line` is a source-inspection question,
+# a genuine scope question is `scope`, anything else is `other`. The kinds are the only spelling a
+# reader compares, so they live here beside the constructor.
+QUESTION_KINDS = ("scope", "source-inspection", "other")
+# `path/to/file.py:12`, optionally a range: a citation a person is asked to read, which is work the
+# classifier's own research tools can do. Kept deliberately narrow so prose like "approve: yes" is not
+# a citation.
+_CITED = re.compile(r"[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+(?:-\d+)?")
+_SCOPE = re.compile(r"\bscope\b|out[- ]of[- ]scope|in[- ]scope|scope[- ]check", re.IGNORECASE)
+
+
+def classify_question(question):
+    """The gate kind and cited paths for one free-text question.
+
+    One reading of the question used by every gate write: a source citation makes the gate a
+    source-inspection gate (the classifier asked a person to read code), an explicit scope word makes
+    it a scope question, and anything else is other. The cited paths are returned without the line
+    suffix so a report can name the code the gate pointed at.
+    """
+    text(str(question or ""), "question")
+    cited = sorted({match.split(":", 1)[0] for match in _CITED.findall(str(question or ""))})
+    if cited:
+        return "source-inspection", cited
+    if _SCOPE.search(str(question or "")):
+        return "scope", []
+    return "other", []
+
 
 def _deadline(d):
     """Parse a stored decision deadline, refusing an offset-less or unparseable stamp by name.
@@ -112,8 +140,56 @@ def _decision_lock(store):
         handle.close()
 
 
+GATE_DETAIL_TEXT_FIELDS = ("problem", "decision", "consequences")
+GATE_OPTION_FIELDS = ("label", "answer", "consequence")
+
+
+def validate_gate_details(details):
+    """Validate and normalize the operator-facing problem/decision/consequences payload.
+
+    A gate that asks a person must present the situation, the exact decision, its consequences and either
+    concrete multiple-choice options or an explanation of why the answer has to be open text. The record
+    stores these fields beside the legacy ``question`` so old gates still render while new gates explain
+    themselves without requiring the operator to reverse-engineer referee metadata.
+    """
+    need(isinstance(details, dict), "gate details must be an object")
+    allowed = {*GATE_DETAIL_TEXT_FIELDS, "options", "alternatives"}
+    unknown = sorted(set(details) - allowed)
+    need(not unknown, "gate details has unknown field(s): " + ", ".join(unknown))
+    clean = {key: text(details.get(key), "gate " + key).strip()[:2000]
+             for key in GATE_DETAIL_TEXT_FIELDS}
+    raw_options = details.get("options", [])
+    need(isinstance(raw_options, list), "gate options must be an array")
+    options = []
+    for index, raw in enumerate(raw_options):
+        need(isinstance(raw, dict), f"gate option {index} must be an object")
+        extra = sorted(set(raw) - set(GATE_OPTION_FIELDS))
+        need(not extra, f"gate option {index} has unknown field(s): " + ", ".join(extra))
+        options.append({
+            "label": text(raw.get("label"), f"gate option {index} label").strip()[:300],
+            "answer": text(raw.get("answer"), f"gate option {index} answer").strip()[:2000],
+            "consequence": text(raw.get("consequence"), f"gate option {index} consequence").strip()[:1000],
+        })
+    alternatives = details.get("alternatives", "")
+    need(isinstance(alternatives, str), "gate alternatives must be text")
+    alternatives = alternatives.strip()[:2000]
+    need(bool(options) or bool(alternatives),
+         "gate details must provide options or explain why there are no alternatives")
+    clean["options"] = options
+    clean["alternatives"] = alternatives
+    return clean
+
+
+def _gate_detail_fields(details):
+    """All detail keys with explicit None when absent, so a reopened gate drops its predecessor's fields."""
+    fields = {key: None for key in (*GATE_DETAIL_TEXT_FIELDS, "options", "alternatives")}
+    if details is not None:
+        fields.update(validate_gate_details(details))
+    return fields
+
+
 def open_decision(store, item, run, question, policy, queue, resume, *, deadline=None,
-                  remind_at=None, escalate_to=None, step="unknown"):
+                  remind_at=None, escalate_to=None, step="unknown", details=None):
     """Open, or re-open, the native gate that carries a waiting decision.
 
     The only native-gate constructor: runner.dispatch and controller dispatch consume an approved decision
@@ -170,6 +246,7 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
                   question_kind=question_kind, cited=cited, step=step, deadline=deadline,
                   remind_at=remind_at, escalate_to=escalate_to, escalated_at=None,
                   design_revision_limit=policy.get("design_revision_limit"),
+                  **_gate_detail_fields(details),
                   state="waiting", queue=queue, resume=resume, answer=None, actor=None, at=None)
     item["metadata"]["sofa"]["decision"] = record
     # The reminder marker sits beside the decision record, so a re-opened gate on the same item would inherit
