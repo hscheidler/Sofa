@@ -268,6 +268,23 @@ class DashboardTests(unittest.TestCase):
                 idle.close()
             _stop_server(server, thread)
 
+    def test_a_client_disconnect_mid_reply_is_not_an_unhandled_exception(self):
+        # Browsers routinely close the socket while a page or JSON response is
+        # being written; the handler must drop the connection quietly instead
+        # of letting socketserver print a BrokenPipeError traceback.
+        from sofa import dashboard
+        for error in (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            with self.subTest(error=error.__name__):
+                handler = object.__new__(dashboard._DashboardHandler)
+                handler.close_connection = False
+                handler.send_response = mock.Mock()
+                handler.send_header = mock.Mock()
+                handler.end_headers = mock.Mock()
+                handler.wfile = mock.Mock()
+                handler.wfile.write.side_effect = error()
+                handler._reply(200, "text/plain; charset=utf-8", b"body")
+                self.assertTrue(handler.close_connection)
+
     def test_html_escapes_untrusted_text(self):
         # Done criterion C8: issue title, park reason and error carrying
         # <script> reach the / body only through html.escape; the raw markup
