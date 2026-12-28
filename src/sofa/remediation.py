@@ -100,17 +100,22 @@ def triage_parked(store, repo, *, limit=5, now=None):
         reason = str(m.get("park_reason") or "")
         lower = reason.lower()
         rem = m.setdefault("remediation", {})
-        if (reason.startswith("referee:") or reason.startswith("process review requested")
-                or "unprotected" in lower or not isinstance(impl, dict)):
+        if not isinstance(impl, dict):
             continue
         if not impl.get("branch"):
             continue
+        # A branch that predates current main carries shared-main test failures that were fixed
+        # upstream. Retry it once per new main revision even when the earlier park was a process
+        # review request: otherwise the whole failed-work queue stays parked after a shared fix lands.
         stale_main = _stale_against_main(repo, str(impl.get("branch") or ""))
         if stale_main and rem.get("stale_main_retry") != stale_main:
             rem["stale_main_retry"] = stale_main
             _requeue(store, item, m, item.get("labels") or [], "check-build")
             taken.append({"issue": item["id"], "action": "check-build",
                           "cause": "stale task branch behind main"})
+            continue
+        if (reason.startswith("referee:") or reason.startswith("process review requested")
+                or "unprotected" in lower):
             continue
         if "cannot open a pull request" in lower:
             continue

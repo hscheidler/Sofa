@@ -279,7 +279,7 @@ def _table_columns(db, statement):
     return {row[1] for row in db.execute(statement)}
 
 
-def _ledger(path):
+def _ledger(path, *, include_rates=False):
     path = Path(path)
     if not path.is_file():
         return {}
@@ -308,10 +308,21 @@ def _ledger(path):
                     runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
         cost = []
         if {"route", "input", "output", "cost"} <= request_columns:
-            cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
-                    for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
-                                        " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"
-                                        " ORDER BY 5 DESC")]
+            if include_rates:
+                cost = [dict(provider=r[0], model=r[1],
+                             input_usd_per_token=r[2], output_usd_per_token=r[3],
+                             requests=r[4], tokens=r[5] or 0, pico_usd=r[6] or 0)
+                        for r in db.execute(
+                            "SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
+                            " json_extract(route,'$.input_usd_per_token'),"
+                            " json_extract(route,'$.output_usd_per_token'),"
+                            " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2,3,4"
+                            " ORDER BY 7 DESC")]
+            else:
+                cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
+                        for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
+                                            " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"
+                                            " ORDER BY 5 DESC")]
     return dict(runs=runs, cost=cost, requests=sum(c["requests"] for c in cost),
                 spent_pico_usd=sum(c["pico_usd"] for c in cost))
 
@@ -652,19 +663,97 @@ def _upstream_providers():
     return providers
 
 
-def _relabel_cost(ledger, providers):
-    """Point each cost row at the provider the catalog names for its alias.
+def _rate_equal(left, right):
+    if left is None or right is None:
+        return False
+    try:
+        a, b = float(left), float(right)
+    except (TypeError, ValueError):
+        return False
+    return abs(a - b) <= max(abs(a), abs(b), 1e-18) * 1e-9
 
-    An alias the catalog does not know (a retired route, or a model the gateway
-    serves itself) keeps the provider the ledger recorded, so the rewrite never
-    erases what the run actually billed.
+
+def _model_history_map():
+    try:
+        from .project_config import model_history
+        return model_history()
+    except Exception:  # noqa: BLE001 - an unreadable optional registry cannot blank a report
+        return {}
+
+
+def _local_model_ids():
+    try:
+        from . import model_pools
+        from .project_config import registry_document
+        return set(model_pools.local_ids(registry_document()))
+    except Exception:  # noqa: BLE001 - absence of a registry keeps the recorded provider
+        return set()
+
+
+def _relabel_cost(ledger, providers, *, history=None, local_ids=None):
+    """Resolve each cost row to the provider/model that actually served it and merge duplicates.
+
+    Historical route ids are attributed through ``model_history`` by their recorded route rates;
+    aliases with one historical binding map directly. Unresolved hosted routes recorded under the
+    local ``strata`` gateway are attributed to the hosted provider, and remaining aliases use the
+    catalog's provider mapping. Rows that collapse to the same provider/model are summed so one
+    model never appears twice.
     """
-    if not providers:
+    rows = ledger.get("cost") or []
+    if not rows:
         return ledger
-    for row in ledger.get("cost") or []:
-        provider = providers.get(row.get("model"))
-        if provider is not None:
-            row["provider"] = provider
+    providers = providers or {}
+    history = _model_history_map() if history is None else history
+    local_ids = _local_model_ids() if local_ids is None else local_ids
+    merged = {}
+    order = []
+    for raw in rows:
+        row = dict(raw)
+        raw_provider, raw_model = row.get("provider"), row.get("model")
+        provider = model = None
+        entries = history.get(str(raw_model)) if raw_model is not None else None
+        input_rate = row.get("input_usd_per_token")
+        output_rate = row.get("output_usd_per_token")
+        has_rates = input_rate is not None and output_rate is not None
+        if entries:
+            chosen = entries[0] if len(entries) == 1 else None
+            if chosen is None and has_rates:
+                for entry in entries:
+                    if (_rate_equal(entry.get("input_rate"), input_rate)
+                            and _rate_equal(entry.get("output_rate"), output_rate)):
+                        chosen = entry
+                        break
+            if chosen is None and not has_rates:
+                zero_cost = not row.get("pico_usd")
+                for entry in entries:
+                    local = entry.get("provider") == raw_provider and entry.get("input_rate") == 0
+                    if local == zero_cost:
+                        chosen = entry
+                        break
+            if chosen is not None:
+                provider = str(chosen.get("provider") or "")
+                model = str(chosen.get("upstream") or "")
+        if provider is None or model is None:
+            mapped = providers.get(raw_model)
+            provider = str(mapped) if mapped is not None else raw_provider
+            model = raw_model
+        row.pop("input_usd_per_token", None)
+        row.pop("output_usd_per_token", None)
+        row["provider"], row["model"] = provider, model
+        key = (provider, model)
+        if key not in merged:
+            merged[key] = row
+            order.append(key)
+        else:
+            target = merged[key]
+            target["requests"] = int(target.get("requests") or 0) + int(row.get("requests") or 0)
+            target["tokens"] = int(target.get("tokens") or 0) + int(row.get("tokens") or 0)
+            target["pico_usd"] = int(target.get("pico_usd") or 0) + int(row.get("pico_usd") or 0)
+    combined = [merged[key] for key in order]
+    combined.sort(key=lambda row: -int(row.get("pico_usd") or 0))
+    ledger["cost"] = combined
+    ledger["requests"] = sum(int(row.get("requests") or 0) for row in combined)
+    ledger["spent_pico_usd"] = sum(int(row.get("pico_usd") or 0) for row in combined)
     return ledger
 
 
@@ -742,7 +831,7 @@ def build(store, ledger_path, log_dir, project):
         # An empty section reports nothing: the count appears with the section, so a project with no stalled
         # dependents keeps the report shape its readers already handle.
         internal["stalled"] = len(stalled)
-    ledger = _relabel_cost(_ledger(ledger_path), _upstream_providers())
+    ledger = _relabel_cost(_ledger(ledger_path, include_rates=True), _upstream_providers())
     failures = _failures(log_dir)
     try:
         # The provider budget (OpenRouter remaining credit), as the controller last read it. A report never

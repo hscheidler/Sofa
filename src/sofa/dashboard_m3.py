@@ -671,12 +671,16 @@ def build_extras(
         output_rate = item.get("output_usd_per_token")
         has_rates = input_rate is not None and output_rate is not None
         if entries:
-            for entry in entries:
-                if (has_rates and isinstance(entry, Mapping)
-                        and _rate_equal(entry.get("input_rate"), input_rate)
-                        and _rate_equal(entry.get("output_rate"), output_rate)):
-                    provider, model = str(entry.get("provider") or ""), str(entry.get("upstream") or "")
-                    break
+            if len(entries) == 1 and isinstance(entries[0], Mapping):
+                provider = str(entries[0].get("provider") or "")
+                model = str(entries[0].get("upstream") or "")
+            else:
+                for entry in entries:
+                    if (has_rates and isinstance(entry, Mapping)
+                            and _rate_equal(entry.get("input_rate"), input_rate)
+                            and _rate_equal(entry.get("output_rate"), output_rate)):
+                        provider, model = str(entry.get("provider") or ""), str(entry.get("upstream") or "")
+                        break
             if provider is None and not has_rates:
                 # The legacy aggregate row carries no per-route rates: zero cost is the unmetered
                 # local entry; positive cost picks the metered hosted entry of the shared id.

@@ -80,7 +80,9 @@ _DELIVERY_CONTRACT_TEXT = {
                "verification pass.",
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. You receive the three-way "
                       "diffs, exact line-numbered source windows from both ours and theirs around each hunk, and "
-                      "previous attempts. Return outcome resolved, rework or unresolvable, edits, and reason. "
+                      "previous attempts. When this branch moved code from a conflicted file into new modules, "
+                      "those related_paths are included and may be edited to carry main's changes. "
+                      "Return outcome resolved, rework or unresolvable, edits, and reason. "
                       "resolved means the resolution is correct and complete, so the merge goes to review; edits "
                       "may replace a hunk, a whole conflicting method, or the complete ours file when a file is "
                       "shown complete. rework asks for implementation changes first. unresolvable preserves the "

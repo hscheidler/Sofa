@@ -595,6 +595,37 @@ class RemediationTests(unittest.TestCase):
         self.assertEqual(rows["sofa-r"]["metadata"]["sofa"]["next_step"], "referee")
         self.assertTrue(rows["sofa-r"]["metadata"]["sofa"]["impl"]["referee_rounds"])
 
+    def test_triage_requeues_process_review_park_when_branch_lags_new_main(self):
+        # A task parked for process review because of shared-main test failures must retry once
+        # after main advances with the shared fix, instead of sitting in failed-work forever.
+        def git(repo, *args):
+            subprocess.run(["git", "-C", str(repo), *args], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            git(repo, "init", "-q", "-b", "main")
+            git(repo, "config", "user.email", "test@example.com")
+            git(repo, "config", "user.name", "Test")
+            (repo / "a.txt").write_text("a\n", encoding="utf-8")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "base")
+            git(repo, "branch", "sofa/task-sofa-process")
+            (repo / "a.txt").write_text("main fix\n", encoding="utf-8")
+            git(repo, "commit", "-q", "-am", "main fix")
+            git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+            item = parked("sofa-process", "process review requested: repeated referee question: "
+                                          "shared-main test regression")
+            store = FakeStore([item])
+            actions = triage_parked(store, repo, limit=10)
+            self.assertEqual(actions, [{"issue": "sofa-process", "action": "check-build",
+                                        "cause": "stale task branch behind main"}])
+            row = store.rows[0]
+            self.assertIn("sofa:next-check-build", row["labels"])
+            self.assertNotIn("sofa:q-failed-work", row["labels"])
+            self.assertEqual(row["metadata"]["sofa"]["next_step"], "check-build")
+
     def test_triage_requeues_parked_task_whose_branch_lags_main_once_per_main_revision(self):
         def git(repo, *args):
             subprocess.run(["git", "-C", str(repo), *args], check=True,

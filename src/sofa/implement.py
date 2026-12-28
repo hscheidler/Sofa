@@ -2778,16 +2778,18 @@ class Worker:
         impl = m.setdefault("impl", {})
         conflict = impl.get("merge_conflict") or {}
         base, ours, theirs = conflict.get("base"), conflict.get("ours"), conflict.get("theirs")
+        related = helper.conflict_related_paths(tree, base, ours, paths)
+        allowed = [*paths, *[p for p in related if p not in paths]]
         diffs = {p: {"base_ours": self.git(tree, "diff", base, ours, "--", p),
                      "base_theirs": self.git(tree, "diff", base, theirs, "--", p),
-                     "ours_theirs": self.git(tree, "diff", ours, theirs, "--", p)} for p in paths}
+                     "ours_theirs": self.git(tree, "diff", ours, theirs, "--", p)} for p in allowed}
         history = [entry for entry in (impl.get("merge_conflict_history") or [])
                    if isinstance(entry, dict)]
         context = dict(task=task["id"], title=task.get("title") or "",
                        description=task.get("description") or "",
                        round=conflict.get("round"), base=base, ours=ours, theirs=theirs,
-                       conflicts=list(paths), diffs=diffs,
-                       contents=helper._conflict_contents(tree, ours, theirs, paths, diffs),
+                       conflicts=list(paths), related_paths=related, editable_paths=allowed, diffs=diffs,
+                       contents=helper._conflict_contents(tree, ours, theirs, allowed, diffs),
                        previous_attempts=history, outcomes=["resolved", "rework", "unresolvable"],
                        contract=CONFLICT_CONTRACT)
         out, run = helper.model_turn(task, "merge-conflict", context, process="validate-and-merge")
@@ -2801,11 +2803,11 @@ class Worker:
             impl["last_correction"] = "merge conflict not resolved: " + reason[:900]
             m["park_reason"] = "merge conflict needs resolution: " + reason[:700]
             return False
-        edited = helper.apply_resolution(tree, paths, out.get("edits") or [])
+        edited = helper.apply_resolution(tree, allowed, out.get("edits") or [])
         if edited:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "commit", "-m", "Resolve the conflict with main in " + ", ".join(edited))
-        helper.merge_main_after_resolution(tree, paths)
+        helper.merge_main_after_resolution(tree, allowed)
         merged = self.git(tree, "rev-parse", "HEAD")
         impl["head"] = merged
         impl.pop("merge_conflict", None)

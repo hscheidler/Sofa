@@ -7,6 +7,7 @@ that ``blocks``-depend on it — and removes the task's worktree. A failing revi
 to ``implement`` (rework) on its existing worktree; a correction limit opens a human gate for the operator.
 """
 
+import ast
 import hashlib
 import importlib
 import inspect
@@ -16,7 +17,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
 from . import forge
@@ -63,7 +64,9 @@ CONFLICT_CONTRACT = (
     "You resolve a merge conflict with main. For each conflicted path you are given the three-way diff "
     "(base..ours, base..theirs, ours..theirs), exact line-numbered excerpts of both this branch's file "
     "('ours') and main's file ('theirs') around each conflict hunk (or the complete file when small), and "
-    "any previous resolution attempts. Answer with outcome 'resolved' and an edits list of {path, old, new} "
+    "any previous resolution attempts. When this branch moved code from a conflicted file into new modules, "
+    "those related branch modules are included under related_paths and are editable too so main's changes "
+    "can be ported into them. Answer with outcome 'resolved' and an edits list of {path, old, new} "
     "substring replacements that leave the file free of conflict markers. An edit's 'old' may be a small "
     "hunk, a whole conflicting method, or the complete current file from 'ours'; prefer a whole-method or "
     "whole-file replacement when overlapping hunks cannot be reconciled line-by-line. Or answer with outcome "
@@ -1553,6 +1556,56 @@ class Promoter(Worker):
         except Refused:
             return ""
 
+    def conflict_related_paths(self, tree, base, ours, paths):
+        """Branch-added modules that a conflicted file imports after a code extraction.
+
+        A branch that split one module into helpers leaves git only the original file as conflicted;
+        main's changes must land in the extracted modules, so the resolver may edit those too.
+        Only modules changed on the branch since the merge base are included, never unrelated files.
+        """
+        if not (base and ours):
+            return []
+        try:
+            changed = {line.strip() for line in self.git(
+                tree, "diff", "--name-only", base, ours).splitlines() if line.strip()}
+        except Refused:
+            changed = set()
+        if not changed:
+            return []
+        related = []
+        seen = {str(path) for path in paths}
+        queue = list(seen)
+        while queue:
+            current = queue.pop(0)
+            if not current.endswith(".py"):
+                continue
+            text = self._conflict_text(tree, ours, current)
+            if not text:
+                continue
+            try:
+                parsed = ast.parse(text)
+            except SyntaxError:
+                continue
+            for node in ast.walk(parsed):
+                if not isinstance(node, ast.ImportFrom) or not node.level:
+                    continue
+                names = [node.module] if node.module else [alias.name for alias in node.names]
+                parent = PurePosixPath(current).parent
+                for _ in range(node.level - 1):
+                    parent = parent.parent
+                for name in names:
+                    if not name:
+                        continue
+                    target = (parent / PurePosixPath(*name.split("."))).as_posix() + ".py"
+                    if target in seen or target not in changed:
+                        continue
+                    if not (Path(tree) / target).is_file():
+                        continue
+                    seen.add(target)
+                    related.append(target)
+                    queue.append(target)
+        return related
+
     def _conflict_contents(self, tree, ours, theirs, paths, diffs):
         contents = {}
         for path in paths:
@@ -1629,15 +1682,17 @@ class Promoter(Worker):
         need(paths, "no conflicted paths recorded to resolve")
         tree = self.tree_of(m)
         base, ours, theirs = conflict.get("base"), conflict.get("ours"), conflict.get("theirs")
+        related = self.conflict_related_paths(tree, base, ours, paths)
+        allowed = [*paths, *[p for p in related if p not in paths]]
         diffs = {p: {"base_ours": self.git(tree, "diff", base, ours, "--", p),
                      "base_theirs": self.git(tree, "diff", base, theirs, "--", p),
-                     "ours_theirs": self.git(tree, "diff", ours, theirs, "--", p)} for p in paths}
+                     "ours_theirs": self.git(tree, "diff", ours, theirs, "--", p)} for p in allowed}
         history = [entry for entry in (impl.get("merge_conflict_history") or [])
                    if isinstance(entry, dict)]
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        round=conflict.get("round"), base=base, ours=ours, theirs=theirs,
-                       conflicts=paths, diffs=diffs,
-                       contents=self._conflict_contents(tree, ours, theirs, paths, diffs),
+                       conflicts=paths, related_paths=related, editable_paths=allowed, diffs=diffs,
+                       contents=self._conflict_contents(tree, ours, theirs, allowed, diffs),
                        previous_attempts=history, previous_rejected_head=conflict.get("rejected_head"),
                        outcomes=["resolved", "rework", "unresolvable"], contract=CONFLICT_CONTRACT)
         head = self.git(tree, "rev-parse", "HEAD")
@@ -1684,7 +1739,7 @@ class Promoter(Worker):
                 return self.send_to_rework(task, m, "merge conflict not resolved: "
                                            + str(out.get("reason") or out.get("note")
                                                  or "resolver asked for rework")[:400])
-            edited = self.apply_resolution(tree, paths, out.get("edits") or [])
+            edited = self.apply_resolution(tree, allowed, out.get("edits") or [])
             if edited:
                 self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost", "commit", "-m",
                          "Resolve the conflict with main in " + ", ".join(edited))
@@ -1693,7 +1748,7 @@ class Promoter(Worker):
                 # on modules/files main introduced (and re-conflicted later). Restore the resolved paths over
                 # any remaining conflict hunks, then commit the merge.
                 try:
-                    self.merge_main_after_resolution(tree, paths)
+                    self.merge_main_after_resolution(tree, allowed)
                 except Refused as exc:
                     self.log("implement.merge_after_resolution_failed", issue=task["id"], error=str(exc)[:200])
                     return self.send_to_rework(task, m, "merge with main failed after resolution: " + str(exc)[:400])
