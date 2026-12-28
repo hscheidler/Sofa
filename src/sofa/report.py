@@ -7,6 +7,7 @@ It never writes.
 """
 
 import collections
+import hashlib
 import json
 import re
 import sqlite3
@@ -685,6 +686,48 @@ def _self_deploy(log_dir):
     return state if isinstance(state, dict) and state else None
 
 
+def _source_audit(issues):
+    """Audit every trusted-source record's recorded digest against its stored body.
+
+    A record carrying metadata.sofa.source is trusted: its entry_sha256 is the sha256 of the
+    body it was filed with (project.file_issue / stored_digest). A hand edit or an interrupted
+    write can leave the recorded digest stale; naming the record with the recorded and the
+    recomputed digest lets an operator see the drift without reading the store by hand. A
+    trusted record with no recorded digest is named in `missing`, never skipped or raised over.
+    Returns None when no trusted record exists, so a store without trusted records keeps the
+    report's top-level key set unchanged (the build() key-set pin).
+    """
+    mismatches = []
+    missing = []
+    trusted = 0
+    for issue in issues:
+        if not isinstance(issue, dict):
+            continue
+        meta = _meta(issue)
+        if not isinstance(meta, dict):
+            continue
+        source = meta.get("source")
+        if source is None:
+            continue
+        trusted += 1
+        recorded = source.get("entry_sha256") if isinstance(source, dict) else None
+        item_id = str(issue.get("id") or "")
+        if not isinstance(recorded, str) or not recorded:
+            missing.append(item_id)
+            continue
+        body = issue.get("description")
+        if body is None:
+            body = issue.get("body")
+        computed = hashlib.sha256((body or "").encode("utf-8")).hexdigest()
+        if recorded != computed:
+            mismatches.append({"id": item_id, "recorded": recorded, "computed": computed})
+    if not trusted:
+        return None
+    mismatches.sort(key=lambda row: row["id"])
+    missing.sort()
+    return {"mismatches": mismatches, "missing": missing}
+
+
 class _Report(dict[str, Any]):
     """The report payload, whose absent `self_deploy` entry reads as None.
 
@@ -770,6 +813,9 @@ def build(store, ledger_path, log_dir, project):
             fatal=sum(n for (k, _), n in failures.items() if k == "fatal"),
             fatal_causes=[{"cause": c, "count": n} for (k, c), n in failures.most_common() if k == "fatal"][:8]),
         ledger=ledger, budget=budget))
+    audit = _source_audit(issues)
+    if audit is not None:
+        data["source_audit"] = audit
     self_deploy = _self_deploy(log_dir)
     if self_deploy:
         data["self_deploy"] = self_deploy
@@ -859,6 +905,15 @@ def render(data):
                     for entry in stalled[:12]]]
         if len(stalled) > 12:
             lines.append("  ... and %d more stalled dependents" % (len(stalled) - 12))
+        lines.append("")
+    audit = data.get("source_audit")
+    if audit:
+        lines.append("TRUSTED RECORD DIGESTS (recorded vs sha256 of stored body)")
+        for row in audit.get("mismatches") or []:
+            lines.append("  %-36s recorded %s computed %s" % (
+                row.get("id") or "", row.get("recorded") or "", row.get("computed") or ""))
+        for item_id in audit.get("missing") or []:
+            lines.append("  %-36s missing entry_sha256" % item_id)
         lines.append("")
     lines += [
         "STEP RUNS",
