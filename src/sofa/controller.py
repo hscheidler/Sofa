@@ -670,6 +670,24 @@ def reconcile_cursors(repo, env, steps):
     return fixed
 
 
+def reconcile_decisions(repo, env=None, steps=None):
+    """Repair stale decision/native-gate pairs at launch and record every repaired pair.
+
+    A waiting decision whose waiter closed or moved past human-gate, or a terminal decision behind an open
+    native gate, keeps the item blocked out of its queue. ``decisions.tick`` is the one repair; this wrapper
+    runs it before dispatch and emits an activity record naming both the waiter and the native gate.
+    """
+    store = repo if hasattr(repo, "issue") else _store(repo)
+    from .decisions import tick
+    repaired = tick(store)
+    for entry in repaired:
+        gates = list(entry.get("gates") or [])
+        waiter = entry.get("waiter") or entry.get("id")
+        gate = gates[0] if gates else (entry.get("id") if entry.get("waiter") else None)
+        activity("decision.reconciled", waiter=waiter, gate=gate, gates=gates, state=entry.get("state"))
+    return len(repaired)
+
+
 def remember_research(repo, item, run):
     """Persist a failed or killed research attempt's inspection evidence onto its item.
 
@@ -1639,14 +1657,23 @@ class Controller:
             remote = forge.remote(git, self.repo)
             if not remote or not token:
                 return
-            data, _ = local_json(forge.api_base(remote) + forge.pull_list_path(remote, "all"),
-                                 forge.headers(remote, token), None, 30)
-            rows = data if isinstance(data, list) else data.get("data", []) if isinstance(data, dict) else []
+            api = forge.api_base(remote) + forge.pull_list_path(remote, "all")
+            page_size = forge.pull_page_size(remote)
+            rows = []
+            for page in range(1, 21):
+                data, _ = local_json(f"{api}&page={page}", forge.headers(remote, token), None, 30)
+                batch = data if isinstance(data, list) else data.get("data", []) if isinstance(data, dict) else []
+                rows.extend(batch)
+                if len(batch) < page_size:
+                    break
             live = {}
             for row in rows:
                 if not isinstance(row, dict) or not isinstance(row.get("number"), int):
                     continue
-                state = "merged" if row.get("merged") else str(row.get("state") or "open").lower()
+                # GitHub's list response exposes merged_at rather than a merged boolean; a merged PR is
+                # closed with merged_at set, and both forges report the individual merged/state shape.
+                state = ("merged" if row.get("merged") or row.get("merged_at")
+                         else str(row.get("state") or "open").lower())
                 live[row["number"]] = state
             changed = 0
             for item in store.list(status="open"):
@@ -2753,6 +2780,88 @@ def reconcile_at_launch(repo, progress):
         progress(f"Reconcile: {problem}")
 
 
+def _recovery_failed(exc):
+    """Record a recovered-deploy fault without letting the record become a second fault.
+
+    Both recovery legs are best-effort ahead of start, and the activity write faults on its own when a
+    project's log directory is gone: an unguarded record would escape the handler and abort the very
+    launch the recovery exists to keep alive.
+    """
+    try:
+        activity("deploy.recovery_failed", reason=str(exc))
+    except ERRORS:
+        pass
+
+
+def recover_interrupted_deploy(repo, progress=lambda msg: None):
+    """Reinstall the deploy intent a stopped process left unfinished, before start.
+
+    A controller that recorded an intent and died before the deploy finished leaves deploy.json at
+    deploying (failed, when the request or the install faulted) while the installed launcher still
+    carries the old revision. The safe point then reads deploying and never fires again, so the next
+    launch would keep starting a half-installed tree until an operator deleted the record by hand.
+    The reinstall runs once, ahead of the controller, and only while the pending count still meets the
+    profile's after_merges threshold; confirming is a separate leg after readiness, because installing
+    is not proving the install. Returns the recovered record, or None when nothing needed recovery.
+    """
+    try:
+        read_state = _deploy_entry("read_state")
+        install = _deploy_entry("install")
+        pending = _deploy_entry("pending")
+        settings = _deploy_entry("settings")
+        if not all((read_state, install, pending, settings)):
+            return None
+        recorded = read_state(repo) or {}
+        if not isinstance(recorded, dict) or recorded.get("state") not in ("pending", "deploying", "failed"):
+            return None
+        cfg, _template, _shared = load_workflow(repo)
+        threshold = settings(cfg)
+        # 0 disables the feature; a non-int threshold is the profile's fault to report elsewhere.
+        if not isinstance(threshold, int) or isinstance(threshold, bool) or threshold <= 0:
+            return None
+        count = pending(repo)
+        if not isinstance(count, int) or isinstance(count, bool) or count < threshold:
+            return None
+        progress(f"Re-installing the recorded deploy target {recorded.get('target')}")
+        install(repo)
+        return recorded
+    except ERRORS as exc:
+        _recovery_failed(exc)
+        return None
+
+
+def confirm_recovered_deploy(repo, recorded, progress=lambda msg: None):
+    """Confirm a recovered deploy only when the installed revision is its target.
+
+    The record is the crash's evidence, not proof the install landed: a reinstall that left an older
+    marker, or a target the launcher never reached, must stay pending so the next launch retries, and
+    the deployed state (which is what resets the pending counter) is written on this confirmed leg alone.
+    """
+    if not recorded:
+        return None
+    try:
+        installed = _deploy_entry("installed_revision")
+        write_state = _deploy_entry("write_state")
+        if installed is None or write_state is None:
+            return None
+        target = recorded.get("target")
+        if not target or installed() != target:
+            # An unconfirmed intent is recorded as "pending", never left at "deploying": the safe
+            # point reads "deploying" as a deploy under way and would never fire again
+            # (deploying-state-unrecoverable); the next launch's recovery leg retries "pending".
+            if target:
+                write_state(repo, {**recorded, "state": "pending", "target": target})
+            progress("Deploy left pending: the installed revision does not match the recorded target")
+            return None
+        write_state(repo, {**recorded, "state": "deployed", "revision": target,
+                           "deployed_revision": target})
+        progress(f"Deploy confirmed at the installed revision {target}")
+        return "deployed"
+    except ERRORS as exc:
+        _recovery_failed(exc)
+        return None
+
+
 def launch(repo, env, profile, step_logs, log, progress):
     import fcntl
     progress(f"Validating workflow, steps and approved bindings: {profile}")
@@ -2833,10 +2942,15 @@ def launch(repo, env, profile, step_logs, log, progress):
                         fixed = reconcile_cursors(repo, env, steps)
                         if fixed:
                             progress(f"Reconciled a stale step cursor on {fixed} work item(s)")
+                        repaired = reconcile_decisions(repo)
+                        if repaired:
+                            progress(f"Reconciled {repaired} stale decision/gate pair(s)")
                     boot = diagnostics(repo, env, profile, None, prepared=steps, progress=progress)
                     for name, check in boot["health"].items():
                         if not check["ok"] and name not in ("interrupted_or_failed", "budget"):
                             raise ValueError(f"{name}: {check.get('error') or check}")
+                    progress("Checking for an interrupted deploy to recover before start")
+                    recovered = recover_interrupted_deploy(repo, progress)
                     progress("Testing worker user/PID namespaces with unshare")
                     try:
                         command(repo, env, *NAMESPACE, "/usr/bin/true")
@@ -2848,6 +2962,7 @@ def launch(repo, env, profile, step_logs, log, progress):
                         "SOFA_STEP_LOG_DIR": str(folder), "SOFA_LAUNCH_VERSION": version(steps),
                         "SOFA_MAX_WORKERS": str(concurrency(repo))}, listener, output, rollback, progress)
                     progress(f"Controller PID {result['pid']} is ready")
+                    confirm_recovered_deploy(repo, recovered, progress)
                     rollback.pop_all()
                     return result
             except ERRORS as exc:

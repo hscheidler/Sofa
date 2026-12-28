@@ -20,6 +20,7 @@ from pathlib import Path
 from diwan import Refused
 from sofa.activity import new_step_log, record
 from sofa.gateway import _completion, bridge
+from sofa.research import READ_ISSUE, SEARCH
 from sofa.research import read_issue as read_issue_reader
 from sofa.research import search as research_search
 from sofa.runner import issue_detail_suppliers
@@ -44,6 +45,30 @@ def _suppliers():
             "gates": lambda issue_id: [dict(gate) for gate in GATES],
             "links": lambda issue_id: [dict(link) for link in LINKS],
             "steps": lambda issue_id: [dict(step) for step in STEPS]}
+
+
+class ToolTextTruthTests(unittest.TestCase):
+    """Criterion C3-tool-text-truthful: the tool text and schema a provider reads.
+
+    Asserts the documented contract, never head output: SEARCH's description
+    must name the fields every match carries (labels, status, path, links),
+    the 800-character cut and the {matches, total, truncated, window_seconds}
+    envelope, and READ_ISSUE's parameters must require exactly one of
+    id|step_log plus then_answer in the schema itself, so a call naming both
+    id and step_log is refused by the provider.
+    """
+
+    def test_search_description_names_returned_fields_cut_and_envelope(self):
+        description = SEARCH["function"]["description"]
+        # One exact pin of the whole added sentence: a rewrite that drops 'labels' or 'path' but keeps the
+        # short tokens the old loop checked must turn this guard red, as its wrong_change declares.
+        self.assertIn("Every match carries its id, title, description cut at 800 characters, path, labels, "
+                      "status, closed_at, type and links; labels and links are cut at 20 entries", description)
+        self.assertIn("{matches, total, truncated, window_seconds}", description)
+        params = READ_ISSUE["function"]["parameters"]
+        self.assertEqual(params["required"], ["then_answer"])
+        self.assertEqual(params["oneOf"],
+                         [{"required": ["id"]}, {"required": ["step_log"]}])
 
 
 class _ScriptedLedger:

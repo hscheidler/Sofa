@@ -1,21 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-qawd6jgf6jav3fdz",
-  "rev": 6,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "3b51c5de0a57471845de3f78",
-    "expires": 1798342839.3233135
-  },
+  "rev": 33,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:enhancement.plan-tasks:4"
   ],
-  "updated": "2026-12-27T02:40:39Z",
+  "updated": "2026-12-27T06:41:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,18 +65,195 @@
       "disposition": "assessed",
       "evidence": "Confirmed ambient ContextVar use.\n- `src/sofa/recovery.py:25`: `current_operation = ContextVar(...)`.\n- `src/sofa/recovery.py:405` sets it only around `self.worker._advance(...)`; reset in finally.\n- `src/sofa/delivery.py:353-356` (`commit_edits`), `582-600` (`prove_guards`), `831-1055` (`model`, `_advance`) read `current_operation.get()` internally.\n- `src/sofa/candidate_checks.py:113-118` (`run_checks`) branches to `op.check` or `_run_checks` based on ambient op.\n- `_advance` guards active recovery event at `delivery.py:1024-1027`; no task/head/operation-kind validation in `run_checks`, `prove_guards`, `commit_edits`, `model`.\n- No principal/head binding in signatures.\n- No repro/refusal test for missing or stale context; existing `tests/sofa/test_recovery.py` and `test_delivery_pin_actor.py` only cover current behavior.\n- Security boundary concern is valid: context leakage/stale context can change delegated checks.\n- Requested change is explicit immutable operation context passed to `Delivery`/`run_checks`, validation, fail-closed mismatch.\n- This is an architectural/security hardening change, not just internal refactoring; behavior changes to reject absent/stale context.",
       "step_runs": [
-        "69734e6444334ec7a3bbcb95e524ea3d"
+        "69734e6444334ec7a3bbcb95e524ea3d",
+        "c9c1181ddea74d9c9f1ccd7862ef6178",
+        "d1d3bbe99dc5434b98e3b15f330349ce",
+        "43803a682a9e46e1bf3ac09e620c917b",
+        "d32739fc950a4ff78931bd0e4c419e8a",
+        "505a939bced74fa98205941ee8bc7d16",
+        "09e407ee926e4728875f23f94273770a",
+        "aee56c2f4feb48b8bbf856fd7259c642"
       ],
-      "last_step_run": "1faed765ddb14570864db19cf7935e65",
-      "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "dedupe",
+      "last_step_run": "cbb4b5d08ed84188b4906140aa9bd6e5",
+      "process_version": "99ad8b4efc24d50cf10b990b487f49066f03100c2e107ca6a12cb1472edc2445",
+      "next_step": "planned",
       "duplicate_sources": {
         "sofa-rhvimmkjpms5fupa": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.model / Delivery.commit_edits / Delivery.prove_guards\nObserved: Public delivery behavior changes with hidden ambient context that is absent from parameters and constructor collaborators.\nExpected: Operation context is explicit\u2014either a method argument or an injected collaborator at the recovery boundary\u2014with a documented no-operation default when absent.\nEvidence: The recorded implementation reads `op = current_operation.get()` in `commit_edits`, `model`, and `prove_guards`. `tests/sofa/test_delivery_pin_actor.py` patches `sofa.recovery.current_operation` before calling `instance.model(...)` and then asserts the admission shape.\nSuggested change: Introduce an explicit operation context parameter or injected provider; have the recovery driver supply it and make delivery methods document or reject calls when no context is present rather than consulting a global.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a test calling the delivery path with an explicit operation context and with none, assert both documented behaviors, remove the `mock.patch(\"sofa.recovery.current_operation\")` dependency from `tests/sofa/test_delivery_pin_actor.py`, and run `python -m unittest tests.sofa.test_delivery_pin_actor`.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_pin_actor.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery methods branch on the ambient `current_operation` context variable from `sofa.recovery`. Callers outside the recovery driver, or nested operations, cannot see from the API that results depend on ambient state, and tests must patch the global to make behavior deterministic.\nFinding key: explicit-recovery-context",
         "sofa-burvvbwckw7pqxnt": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:commit_edits, Delivery.model, prove_guards\nObserved: Whether Delivery records or delegates a recovery operation depends on global context not present in the public method signature.\nExpected: An explicit operation/recovery port or method argument, with None documented as 'no active operation'; delivery internals should not perform ambient context lookup.\nEvidence: `op = current_operation.get()` is read in `commit_edits`, `model`, and `prove_guards`; tests/sofa/test_delivery_pin_actor.py patches `sofa.recovery.current_operation` with a mock returning None before calling `Delivery.model`.\nSuggested change: Inject the active operation or a recovery adapter into Delivery/model/commit_edits/prove_guards, and remove `current_operation.get()` reads from delivery code.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: `python -m unittest tests.sofa.test_delivery_pin_actor`; add a unit test that calls the same Delivery method with different current_operation values and asserts the explicitly passed operation controls behavior.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_pin_actor.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\ncommit_edits, Delivery.model, and prove_guards read `current_operation.get()` and change behavior based on hidden context rather than their arguments. The same explicit inputs can behave differently depending on an ambient context variable, and consumers/tests must patch recovery state to control Delivery.\nFinding key: delivery-ambient-operation",
         "sofa-gdiq7bizxw3jvvp5": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.model, commit_edits, prove_guards\nObserved: Delivery behavior and recovery attribution depend on hidden mutable context; callers cannot supply or verify the operation from the method arguments.\nExpected: The operation or run identity is an explicit parameter to the delivery transition, with recovery context resolved at the orchestration boundary and no ambient state read inside delivery helpers.\nEvidence: Recorded observation: module-global current_operation is imported from .recovery and read inside commit_edits, model, and prove_guards via op = current_operation.get(); candidate_checks.py also branches on the same ambient operation.\nSuggested change: Thread an operation/run context object through Delivery.model, commit_edits, and prove_guards, or pass the resolved operation explicitly from the caller. Keep context-variable lookup only in the outer recovery dispatcher and reset/check it on every transition.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_delivery_pin_actor; add a test invoking model/commit_edits with an explicit operation and with current_operation unset or pointing elsewhere, asserting identical delivery behavior and correct recovery attribution.\nAffected paths: src/sofa/delivery.py, src/sofa/recovery.py, tests/sofa/test_delivery_pin_actor.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery.model, commit_edits, and prove_guards depend on current_operation.get() from the recovery module, making ledger/recovery behavior depend on ambient context rather than on the operation performing the transition. This obscures ownership of recovery state and allows a missing or stale context to alter replay, cancellation, or proof behavior without appearing in the method signature.\nFinding key: delivery-current-operation-ambient",
         "sofa-zcdswrmzkm7jzlft": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:current_operation.get(); src/sofa/candidate_checks.py:run_checks\nObserved: Behavior depends on hidden context rather than explicit arguments, and the boundary contract between delivery, candidate checks, and recovery is undocumented and unverifiable by type or construction.\nExpected: Pass the operation/check runner explicitly through Delivery and candidate-check entry points, with a declared protocol/dataclass for the check request and result. Tests should be able to substitute an operation without installing global context.\nEvidence: `src/sofa/candidate_checks.py:run_checks` performs a function-local `from .recovery import current_operation` and dispatches to `op.check(tree, revision, phase, options)` with untyped ambient state. `src/sofa/delivery.py` reads `current_operation.get()` in `commit_edits`, `model`, and `prove_guards`; the options dictionary keys `timeout`, `allow_crc_skip`, and `confirm_failure` are defined only by call-site usage.\nSuggested change: Define an explicit operation/check-runner port and pass it to `run_checks`, `commit_edits`, `model`, and `prove_guards`; remove context-variable branching from the check path.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add `tests/sofa/test_delivery_operation_injection_guard.py` that runs candidate checking with two explicit operation doubles and no context variable, then run `python -m unittest tests.sofa.test_delivery_operation_injection_guard tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_records_guards`.\nAffected paths: src/sofa/delivery.py, src/sofa/candidate_checks.py, src/sofa/recovery.py, tests/sofa/test_delivery_pin_actor.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nDelivery and candidate checking depend on an ambient `current_operation` context variable and an implicitly duck-typed `op.check(...)` contract. Whether checks execute directly or through an ambient operation changes at runtime, so callers and tests cannot see the effective dependency from the function signature. The operation object's required `check(tree, revision, phase, options)` shape and option keys exist only at the call site.\nFinding key: delivery-ambient-operation"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-wq7iso4ybogwhb72 is readability work on Delivery.model nested control flow and only mentions explicit operation injection. It does not require principal/task/head binding, candidate_checks.run_checks validation, or fail-closed refusal for absent/stale context. This item is security/access-control hardening across delivery.py commit_edits/prove_guards/model/_advance and candidate_checks.py run_checks, all reading current_operation.get(). Same component, different root problem and required fix. Other candidates have distinct roots: atomic cancellation, artifact layout, blob helper, update paths, and verification records.",
+        "compared": [
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-324zizbqwnwhfsdi",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-aiqxujfpmzkzm4lp",
+          "sofa-bnmudiiy45kszg5x",
+          "sofa-c2syapaalam3r53s",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-lnrevn3caygpa3on",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-pjlrml4lp6qtngvc",
+          "sofa-rkhlujsq6gyncqg6",
+          "sofa-rozy3j763tfflz6q",
+          "sofa-u3ziftrgz7lfqumt",
+          "sofa-udvxilimcjtkyp6n",
+          "sofa-uv5fhyvzalywd35h",
+          "sofa-wq7iso4ybogwhb72"
+        ]
+      },
+      "problem": "Observed: Delivery and candidate checks read hidden ambient ContextVar `sofa.recovery.current_operation`.\n- `src/sofa/recovery.py` `current_operation = ContextVar(...)`; set only around `Recovery.execute -> worker._advance` (src/sofa/recovery.py:405, reset :436).\n- `src/sofa/delivery.py:353-356` `commit_edits`, `581-600` `prove_guards`, `831-838` `model`, `1019-1062` `_advance`, and `src/sofa/candidate_checks.py:113-118` `run_checks` branch on `current_operation.get()`.\n- Signatures carry no operation/task/head binding: `run_checks(tree, revision, phase, *, timeout, ...)`, `prove_guards(tree, head, ..., **options)`, `commit_edits(tree, head, ...)`, `Delivery.model(...)`, `_advance(iid, open_review)`.\nExpected: operation identity/task/head supplied explicitly and validated; absent or stale context refused before any edit, proof, check, or model admission.\nGap (testable): same arguments to commit_edits/prove_guards/model/run_checks yield different delegation or results depending on ambient ContextVar, and absent/stale context silently falls back to local `_run_checks`/`gateway.health`/`uuid` instead of refusing.\nEvidence: grep for `current_operation` in src/sofa/delivery.py, recovery.py, candidate_checks.py; `tests/sofa/test_delivery_pin_actor.py:71` patches `sofa.recovery.current_operation` before calling `instance.model`; `tests/sofa/test_recovery.py:36` sets ContextVar around `worker.model`. Requested `tests.sofa.test_delivery` absent; candidate `test_delivery_pin_actor.py` passes (1 test).",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Work item targets behaviour this project owns: Delivery and candidate_checks choose checks via ambient `current_operation` ContextVar, not explicit guarded context. Requested change tightens operation identity validation and fail-closed refusal in src/sofa/delivery.py and src/sofa/candidate_checks.py, removing a security-sensitive defect. This is within the adopted delivery/check scope, not another product."
+      },
+      "design": "Extends the prior done design for sofa-qawd6jgf6jav3fdz. Inspected revision 4cba72c01d72487de21a3fdb58eae37ba5e64285.\n\nDecision: replace ambient ContextVar reads with explicit per-call operation context. Add frozen, slotted OperationContext in new src/sofa/operation.py. Fields: event id, task id, binding head, privileged Operation. operation_for validates context type, operation kind, task and head before returning Operation.\n\nRecovery.execute constructs context from event id, op[item], and pin cursor head. It passes context explicitly to worker _advance. No ContextVar set, get, or reset remains.\n\nDelivery model and _advance, commit_edits, prove_guards, and candidate run_checks gain keyword-only explicit context parameters. _advance validates ledger active event and context together. No event permits explicit None. Active event requires matching id and task. Absent, orphan, stale, or mismatched recovery context refuses before side effects.\n\nmodel validates task id and delivery head. commit_edits and prove_guards validate task and binding head before Operation.edit. run_checks validates task and binding head before Operation.check. Checked revision stays separate from binding head. Mutation proofs may check a mutant revision while retaining the original delivery-head binding.\n\nDirect Delivery.advance with explicit None and no active event keeps local behavior. Blanket absence refusal rejected. tests/sofa/delivery_conformance.py and several delivery tests use direct advance without recovery.\n\nKeeping ContextVar plus validation rejected. Hidden leakage remains. Delivery instance operation field rejected. Per-call arguments avoid new hidden mutable state. This changes the prior design field proposing that instance field.\n\nFiles: new src/sofa/operation.py; src/sofa/recovery.py; src/sofa/delivery.py; src/sofa/candidate_checks.py. Add tests/sofa/test_delivery_operation_context.py. Add original sensor cases to tests/sofa/test_delivery.py. Protect-tests may migrate tests/sofa/test_delivery_pin_actor.py and tests/sofa/test_recovery.py with declared scope_expansion and unchanged assertion strength.\n\nBoundaries: existing positional parameters stay compatible. Operation check, edit, prepare_tree, and provider_health behavior stays unchanged. Ledger schema, check commands, pin digest, claim_actor, and local src/sofa/chufu.py caller stay unchanged. implement.py and promote.py have distinct run_checks methods; no change there.\n\nNo new principal, user, or token type. Existing event id, task id, and head are the supported identity. Inventing principal policy rejected.\n\nRisk high; cost l. Several components, compatible signature additions, thin refusal coverage. Rollback reverts all callers together; no data migration. High-risk human gate applies.\n\nPre-implementation sensors required. C1 retains the original intake sensor. C2-C4 cover explicit dispatch, recovery binding, and direct-path regression. New cases were absent from the inspected test listing. No test edits made in this pass. Targeted existing tests were not green because Ledger.create hit sqlite disk-I/O errors.\n\nTask binding pending plan-and-tasks. C1-C4 belong to implementation and recovery tasks. C5 is a regression guard. C6-C8 are end-state build checks. No criterion lacks an executable check. No planned tasks exist yet.\n\nBuild rule for every task: python -m ruff check . enables configured E4/E9/F lint; python -m mypy src/sofa src/ottoman src/diwan enables configured type checking; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' runs the full unfiltered suite. Each must exit zero with zero failures and no new compiler, analyzer, or sanitizer diagnostic.",
+      "assessment": {
+        "basis": "Confirmed by source inspection.\n- src/sofa/recovery.py:25 current_operation ContextVar.\n- Set at recovery.py:405, reset at :436.\n- Read in candidate_checks.py:114-118, delivery.py:353-354, 582-583, 831-832, 1020-1021.\n- Requested tests.sofa.test_delivery exists.\n- test_delivery_pin_actor.py:71 patches current_operation.\n- test_recovery.py:36 sets it.\n- Direct Delivery.advance path in delivery_conformance.py runs without operation, so blanket refusal would break it.\n- Primary recovery path binds event (op.id, iid) at delivery.py:1026, but no principal/head check.\n- Stale/absent context mostly outside normal path: rare.\n- Impact: degraded correctness and security posture, localized, all normal recovery flows still work.\n- Severity boundary: rare secondary-path defect with workaround -> minor.\n- Work-class: refactoring quality item per description, but behavior changes (explicit binding, refusal). Per skill, requested behavior change is enhancement. Record rejected refactoring reading.\n- Risk: spans delivery.py, candidate_checks.py, recovery.py, multiple tests; new context object and signature additions. Existing coverage not protecting refusal behavior. Public signatures gain parameters. Rollback: revert commit; no data migration.\n- Cost band l: several components, compatible signature additions, tests extended.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the change; restore ContextVar reads and current_operation.set in recovery. No persistent schema or data migration. Affected callers in delivery/checks must revert together.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Security hardening. Remove hidden delegation. Explicit operation binding improves testability."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_delivery.py \u2014 original intake sensor section; src/sofa/delivery.py:Delivery; src/sofa/candidate_checks.py:run_checks",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery",
+          "expected": "Exit 0; zero failures. New cases invoke Delivery model and candidate run_checks with missing recovery context during an active event and with stale task, head, or operation kind. Each refuses before gateway, ledger, edit, or check delegation. Original intake sensor retained.",
+          "id": "C1-original-context-sensor",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py:commit_edits; src/sofa/delivery.py:prove_guards; src/sofa/candidate_checks.py:run_checks",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_operation_context.OperationContextDispatchTests",
+          "expected": "Exit 0; zero failures. Matching explicit context delegates exactly once. Wrong task, wrong binding head, wrong kind, and missing required recovery context refuse before edit or check. Mutation proof distinguishes checked revision from binding head.",
+          "id": "C2-explicit-surface-dispatch",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/recovery.py:Recovery; src/sofa/recovery.py:Operation",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_operation_context.RecoveryBindingTests",
+          "expected": "Exit 0; zero failures. Recovery execute constructs frozen event, task, and head context and passes it to _advance. Active event with absent, orphan, or mismatched context refuses. No ambient ContextVar read occurs.",
+          "id": "C3-recovery-binding",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py \u2014 direct advance call section",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_operation_context.DirectDeliveryTests",
+          "expected": "Exit 0; zero failures. Explicit None with no active ledger event preserves direct local model, check, and commit behavior. Existing direct advance caller remains supported.",
+          "id": "C4-direct-path-regression",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery_pin_actor.py:DeliveryPinAdmission",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_pin_actor.DeliveryPinAdmission.test_delivery_pin_key_input_has_no_claim_actor_and_admitted_actor_is_project",
+          "expected": "Exit 0; zero failures. Delivery pin digest and PROJECT_ACTOR admission assertions remain unchanged. Any ContextVar test migration preserves assertion strength.",
+          "id": "C5-pin-admission-regression",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml \u2014 [tool.ruff.lint] select section",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0; no new ruff diagnostic; configured E4/E9/F rules unchanged.",
+          "id": "C6-lint-build",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml \u2014 [tool.mypy] files section",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0; no new mypy diagnostic across the configured files.",
+          "id": "C7-type-build",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml \u2014 project_checks.sofa commands section",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0; full unfiltered suite; zero failures; no new compiler, analyzer, or sanitizer diagnostic. No absolute suite count is a pass condition.",
+          "id": "C8-full-unit-build",
+          "kind": "executable"
+        }
+      ],
+      "research_carry": "- `grep -Rn \"current_operation\" src tests | head -40; echo ---; ls src/sofa/operation.py 2>&1; echo ---; ls tests/sofa/test_delivery_operation_context.py 2>&1; echo ---; grep -n \"def commit_edits\\|def prove_guards\\|def model\\|def _advance\\|def advance\\|def run_checks\" src/sofa/delivery.py src/sofa/candidate_checks.py src/sofa/recovery.py` -> src/sofa/candidate_checks.py:114: from .recovery import current_operation src/sofa/candidate_checks.py:116: if op := current_operation.get(): src/sofa/recovery.py:25:current_operation = ContextVar(\"sofa_recovery_event\", default=None) src/sofa/recovery.py:405: token = current_operation.set(Operation(self, event)) src/sofa/recovery.py:436: current_operation.reset(token) src/sofa/delivery.py:353: fro",
+      "plan": [
+        {
+          "criteria": [
+            "C2-explicit-surface-dispatch"
+          ],
+          "depends_on": [],
+          "description": "Add new module with immutable OperationContext fields: event id, task id, binding head, Operation. Add operation_for validation for context type, kind, task and head. Add keyword-only task/context parameters to Delivery.commit_edits, Delivery.prove_guards, candidate_checks.run_checks. Validate task, binding head and operation kind before Operation.edit, Operation.prepare_tree, or Operation.check. Refuse mismatched explicit context before side effects. Keep local direct behavior with explicit None when no active ledger event requires context. Existing positional callers stay compatible. Add OperationContextDispatchTests to tests/sofa/test_delivery_operation_context.py.",
+          "key": "T1-operation-context-surface",
+          "title": "Introduce explicit operation context and helper validation",
+          "touchpoints": [
+            "new src/sofa/operation.py:OperationContext",
+            "new src/sofa/operation.py:operation_for",
+            "src/sofa/candidate_checks.py:run_checks",
+            "src/sofa/delivery.py:Delivery.commit_edits",
+            "src/sofa/delivery.py:Delivery.prove_guards",
+            "tests/sofa/test_delivery_operation_context.py:OperationContextDispatchTests"
+          ]
+        },
+        {
+          "criteria": [
+            "C1-original-context-sensor",
+            "C2-explicit-surface-dispatch",
+            "C3-recovery-binding",
+            "C4-direct-path-regression",
+            "C5-pin-admission-regression",
+            "C6-lint-build",
+            "C7-type-build",
+            "C8-full-unit-build"
+          ],
+          "depends_on": [
+            "T1-operation-context-surface"
+          ],
+          "description": "Recovery.execute constructs OperationContext from event id, task item and pin cursor head, passes context explicitly to worker._advance. Remove ContextVar current_operation set/get/reset from recovery and delivery. Add keyword-only context to Delivery.model, advance, _advance. _advance validates active ledger event and context together: no active event permits explicit None; active event requires matching event and item; absent, orphan, stale or mismatched context refuses before side effects. Delivery.model validates task id and delivery head before gateway health, ledger admission or inference; nested calls receive explicit task/context. Migration keeps pin digest and PROJECT_ACTOR admission assertions unchanged. Add original sensor cases to tests/sofa/test_delivery.py, RecoveryBindingTests and DirectDeliveryTests to tests/sofa/test_delivery_operation_context.py, migrate current_operation usage in tests/sofa/test_recovery.py preserving assertions.",
+          "key": "T2-recovery-delivery-binding",
+          "title": "Bind recovery context explicitly and remove ambient ContextVar",
+          "touchpoints": [
+            "src/sofa/recovery.py:current_operation",
+            "src/sofa/recovery.py:Recovery.execute",
+            "src/sofa/recovery.py:Operation",
+            "src/sofa/delivery.py:Delivery.model",
+            "src/sofa/delivery.py:Delivery.advance",
+            "src/sofa/delivery.py:Delivery._advance",
+            "tests/sofa/test_delivery.py",
+            "tests/sofa/test_delivery_operation_context.py:RecoveryBindingTests",
+            "tests/sofa/test_delivery_operation_context.py:DirectDeliveryTests",
+            "tests/sofa/test_delivery_pin_actor.py:DeliveryPinAdmission",
+            "tests/sofa/test_recovery.py:current_operation"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-d69f2347a2c9155cff62e79e678d9910",
+        "sofa-0a8aa2d58bcb4ddb1600fbe0cb845f56"
+      ]
     }
   },
-  "master_sha256": "d372334723344a61a7aa982c5f5ce3081f1c43e8d841ffab290e134690def229"
+  "master_sha256": "d372334723344a61a7aa982c5f5ce3081f1c43e8d841ffab290e134690def229",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: src/sofa/operation.py; deferred 1; no retry charged\nPlanning paused: ValueError: plan leaves a criterion uncovered; deferred 2; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: src/sofa/operation.py; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged"
 }

@@ -149,32 +149,57 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
     return {"id": saved["id"], "title": title, "source": source, "revision": revision}
 
 
-class _GhForge:
-    """The forge calls the sweep needs, through the GitHub CLI already used for project commands."""
+def _forge_auth(repo, env):
+    """The API base and authenticated headers for the repository's forge remote."""
+    from . import forge
+    from .project_config import state_dir
+    op = json.loads((state_dir(repo) / "operator.json").read_text(encoding="utf-8"))
+    token = forge.forge_token(op)
+    remote = forge.remote(lambda _repo, *args: command(repo, env, "git", *args), repo)
+    if not remote or not token:
+        raise Refused("pull-request reconciliation needs a forge remote and token")
+    return forge.api_base(remote), forge.headers(remote, token)
+
+
+class _ApiForge:
+    """The forge calls the sweep needs, through the repository REST API.
+
+    Uses the same API base and auth headers as the controller and merge step, so
+    GitHub and Codeberg work without a separate forge CLI installed on the host.
+    """
 
     def __init__(self, repo, env):
-        self.repo = repo
+        self.repo = Path(repo)
         self.env = env
 
+    def _request(self, method, path, body=None):
+        from .gateway import local_json
+        api, headers = _forge_auth(self.repo, self.env)
+        data, _ = local_json(api + path, headers, body, 60, allow_empty=True, method=method)
+        return data
+
     def comment(self, number, body):
-        command(self.repo, self.env, "gh", "pr", "comment", str(number), "--body", body)
+        self._request("POST", f"/issues/{int(number)}/comments", {"body": body})
 
     def close(self, number):
-        command(self.repo, self.env, "gh", "pr", "close", str(number))
+        self._request("PATCH", f"/pulls/{int(number)}", {"state": "closed"})
 
     def closed(self, number):
-        """True when the forge already reports this pull request closed.
+        """True when the forge already reports this pull request closed or merged.
 
         A sweep killed between a successful close and the clearing write leaves the marker at
         ``commented`` over a pull request the forge already closed, and re-closing it refuses. The
         recovery state needs a way to tell "already done" from "the forge failed": an unreadable
         answer reads as not closed, so a real failure still reaches the caller as a failure.
         """
-        raw = command(self.repo, self.env, "gh", "pr", "view", str(number), "--json", "state")
-        try:
-            return json.loads(raw).get("state") in ("CLOSED", "MERGED")
-        except (ValueError, AttributeError):
+        data = self._request("GET", f"/pulls/{int(number)}")
+        if not isinstance(data, dict):
             return False
+        return bool(data.get("merged")) or str(data.get("state") or "").lower() == "closed"
+
+
+# Compatibility name for callers and older tests of the pre-API adapter.
+_GhForge = _ApiForge
 
 
 def _forge_closed(forge, number):
@@ -267,7 +292,7 @@ def reconcile_prs(repo, env, *, forge=None):
     failure is recorded and the batch continues through the rest of it.
     """
     from .planning import rows
-    forge = forge or _GhForge(repo, env)
+    forge = forge or _ApiForge(repo, env)
     swept, skipped, failed = [], [], []
     with serving(repo, env) as store:
         for item in rows(store, "--all"):
