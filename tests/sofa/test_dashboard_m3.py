@@ -920,7 +920,7 @@ class AgentTests(unittest.TestCase):
 class FeedbackUiTests(unittest.TestCase):
     def test_filters_are_enumeration_dropdowns(self):
         html = dashboard._html(_snapshot(), "inputs", csrf_token="tok").decode("utf-8")
-        for name in ("queue", "step", "type", "priority"):
+        for name in ("kind", "work_class", "queue", "step", "type", "priority"):
             self.assertIn(f'<select name="{name}">', html)
             self.assertNotIn(f'<input name="{name}"', html)
         self.assertNotIn('<select name="status">', html)
@@ -945,6 +945,51 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertNotIn("Closed input", html)
         self.assertNotIn("Active item", html)
         self.assertNotIn('name="status"', html)
+
+    def test_scheduled_tasks_are_operations_not_unclassified(self):
+        rows = dashboard._item_rows([
+            {"id": "sched", "title": "Scheduled retrospective scan", "status": "open",
+             "parent": None, "pause": None, "priority": 2, "labels": [],
+             "metadata": {"sofa": {"origin": {"kind": "scheduled-review",
+                                                "process": "self-improvement"}}}},
+        ])
+        self.assertEqual(rows[0]["work_class"], "operations")
+        snapshot = _snapshot(items=[{**rows[0], "step": "scan-retrospectives"}])
+        html = dashboard._html(snapshot, "inputs", {"work_class": ["operations"]},
+                               csrf_token="tok").decode("utf-8")
+        self.assertIn("Scheduled retrospective scan", html)
+
+    def test_inputs_filters_unclassified_work_and_issue_kind(self):
+        items = [
+            {"id": "issue-1", "title": "Unclassified source issue", "status": "open",
+             "type": "defect", "kind": "issue", "work_class": "unclassified", "priority": "2",
+             "queue": "default", "step": "dedupe", "waiting": False, "waiting_count": 0},
+            {"id": "task-1", "title": "Classified generated task", "status": "open",
+             "type": "task", "kind": "task", "work_class": "defect", "priority": "2",
+             "queue": "ready", "step": "protect-tests", "waiting": False, "waiting_count": 0},
+        ]
+        classified = dashboard._html(_snapshot(items=items), "inputs",
+                                     {"work_class": ["unclassified"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn("Unclassified source issue", classified)
+        self.assertNotIn("Classified generated task", classified)
+        issues_only = dashboard._html(_snapshot(items=items), "inputs",
+                                      {"kind": ["issue"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn("Unclassified source issue", issues_only)
+        self.assertNotIn("Classified generated task", issues_only)
+        self.assertIn('<option value="unclassified" selected>unclassified</option>', classified)
+        self.assertIn('<option value="issue" selected>issue</option>', issues_only)
+        derived = dashboard._item_rows([
+            {"id": "issue-2", "title": "Source", "status": "open", "type": "defect",
+             "priority": 2, "labels": [], "metadata": {"sofa": {"source": {"path": "x"}}}},
+            {"id": "task-2", "title": "Child", "status": "open", "type": "task",
+             "priority": 2, "labels": [], "metadata": {"sofa": {"parent": "issue-2",
+                                                                "work_class": "enhancement"}}},
+        ])
+        by_id = {row["id"]: row for row in derived}
+        self.assertEqual((by_id["issue-2"]["kind"], by_id["issue-2"]["work_class"]),
+                         ("issue", "unclassified"))
+        self.assertEqual((by_id["task-2"]["kind"], by_id["task-2"]["work_class"]),
+                         ("task", "enhancement"))
 
     def test_top_bar_status_is_on_all_tabs_and_assistant_branding(self):
         server, thread = _start_server(_snapshot(controller="controller stopped"))
@@ -1386,6 +1431,12 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("data-workflow-activity", html)
         self.assertIn("Workflow execution", html)
         self.assertIn("backward transitions", html)
+        self.assertIn("All time", html)
+        self.assertIn("Last hour", html)
+        self.assertIn("Last 24 hours", html)
+        self.assertIn("Last week", html)
+        self.assertIn('name="wtime"', html)
+        self.assertIn("data-workflow-time-filter", html)
         self.assertIn("wsort=executions", html)
         self.assertIn("wsort=success_pct", html)
         self.assertIn("wsort=p100", html)
@@ -1396,6 +1447,27 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("12.3s", html)
         self.assertIn("1m 05s", html)
         self.assertIn("2m 00s", html)
+
+    def test_workflow_activity_timeframe_selects_window_rows(self):
+        rows = [{"id": "sofa-1", "title": "Active work", "status": "in_progress", "type": "task",
+                 "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+                 "waiting_count": 0, "model": "deepseek/deepseek-v4.1-flash-1214",
+                 "execution_order": 0}]
+        windows = {
+            "": [{"step": "implement.implement", "model": "deepseek/deepseek-v4.1-flash-1214",
+                  "executions": 99, "success_pct": 80.0, "p50": 10.0, "p90": 20.0, "p100": 30.0}],
+            "1h": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                    "executions": 2, "success_pct": 50.0, "p50": 1.0, "p90": 2.0, "p100": 3.0}],
+            "24h": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                     "executions": 7, "success_pct": 71.4, "p50": 1.5, "p90": 2.5, "p100": 3.5}],
+            "7d": [{"step": "implement.check-build", "model": "deepseek/deepseek-v4.1-flash-1214",
+                    "executions": 20, "success_pct": 75.0, "p50": 2.0, "p90": 3.0, "p100": 4.0}],
+        }
+        html = dashboard._html(_snapshot(items=rows, workflow_activity_windows=windows),
+                               "in-progress", {"wtime": ["24h"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn('<option value="24h" selected>Last 24 hours</option>', html)
+        self.assertIn("implement.check-build", html)
+        self.assertNotIn('<td class="num">99</td>', html)
 
     def test_workflow_activity_aggregates_ledger_runs_by_step_and_model(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1439,6 +1511,84 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             review = by_step["validate-and-merge.adversarial-review"]
             self.assertEqual(review["executions"], 2)
             self.assertEqual(review["success_pct"], 50.0)
+
+    def test_completed_tab_has_release_notes_card_and_popup_endpoint(self):
+        now = datetime.now(timezone.utc)
+        rows = [
+            {"id": "issue-1", "title": "Fix logout crash", "status": "closed", "type": "defect",
+             "priority": "1", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+             "closing_reason": "done", "close_reason": "Merged pull request #1",
+             "description": "Customers can now log out without a crash.",
+             "closed_at": (now - timedelta(hours=2)).isoformat()},
+            {"id": "task-1", "title": "Fix logout test task", "status": "closed", "type": "task",
+             "priority": "2", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "task", "work_class": "defect",
+             "closing_reason": "done", "close_reason": "Merged pull request #1",
+             "description": "Too fine-grained.", "closed_at": (now - timedelta(hours=2)).isoformat()},
+            {"id": "issue-old", "title": "Old fix", "status": "closed", "type": "defect",
+             "priority": "2", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+             "closing_reason": "done", "close_reason": "Merged pull request #2",
+             "description": "Old work.", "closed_at": (now - timedelta(days=40)).isoformat()},
+            {"id": "issue-dup", "title": "Duplicate issue", "status": "closed", "type": "defect",
+             "priority": "2", "queue": "done", "step": "done", "waiting": False,
+             "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+             "closing_reason": "duplicate", "close_reason": "Duplicate of other",
+             "description": "Not value.", "closed_at": (now - timedelta(hours=2)).isoformat()},
+        ]
+        snapshot = _snapshot(completed_rows=rows)
+        html = dashboard._html(snapshot, "completed", csrf_token="tok").decode("utf-8")
+        self.assertIn("Release Notes", html)
+        self.assertIn("Generate Release Notes", html)
+        self.assertIn("last 24 hours", html)
+        self.assertIn("last week", html)
+        self.assertIn("last month", html)
+        self.assertIn('id="release-notes-popup"', html)
+        server, thread = _start_server(snapshot)
+        try:
+            port = server.server_address[1]
+            status, headers, body = _request(port, "GET", "/api/release-notes?timeframe=24h")
+            self.assertEqual(status, 200)
+            self.assertIn("text/html", headers.get("Content-Type", ""))
+            text = body.decode("utf-8")
+            self.assertIn("Fix logout crash", text)
+            self.assertIn("Customers can now log out without a crash.", text)
+            self.assertNotIn("Fix logout test task", text)
+            self.assertNotIn("Old fix", text)
+            self.assertNotIn("Duplicate issue", text)
+        finally:
+            _stop_server(server, thread)
+
+    def test_release_notes_uses_model_for_user_facing_summary(self):
+        now = datetime.now(timezone.utc)
+        rows = [{
+            "id": "issue-1", "title": "Fix logout crash", "status": "closed", "type": "defect",
+            "priority": "1", "queue": "done", "step": "done", "waiting": False,
+            "waiting_count": 0, "hierarchy": "issue", "work_class": "defect",
+            "closing_reason": "done", "close_reason": "Merged pull request #1",
+            "description": "Customers can now log out without crashing.",
+            "closed_at": (now - timedelta(hours=1)).isoformat(),
+        }]
+        seen = []
+
+        def fake_call(repo):
+            def call(prompt):
+                seen.append(prompt)
+                return {"title": "Sign-out reliability",
+                        "summary": "Users can now sign out reliably without losing their work.",
+                        "highlights": ["Signing out no longer crashes the application."]}
+            return call
+
+        with mock.patch("sofa.quality.default_model_call", side_effect=fake_call),                 tempfile.TemporaryDirectory() as tmp:
+            snapshot = _snapshot(completed_rows=rows, repo=tmp)
+            html = dashboard._release_notes_html(snapshot, "24h")
+        self.assertEqual(len(seen), 1)
+        self.assertIn("user-visible workflow problems", seen[0])
+        self.assertIn("Do not mention files", seen[0])
+        self.assertIn("Sign-out reliability", html)
+        self.assertIn("Users can now sign out reliably", html)
+        self.assertIn("Signing out no longer crashes", html)
 
     def test_priority_labels_are_consistent_and_numerically_sortable(self):
         rows = [

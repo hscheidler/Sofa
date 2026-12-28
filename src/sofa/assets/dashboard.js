@@ -479,6 +479,9 @@
     document.querySelectorAll("form.filters select, form.filters input").forEach((el) => {
       el.addEventListener("change", () => window.setTimeout(syncContext, 100));
     });
+    document.querySelectorAll("form.workflow-filter select").forEach((el) => {
+      el.addEventListener("change", () => el.form.submit());
+    });
   }
 
   function currentTimezone() {
@@ -645,6 +648,35 @@
           if (ok) ok.disabled = false;
         }
       });
+    });
+  }
+
+  function initReleaseNotes() {
+    const dialog = document.getElementById("release-notes-popup");
+    const trigger = document.querySelector("[data-release-notes-generate]");
+    const select = document.querySelector("[data-release-notes-time]");
+    const content = dialog ? dialog.querySelector("[data-release-notes-content]") : null;
+    const status = document.querySelector("[data-release-notes-status]");
+    if (!dialog || !trigger || !select || !content) return;
+    const closeButton = dialog.querySelector("[data-release-notes-close]");
+    if (closeButton) closeButton.addEventListener("click", () => dialog.close());
+    trigger.addEventListener("click", async () => {
+      if (status) status.textContent = "Generating…";
+      trigger.disabled = true;
+      try {
+        const response = await fetch("/api/release-notes?timeframe=" + encodeURIComponent(select.value),
+                                     {headers: {"Accept": "text/html"}});
+        const body = await response.text();
+        if (!response.ok) throw new Error(body || ("Request failed (" + response.status + ")"));
+        content.innerHTML = body;
+        if (status) status.textContent = "";
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      } catch (err) {
+        if (status) status.textContent = err.message || "Release notes generation failed";
+      } finally {
+        trigger.disabled = false;
+      }
     });
   }
 
@@ -895,6 +927,7 @@
     initCharts();
     initAgent();
     initItemPopup();
+    initReleaseNotes();
     initNewIssueForm();
     initBudgetEditors();
     initPoolEditors();

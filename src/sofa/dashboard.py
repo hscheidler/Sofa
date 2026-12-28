@@ -392,6 +392,13 @@ def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None,
     for issue in issues:
         labels = _labels(issue)
         metadata = _metadata(issue)
+        raw_sofa = metadata.get("sofa")
+        sofa = raw_sofa if isinstance(raw_sofa, Mapping) else {}
+        raw_origin = sofa.get("origin")
+        origin = raw_origin if isinstance(raw_origin, Mapping) else {}
+        scheduled_kind = str(origin.get("kind") or "") in (
+            "scheduled-review", "quality-scan", "scheduled-manual")
+        work_class = str(sofa.get("work_class") or ("operations" if scheduled_kind else "unclassified"))
         step = _display_step(labels, metadata)
         queue = _queue_of(labels) or "default"
         priority = _field(issue, "priority")
@@ -401,6 +408,8 @@ def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None,
             "title": str(_field(issue, "title", "") or ""),
             "status": str(_field(issue, "status", "") or ""),
             "type": str(_field(issue, "type", "") or ""),
+            "kind": _completed_hierarchy(issue),
+            "work_class": work_class,
             "priority": "" if priority is None else str(priority),
             "queue": queue,
             "step": step,
@@ -510,10 +519,27 @@ def _decision_recommendation(sofa: Mapping[str, Any], decision: Mapping[str, Any
             evidence or _plain_text(description, 500) or title, "assessment")
 
 
+def _decision_options(decision: Mapping[str, Any]) -> list[dict[str, str]]:
+    raw = decision.get("options")
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return []
+    options = []
+    for entry in raw:
+        if not isinstance(entry, Mapping):
+            continue
+        label = _plain_text(entry.get("label"), 300)
+        answer = _plain_text(entry.get("answer"), 2000)
+        consequence = _plain_text(entry.get("consequence"), 1000)
+        if label and answer:
+            options.append({"label": label, "answer": answer, "consequence": consequence})
+    return options
+
+
 def _decision_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
     """Waiting operator decisions projected for the Inbox cards.
 
-    Each row carries the concise situation, the problem to solve, the question, the compact
+    Each row carries the concise situation, the problem to solve, the exact decision needed, its
+    consequences and either multiple-choice options or why the answer is open-ended, the compact
     relative deadline, and a recommendation with its justification. The gate id is kept only
     for the hidden form field.
     """
@@ -530,14 +556,23 @@ def _decision_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
         description = str(_field(issue, "description") or "")
         sections = _description_sections(description)
         assessment = _mapping_of(sofa.get("assessment"))
-        situation = _plain_text(
+        structured_problem = _plain_text(decision.get("problem"), 900)
+        situation = "" if structured_problem else (_plain_text(
             sections.get("observed") or sofa.get("problem")
             or sofa.get("evidence") or assessment.get("basis") or description, 600
-        ) or title
-        problem = _plain_text(
+        ) or title)
+        problem = structured_problem or _plain_text(
             sofa.get("problem") or sections.get("expected") or sections.get("suggested change")
             or title, 500
         )
+        decision_needed = _plain_text(decision.get("decision") or decision.get("question"), 800)
+        consequences = _plain_text(decision.get("consequences"), 1000)
+        if not consequences:
+            resume = str(decision.get("resume") or "")
+            if resume:
+                consequences = (f"Approving resumes `{resume}` with your answer; denying parks this item.")
+        alternatives = _plain_text(decision.get("alternatives"), 1500)
+        options = _decision_options(decision)
         recommendation, justification, source = _decision_recommendation(
             sofa, decision, sections, description, title)
         deadline = str(decision.get("deadline") or "")
@@ -545,11 +580,15 @@ def _decision_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
             "title": title,
             "gate": str(decision.get("id") or ""),
             "question": str(decision.get("question") or ""),
+            "decision_needed": decision_needed,
             "owner": str(decision.get("owner") or ""),
             "deadline": deadline,
             "deadline_left": _deadline_label(deadline),
             "situation": situation,
             "problem": problem,
+            "consequences": consequences,
+            "options": options,
+            "alternatives": alternatives,
             "recommendation": recommendation,
             "recommendation_reason": justification,
             "recommendation_source": source,
@@ -616,6 +655,9 @@ def _completed_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
             "waiting_count": 0,
             "close_reason": str(_field(issue, "close_reason") or ""),
             "closing_reason": str(report.outcome(issue)),
+            "description": str(_field(issue, "description") or _field(issue, "body") or ""),
+            "work_class": str((metadata.get("sofa") or {}).get("work_class") or "")
+            if isinstance(metadata.get("sofa"), Mapping) else "",
             "hierarchy": _completed_hierarchy(issue),
             "closed_at": str(_field(issue, "closed_at") or ""),
             "parent_title": titles.get(parent, "") if parent else "",
@@ -919,8 +961,10 @@ def _recent_runs(ledger: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [dict(run) for run in reversed(tail)]
 
 
-_WORKFLOW_ACTIVITY_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_WORKFLOW_ACTIVITY_CACHE: dict[str, tuple[float, dict[str, list[dict[str, Any]]]]] = {}
 _WORKFLOW_ACTIVITY_TTL = 30.0
+WORKFLOW_TIME_WINDOWS = {"": "All time", "1h": "Last hour", "24h": "Last 24 hours", "7d": "Last week"}
+_WORKFLOW_WINDOW_SECONDS = {"1h": 3600.0, "24h": 86400.0, "7d": 7 * 86400.0}
 
 
 def _duration_label(seconds: Any) -> str:
@@ -950,12 +994,7 @@ def _percentile(values: Sequence[float], percent: float) -> float | None:
 
 
 def _run_moved_forward(step: str, state: str, output: Any) -> bool:
-    """Whether a completed run advanced the workflow instead of looping backward.
-
-    Success means the workflow can move forward. A model answer that routes the
-    item back to correction or review fails even though the ledger run itself
-    completed.
-    """
+    """Whether a completed run advanced the workflow instead of looping backward."""
     if str(state or "") != "done":
         return False
     short = str(step or "").rsplit(".", 1)[-1]
@@ -997,15 +1036,28 @@ def _run_moved_forward(step: str, state: str, output: Any) -> bool:
     return True
 
 
-def _workflow_activity(ledger_path: Path | str) -> list[dict[str, Any]]:
-    """Aggregate ledger runs by workflow step and model with forward-progress success and timing."""
+def _workflow_timestamp(value: Any) -> float | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        moment = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.timestamp()
+
+
+def _workflow_activity_windows(ledger_path: Path | str) -> dict[str, list[dict[str, Any]]]:
+    """Aggregate ledger runs by workflow step/model for all time and the requested windows."""
+    empty: dict[str, list[dict[str, Any]]] = {key: [] for key in WORKFLOW_TIME_WINDOWS}
     path = Path(ledger_path)
     if not path.is_file():
-        return []
+        return empty
     cache_key = str(path.resolve())
     cached = _WORKFLOW_ACTIVITY_CACHE.get(cache_key)
     if cached is not None and time.monotonic() < cached[0]:
-        return [dict(row) for row in cached[1]]
+        return {key: [dict(row) for row in rows] for key, rows in cached[1].items()}
     from . import report
     try:
         from contextlib import closing
@@ -1013,7 +1065,7 @@ def _workflow_activity(ledger_path: Path | str) -> list[dict[str, Any]]:
         with closing(report._read_only(resolved)) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(runs)")}
             if not {"step", "pin", "state"} <= columns:
-                return []
+                return empty
             timestamp_expr = "timestamp" if "timestamp" in columns else "NULL"
             output_expr = "output" if "output" in columns else "NULL"
             process_expr = "json_extract(pin, '$.process')"
@@ -1021,46 +1073,43 @@ def _workflow_activity(ledger_path: Path | str) -> list[dict[str, Any]]:
                           " json_extract(pin, '$.classifier_slot'), json_extract(pin, '$.model'),"
                           " 'unknown')")
             rows = db.execute(
-                "SELECT step, " + process_expr + ", " + model_expr + ", state, " + output_expr +
-                " FROM runs").fetchall()
+                "SELECT step, " + process_expr + ", " + model_expr + ", state, " + output_expr
+                + ", " + timestamp_expr + " FROM runs").fetchall()
             recent = db.execute(
                 "SELECT step, " + process_expr + ", " + model_expr + ", pin, " + timestamp_expr +
                 " FROM runs WHERE state IN ('done','failed','cancelled')"
                 " ORDER BY rowid DESC LIMIT 3000").fetchall()
     except Exception:
-        return []
-    groups: dict[tuple[str, str], dict[str, Any]] = {}
-    for step, process, model, state, output in rows:
+        return empty
+    now = time.time()
+    cutoffs = {key: now - seconds for key, seconds in _WORKFLOW_WINDOW_SECONDS.items()}
+    groups: dict[str, dict[tuple[str, str], dict[str, Any]]] = {key: {} for key in WORKFLOW_TIME_WINDOWS}
+    for step, process, model, state, output, stamp in rows:
         step_name = str(step or "").strip() or "unknown"
         process_name = str(process or "").strip()
         if process_name:
             step_name = f"{process_name}.{step_name}"
         model_name = str(model or "unknown")
-        group = groups.setdefault((step_name, model_name), {
-            "step": step_name, "model": model_name, "executions": 0, "successes": 0,
-            "durations": [],
-        })
-        group["executions"] += 1
-        if _run_moved_forward(step_name, state, output):
-            group["successes"] += 1
+        forward = _run_moved_forward(step_name, state, output)
+        when = _workflow_timestamp(stamp)
+        for window, window_groups in groups.items():
+            cutoff = cutoffs.get(window)
+            if cutoff is not None and (when is None or when < cutoff):
+                continue
+            group = window_groups.setdefault((step_name, model_name), {
+                "step": step_name, "model": model_name, "executions": 0, "successes": 0,
+                "durations": [],
+            })
+            group["executions"] += 1
+            if forward:
+                group["successes"] += 1
     for step, process, model, pin_raw, stamp in recent:
         step_name = str(step or "").strip() or "unknown"
         process_name = str(process or "").strip()
         if process_name:
             step_name = f"{process_name}.{step_name}"
         model_name = str(model or "unknown")
-        recent_group = groups.get((step_name, model_name))
-        if recent_group is None:
-            continue
-        start = None
-        if isinstance(stamp, str) and stamp.strip():
-            try:
-                moment = datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
-                if moment.tzinfo is None:
-                    moment = moment.replace(tzinfo=timezone.utc)
-                start = moment.timestamp()
-            except ValueError:
-                start = None
+        start = _workflow_timestamp(stamp)
         if start is None or not isinstance(pin_raw, str):
             continue
         try:
@@ -1068,32 +1117,51 @@ def _workflow_activity(ledger_path: Path | str) -> list[dict[str, Any]]:
         except (TypeError, ValueError):
             continue
         step_log = pin.get("step_log") if isinstance(pin, Mapping) else None
-        if isinstance(step_log, str) and step_log:
-            try:
-                finished = Path(step_log).stat().st_mtime
-            except OSError:
+        if not isinstance(step_log, str) or not step_log:
+            continue
+        try:
+            finished = Path(step_log).stat().st_mtime
+        except OSError:
+            continue
+        if finished < start:
+            continue
+        duration = finished - start
+        for window, window_groups in groups.items():
+            cutoff = cutoffs.get(window)
+            if cutoff is not None and start < cutoff:
                 continue
-            if finished >= start:
-                recent_group["durations"].append(finished - start)
-    result = []
-    for group in groups.values():
-        count = group["executions"]
-        durations = group["durations"]
-        result.append({
-            "step": group["step"],
-            "model": group["model"],
-            "executions": count,
-            "success_pct": (100.0 * group["successes"] / count) if count else 0.0,
-            "p50": _percentile(durations, 50),
-            "p90": _percentile(durations, 90),
-            "p100": _percentile(durations, 100),
-        })
-    result.sort(key=lambda row: (-row["executions"], row["step"], row["model"]))
+            recent_group = window_groups.get((step_name, model_name))
+            if recent_group is not None:
+                recent_group["durations"].append(duration)
+    window_outputs: dict[str, list[dict[str, Any]]] = {}
+    for window, window_groups in groups.items():
+        result = []
+        for group in window_groups.values():
+            count = group["executions"]
+            durations = group["durations"]
+            result.append({
+                "step": group["step"],
+                "model": group["model"],
+                "executions": count,
+                "success_pct": (100.0 * group["successes"] / count) if count else 0.0,
+                "p50": _percentile(durations, 50),
+                "p90": _percentile(durations, 90),
+                "p100": _percentile(durations, 100),
+            })
+        result.sort(key=lambda row: (-row["executions"], row["step"], row["model"]))
+        window_outputs[window] = result
     if len(_WORKFLOW_ACTIVITY_CACHE) > 16:
         _WORKFLOW_ACTIVITY_CACHE.clear()
-    _WORKFLOW_ACTIVITY_CACHE[cache_key] = (time.monotonic() + _WORKFLOW_ACTIVITY_TTL,
-                                           [dict(row) for row in result])
-    return result
+    _WORKFLOW_ACTIVITY_CACHE[cache_key] = (
+        time.monotonic() + _WORKFLOW_ACTIVITY_TTL,
+        {key: [dict(row) for row in rows] for key, rows in window_outputs.items()},
+    )
+    return window_outputs
+
+
+def _workflow_activity(ledger_path: Path | str, window: str = "") -> list[dict[str, Any]]:
+    windows = _workflow_activity_windows(ledger_path)
+    return windows.get(window if window in WORKFLOW_TIME_WINDOWS else "", [])
 
 
 _WORKFLOW_SORT_KEYS = ("step", "model", "executions", "success_pct", "p50", "p90", "p100")
@@ -1116,7 +1184,14 @@ def _workflow_sort_header(label: str, key: str, query: Mapping[str, Any] | None,
 
 def _render_workflow_activity_card(snapshot: Mapping[str, Any],
                                    query: Mapping[str, Any] | None = None) -> list[str]:
-    rows = snapshot.get("workflow_activity")
+    wtime = _query_value(query, "wtime") or ""
+    if wtime not in WORKFLOW_TIME_WINDOWS:
+        wtime = ""
+    windows = snapshot.get("workflow_activity_windows")
+    if isinstance(windows, Mapping) and isinstance(windows.get(wtime), Sequence):
+        rows = windows.get(wtime)
+    else:
+        rows = snapshot.get("workflow_activity") if not wtime else []
     if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
         rows = []
     wsort = _query_value(query, "wsort") or "executions"
@@ -1141,9 +1216,19 @@ def _render_workflow_activity_card(snapshot: Mapping[str, Any],
              '<h2>Workflow execution</h2>'
              '<div class="card-sub">Success means the workflow moved forward; backward transitions and '
              'failed runs are failures. Timing shows execution time percentiles (p50, p90, p100).'
-             '</div></div></div>']
+             '</div></div>']
+    lines.append('<form class="workflow-filter" method="get" action="/in-progress">')
+    params = {k: _query_value(query, k) for k in (query or {}) if _query_value(query, k)}
+    for key, value in params.items():
+        if key not in ("wtime", "page"):
+            lines.append(f'<input type="hidden" name="{_esc(key)}" value="{_esc(value)}">')
+    lines.append('<label>Timeframe <select name="wtime" data-workflow-time-filter>')
+    for key, label in WORKFLOW_TIME_WINDOWS.items():
+        selected = " selected" if key == wtime else ""
+        lines.append(f'<option value="{_esc(key)}"{selected}>{_esc(label)}</option>')
+    lines.append('</select></label></form></div>')
     if not ordered:
-        lines.append('<div class="empty-state">No workflow execution records yet.</div></section>')
+        lines.append('<div class="empty-state">No workflow execution records in this timeframe.</div></section>')
         return lines
     lines.append('<div class="table-scroll"><table><thead><tr>'
                  + _workflow_sort_header("Step", "step", query, wsort, worder)
@@ -1349,6 +1434,7 @@ def build(
         "completed_rows": _completed_rows(issues),
         "completed_summary": _completed_summary(issues),
         "workflow_activity": _workflow_activity(ledger_path),
+        "workflow_activity_windows": _workflow_activity_windows(ledger_path),
         **extras,
     }
 
@@ -1738,7 +1824,8 @@ def _render_status_facts(snapshot: Mapping[str, Any]) -> list[str]:
 
 
 FILTER_LABELS = {"queue": "Queue", "status": "Status", "step": "Step", "type": "Type",
-                 "priority": "Priority", "closing_reason": "Closing reason"}
+                 "kind": "Kind", "work_class": "Work class", "priority": "Priority",
+                 "closing_reason": "Closing reason"}
 COMPLETED_FILTER_KEYS = ("closing_reason", "type", "priority")
 NUMERIC_SORT_KEYS = frozenset({"priority", "waiting", "tasks_completed", "tasks_total",
                                "tasks_left", "execution_order"})
@@ -1792,6 +1879,7 @@ def _render_filter_form(path: str, filters: Mapping[str, str], page_size: str,
 
 
 ITEM_COLUMNS = ("title", "status", "type", "priority", "queue", "step", "waiting")
+INPUT_COLUMNS = ("title", "kind", "work_class", "status", "type", "priority", "queue", "step", "waiting")
 IN_PROGRESS_COLUMNS = ("title", "type", "priority", "step", "waiting", "model")
 COLUMN_LABELS = {"waiting": "waiting", "model": "model", "closing_reason": "closing reason",
                  "closed_at": "closed", "parent_title": "parent issue", "tasks_left": "parent tasks"}
@@ -1934,7 +2022,8 @@ def _render_inbox_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
                       token: str = "") -> list[str]:
     lines = ['<section class="card"><div class="card-head"><div><h2>Inbox</h2>'
              '<div class="card-sub">Open operator decisions, ordered by deadline. Each card shows the '
-             'current situation, problem, question and recommendation.</div></div></div>']
+             'problem, the exact decision needed, its consequences, the available choices or why the answer '
+             'is open-ended, and a recommendation with its source.</div></div></div>']
     decisions = snapshot.get("decisions")
     if isinstance(decisions, Sequence) and not isinstance(decisions, (str, bytes)) and decisions:
         lines.append('<div class="decision-list">')
@@ -1949,7 +2038,14 @@ def _render_inbox_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
             source_label = "Referee" if source == "referee" else "Assessment"
             situation = str(row.get("situation") or "")
             problem = str(row.get("problem") or "")
-            question = str(row.get("question") or "")
+            decision_needed = str(row.get("decision_needed") or row.get("question") or "")
+            consequences = str(row.get("consequences") or "")
+            alternatives = str(row.get("alternatives") or "")
+            raw_options = row.get("options")
+            options = [option for option in raw_options
+                       if isinstance(option, Mapping) and str(option.get("label") or "")
+                       and str(option.get("answer") or "")] if isinstance(raw_options, Sequence) \
+                and not isinstance(raw_options, (str, bytes)) else []
             recommendation = str(row.get("recommendation") or "")
             why = str(row.get("recommendation_reason") or "")
             lines.append('<article class="decision-card">')
@@ -1963,9 +2059,24 @@ def _render_inbox_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
             if problem:
                 lines.append('<div class="decision-section"><h4>Problem to solve</h4>'
                              f'<p>{_esc(problem)}</p></div>')
-            if question:
-                lines.append('<div class="decision-section"><h4>Question</h4>'
-                             f'<p>{_esc(question)}</p></div>')
+            if decision_needed:
+                lines.append('<div class="decision-section"><h4>Question / decision needed</h4>'
+                             f'<p>{_esc(decision_needed)}</p></div>')
+            if consequences:
+                lines.append('<div class="decision-section"><h4>Consequences</h4>'
+                             f'<p>{_esc(consequences)}</p></div>')
+            if options:
+                lines.append('<div class="decision-section"><h4>Choices</h4><ul class="decision-choices">')
+                for option in options:
+                    consequence = str(option.get("consequence") or "")
+                    lines.append('<li><strong>' + _esc(option.get("label") or "") + '</strong>'
+                                 + (f'<div class="muted">{_esc(consequence)}</div>' if consequence else "")
+                                 + '</li>')
+                lines.append('</ul></div>')
+            if alternatives:
+                heading = "Alternatives considered" if options else "Why this is open-ended"
+                lines.append(f'<div class="decision-section"><h4>{heading}</h4>'
+                             f'<p>{_esc(alternatives)}</p></div>')
             if recommendation:
                 lines.append('<div class="decision-recommendation"><h4>Recommendation '
                              f'<span class="badge accent">{_esc(source_label)}</span></h4>'
@@ -1977,7 +2088,16 @@ def _render_inbox_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
                 '<form class="decision-form" method="post" action="/api/control">'
                 f'<input type="hidden" name="action" value="decide">{_token_input(token)}'
                 f'<input type="hidden" name="gate" value="{_esc(gate)}">'
-                '<label>Answer <input name="answer" required></label>'
+            )
+            if options:
+                choices = "".join(
+                    f'<option value="{_esc(str(option.get("answer") or ""))}">'
+                    f'{_esc(str(option.get("label") or ""))}</option>' for option in options)
+                form += ('<label>Choose an option <select name="answer" required>'
+                         f'<option value="">— choose —</option>{choices}</select></label>')
+            else:
+                form += '<label>Answer <input name="answer" required></label>'
+            form += (
                 '<button type="submit" class="primary" name="decision" value="approved">Approve</button>'
                 '<button type="submit" class="danger" name="decision" value="denied">Deny</button>'
             )
@@ -2082,7 +2202,9 @@ def _series_chart(snapshot: Mapping[str, Any]) -> dict[str, Any] | None:
     budget = _mapping_of(snapshot.get("budget"))
     forecast = _mapping_of(budget.get("forecast"))
     burn = forecast.get("burn_per_day")
-    goal_lines = [{"value": float(burn), "label": "avg burn/day", "color": "#fbbf24"}] if burn else []
+    # Guard None before float(): the mapping value is Any | None, and float() refuses None.
+    goal_lines = ([{"value": float(burn), "label": "avg burn/day", "color": "#fbbf24"}]
+                  if burn is not None and burn else [])
     return {
         "id": "spend-series", "title": "Spend and run outcomes", "type": "line", "wide": True,
         "sub": "Daily ledger spend with done/failed runs; event markers come from the ledger event log.",
@@ -2391,11 +2513,12 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
         # a status filter here would only let an operator ask for rows this view never owns.
         rows = [dict(row) for row in rows
                 if isinstance(row, Mapping) and str(row.get("status") or "") == "open"]
-        filter_keys = ("queue", "step", "type", "priority")
+        filter_keys = ("kind", "work_class", "queue", "step", "type", "priority")
         matched, filters, waiting = _filter_rows(rows, query, None, filter_keys)
     else:
         matched, filters, waiting = _filter_rows(rows, query, LIST_TABS.get(tab))
-    columns = IN_PROGRESS_COLUMNS if tab == "in-progress" else ITEM_COLUMNS
+    columns = (IN_PROGRESS_COLUMNS if tab == "in-progress"
+               else INPUT_COLUMNS if tab == "inputs" else ITEM_COLUMNS)
     sort, order = _sort_state(query, "priority", "asc")
     matched = _sort_rows(matched, sort, order, execution_tie=(sort == "priority"))
     page_rows, page, page_size, total, pages = _paginate_rows(matched, query)
@@ -2443,6 +2566,8 @@ def _completed_rows_from_snapshot(snapshot: Mapping[str, Any]) -> list[dict[str,
             continue
         derived.append({**dict(row), "close_reason": row.get("close_reason", ""),
                         "closing_reason": row.get("closing_reason") or row.get("close_reason") or "closed-without-reason",
+                        "description": str(row.get("description") or ""),
+                        "work_class": str(row.get("work_class") or ""),
                         "hierarchy": row.get("hierarchy") or "issue",
                         "closed_at": row.get("closed_at", ""), "parent_title": "",
                         "tasks_completed": 0, "tasks_total": 0, "tasks_left": 0})
@@ -2475,6 +2600,156 @@ def _in_completed_window(value: Any, window: str, now: datetime | None = None) -
     if delta is None:
         return True
     return moment >= (now or datetime.now(timezone.utc)) - delta
+
+
+RELEASE_NOTE_WINDOWS = {
+    "24h": ("last 24 hours", timedelta(hours=24)),
+    "week": ("last week", timedelta(days=7)),
+    "month": ("last month", timedelta(days=30)),
+}
+_RELEASE_EXCLUDED_OUTCOMES = frozenset({
+    "duplicate", "not-a-defect", "not-reproducible", "other", "superseded", "abandoned",
+    "closed-without-reason",
+})
+
+
+def _release_note_value(row: Mapping[str, Any]) -> bool:
+    if str(row.get("hierarchy") or "issue") != "issue":
+        return False
+    outcome = str(row.get("closing_reason") or "").lower()
+    close = str(row.get("close_reason") or "").lower()
+    return outcome in ("done", "fixed-directly") or close.startswith("merged pull request") or (
+        bool(outcome) and outcome not in _RELEASE_EXCLUDED_OUTCOMES)
+
+
+def _release_notes_model_summary(rows: Sequence[Mapping[str, Any]], label: str,
+                                 repo: Path | str | None) -> dict[str, Any] | None:
+    """Ask the configured model for user-facing release notes, never exposing internal implementation details."""
+    if not repo or len(rows) == 0:
+        return None
+    path = Path(repo)
+    if not path.is_dir():
+        return None
+    entries = []
+    budget = 30000
+    for row in rows[:80]:
+        title = _plain_text(row.get("title"), 180)
+        description = _plain_text(row.get("description"), 500)
+        work_class = str(row.get("work_class") or "change")
+        entry = {"title": title, "work_class": work_class,
+                 "user_problem": description or title}
+        encoded = json.dumps(entry, ensure_ascii=False)
+        if len(encoded) > budget:
+            break
+        budget -= len(encoded)
+        entries.append(entry)
+    if not entries:
+        return None
+    prompt = (
+        "Write release notes for a user of Sofa. Summarize the solved problems a user could "
+        "experience, not the implementation. Do not mention files, code, tests, issue IDs, "
+        "internal architecture, model names, tasks, or refactoring details. Use plain language "
+        "focused on user-visible workflow problems and their resolution. Do not invent outcomes. "
+        "Return exactly one JSON object with keys: title (short), summary (2-4 sentences), "
+        "highlights (array of 3-8 short user-facing strings, each naming a solved problem or "
+        "concrete improvement). Timeframe: " + label + ". Completed issues:\n" +
+        json.dumps(entries, ensure_ascii=False, sort_keys=True)
+    )
+    try:
+        from . import quality
+        value = quality.default_model_call(path)(prompt)
+    except Exception:
+        return None
+    if not isinstance(value, Mapping):
+        return None
+    summary = _plain_text(value.get("summary"), 1200)
+    title = _plain_text(value.get("title"), 160) or ("Release Notes — " + label)
+    raw_highlights = value.get("highlights")
+    highlights = []
+    if isinstance(raw_highlights, Sequence) and not isinstance(raw_highlights, (str, bytes)):
+        for entry in raw_highlights[:10]:
+            text_value = _plain_text(entry, 300)
+            if text_value:
+                highlights.append(text_value)
+    if not summary and not highlights:
+        return None
+    return {"title": title, "summary": summary, "highlights": highlights}
+
+
+def _release_notes_html(snapshot: Mapping[str, Any], window: str) -> str:
+    """Render customer-facing HTML release notes from completed source issues in one window."""
+    key = window if window in RELEASE_NOTE_WINDOWS else "week"
+    label, delta = RELEASE_NOTE_WINDOWS[key]
+    rows = _completed_rows_from_snapshot(snapshot)
+    cutoff = datetime.now(timezone.utc) - delta
+    selected = []
+    for row in rows:
+        if not _release_note_value(row):
+            continue
+        stamp = _completed_instant(row.get("closed_at"))
+        if stamp is None or stamp < cutoff:
+            continue
+        selected.append(row)
+    selected.sort(key=lambda row: str(row.get("closed_at") or ""), reverse=True)
+    if not selected:
+        return ('<article class="release-notes-document">'
+                f'<h2>Release Notes — {_esc(label)}</h2>'
+                f'<p class="muted">No completed customer-value issues in the {_esc(label)}.</p>'
+                '</article>')
+    generated = _release_notes_model_summary(selected, label, snapshot.get("repo"))
+    if generated:
+        lines = ['<article class="release-notes-document">',
+                 f'<h2>{_esc(generated["title"])}</h2>']
+        if generated["summary"]:
+            lines.append(f'<p>{_esc(generated["summary"])}</p>')
+        if generated["highlights"]:
+            lines.append('<h3>What changed for you</h3><ul>')
+            for highlight in generated["highlights"]:
+                lines.append(f'<li>{_esc(highlight)}</li>')
+            lines.append('</ul>')
+        lines.append('</article>')
+        return "".join(lines)
+    # Fallback when no model is available: still summarize user-visible outcomes from issue text.
+    lines = ['<article class="release-notes-document">',
+             f'<h2>Release Notes — {_esc(label)}</h2>',
+             f'<p class="muted">{len(selected)} completed issue(s) delivered customer value.</p>',
+             '<h3>What changed for you</h3><ul>']
+    for issue_row in selected:
+        issue_title = str(issue_row.get("title") or issue_row.get("id") or "Untitled issue")
+        summary = _plain_text(issue_row.get("description"), 280)
+        item = _esc(issue_title) + (": " + _esc(summary) if summary else "")
+        lines.append(f"<li>{item}</li>")
+    lines.append('</ul></article>')
+    return "".join(lines)
+
+
+def _render_release_notes_card() -> list[str]:
+    lines = ['<section class="card" data-release-notes-card><div class="card-head"><div>'
+             '<h2>Release Notes</h2><div class="card-sub">Summarize customer value from completed issues '
+             'in the selected timeframe. Tasks are excluded.</div></div></div>'
+             '<div class="release-notes-controls">'
+             '<label>Timeframe <select data-release-notes-time>']
+    for key, (label, _delta) in RELEASE_NOTE_WINDOWS.items():
+        selected = " selected" if key == "week" else ""
+        lines.append(f'<option value="{_esc(key)}"{selected}>{_esc(label)}</option>')
+    lines.append('</select></label>'
+                 '<button type="button" class="primary" data-release-notes-generate>Generate Release Notes</button>'
+                 '<span class="muted" data-release-notes-status role="status"></span>'
+                 '</div></section>')
+    return lines
+
+
+def _render_release_notes_popup() -> list[str]:
+    return [
+        '<dialog id="release-notes-popup" class="item-popup release-notes-popup" '
+        'aria-labelledby="release-notes-title">',
+        '<div class="item-popup-head"><div><div class="card-sub" data-release-notes-summary></div>'
+        '<h2 id="release-notes-title">Release Notes</h2></div>'
+        '<button type="button" class="item-popup-close" data-release-notes-close '
+        'aria-label="Close release notes">×</button></div>',
+        '<div class="item-popup-body" data-release-notes-content></div>',
+        '</dialog>',
+    ]
 
 
 def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
@@ -2516,6 +2791,7 @@ def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
     if page_size_param:
         filter_params["page_size"] = page_size_param
     lines = _render_charts(_charts_for_tab(snapshot, "completed"))
+    lines.extend(_render_release_notes_card())
     lines.append('<section class="card"><div class="card-head"><div><h2>Completed Work</h2>'
                  '<div class="card-sub">Closing reason, outcome totals and parent-task progress.</div>'
                  '</div></div>')
@@ -3334,6 +3610,7 @@ def _html(snapshot: Mapping[str, Any], active: str = "status",
     lines.extend(_render_sidebar(csrf_token))
     lines.append("</div>")
     lines.extend(_render_item_popup(csrf_token))
+    lines.extend(_render_release_notes_popup())
     lines.append('<script src="/assets/chart.umd.min.js"></script>')
     lines.append('<script src="/assets/dashboard.js"></script>')
     lines.extend(["</body>", "</html>", ""])
@@ -3381,6 +3658,7 @@ class SnapshotProvider:
     def __call__(self, timezone_name: str | None = None) -> Mapping[str, Any]:
         if timezone_name is None:
             return self._build()
+        parameters: Iterable[inspect.Parameter]
         try:
             parameters = list(inspect.signature(self._build).parameters.values())
         except (TypeError, ValueError):
@@ -3406,6 +3684,7 @@ def _server_snapshot(server: "_DashboardServer", timezone_name: str = "UTC") -> 
     """Rebuild the snapshot per request when the server was given a provider callable."""
     snapshot = server.snapshot
     if callable(snapshot):
+        parameters: Iterable[inspect.Parameter]
         try:
             parameters = list(inspect.signature(snapshot).parameters.values())
         except (TypeError, ValueError):
@@ -3459,7 +3738,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
     def _known_read(path: str) -> bool:
         return (
             path in TAB_PATHS
-            or path in ("/api/snapshot", "/api/items", "/api/agent/state", "/api/agent/events")
+            or path in ("/api/snapshot", "/api/items", "/api/release-notes",
+                        "/api/agent/state", "/api/agent/events")
             or path.startswith("/api/item/")
             or path.startswith(TRANSCRIPT_PREFIX)
         )
@@ -3527,6 +3807,11 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         if path == "/api/items":
             payload = json.dumps(_items_payload(snapshot, query), sort_keys=True, default=str)
             self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
+            return
+        if path == "/api/release-notes":
+            window = _query_value(query, "timeframe") or _query_value(query, "time") or "week"
+            body = _release_notes_html(snapshot, window)
+            self._reply(200, "text/html; charset=utf-8", body.encode("utf-8"))
             return
         if path.startswith("/api/item/"):
             item_id = unquote(path[len("/api/item/"):])
@@ -3899,13 +4184,18 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
 
     def _reply(self, status: int, content_type: str, body: bytes,
                headers: Mapping[str, str] | None = None) -> None:
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        for name, value in (headers or {}).items():
-            self.send_header(name, value)
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # A viewer navigating away or refreshing routinely drops the socket
+            # mid-response; that is not a server fault worth a traceback.
+            self.close_connection = True
 
     def _json(self, status: int, payload: Mapping[str, Any]) -> None:
         body = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")

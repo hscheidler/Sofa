@@ -76,6 +76,24 @@ class RefereeDecisionTests(unittest.TestCase):
         self.assertEqual(m["impl"]["corrections"], max(0, w.correction_limit(m) - 1))
         self.assertEqual(m["impl"]["referee_directive"]["decision"], "allow_exception")
 
+    def test_production_exception_after_protection_resumes_implement(self):
+        # A referee can grant production paths after protect-tests asks for help; protect-tests still
+        # cannot edit them, so the continuation must go to implement instead of looping refusals.
+        w = worker()
+        t = task(touchpoints=["src/sofa/report.py"],
+                 impl={"corrections": 0, "last_correction": "missing symbol"})
+        m = t["metadata"]["sofa"]
+        self._request(m, kind="unprotected_criteria", resume="protect-tests")
+        out = {"decision": "allow_exception", "root_cause": "report.py lacks stall_reason",
+               "allowed_paths": ["src/sofa/report.py"],
+               "instruction": "add stall_reason to src/sofa/report.py"}
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "src" / "sofa" / "report.py").write_text("x = 1\n", encoding="utf-8")
+            self.assertEqual(w.apply_model_step(t, m, "referee", out, tree), "implement")
+        self.assertIn("src/sofa/report.py", m["touchpoints"])
+
     def test_retry_resets_corrections_and_returns_the_requested_cursor(self):
         w = worker()
         t = task(touchpoints=[], impl={"corrections": 3})
@@ -552,6 +570,7 @@ class RemediationTests(unittest.TestCase):
                              "protected and outside this task's permitted files (src/sofa/x.py); "
                              "protect-tests must extend them"),
             parked("sofa-op", "referee: already decided", impl={"referee_rounds": 2}),
+            parked("sofa-process", "process review requested: repeated referee question: same loop"),
             parked("sofa-repeat", "Correction limit 4 reached: same failure",
                    impl={"referee_questions": [referee_question({
                        "kind": "correction_limit", "reason": "Correction limit 4 reached: same failure",
@@ -564,6 +583,7 @@ class RemediationTests(unittest.TestCase):
         self.assertEqual(by_id["sofa-r"]["action"], "referee")
         self.assertEqual(by_id["sofa-r"]["kind"], "protected_test_exception")
         self.assertNotIn("sofa-op", by_id)
+        self.assertNotIn("sofa-process", by_id)
         self.assertNotIn("sofa-repeat", by_id)
         rows = {r["id"]: r for r in store.rows}
         self.assertIn("sofa:q-ready-for-implementation", rows["sofa-b"]["labels"])
@@ -593,7 +613,8 @@ class RemediationTests(unittest.TestCase):
             (repo / "a.txt").write_text("main fix\n", encoding="utf-8")
             git(repo, "commit", "-q", "-am", "main fix")
             git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-            item = parked("sofa-stale", "process review requested: repeated referee question: old failure")
+            item = parked("sofa-stale", "Correction limit 4 reached: check-build failed: "
+                                  "shared-main test regression")
             store = FakeStore([item])
             actions = triage_parked(store, repo, limit=10)
             self.assertEqual(actions, [{"issue": "sofa-stale", "action": "check-build",

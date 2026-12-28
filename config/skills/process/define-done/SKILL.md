@@ -75,7 +75,7 @@ criteria, stop and report a configuration error instead of choosing.
    must not fail a criterion because a cited line moved.
 
    A criterion whose check asserts the state of a named commit carries
-   `revision`: the 40-hex, lowercase sha it was pinned to. Pin when the claim
+   `revision`: the full 40- or 64-hex, lowercase commit sha it was pinned to. Pin when the claim
    is about that commit ("the guard is red at <sha>"); leave `revision` out
    when the claim is about the candidate tree the step runs in ("the suite is
    green here"). The field is optional, and recording it does not move the

@@ -27,6 +27,7 @@ from urllib.error import HTTPError
 
 from . import forge
 from .delivery import check_verification, execution_gaps, run_criteria
+from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .git_guard import forbid_destructive_git
 from .gateway import NotDispatched, answer_problem, local_json, take_reported_cost, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
@@ -924,8 +925,15 @@ def validate_model_output(step, out, task, context):
         if not isinstance(guards, list) or not all(isinstance(g, dict) and str(g.get("case") or "").strip()
                                                    for g in guards):
             raise ValueError("guards must be an array of objects each naming a registered case")
+        edits = optional_edits(out)
+        if isinstance(edits, list) and edits:
+            try:
+                guard_edits(edits)
+            except Refused as exc:
+                raise ValueError(str(exc)) from exc
         if verdict == "unprotected-with-reasons" and not str(out.get("evidence") or "").strip():
-            raise ValueError("unprotected-with-reasons needs evidence naming the missing guard")
+            raise ValueError("unprotected-with-reasons needs evidence naming the missing guard: "
+                             "include a nonempty top-level evidence string")
     elif step == "implement":
         parse_scope_expansion(out)
         edits = optional_edits(out)
@@ -995,6 +1003,18 @@ def validate_model_output(step, out, task, context):
                 criteria(out["criteria"])
             except Refused as exc:
                 raise ValueError("invalid amended criteria: " + str(exc)) from exc
+        gate = out.get("operator_gate")
+        if out.get("decision") == "park":
+            if not isinstance(gate, dict):
+                raise ValueError("park needs operator_gate with problem, decision, consequences and "
+                                 "options or alternatives")
+            from .decisions import validate_gate_details
+            try:
+                validate_gate_details(gate)
+            except Refused as exc:
+                raise ValueError("operator_gate: " + str(exc)) from exc
+        elif gate is not None:
+            raise ValueError("operator_gate is only valid when decision is park")
     elif step == "merge-conflict":
         if out.get("outcome") not in ("resolved", "unresolvable"):
             raise ValueError("outcome must be resolved or unresolvable")
@@ -1375,7 +1395,7 @@ class Worker:
         own = list(STEP_KEYS.get(step, []))
         optional = {"implement": ["edits", "criteria", "noop", "scope_expansion", "resolved"],
                     "protect-tests": ["edits", "evidence", "scope_expansion"],
-                    "referee": ["allowed_paths", "criteria"]}.get(step, [])
+                    "referee": ["allowed_paths", "criteria", "operator_gate"]}.get(step, [])
         properties = {**schema.get("properties", {}),
                       **{k: {} for k in [*own, *optional] if k not in schema.get("properties", {})}}
         schema = {**schema, "properties": properties, "required": own}
@@ -1474,8 +1494,7 @@ class Worker:
         forbid_destructive_git(args)
 
     def git(self, cwd, *args):
-        if not args:
-            raise Refused("git: no command given")
+        need(args, "git: no subcommand given")
         # The force-push guard is a staticmethod and reads no instance state, so it is reached through the
         # class: a call that exercises git's argv/refusal logic without a fully built Worker (self None)
         # then gets the refusal it asked for instead of an AttributeError naming the wrong defect.
@@ -1940,6 +1959,39 @@ class Worker:
             except Refused:
                 pass
 
+    def guard_boundary(self, tree, impl, head):
+        """Return a commit usable as the differential proof's reverted boundary.
+
+        Prefer the recorded protection head, then the task base, but only when the commit exists and is
+        not HEAD (a protection commit at HEAD has no production diff to revert). A legacy SHA-1 revision
+        or another missing boundary falls back to the diff base, which resolves the branch's merged main
+        tip instead of making ``git diff`` crash the check-build step. Returns "" when no diff exists.
+        """
+        if not head:
+            return ""
+        for candidate in (impl.get("protection_head"), impl.get("base")):
+            if not isinstance(candidate, str) or not candidate or candidate == head:
+                continue
+            try:
+                self.git(tree, "rev-parse", "--verify", "--end-of-options", candidate + "^{commit}")
+            except Refused:
+                continue
+            return candidate
+        base = impl.get("base")
+        if not isinstance(base, str) or not base:
+            return ""
+        try:
+            resolved = self.diff_base(tree, base, head)
+        except Refused:
+            return ""
+        if not isinstance(resolved, str) or not resolved or resolved == head:
+            return ""
+        try:
+            self.git(tree, "rev-parse", "--verify", "--end-of-options", resolved + "^{commit}")
+        except Refused:
+            return ""
+        return resolved
+
     def prove_guard(self, tree, guard, unit):
         case, mutation = guard.get("case"), guard.get("mutation")
         entry = dict(criterion=guard.get("criterion"), case=case,
@@ -1962,13 +2014,8 @@ class Worker:
                 head = self.git(tree, "rev-parse", "HEAD")
             except Refused:
                 head = ""
-        if boundary and head and boundary == head:
-            # A protection commit recorded at the implementation head leaves no production diff to revert,
-            # so the differential proof would have nothing to run. Fall back to the task base: the guard
-            # then fails against the pre-change code instead of reporting no executable proof.
-            base = impl.get("base")
-            if base and base != head:
-                boundary = base
+        if head:
+            boundary = self.guard_boundary(tree, impl, head)
         if mutation_usable:
             proof = self._mutation_proof(tree, guard, unit, case, mutation, entry, head)
             if proof and proof.get("proof") == "pass":
@@ -2360,10 +2407,27 @@ class Worker:
         head = self.git(tree, "rev-parse", "HEAD")
         # Diff against the merged upstream tip when the branch integrated main, not the old base: diffing
         # base..head would include every main commit since the task branched.
+        diff_error = ""
+        try:
+            diff = render_diff(tree, self.diff_base(tree, base, head), head,
+                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+        except Exception as exc:
+            # A stub git fixture, an all-zero base or a lost worktree link cannot be rendered. The turn must
+            # still run: base and head name the range, and an empty diff reads as missing evidence instead of
+            # crashing the step (Promote.review guards the same call for the same reason). The typed failure also
+            # travels inside the packet beside the empty diff, so a consumer can tell a failed render from a range
+            # that carries no changes without reading the step log out of band.
+            log = getattr(self, "log", None)
+            if log:
+                log("implement.diff_unrenderable", issue=task.get("id"), error=str(exc)[:200])
+            diff = ""
+            diff_error = (type(exc).__name__ + ": " + str(exc))[:200]
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
                    scope_expansions=impl.get("scope_expansions", []),
-                   base=base, head=head, diff=self.git(tree, "diff", self.diff_base(tree, base, head), head))
+                   base=base, head=head, diff=diff)
+        if diff_error:
+            ctx["diff_error"] = diff_error
         if m.get("operator_answer"):
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
@@ -2601,6 +2665,28 @@ class Worker:
             self.finalize(run, output)
         return projected
 
+    def clear_untracked_store_snapshots(self, tree):
+        """Remove untracked live-store snapshot files that would block a main merge.
+
+        The live store is shared bookkeeping, not task code. When main adds a snapshot path that an older
+        task worktree already carries as an untracked file, git refuses to merge before conflict handling
+        can run. Drop only untracked files under store_commit.SCOPE; main's snapshot is authoritative, the
+        same policy the tracked store-conflict resolution follows.
+        """
+        from .store_commit import SCOPE
+        untracked = self.git(tree, "ls-files", "--others", "--exclude-standard").splitlines()
+        removed = []
+        root = Path(tree)
+        for raw in untracked:
+            rel = raw.strip()
+            if not rel or not any(rel.startswith(prefix) for prefix in SCOPE):
+                continue
+            path = root / rel
+            if path.is_symlink() or path.is_file():
+                path.unlink()
+                removed.append(rel)
+        return removed
+
     def integrate_main_before_checks(self, task, m, tree):
         """Merge current origin/main into the task branch before model checks run.
 
@@ -2621,6 +2707,7 @@ class Worker:
                 return []
             except Refused:
                 pass
+            self.clear_untracked_store_snapshots(tree)
             try:
                 self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                          "merge", "--no-edit", "origin/main")
@@ -2901,6 +2988,14 @@ class Worker:
                     return self.escalate_process_review(
                         task, m, question=f"referee park: {instruction}",
                         reason=f"{root_cause} {instruction}", resume=resume)
+                if isinstance(out.get("operator_gate"), dict):
+                    from .decisions import validate_gate_details
+                    try:
+                        gate_details = validate_gate_details(out["operator_gate"])
+                    except Refused as exc:
+                        raise ValueError("operator_gate: " + str(exc)) from exc
+                    return self.open_operator_gate(task, m, gate_details["decision"], resume,
+                                                   details=gate_details)
                 question = (f"Referee requests an operator decision for {task.get('id')}. Needed input: "
                             f"{instruction[:900]}. Root cause: {root_cause[:700]}. Resume cursor: {resume}. "
                             "Approve with the needed input to resume this step, or deny to park the task.")
@@ -2932,6 +3027,10 @@ class Worker:
                           and req.get("resume") != "referee" else "implement")
                 if amended is not None:
                     resume = "check-build"
+                elif resume == "protect-tests" and any(not p.startswith("tests/") for p in paths):
+                    # A protection exception that grants production paths belongs to implement:
+                    # protect-tests may only edit tests, so resuming there would be refused forever.
+                    resume = "implement"
             self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
                      allowed_paths=paths, criteria_changed=amended is not None)
             return resume
@@ -3320,19 +3419,26 @@ class Worker:
         log("implement.guard_repair", issue=task.get("id"), next=nxt, reason=str(reason)[:500])
         return nxt
 
-    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE):
+    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE, details=None):
         """Open a human decision gate when automation needs operator input, preserving branch and worktree."""
-        from .decisions import open_decision
+        from .decisions import open_decision, validate_gate_details
         if resume not in CURSORS or resume == "referee":
             resume = "implement"
+        if details is not None:
+            details = validate_gate_details(details)
+            question = details["decision"]
         policy = {"owner": self.op.get("owner") or "operator", "gate_seconds": 7 * 86400}
         store = getattr(self, "store", None)
         if store is not None and hasattr(store, "manual_gate") and hasattr(store, "gates_for"):
-            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume)
+            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume,
+                          details=details)
         else:
             # Lightweight test doubles without the gate store still get the durable decision shape.
-            m["decision"] = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
-                             "queue": queue, "resume": resume, "answer": None, "actor": None}
+            decision = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
+                        "queue": queue, "resume": resume, "answer": None, "actor": None}
+            if details is not None:
+                decision.update(details)
+            m["decision"] = decision
         log = getattr(self, "log", None) or (lambda *a, **k: None)
         log("implement.operator_gate", issue=task.get("id"), resume=resume, reason=question[:400])
         return "human-gate"
@@ -3454,7 +3560,7 @@ class Worker:
             info["note"] = "no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)"
             return info
         api = forge.api_base(remote)
-        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        headers = forge.headers(remote, token)
         number = url = None
         try:
             data, _ = local_json(api + "/pulls", headers,
@@ -3462,14 +3568,14 @@ class Worker:
                                   "title": task["title"], "body": self.review_body(task, m)}, 30)
             number, url = data.get("number"), data.get("html_url")
         except HTTPError as exc:
-            if exc.code == 409:  # a retry of a round that already opened the pull request
-                existing = self.find_pull_request(branch) or {}
+            raw = exc.read()
+            body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            existing = (self.find_pull_request(branch) or {}) if exc.code in (409, 422) else {}
+            if existing.get("number"):  # a retry of a round that already opened the pull request
                 number, url = existing.get("number"), existing.get("html_url")
                 info["note"] = "pull request already open"
             else:
                 # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
-                raw = exc.read()
-                body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, body[:200])) from exc
         if not number:
             # `merge` refuses when the record claims an open pull request but names none, so a create that named
@@ -3535,15 +3641,16 @@ class Worker:
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        api = forge.api_base(remote) + "/pulls?state=open&limit=50"
-        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        api = forge.api_base(remote) + forge.pull_list_path(remote, "open")
+        headers = forge.headers(remote, token)
+        page_size = forge.pull_page_size(remote)
         for page in range(1, self.PR_PAGE_LIMIT + 1):
             data, _ = local_json(f"{api}&page={page}", headers, None, 60)
             rows = data if isinstance(data, list) else []
             for pr in rows:
                 if (pr.get("head") or {}).get("ref") == branch:
                     return pr
-            if len(rows) < 50:
+            if len(rows) < page_size:
                 break
         return None
 
@@ -3569,7 +3676,7 @@ class Worker:
         if not (remote and token):
             return
         api = forge.api_base(remote)
-        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        headers = forge.headers(remote, token)
         reason = str(m.get("park_reason") or ("Sofa abandoned this task: " + str(task.get("id") or "")))
         body = park_comment(reason)
         if pr.get("park_comment") != body and self.comment_park_reason(api, headers, number, body):

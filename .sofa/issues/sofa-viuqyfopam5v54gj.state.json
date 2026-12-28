@@ -1,21 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-viuqyfopam5v54gj",
-  "rev": 6,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "641d97857c42a00c9057de4d",
-    "expires": 1798183871.2067356
-  },
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:next-classify"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-25T06:31:11Z",
+  "updated": "2026-12-25T07:32:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,11 +65,12 @@
       "evidence": "Observed behavior: delivery verify-done parks an 'unverifiable' verdict contradicted by an executed record.\n- src/sofa/delivery.py:565 `verification_unverifiable(output)` takes no records; calls `parse_verification(output)` with records=None.\n- src/sofa/delivery.py:1238 verify-done branch calls `verification_unverifiable(out)` after computing `records` and `executions`; those records never reach the park decision.\n- Same branch passes `records=records, executions=executions` to `check_verification` (delivery.py) and `executions` to `criterion_failures` (delivery.py:538), so gate and reasons see records but park test does not.\n- src/sofa/implement.py:3410 `Worker.verification_unverifiable(self, out, records=None)` already subtracts `not contradicted_records(out, records)`; implemented path reworks a contradicted unverifiable verdict.\n- src/sofa/implement.py:1066 `contradicted_records` docstring states any executed record refutes an unverifiable verdict; a zero exit also refutes.\n- tests/sofa/test_delivery_records.py:516 `test_unverifiable_only_reply_parks_with_label_and_cursor_removed` pins delivery parking with records `{c6: {status: executed, exit: 1}}`; pins current behavior the finding calls wrong.\n- tests/sofa/test_delivery_records.py:198 `test_executed_record_with_unverifiable_verdict_reworks` asserts Worker reworks with executed record.\n- tests/sofa/test_delivery_records.py:66 VerifyDoneWiring asserts delivery routes contradicted output to correct or park, never verify-quality; it accepts park.\n- tests/sofa/test_delivery_verify_one_reader_guard.py:35 asserts `calls[2][1] is None`, pinning no-records parse for delivery `verification_unverifiable`.\n- tests/sofa/test_delivery_records_guards.py:71 asserts source string `verification_unverifiable(out)` in verify-done block; signature change would touch this pin.\nConclusion: delivery and implement disagree on contradicted unverifiable routing; observed parking differs from stated expected correction, so defect. Intent is clear from Worker behavior and `contradicted_records` docstring; no operator scope choice needed.\nNot run: tests were read only. A routing test with verdict unverifiable and executed exit 2, asserting check_verification False and correct route, is the missing check.\nRetrospective: retrospective: fit=right-sized; missing=none; wanted=none; cost=source reading of delivery.py and tests; friction=multiple source-string pins in legacy guards; cheaper=yes; notes=read-only, no tests executed.",
       "step_runs": [
         "46807a76a2e54946873c6404d01cf7f0",
-        "e01dc1c842ca4b07bea1c789490e86a8"
+        "e01dc1c842ca4b07bea1c789490e86a8",
+        "36e59b0452ab4b03b07ff0a7f75d5053"
       ],
-      "last_step_run": "903bcb4855a44ffeb31bac9cf52e493c",
+      "last_step_run": "5e7739894f2c4ac0bf4292e13fc40739",
       "process_version": "e54a56b769b23aef3fbcf1f203435ca9e3200c1053a0c466afbe972f4116f22e",
-      "next_step": "classify",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Item root: delivery.verification_unverifiable output-only. src/sofa/delivery.py:565 returns on parse_verification(output) no records. Delivery._advance verify-done branch calls verification_unverifiable(out) at src/sofa/delivery.py:1238 despite local records/executions. tests/sofa/test_delivery_records.py test_unverifiable_only_reply_parks pins park with executed exit=1. None candidate same root.\nsofa-nsbwu2vnupglbjwh (closed 2026-12-23): parser dedup; parse_verification present at src/sofa/delivery.py:365 and already used by all three readers. Migration done; leftover records gap is behavior defect, not same work. One fix (records param + call site) not resolve parser-dedup concern.\nsofa-45is7ccd2zauqihk (closed): gate cross-check gap. Now contradiction flag computed in parse_verification. Different.\nsofa-vdaga4dgxni4qpii: accept refusal cause. check_verification returns bare False in legacy mode. Different function/cause.\nsofa-c2syapaalam3r53s: stored head mismatch. Different.\nsofa-nxk6pittrpc3scpe, sofa-ylufrocrrnglgyn6, sofa-fdzimwj64ojvxg7x, sofa-uuv7uxua7dk2eklo, sofa-kjcdbekvxbakv466: check_verification dual API. Different.\nsofa-ibia5kfs63x2hasw: guard regex proxy. Different.\nsofa-ulnzxvv5kuexxxbd: cross-module policy consolidation. Related, broader, not duplicate.\nsofa-sqrhs4zoeobqpfab: execute criteria commands. Different.",
@@ -114,7 +109,53 @@
           "revision": "4cba72c01d72487de21a3fdb58eae37ba5e64285",
           "scenario": "The gate checks a verdict against executed criterion records, but verification_unverifiable() has no records input, so it cannot distinguish a genuinely unverifiable criterion from one contradicted by an executed nonzero-exit record. If the verify-done branch uses it to decide parking, a contradicted unverifiable verdict can park for a person instead of taking the correction path, disagreeing with check_verification()."
         }
-      }
+      },
+      "assessment": {
+        "basis": "work_class: defect. src/sofa/delivery.py:565 verification_unverifiable(output) calls parse_verification(output) with records=None; delivery.py:1238 verify-done branch calls verification_unverifiable(out) after computing records/executions, so park decision ignores records. Worker.verification_unverifiable(self, out, records=None) at src/sofa/implement.py:3410 subtracts contradicted_records; implement.py:3238 passes records. Worker and Delivery disagree on routing a contradicted unverifiable verdict. Rejected enhancement/refactoring: Worker already implements expected behavior and contradicted_records docstring states intent; divergence is defect. Rejected other: model-executed routing behavior. Severity minor: secondary path (park-or-correct classification) with operator workaround (deny/park manually or override); one caller site; occurrence requires verifier emitting unverifiable while stored record shows executed run. Rejected major: primary verify-done flow not broken, no regular pattern across callers. Rejected unknown likelihood: one evidenced trigger path, rare. Risk medium: one component (delivery.py), additive optional records parameter to module function plus call-site update; no external wire/API change; tests exist but several pins must flip: tests/sofa/test_delivery_verify_one_reader_guard.py asserts calls[2][1] is None, tests/sofa/test_delivery_records.py test_unverifiable_only_reply_parks_with_label_and_cursor_removed pins park with executed exit=1, tests/sofa/test_delivery_records_guards.py test_verify_done_forwards_stored_records_to_check_verification asserts source string 'verification_unverifiable(out)'. Rejected low: behavior change with pins rewritten, not behavior-preserving; rejected high: no public contract, local rollback. Reversibility: revert commit restores prior park routing; no persisted data or migration; persisted task next_step park state stays a recorded object, no format change. Cost m: delivery.py function + call site, implement.py dedupe candidate, three test files with pin updates, one component; rejected s: test assertions rewritten; rejected l: no cross-component integration or API break. Priority normal: customer impact localized to rare park path with workaround; small-to-medium effort; medium risk lowers slightly. Rejected low: documented benefit to supported correction workflow and cheap fix; boundary favors normal for small low-risk change. Source trust confirmed-in-code. Evidence strength static-reasoning: source and tests inspected, tests not executed. performance_only false: correctness/routing defect. scope_changes_cost false. measured value: benefit is avoiding operator park on con",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "runner value_threshold median_cost_usd=0.023681; benefit: avoids wasted operator park on rare contradicted unverifiable reply, exceeds overhead floor (assessed, not not-worth-it)",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "revert delivery.py verification_unverifiable signature and verify-done call-site edit",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "borrowed-warmth"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"All verify-done consumers should decide from the same parsed reply plus criterion records, so an executed nonzero-exit contradiction routes to correction rather than human parking (or the routing reason is explicitly documented and tested).\",\"location\":\"src/sofa/delivery.py:verification_unverifiable\",\"observed\":\"verification_unverifiable(output) can only inspect the reply verdict and always treats an 'unverifiable' verdict as park-worthy, even when the stored criterion record says it executed and failed.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"The gate checks a verdict against executed criterion records, but verification_unverifiable() has no records input, so it cannot distinguish a genuinely unverifiable criterion from one contradicted by an executed nonzero-exit record. If the verify-done branch uses it to decide parking, a contradicted unverifiable verdict can park for a person instead of taking the correction path, disagreeing with check_verification().\",\"sensor\":\"Add a delivery._verify-done routing test where the reply has verdict 'unverifiable' and records has {c1: {status: 'executed', exit: 2}}; assert check_verification is False and the task routes to correct, not human-gate.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a delivery._verify-done routing test where the reply has verdict 'unverifiable' and records has {c1: {status: 'executed', exit: 2}}; assert check_verification is False and the task routes to correct, not human-gate.",
+          "expected": "All verify-done consumers should decide from the same parsed reply plus criterion records, so an executed nonzero-exit contradiction routes to correction rather than human parking (or the routing reason is explicitly documented and tested). (observed: verification_unverifiable(output) can only inspect the reply verdict and always treats an 'unverifiable' verdict as park-worthy, even when the stored criterion record says it executed and failed.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Verify-done parking decision cannot see executed criterion records",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:verification_unverifiable\nObserved: verification_unverifiable(output) can only inspect the reply verdict and always treats an 'unverifiable' verdict as park-worthy, even when the stored criterion record says it executed and failed.\nExpected: All verify-done consumers should decide from the same parsed reply plus criterion records, so an executed nonzero-exit contradiction routes to correction rather than human parking (or the routing reason is explicitly documented and tested).\nEvidence: tests/sofa/test_delivery_verify_one_reader_guard.py asserts that check_verification and criterion_failures parse with the records map while verification_unverifiable parses with None records. tests/sofa/test_delivery_records.py documents that an executed nonzero-exit record contradicts both pass and unverifiable verdicts. VerifyDoneWiring also documents that contradicted verify-done output must route to correct/park and never verify-quality.\nSuggested change: Give verification_unverifiable the same optional records parameter and route through parse_verification(output, records); use it in verify-done consistently with check_verification and criterion_failures.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a delivery._verify-done routing test where the reply has verdict 'unverifiable' and records has {c1: {status: 'executed', exit: 2}}; assert check_verification is False and the task routes to correct, not human-gate.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_records.py, tests/sofa/test_delivery_verify_one_reader_guard.py\nHeatmap context: component score 0.07 (status provisional, coverage 0.7539)\nHeatmap revision: 4cba72c01d72487de21a3fdb58eae37ba5e64285 (2026-12-24T22:53:15Z)\nRevision: 4cba72c01d72487de21a3fdb58eae37ba5e64285\n\nThe gate checks a verdict against executed criterion records, but verification_unverifiable() has no records input, so it cannot distinguish a genuinely unverifiable criterion from one contradicted by an executed nonzero-exit record. If the verify-done branch uses it to decide parking, a contradicted unverifiable verdict can park for a person instead of taking the correction path, disagreeing with check_verification().\nFinding key: verify-unverifiable-records\n\nPinned intake evidence: {\"expected\":\"All verify-done consumers should decide from the same parsed reply plus criterion records, so an executed nonzero-exit contradiction routes to correction rather than human parking (or the routing reason is explicitly documented and tested).\",\"location\":\"src/sofa/delivery.py:verification_unverifiable\",\"observed\":\"verification_unverifiable(output) can only inspect the reply verdict and always treats an 'unverifiable' verdict as park-worthy, even when the stored criterion record says it executed and failed.\",\"revision\":\"4cba72c01d72487de21a3fdb58eae37ba5e64285\",\"scenario\":\"The gate checks a verdict against executed criterion records, but verification_unverifiable() has no records input, so it cannot distinguish a genuinely unverifiable criterion from one contradicted by an executed nonzero-exit record. If the verify-done branch uses it to decide parking, a contradicted unverifiable verdict can park for a person instead of taking the correction path, disagreeing with check_verification().\",\"sensor\":\"Add a delivery._verify-done routing test where the reply has verdict 'unverifiable' and records has {c1: {status: 'executed', exit: 2}}; assert check_verification is False and the task routes to correct, not human-gate.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-8b30090d6fdbe0d3cf361fef2a41ff65"
+      ]
     }
   },
   "master_sha256": "cbd3c72a41fccfd830a698b3df6dbe7035d27034b2c9555d96cbae6e99c4ab88"

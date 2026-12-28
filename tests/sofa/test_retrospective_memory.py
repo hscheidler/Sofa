@@ -287,6 +287,59 @@ class RetrospectiveScheduleTests(unittest.TestCase):
                 self.assertEqual(len(only_scan), 1)
                 self.assertEqual(store.items[only_scan[0]]["title"], "Scheduled retrospective scan")
 
+    def test_pending_scheduled_item_suppresses_redundant_next_fire_and_dedupes(self):
+        from sofa.triggers import dedupe_scheduled_items
+
+        profile = {
+            "source": {"path": "internal"},
+            "processes": [{"name": "self-improvement", "in": [],
+                           "graph": "scan-retrospectives -> compare-actual-to-estimate",
+                           "out": "internal-enhancements"}],
+            "scheduling": {"retrospectives": [
+                {"kind": "interval", "every": "1h", "name": "retrospective-scan",
+                 "processes": ["self-improvement"]},
+            ]},
+        }
+
+        class FakeStore:
+            def __init__(self):
+                self.items = {}
+
+            def issue(self, item_id):
+                if item_id not in self.items:
+                    raise KeyError(item_id)
+                return self.items[item_id]
+
+            def create(self, **fields):
+                self.items[fields["id"]] = fields
+                return fields
+
+            def list(self, **kwargs):
+                return list(self.items.values())
+
+            def close(self, item_id, reason):
+                self.items[item_id]["status"] = "closed"
+                self.items[item_id]["close_reason"] = reason
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            store = FakeStore()
+            with patch_env(XDG_STATE_HOME=str(Path(tmp) / "state")):
+                t0 = 1_000_000.0
+                first = self_improvement.fire_due_retrospective_items(store, repo, profile, "a" * 40, now=t0)
+                self.assertEqual(len(first), 1)
+                # Next interval sees the still-open item and does not create another.
+                self.assertEqual(self_improvement.fire_due_retrospective_items(
+                    store, repo, profile, "b" * 40, now=t0 + 3600), [])
+                self.assertEqual(len(store.items), 1)
+                # A direct duplicate is closed, keeping the pending item.
+                duplicate = dict(store.items[first[0]], id="sofa-dup", updated="2026-12-26T00:00:00Z")
+                store.items[duplicate["id"]] = duplicate
+                closed = dedupe_scheduled_items(store)
+                self.assertEqual([row["id"] for row in closed], ["sofa-dup"])
+                self.assertNotEqual(store.items[first[0]].get("status"), "closed")
+
     def test_controller_scheduler_wires_retrospective_items(self):
         from sofa.controller import Controller
         controller = Controller.__new__(Controller)
