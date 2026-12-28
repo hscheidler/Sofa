@@ -77,3 +77,39 @@ class MalformedClosedAtTests(unittest.TestCase):
             self.assertIn(fresh, pool)
             self.assertNotIn(stale, pool)
             self.assertIn(open_row, pool)
+
+    def test_malformed_closed_at_emits_named_activity(self):
+        # C2: one named stderr event; valid rows stay silent.
+        import io
+        import json
+        from contextlib import redirect_stderr
+
+        pin = {"step": "dedupe", "policy": {"recent_seconds": 86400}, "source_path": "README.md"}
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+
+            def row(title):
+                return store.create(title=title, description="d", issue_type="chore",
+                                    metadata={"sofa": {"source": {"path": "README.md"}}})
+
+            item = row("the item")
+            bad = row("bad stamp")
+            store.tracker.update(bad["id"], set={"status": "closed", "closed_at": "not-a-timestamp"})
+            fresh = row("fresh stamp")
+            store.tracker.update(fresh["id"], set={"status": "closed",
+                                                   "closed_at": "2099-01-01T00:00:00Z"})
+            row("still open")
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                ctx = step_context(store, store.issue(item["id"]), pin, None)
+            lines = [line for line in stderr.getvalue().splitlines() if line.strip()]
+            self.assertEqual(len(lines), 1, lines)
+            event = json.loads(lines[0])
+            self.assertEqual(event["event"], "issue.closed_at_invalid")
+            self.assertEqual(event["issue"], bad["id"])
+            self.assertEqual(event["closed_at"], "not-a-timestamp")
+            self.assertEqual(event["path"], "README.md")
+            self.assertEqual(event["step"], "dedupe")
+            pool = {r["id"] for r in ctx["_pool"]}
+            self.assertNotIn(bad["id"], pool)
+            self.assertIn(fresh["id"], pool)
