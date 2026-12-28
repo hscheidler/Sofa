@@ -208,3 +208,27 @@ class ReviewContextFreshInventoryTests(unittest.TestCase):
             worker.context["test_inventory"], fresh,
             "review must answer with the freshly collected inventory for the same tree, "
             "not the cached impl snapshot")
+        self.assertEqual(
+            worker.context["test_inventory_revision"], worker.test_inventory_revision(tree),
+            "the revision beside the inventory must name the collection tree, "
+            "not the cached impl snapshot revision")
+
+    def test_review_context_keeps_an_empty_fresh_collection_over_cached_rows(self):
+        tree = self._fixture_tree()
+        # A collection that completes with zero cases must stay empty: falling back to the cached
+        # snapshot would forward exactly the stale ids and placeholder rows the guard rejects.
+        cached = ["unittest.loader._FailedTest.stale", "tests.gone.GoneTests.test_gone"]
+        task = {"id": "sensor", "title": "sensor", "description": ""}
+        m = {"impl": {"tree": str(tree), "base": "base-sha", "test_inventory": cached}}
+
+        class _EmptyInventoryWorker(_ReviewContextWorker):
+            def test_inventory(self, tree):
+                return []
+
+        worker = _EmptyInventoryWorker(tree)
+        with self.assertRaises(_ReviewContextCaptured):
+            worker.review(task, m)
+        self.assertEqual(
+            worker.context["test_inventory"], [],
+            "a completed empty collection must be forwarded as-is, never the cached snapshot with "
+            "placeholder rows: " + repr(worker.context["test_inventory"]))

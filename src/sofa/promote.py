@@ -552,9 +552,12 @@ class Promoter(Worker):
             diff = ""
             diff_error = (type(exc).__name__ + ": " + str(exc))[:200]
         # Collect at the tree under review instead of forwarding the snapshot recorded at protection time:
-        # a case added after that snapshot was judged against a stale list. Only a collection that yields
-        # nothing (a stub or missing tree) falls back to the recorded snapshot.
-        inventory = self.test_inventory(tree) or impl.get("test_inventory", [])
+        # a case added after that snapshot was judged against a stale list. A completed collection is
+        # forwarded as-is, even when it is empty: list truthiness cannot tell a tree with zero cases from a
+        # collector failure, and the cached snapshot it fell back to carried the very placeholder rows the
+        # reviewer must not see.
+        inventory = self.test_inventory(tree)
+        inventory_revision = self.test_inventory_revision(tree)
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []),
                        touchpoints=m.get("touchpoints", []),
@@ -568,8 +571,10 @@ class Promoter(Worker):
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=inventory,
                        # The revision the inventory was collected from travels beside the list: a bare list
                        # reads as fresh, so a reviewer cannot tell a stale snapshot from a new collection.
-                       # str(... or "") hands text for an explicit null, never None posing as a revision.
-                       test_inventory_revision=str(impl.get("test_inventory_revision") or ""),
+                       # It is read from the same tree the list came from, so the pair describes one
+                       # collection; str(... or "") hands text for an explicit null, never None posing as a
+                       # revision.
+                       test_inventory_revision=str(inventory_revision or ""),
                        implementer_responses=impl.get("review_responses"),
                        checks=(impl.get("last_check") or {}).get("checks"),
                        criterion_staleness=impl.get("criterion_staleness"),
