@@ -76,6 +76,24 @@ class RefereeDecisionTests(unittest.TestCase):
         self.assertEqual(m["impl"]["corrections"], max(0, w.correction_limit(m) - 1))
         self.assertEqual(m["impl"]["referee_directive"]["decision"], "allow_exception")
 
+    def test_production_exception_after_protection_resumes_implement(self):
+        # A referee can grant production paths after protect-tests asks for help; protect-tests still
+        # cannot edit them, so the continuation must go to implement instead of looping refusals.
+        w = worker()
+        t = task(touchpoints=["src/sofa/report.py"],
+                 impl={"corrections": 0, "last_correction": "missing symbol"})
+        m = t["metadata"]["sofa"]
+        self._request(m, kind="unprotected_criteria", resume="protect-tests")
+        out = {"decision": "allow_exception", "root_cause": "report.py lacks stall_reason",
+               "allowed_paths": ["src/sofa/report.py"],
+               "instruction": "add stall_reason to src/sofa/report.py"}
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "src" / "sofa" / "report.py").write_text("x = 1\n", encoding="utf-8")
+            self.assertEqual(w.apply_model_step(t, m, "referee", out, tree), "implement")
+        self.assertIn("src/sofa/report.py", m["touchpoints"])
+
     def test_retry_resets_corrections_and_returns_the_requested_cursor(self):
         w = worker()
         t = task(touchpoints=[], impl={"corrections": 3})

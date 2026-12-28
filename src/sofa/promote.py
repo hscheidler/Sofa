@@ -25,7 +25,7 @@ from .delivery import review_result
 from .decisions import open_decision
 from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .gateway import local_json
-from diwan import PROJECT_ACTOR as ACTOR, Refused
+from diwan import PROJECT_ACTOR as ACTOR, Refused, encode
 from .model_values import (FINDING_STATUSES, REVIEW_VERDICTS, SEVERITIES,
                            canonical_enum, canonicalize_finding_fields, canonicalize_step_output)
 from .planning import cursor_labels, need
@@ -620,6 +620,9 @@ class Promoter(Worker):
                 report["findings"] = [self.mark_addressed_at_head(f, impl.get("guards") or [], tree, head)
                                       for f in report["findings"]]
         decision, in_scope, out_of_scope = self.decide(reports, names)
+        raw_findings = [f for report in reports.values() if isinstance(report, dict)
+                        and isinstance(report.get("findings"), list)
+                        for f in report["findings"] if isinstance(f, dict)]
         # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
         # base is introduced by this change after all, so it belongs in scope and must not become a follow-up item.
@@ -656,13 +659,47 @@ class Promoter(Worker):
                           for key, f in out_of_scope.items()]
         else:
             follow_ups = [observe(task, m, key, f) for key, f in out_of_scope.items()]
+        addressed = sum(1 for f in in_scope.values() if finding_status(f) == "addressed")
+        # Restatements of one finding are grouped by cause and signature within this round. A group of n
+        # open findings counts n-1 collapsed restatements, so 3->2 and 2->1; grouping does not depend on
+        # a previous round's keys, and addressed/follow-up findings never count.
+        groups = {}
+        for f in raw_findings:
+            if f.get("attribution") == "pre-existing-unrelated":
+                continue
+            if finding_status(f) != "open":
+                continue
+            cause = str(f.get("cause") or f.get("signature") or "").strip()
+            if not cause or cause.lower() == "none":
+                continue
+            groups[cause] = groups.get(cause, 0) + 1
+        collapsed = sum(n - 1 for n in groups.values() if n > 1)
+        counts = {"collapsed_restatements": collapsed, "already_addressed": addressed}
+        self.log("implement.review_counts", issue=task["id"], **counts)
+        # Review-payload size facts: history is the stored previous round, carried is what the prompt
+        # actually handed the reviewers, and bytes is the encoded context length so unbounded growth is
+        # visible without reading the stored finding set by hand.
+        prior_findings = previous.get("findings") if isinstance(previous, dict) else None
+        context_counts = {"history": len(prior_findings)
+                          if isinstance(prior_findings, (dict, list, tuple, str)) else 0,
+                          "carried": len(previous_open),
+                          "open": len(open_findings),
+                          "addressed": addressed,
+                          "follow_up": len(out_of_scope),
+                          "bytes": len(encode({k: v for k, v in context.items()
+                                               if k != "assigned_perspective"}).encode("utf-8"))}
         impl["adversarial_review"] = dict(head=head, base=base, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, open=open_findings,
                                           out_of_scope=out_of_scope, follow_ups=follow_ups,
-                                          base_probes=base_probes)
+                                          base_probes=base_probes,
+                                          collapsed_restatements=collapsed,
+                                          already_addressed=addressed,
+                                          context_counts=context_counts)
+        self.log("implement.review_context", issue=task["id"], **context_counts)
         self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
-                 findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
+                 findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups,
+                 **counts)
         number = (impl.get("pull_request") or {}).get("number")
         posted_key = impl.get("review_posted_key")
         # Round identity is the carry key, not the head: a same-head rework round has a new key,
@@ -773,6 +810,11 @@ class Promoter(Worker):
                  f"Reviewers: {', '.join(review.get('reviewers') or []) or 'none'}"]
         if verdicts:
             lines.append("Verdicts: " + ", ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
+        counts = (review.get("collapsed_restatements"), review.get("already_addressed"))
+        if any(c is not None for c in counts):
+            lines.append("Findings: collapsed_restatements=%s, already_addressed=%s"
+                         % (counts[0] if counts[0] is not None else 0,
+                            counts[1] if counts[1] is not None else 0))
         base = review.get("base")
         if base:
             lines.append("Reviewed base: `%s`" % base)
