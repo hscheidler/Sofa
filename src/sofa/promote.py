@@ -672,17 +672,16 @@ class Promoter(Worker):
             cause = str(f.get("cause") or f.get("signature") or "").strip()
             if not cause or cause.lower() == "none":
                 continue
-            signature = str(f.get("signature") or "").strip()
-            key = (cause, signature if signature.lower() != "none" else "")
-            groups[key] = groups.get(key, 0) + 1
+            groups[cause] = groups.get(cause, 0) + 1
         collapsed = sum(n - 1 for n in groups.values() if n > 1)
         counts = {"collapsed_restatements": collapsed, "already_addressed": addressed}
         self.log("implement.review_counts", issue=task["id"], **counts)
         # Review-payload size facts: history is the stored previous round, carried is what the prompt
         # actually handed the reviewers, and bytes is the encoded context length so unbounded growth is
         # visible without reading the stored finding set by hand.
-        context_counts = {"history": len(previous.get("findings") or {})
-                          if isinstance(previous, dict) else 0,
+        prior_findings = previous.get("findings") if isinstance(previous, dict) else None
+        context_counts = {"history": len(prior_findings)
+                          if isinstance(prior_findings, (dict, list, tuple, str)) else 0,
                           "carried": len(previous_open),
                           "open": len(open_findings),
                           "addressed": addressed,
