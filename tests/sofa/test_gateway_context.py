@@ -37,7 +37,7 @@ class LedgerStub:
         self.iterations = iterations
         self.requests = []
         self.settled = []
-        self.not_sent = []
+        self.not_sent_ids = []
         self.paused = []
 
     def get(self, run):
@@ -55,7 +55,7 @@ class LedgerStub:
         self.settled.append(request)
 
     def not_sent(self, request):
-        self.not_sent.append(request)
+        self.not_sent_ids.append(request)
 
     def pause(self, reason):
         self.paused.append(reason)
@@ -150,6 +150,44 @@ class GatewayContextContractTests(unittest.TestCase):
             self.start_step(original, ledger, gateway, events, route)
         self.assertEqual([], ledger.requests)
         self.assertEqual([], gateway.calls)
+
+    def test_credentials_expired_refuses_once_and_pauses_for_operator_repair(self):
+        # CredentialsExpired is terminal: the operator-repair refusal reaches the caller after exactly one
+        # provider attempt, with no fallback or second inference, and the pool pauses with the condition
+        # recorded so no other step keeps dispatching against refused credentials.
+        from sofa.gateway import CredentialsExpired
+
+        class ExpiringGateway(GatewayStub):
+            def infer(self, request, route, messages, max_output, **options):
+                self.calls.append({"request": request, "messages": messages,
+                                   "max_output": max_output, "options": options})
+                raise CredentialsExpired("deployment authorization refused")
+
+        class RefusalLedger(LedgerStub):
+            """Record refusals separately for this terminal-refusal case."""
+
+            def __init__(self):
+                self.iterations = 2
+                self.requests = []
+                self.settled = []
+                self.refused = []
+                self.paused = []
+
+            def not_sent(self, request):
+                self.refused.append(request)
+
+        original, _, _, events, route = self.prepare(2, 10 ** 9, [final_round()])
+        ledger = RefusalLedger()
+        gateway = ExpiringGateway([])
+        with self.assertRaises(CredentialsExpired) as caught:
+            self.start_step(original, ledger, gateway, events, route)
+        self.assertIn("deployment authorization refused", str(caught.exception))
+        self.assertEqual(1, len(gateway.calls))
+        self.assertEqual(1, len(ledger.requests))
+        self.assertEqual([], ledger.settled)
+        self.assertEqual([r["id"] for r in ledger.requests], ledger.refused)
+        self.assertEqual(1, len(ledger.paused))
+        self.assertIn("credentials", ledger.paused[0])
 
     def test_tool_results_are_recorded_under_their_producing_request(self):
         original, ledger, gateway, events, route = self.prepare(
@@ -404,7 +442,7 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual("final answer", result[3]["content"])
         self.assertEqual(4, len(ledger.requests))
         self.assertEqual([r["id"] for r in ledger.requests], ledger.settled)
-        self.assertEqual([], ledger.not_sent)
+        self.assertEqual([], ledger.not_sent_ids)
         self.assertEqual([], ledger.paused)
 
     def test_a_settled_run_is_never_listed_as_repeated_waste(self):
@@ -523,7 +561,7 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(1, len(ledger.requests))
         self.assertLess(ledger.requests[0]["bound"], 10 ** 6)
         self.assertEqual([], ledger.settled)
-        self.assertEqual([], ledger.not_sent)
+        self.assertEqual([], ledger.not_sent_ids)
 
 
 class TokenEstimateSeamTests(unittest.TestCase):
